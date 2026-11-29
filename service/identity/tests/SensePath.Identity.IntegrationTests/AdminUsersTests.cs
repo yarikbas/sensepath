@@ -1,0 +1,68 @@
+using System.Net;
+using System.Net.Http.Json;
+using SensePath.Identity.Api.Endpoints;
+
+namespace SensePath.Identity.IntegrationTests;
+
+public class AdminUsersTests(IdentityApiFactory factory)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Regular_user_cannot_list_users()
+    {
+        var client = await factory.CreateClientWithRoleAsync("helper");
+
+        var response = await client.GetAsync("/admin/users", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Support_can_list_and_search_users_but_not_change_roles()
+    {
+        var target = await RegisterTargetAsync("search-me");
+        var support = await factory.CreateClientWithRoleAsync("support");
+
+        var page = await support.GetFromJsonAsync<UserPageResponse>("/admin/users?search=search-me", Ct);
+        page!.Items.ShouldContain(u => u.Id == target);
+
+        var change = await support.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["annotator"]), Ct);
+        change.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Admin_can_replace_roles()
+    {
+        var target = await RegisterTargetAsync("promote-me");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+
+        var change = await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["user", "annotator"]), Ct);
+        change.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var page = await admin.GetFromJsonAsync<UserPageResponse>("/admin/users?search=promote-me", Ct);
+        page!.Items.Single(u => u.Id == target).Roles.OrderBy(r => r).ShouldBe(["annotator", "user"]);
+    }
+
+    [Fact]
+    public async Task Unknown_role_is_rejected()
+    {
+        var target = await RegisterTargetAsync("bad-role");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+
+        var change = await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["superuser"]), Ct);
+
+        change.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    private async Task<Guid> RegisterTargetAsync(string prefix)
+    {
+        var client = factory.CreateClient();
+        var tokens = await factory.RegisterAsync(client, $"{prefix}-{Guid.NewGuid():N}@example.com");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
+        var me = await client.GetFromJsonAsync<UserResponse>("/users/me", Ct);
+        return me!.Id;
+    }
+
+    private sealed record UserPageResponse(IReadOnlyList<UserResponse> Items, int Total, int Page, int PageSize);
+}
