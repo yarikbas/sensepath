@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package sensepath.common.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Common.V1";
+
+// Envelope wraps every event published to Kafka.
+message EventEnvelope {
+  // Unique id of this event; consumers use it for idempotency.
+  string event_id = 1;
+  // Fully qualified event type, e.g. "sensepath.identity.v1.UserRegistered".
+  string event_type = 2;
+  // Id of the aggregate the event belongs to (Kafka message key).
+  string aggregate_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  // W3C trace context for distributed tracing.
+  string traceparent = 5;
+  google.protobuf.Any payload = 6;
+}

@@ -1,0 +1,50 @@
+# University reports and private material
+prior-work/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vs/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+*.trx
+coverage*/
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Rust
+target/
+
+# ML artifacts
+*.onnx
+*.blob
+*.pt
+datasets/
+runs/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
