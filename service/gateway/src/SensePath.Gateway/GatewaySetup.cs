@@ -18,14 +18,13 @@ internal static class GatewaySetup
         var jwt = configuration.GetSection("Jwt");
         var jwksUrl = jwt["JwksUrl"] ?? throw new InvalidOperationException("Jwt:JwksUrl is required.");
 
-        var keys = new ConfigurationManager<OpenIdConnectConfiguration>(
-            jwksUrl,
-            new JwksConfigurationRetriever(),
-            new HttpDocumentRetriever { RequireHttps = jwksUrl.StartsWith("https", StringComparison.OrdinalIgnoreCase) })
+        var documents = new HttpDocumentRetriever { RequireHttps = jwksUrl.StartsWith("https", StringComparison.OrdinalIgnoreCase) };
+        var keys = new ConfigurationManager<OpenIdConnectConfiguration>(jwksUrl, new JwksConfigurationRetriever(), documents)
         {
             AutomaticRefreshInterval = TimeSpan.FromMinutes(10),
             RefreshInterval = TimeSpan.FromSeconds(1),
         };
+        services.AddSingleton(new FreshSigningKeys(jwksUrl, documents, TimeProvider.System, TimeSpan.FromSeconds(1)));
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
         {
