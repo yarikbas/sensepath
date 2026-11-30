@@ -37,5 +37,10 @@ jobs:
         if: failure()
         run: |
           kubectl -n sensepath get pods -o wide
-          kubectl -n sensepath describe pods | tail -n 200
-          for d in identity gateway web; do echo "== $d"; kubectl -n sensepath logs deploy/$d --tail=100 || true; done
+          kubectl -n sensepath get events --sort-by=.lastTimestamp | tail -n 60
+          for pod in $(kubectl -n sensepath get pods -o name); do
+            echo "================ $pod"
+            kubectl -n sensepath get "$pod" -o jsonpath='{range .status.containerStatuses[*]}{.name}{" lastState="}{.lastState}{"\n"}{end}'
+            kubectl -n sensepath logs "$pod" --tail=80 || true
+            kubectl -n sensepath logs "$pod" --previous --tail=80 2>/dev/null || true
+          done

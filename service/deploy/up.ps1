@@ -25,10 +25,17 @@ foreach ($chart in 'service/identity/chart', 'service/gateway/chart', 'service/w
   Run helm @('dependency', 'update', $chart)
 }
 
+helm status sensepath -n $namespace *> $null
+$installed = ($LASTEXITCODE -eq 0)
+
 Run helm @('upgrade', '--install', 'sensepath', 'service/deploy/helm/sensepath',
   '--namespace', $namespace, '--create-namespace', '--wait', '--timeout', '10m')
-Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment', 'identity', 'gateway', 'web')
-Run kubectl @('-n', $namespace, 'rollout', 'status', 'deployment', 'identity', 'gateway', 'web', '--timeout', '5m')
+
+if ($installed) {
+  # Pods keep the same image tag (dev); restart them so freshly built images are picked up.
+  Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment', 'identity', 'gateway', 'web')
+  Run kubectl @('-n', $namespace, 'rollout', 'status', 'deployment', 'identity', 'gateway', 'web', '--timeout', '5m')
+}
 
 Write-Host ''
 Write-Host 'SensePath:  http://localhost:8080'

@@ -21,12 +21,16 @@ for chart in service/identity/chart service/gateway/chart service/web/chart serv
   helm dependency update "$chart" >/dev/null
 done
 
+installed=$(helm status sensepath -n "$NAMESPACE" >/dev/null 2>&1 && echo yes || echo no)
+
 helm upgrade --install sensepath service/deploy/helm/sensepath \
   --namespace "$NAMESPACE" --create-namespace --wait --timeout 10m
 
-# Pods keep the same image tag (dev); restart them so a rebuilt image is picked up.
-kubectl -n "$NAMESPACE" rollout restart deployment identity gateway web
-kubectl -n "$NAMESPACE" rollout status deployment identity gateway web --timeout 5m
+if [[ $installed == yes ]]; then
+  # Pods keep the same image tag (dev); restart them so freshly built images are picked up.
+  kubectl -n "$NAMESPACE" rollout restart deployment identity gateway web
+  kubectl -n "$NAMESPACE" rollout status deployment identity gateway web --timeout 5m
+fi
 
 echo
 echo "SensePath:  http://localhost:8080"
