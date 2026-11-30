@@ -1,0 +1,169 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { AuthService } from './auth.service';
+import { MemoryTokenStorage, TOKEN_STORAGE } from './token-storage';
+import { TokenResponse, UserProfile } from './auth.models';
+import { nextRequest } from '../../../testing/http';
+
+const tokens = (n: number): TokenResponse => ({
+  accessToken: `access-${n}`,
+  accessTokenExpiresAt: '2030-01-01T00:00:00Z',
+  refreshToken: `refresh-${n}`,
+  refreshTokenExpiresAt: '2030-01-01T00:00:00Z',
+  tokenType: 'Bearer',
+});
+
+const profile: UserProfile = {
+  id: '1',
+  email: 'olena@example.com',
+  displayName: 'Олена',
+  preferredLanguage: 'uk',
+  roles: ['user'],
+};
+
+describe('AuthService', () => {
+  let auth: AuthService;
+  let http: HttpTestingController;
+  let storage: MemoryTokenStorage;
+
+  beforeEach(() => {
+    storage = new MemoryTokenStorage();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: TOKEN_STORAGE, useValue: storage },
+      ],
+    });
+    auth = TestBed.inject(AuthService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  async function flushProfile(): Promise<void> {
+    (await nextRequest(http, '/api/identity/users/me')).flush(profile);
+  }
+
+  it('logs in, keeps the access token in memory and loads the profile', async () => {
+    const done = auth.login('olena@example.com', 'Secret123');
+    const req = http.expectOne('/api/identity/auth/login');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ email: 'olena@example.com', password: 'Secret123' });
+    req.flush(tokens(1));
+    await flushProfile();
+    await done;
+
+    expect(auth.accessToken()).toBe('access-1');
+    expect(storage.getRefreshToken()).toBe('refresh-1');
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.user()?.displayName).toBe('Олена');
+    expect(auth.hasAnyRole(['user'])).toBe(true);
+    expect(auth.hasAnyRole(['admin'])).toBe(false);
+  });
+
+  it('propagates a failed login without changing state', async () => {
+    const done = auth.login('x@example.com', 'bad');
+    http
+      .expectOne('/api/identity/auth/login')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+    await expect(done).rejects.toBeTruthy();
+    expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('registers without signing in: the email must be confirmed first', async () => {
+    const done = auth.register({
+      email: 'a@example.com',
+      password: 'Secret123',
+      displayName: 'А',
+      preferredLanguage: 'uk',
+    });
+    const req = http.expectOne('/api/identity/auth/register');
+    expect(req.request.body.preferredLanguage).toBe('uk');
+    req.flush(null, { status: 202, statusText: 'Accepted' });
+    await done;
+    expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('confirms the email and signs in with the returned tokens', async () => {
+    const done = auth.confirmEmail('user-1', 'token-1');
+    const req = http.expectOne('/api/identity/auth/confirm-email');
+    expect(req.request.body).toEqual({ userId: 'user-1', token: 'token-1' });
+    req.flush(tokens(1));
+    await flushProfile();
+    await done;
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(storage.getRefreshToken()).toBe('refresh-1');
+  });
+
+  it('asks the server to resend the confirmation letter', async () => {
+    const done = auth.resendConfirmation('a@example.com');
+    const req = http.expectOne('/api/identity/auth/resend-confirmation');
+    expect(req.request.body).toEqual({ email: 'a@example.com' });
+    req.flush(null, { status: 202, statusText: 'Accepted' });
+    await done;
+  });
+
+  it('refreshes tokens once even when asked concurrently', async () => {
+    storage.setRefreshToken('refresh-0');
+    const a = auth.refresh();
+    const b = auth.refresh();
+    const req = http.expectOne('/api/identity/auth/refresh');
+    expect(req.request.body).toEqual({ refreshToken: 'refresh-0' });
+    req.flush(tokens(2));
+    expect(await a).toBe(true);
+    expect(await b).toBe(true);
+    expect(auth.accessToken()).toBe('access-2');
+    expect(storage.getRefreshToken()).toBe('refresh-2');
+  });
+
+  it('clears the session when refresh is rejected', async () => {
+    storage.setRefreshToken('stolen');
+    const result = auth.refresh();
+    http
+      .expectOne('/api/identity/auth/refresh')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(await result).toBe(false);
+    expect(storage.getRefreshToken()).toBeNull();
+    expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('does not call the server when there is no refresh token', async () => {
+    expect(await auth.refresh()).toBe(false);
+  });
+
+  it('restores a session from the stored refresh token', async () => {
+    storage.setRefreshToken('refresh-0');
+    const done = auth.restoreSession();
+    http.expectOne('/api/identity/auth/refresh').flush(tokens(3));
+    await flushProfile();
+    await done;
+    expect(auth.user()?.email).toBe('olena@example.com');
+  });
+
+  it('logs out: revokes the refresh token and forgets everything', async () => {
+    storage.setRefreshToken('refresh-0');
+    const r = auth.refresh();
+    http.expectOne('/api/identity/auth/refresh').flush(tokens(1));
+    await r;
+
+    const done = auth.logout();
+    const req = await nextRequest(http, '/api/identity/auth/logout');
+    expect(req.request.body).toEqual({ refreshToken: 'refresh-1' });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await done;
+
+    expect(auth.accessToken()).toBeNull();
+    expect(storage.getRefreshToken()).toBeNull();
+    expect(auth.user()).toBeNull();
+  });
+
+  it('still logs out locally when the server is unreachable', async () => {
+    storage.setRefreshToken('refresh-0');
+    const done = auth.logout();
+    (await nextRequest(http, '/api/identity/auth/logout')).error(new ProgressEvent('error'));
+    await done;
+    expect(storage.getRefreshToken()).toBeNull();
+  });
+});

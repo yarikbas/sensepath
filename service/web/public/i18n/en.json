@@ -1,0 +1,115 @@
+{
+  "app": {
+    "name": "SensePath",
+    "skipToContent": "Skip to main content",
+    "menu": "Menu",
+    "logout": "Log out",
+    "loggedOut": "You have logged out"
+  },
+  "nav": {
+    "home": "Home",
+    "profile": "Profile",
+    "login": "Log in",
+    "register": "Sign up"
+  },
+  "pages": {
+    "home": "Home page",
+    "profile": "Profile",
+    "login": "Log in",
+    "register": "Sign up",
+    "notFound": "Page not found",
+    "confirmEmail": "Email confirmation"
+  },
+  "home": {
+    "title": "Welcome to SensePath",
+    "guest": "SensePath helps blind people teach a wearable device to recognise their own things. Log in or sign up to start.",
+    "user": "Welcome, {{name}}! Your datasets, model training and device settings will appear here soon.",
+    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands."
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Password",
+    "displayName": "Name",
+    "submitLogin": "Log in",
+    "submitRegister": "Sign up",
+    "noAccount": "No account yet? Sign up",
+    "haveAccount": "Already have an account? Log in",
+    "invalidCredentials": "Wrong email or password",
+    "registrationFailed": "Could not sign up: {{details}}",
+    "networkError": "The service is temporarily unavailable. Try again later.",
+    "required": "Required",
+    "invalidEmail": "Enter a valid email address",
+    "passwordRules": "At least 8 characters with upper- and lower-case letters and a digit",
+    "disclaimer": "I understand that SensePath is not a medical device and does not guarantee safety while moving around",
+    "disclaimerRequired": "You must confirm to continue",
+    "emailNotConfirmed": "Your email is not confirmed yet. Open the letter from SensePath and follow the link.",
+    "resend": "Send the letter again",
+    "resent": "We have sent a new letter if such an account exists.",
+    "checkEmail": "We have sent a letter to {{email}}. Follow the link in it to confirm your email and sign in.",
+    "confirming": "Confirming your email…",
+    "confirmFailed": "The link is invalid or expired. Log in and we will send a new letter.",
+    "confirmed": "Your email is confirmed. Welcome!"
+  },
+  "profile": {
+    "title": "My profile",
+    "email": "Email",
+    "displayName": "Name",
+    "language": "Language",
+    "roles": "Roles"
+  },
+  "roles": {
+    "user": "User",
+    "helper": "Helper",
+    "annotator": "Annotator",
+    "admin": "Administrator",
+    "support": "Support"
+  },
+  "notFound": {
+    "text": "This page does not exist.",
+    "back": "Go home"
+  },
+  "voice": {
+    "start": "Turn on voice control",
+    "stop": "Turn off voice control",
+    "listening": "Listening",
+    "stopped": "Voice control is off",
+    "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
+    "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
+    "opening": "Opening: {{page}}",
+    "help": "Commands: home, profile, log in, sign up, read page, log out, stop.",
+    "commands": {
+      "home": [
+        "home",
+        "go home"
+      ],
+      "profile": [
+        "profile",
+        "my profile"
+      ],
+      "login": [
+        "log in",
+        "login"
+      ],
+      "register": [
+        "sign up",
+        "register"
+      ],
+      "help": [
+        "help",
+        "commands"
+      ],
+      "readPage": [
+        "read page",
+        "read"
+      ],
+      "logout": [
+        "log out",
+        "logout"
+      ],
+      "stop": [
+        "stop",
+        "voice off"
+      ]
+    }
+  }
+}

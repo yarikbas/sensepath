@@ -1,0 +1,39 @@
+import { Routes } from '@angular/router';
+import { authGuard, guestGuard } from './core/auth/auth.guards';
+
+export const routes: Routes = [
+  {
+    path: '',
+    title: 'pages.home',
+    loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage),
+  },
+  {
+    path: 'login',
+    title: 'pages.login',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'register',
+    title: 'pages.register',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./pages/register/register.page').then((m) => m.RegisterPage),
+  },
+  {
+    path: 'confirm-email',
+    title: 'pages.confirmEmail',
+    loadComponent: () =>
+      import('./pages/confirm-email/confirm-email.page').then((m) => m.ConfirmEmailPage),
+  },
+  {
+    path: 'profile',
+    title: 'pages.profile',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/profile/profile.page').then((m) => m.ProfilePage),
+  },
+  {
+    path: '**',
+    title: 'pages.notFound',
+    loadComponent: () => import('./pages/not-found/not-found.page').then((m) => m.NotFoundPage),
+  },
+];

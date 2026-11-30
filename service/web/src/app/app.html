@@ -1,0 +1,52 @@
+<a class="skip-link" href="#main-content">{{ 'app.skipToContent' | transloco }}</a>
+
+<mat-toolbar color="primary" role="banner">
+  <a class="brand" routerLink="/">{{ 'app.name' | transloco }}</a>
+
+  <nav [attr.aria-label]="'app.menu' | transloco">
+    <a
+      mat-button
+      routerLink="/"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+      [routerLinkActiveOptions]="{ exact: true }"
+    >
+      {{ 'nav.home' | transloco }}
+    </a>
+    @if (auth.isAuthenticated()) {
+      <a mat-button routerLink="/profile" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.profile' | transloco
+      }}</a>
+    } @else {
+      <a mat-button routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.login' | transloco
+      }}</a>
+      <a mat-button routerLink="/register" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.register' | transloco
+      }}</a>
+    }
+  </nav>
+
+  <span class="spacer"></span>
+
+  <button
+    mat-icon-button
+    type="button"
+    class="voice-toggle"
+    [class.listening]="voice.active()"
+    [attr.aria-pressed]="voice.active()"
+    [attr.aria-label]="(voice.active() ? 'voice.stop' : 'voice.start') | transloco"
+    aria-keyshortcuts="Alt+V"
+    (click)="toggleVoice()"
+  >
+    <mat-icon aria-hidden="true">{{ voice.active() ? 'mic' : 'mic_none' }}</mat-icon>
+  </button>
+
+  @if (auth.isAuthenticated()) {
+    <button mat-button type="button" (click)="logout()">{{ 'app.logout' | transloco }}</button>
+  }
+</mat-toolbar>
+
+<main id="main-content" tabindex="-1">
+  <router-outlet />
+</main>

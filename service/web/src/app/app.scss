@@ -1,0 +1,49 @@
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 1000;
+  padding: 0.75rem 1rem;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  border: 2px solid var(--mat-sys-primary);
+
+  &:focus {
+    top: 1rem;
+  }
+}
+
+mat-toolbar {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 64px;
+}
+
+.brand {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  margin-right: 1rem;
+}
+
+.spacer {
+  flex: 1;
+}
+
+nav .active {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.voice-toggle.listening {
+  outline: 3px solid var(--mat-sys-error);
+  border-radius: 50%;
+}
+
+main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+  outline: none;
+}

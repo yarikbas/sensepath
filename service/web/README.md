@@ -1,0 +1,33 @@
+# web
+
+Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Transloco, `public/i18n/uk.json`); code is English. Installable as a PWA.
+
+## What is inside
+
+| Folder | What it does |
+|---|---|
+| `src/app/core/auth` | Session: access token in memory, refresh token behind the `TokenStorage` port (localStorage adapter). `authInterceptor` adds `Bearer` to `/api/*` calls and refreshes once on `401`. Guards: `authGuard`, `guestGuard`, `roleGuard(...roles)`. |
+| `src/app/core/voice` | Voice control for blind users. Ports `SpeechInput` / `SpeechOutput` with Web Speech API adapters; `VoiceCommandMatcher` maps a transcript to a command using phrase lists from the language file; `VoiceControlService` runs the commands and answers through the screen reader (aria-live) and speech. |
+| `src/app/core/i18n` | Translation loader and a title strategy that translates page titles and announces every navigation. |
+| `src/app/pages` | Login, registration (with the "not a medical device" consent), email confirmation, home, profile, 404. Pages are lazy-loaded. |
+
+## Accessibility rules
+
+- Skip link to `#main-content` is the first focusable element; every page has one `h1`.
+- Every navigation updates the tab title and is announced.
+- Form errors: focus moves to the first invalid field; server errors use `role="alert"`.
+- Voice control: button or **Alt+V**; say «допомога» for the command list. Phrases live in `voice.commands` of the language file, so a new language needs no code.
+
+## Identity API used
+
+Through the gateway (`/api/identity`): `POST auth/register` (202, sends a confirmation letter), `POST auth/confirm-email` (tokens), `POST auth/resend-confirmation`, `POST auth/login` (`403 {code: EmailNotConfirmed}` until confirmed), `POST auth/refresh`, `POST auth/logout`, `GET users/me`.
+
+## Run and test
+
+```bash
+npm ci
+npm start        # http://localhost:4200, /api is proxied to the gateway on :8080 (proxy.conf.json)
+npm test         # Vitest unit tests
+npm run format   # Prettier
+npx ng build     # production build with the service worker
+```
