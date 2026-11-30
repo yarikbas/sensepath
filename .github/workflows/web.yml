@@ -1,0 +1,48 @@
+name: web
+
+on:
+  pull_request:
+    paths: ["service/web/**", ".github/workflows/web.yml"]
+  push:
+    branches: [main]
+    paths: ["service/web/**"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: service/web/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm test
+      - run: npx ng build
+
+  image:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: service/web
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/sensepath-web:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/sensepath-web:latest

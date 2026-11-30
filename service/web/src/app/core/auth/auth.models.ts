@@ -1,0 +1,29 @@
+export type Role = 'user' | 'helper' | 'annotator' | 'admin' | 'support';
+
+/** Mirrors `TokenResponse` of the identity service. */
+export interface TokenResponse {
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+  tokenType: string;
+}
+
+/** Mirrors `UserResponse` of the identity service (`GET /users/me`). */
+export interface UserProfile {
+  id: string;
+  email: string;
+  displayName: string;
+  preferredLanguage: string;
+  roles: Role[];
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  displayName: string;
+  preferredLanguage: string;
+}
+
+/** All identity calls go through the gateway prefix. */
+export const IDENTITY_API = '/api/identity';

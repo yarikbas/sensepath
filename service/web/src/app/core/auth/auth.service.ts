@@ -1,0 +1,118 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { IDENTITY_API, RegisterRequest, Role, TokenResponse, UserProfile } from './auth.models';
+import { TOKEN_STORAGE } from './token-storage';
+
+/**
+ * Session state of the signed-in person.
+ * - access token: memory only (short-lived, not reachable after reload);
+ * - refresh token: TokenStorage port (rotated on every refresh by the identity service).
+ */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly http = inject(HttpClient);
+  private readonly storage = inject(TOKEN_STORAGE);
+
+  private readonly token = signal<string | null>(null);
+  private readonly profile = signal<UserProfile | null>(null);
+  private refreshInFlight: Promise<boolean> | null = null;
+
+  readonly accessToken = this.token.asReadonly();
+  readonly user = this.profile.asReadonly();
+  readonly isAuthenticated = computed(() => this.token() !== null);
+  readonly roles = computed<readonly Role[]>(() => this.profile()?.roles ?? []);
+
+  hasAnyRole(roles: readonly Role[]): boolean {
+    const mine = this.roles();
+    return roles.some((r) => mine.includes(r));
+  }
+
+  async login(email: string, password: string): Promise<void> {
+    const tokens = await firstValueFrom(
+      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/login`, { email, password }),
+    );
+    this.accept(tokens);
+    await this.loadProfile();
+  }
+
+  /** Creates the account; the identity service then emails a confirmation link. */
+  async register(request: RegisterRequest): Promise<void> {
+    await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/register`, request));
+  }
+
+  /** Called from the link in the confirmation letter; a confirmed account is signed in at once. */
+  async confirmEmail(userId: string, token: string): Promise<void> {
+    const tokens = await firstValueFrom(
+      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/confirm-email`, { userId, token }),
+    );
+    this.accept(tokens);
+    await this.loadProfile();
+  }
+
+  /** The server answers the same way whether or not the address exists (no account enumeration). */
+  async resendConfirmation(email: string): Promise<void> {
+    await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/resend-confirmation`, { email }));
+  }
+
+  /** Exchanges the stored refresh token for a new pair. Concurrent callers share one request. */
+  refresh(): Promise<boolean> {
+    this.refreshInFlight ??= this.doRefresh().finally(() => (this.refreshInFlight = null));
+    return this.refreshInFlight;
+  }
+
+  /** Called once at start-up: silently signs the person back in if a refresh token is stored. */
+  async restoreSession(): Promise<void> {
+    if (await this.refresh()) {
+      try {
+        await this.loadProfile();
+      } catch {
+        this.forget();
+      }
+    }
+  }
+
+  async logout(): Promise<void> {
+    const refreshToken = this.storage.getRefreshToken();
+    this.forget();
+    if (refreshToken) {
+      try {
+        await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/logout`, { refreshToken }));
+      } catch {
+        // The token expires on its own; local logout must never fail.
+      }
+    }
+  }
+
+  private async doRefresh(): Promise<boolean> {
+    const refreshToken = this.storage.getRefreshToken();
+    if (!refreshToken) {
+      return false;
+    }
+    try {
+      const tokens = await firstValueFrom(
+        this.http.post<TokenResponse>(`${IDENTITY_API}/auth/refresh`, { refreshToken }),
+      );
+      this.accept(tokens);
+      return true;
+    } catch {
+      this.forget();
+      return false;
+    }
+  }
+
+  private async loadProfile(): Promise<void> {
+    this.profile.set(await firstValueFrom(this.http.get<UserProfile>(`${IDENTITY_API}/users/me`)));
+  }
+
+  private accept(tokens: TokenResponse): void {
+    this.token.set(tokens.accessToken);
+    this.storage.setRefreshToken(tokens.refreshToken);
+  }
+
+  private forget(): void {
+    this.token.set(null);
+    this.profile.set(null);
+    this.storage.clear();
+  }
+}

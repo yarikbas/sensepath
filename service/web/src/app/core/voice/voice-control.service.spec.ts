@@ -1,0 +1,136 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { DOCUMENT, signal } from '@angular/core';
+import { Subject } from 'rxjs';
+import { VoiceControlService } from './voice-control.service';
+import { SPEECH_INPUT, SPEECH_OUTPUT, SpeechInput, SpeechOutput } from './speech';
+import { AuthService } from '../auth/auth.service';
+import { translocoTesting } from '../../../testing/i18n';
+
+class FakeInput implements SpeechInput {
+  supported = true;
+  heard = new Subject<string>();
+  lang = '';
+  listen(lang: string) {
+    this.lang = lang;
+    return this.heard.asObservable();
+  }
+}
+
+class FakeOutput implements SpeechOutput {
+  supported = true;
+  said: string[] = [];
+  speaking = false;
+  speak(text: string) {
+    this.said.push(text);
+  }
+  cancel() {}
+  isSpeaking() {
+    return this.speaking;
+  }
+}
+
+describe('VoiceControlService', () => {
+  let voice: VoiceControlService;
+  let input: FakeInput;
+  let output: FakeOutput;
+  let router: Router;
+  let announced: string[];
+  const auth = { isAuthenticated: signal(true), logout: vi.fn(async () => undefined) };
+
+  beforeEach(() => {
+    input = new FakeInput();
+    output = new FakeOutput();
+    announced = [];
+    auth.logout.mockClear();
+    TestBed.configureTestingModule({
+      imports: [translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: SPEECH_INPUT, useValue: input },
+        { provide: SPEECH_OUTPUT, useValue: output },
+        { provide: AuthService, useValue: auth },
+        {
+          provide: LiveAnnouncer,
+          useValue: { announce: async (t: string) => void announced.push(t) },
+        },
+      ],
+    });
+    voice = TestBed.inject(VoiceControlService);
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+  });
+
+  it('starts listening in Ukrainian and says so', () => {
+    voice.start();
+    expect(voice.active()).toBe(true);
+    expect(input.lang).toBe('uk-UA');
+    expect(output.said).toEqual(['Слухаю']);
+    expect(announced).toEqual(['Слухаю']);
+  });
+
+  it('explains when the browser cannot recognise speech', () => {
+    input.supported = false;
+    voice.start();
+    expect(voice.active()).toBe(false);
+    expect(announced[0]).toContain('не підтримує');
+  });
+
+  it('navigates on a page command', () => {
+    voice.start();
+    input.heard.next('Відкрий мій профіль');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/profile');
+    expect(output.said.at(-1)).toBe('Відкриваю: Профіль');
+  });
+
+  it('reads the help', () => {
+    voice.start();
+    input.heard.next('допомога');
+    expect(output.said.at(-1)).toContain('Доступні команди');
+  });
+
+  it('reads the main content of the page', () => {
+    const main = TestBed.inject(DOCUMENT).createElement('main');
+    main.id = 'main-content';
+    main.textContent = '  Вітаємо   в SensePath ';
+    TestBed.inject(DOCUMENT).body.appendChild(main);
+    voice.start();
+    input.heard.next('прочитай сторінку');
+    expect(output.said.at(-1)).toBe('Вітаємо в SensePath');
+    main.remove();
+  });
+
+  it('logs out by voice', async () => {
+    voice.start();
+    input.heard.next('вийти');
+    await Promise.resolve();
+    expect(auth.logout).toHaveBeenCalled();
+  });
+
+  it('stops listening on "стоп"', () => {
+    voice.start();
+    input.heard.next('стоп');
+    expect(voice.active()).toBe(false);
+    expect(output.said.at(-1)).toBe('Голосове керування вимкнено');
+  });
+
+  it('says it did not understand unknown phrases', () => {
+    voice.start();
+    input.heard.next('яка погода');
+    expect(output.said.at(-1)).toBe('Не зрозумів команду «яка погода». Скажіть «допомога».');
+  });
+
+  it('ignores what it hears while it is speaking itself', () => {
+    voice.start();
+    output.speaking = true;
+    input.heard.next('головна');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('turns itself off when microphone access is denied', () => {
+    voice.start();
+    input.heard.error('not-allowed');
+    expect(voice.active()).toBe(false);
+  });
+});
