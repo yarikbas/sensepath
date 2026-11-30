@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SensePath.Gateway/SensePath.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SensePath.Gateway.Tests/SensePath.Gateway.Tests.csproj" />
+  </Folder>
+</Solution>
