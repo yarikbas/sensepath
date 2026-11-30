@@ -1,0 +1,34 @@
+name: contracts
+
+on:
+  pull_request:
+    paths: ["service/contracts/**", ".github/workflows/contracts.yml"]
+  push:
+    branches: [main]
+    paths: ["service/contracts/**"]
+
+jobs:
+  buf:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/contracts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lint
+        run: npx -y @bufbuild/buf lint
+      - name: Format
+        run: npx -y @bufbuild/buf format --diff --exit-code
+      - name: Breaking changes against main
+        if: github.event_name == 'pull_request'
+        run: |
+          if git cat-file -e origin/main:service/contracts/buf.yaml 2>/dev/null; then
+            npx -y @bufbuild/buf breaking --against "../../.git#branch=origin/main,subdir=service/contracts"
+          else
+            echo "No contracts on main yet; skipping breaking check."
+          fi

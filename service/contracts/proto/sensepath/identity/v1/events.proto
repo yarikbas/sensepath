@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package sensepath.identity.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Identity.V1";
+
+// Topic: identity.user-events
+message UserRegistered {
+  string user_id = 1;
+  string email = 2;
+  string display_name = 3;
+  string preferred_language = 4;
+  google.protobuf.Timestamp registered_at = 5;
+}
+
+message UserRolesChanged {
+  string user_id = 1;
+  repeated string roles = 2;
+}

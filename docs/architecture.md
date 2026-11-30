@@ -1,0 +1,136 @@
+# SensePath — Architecture
+
+Status: draft v0.1 (2026-11-29). Decisions come from the interview recorded in `CONTEXT.md` §11.
+Guiding principle: **design for the final product**. Everything external (cloud, GPU provider, labeling tool, speech engine, storage, broker) sits behind an interface + adapter, so later versions add adapters instead of rewriting code.
+
+## 1. What we are building
+
+| Part | Purpose | Folder |
+|---|---|---|
+| **SensePath Service** | Web platform where a user (blind person, helper, or volunteer) registers, builds or picks a dataset, labels it, trains a recognition model for *their* objects (incl. personal items: "my keys" vs "mom's keys"), edits device configuration (also by voice), and gets a signed package for the device. Admin/support manage users, review labels, run trainings, publish models, handle tickets, view statistics. | `service/` |
+| **SensePath Device** | Wearable assistant for fully blind users: camera (now Luxonis OAK-D S2), compute unit (now a laptop, later a single-board computer), joystick, audio. Works offline. Pulls packages from the service. | `device/` |
+
+Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): the **service** plus a minimal `device-agent` that proves a package really runs on the OAK-D S2.
+
+## 2. Roles
+
+| Role | Can do |
+|---|---|
+| `user` | Own account, own datasets, personal objects, trainings, configs, devices, packages; voice control on configuration pages. |
+| `helper` | Same as `user`, on behalf of a linked user (relative/assistant). |
+| `annotator` | Invited only. Labels images in assigned tasks. |
+| `admin` | Everything: users/roles, label review, trainings, model publishing, devices, tickets, statistics. |
+| `support` | Tickets, read-only view of users/devices/trainings. |
+
+## 3. Services
+
+| Service | Language | Owns (own PostgreSQL DB unless noted) | Responsibility |
+|---|---|---|---|
+| `gateway` | C# (.NET 10, YARP) | — | Single public entry. JWT validation, routing, rate limiting, CORS, aggregated OpenAPI. |
+| `identity` | C# (ASP.NET Core Identity) | users, roles, refresh tokens, helper links, device credentials | Registration, login, JWT (RS256) + JWKS, refresh tokens, roles, device pairing codes. |
+| `catalog` | C# | object classes, datasets, images (metadata), annotations, personal objects | Class library, dataset builder (pick ready-made / compose / import / export), personal items with reference photos, labeling tasks via `ILabelingTool` (Label Studio adapter), label review. |
+| `media` | **Rust** | — (stateless; files in blob storage) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
+| `training` | C# | training jobs, runs, metrics, model registry | Queue of training jobs, scheduling to compute providers via `IComputeProvider`, status tracking, model versions and publishing. |
+| `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, computes embeddings for personal items, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Runs anywhere: the user's PC (GTX 1050), cloud GPU, Kaggle/Colab. |
+| `devices` | C# | device configs (versioned), devices, packages (metadata), delivery log | Config profiles (language, voice, volume, speech rate, joystick mapping, active classes), device registry, package requests and delivery. |
+| `packager` | Python | — | Builds the device package (detector as OAK `.blob` **and** ONNX, personal-item embeddings, labels, config, manifest) and signs it (Ed25519). |
+| `support` | C# | tickets, messages | Support tickets between users and support/admin. |
+| `billing` | C# | plans, subscriptions, trials, payments, contribution credits | One-time device purchase, monthly subscription (create/change/download configurations), free trial, sponsored subscriptions (a foundation pays for other users), contributor discounts (1 cent per uploaded labelled photo, 1 cent per verified annotation, transferable to someone else's subscription), payments through `IPaymentProvider` (LiqPay/WayForPay sandbox first). Other services ask `billing` for entitlements via gRPC. |
+| `web` | TypeScript, Angular 22 + Angular Material | — | Responsive site + installable PWA for phones (TalkBack/VoiceOver). Ukrainian UI via i18n (more languages later). **For blind users the whole site is fully voice-controlled** (navigation, forms, actions, spoken feedback) through `ISpeechInput`/`ISpeechOutput` (Web Speech API adapters first). |
+
+Contributions: uploads and verified annotations emit Kafka events that `billing` turns into contribution credits.
+
+Statistics for the admin dashboard: each service exposes its own read endpoints; `gateway` composes them (no shared database).
+
+## 4. Communication
+
+- **Browser → gateway:** REST/JSON over HTTPS, OpenAPI documented.
+- **Service → service (queries/commands that need an answer):** **gRPC** (HTTP/2, Protobuf) — faster and strictly typed.
+- **Events (something happened):** **Kafka**. Example topics: `media.image-processed`, `catalog.dataset-ready`, `training.job-requested`, `training.job-finished`, `devices.package-requested`, `packager.package-built`.
+- **Reliability:** transactional **outbox** in each producing service (event written in the same DB transaction, relayed to Kafka), **idempotent consumers** (processed-message table), retries with dead-letter topics.
+- **Contracts:** all Protobuf files (gRPC + event payloads) live in `service/contracts/`, generated for C#, Python and Rust; `buf breaking` in CI prevents breaking changes.
+- **Big files** (images, models, packages) never go through Kafka/gRPC — only blob references; clients up/download via short-lived pre-signed URLs.
+
+## 5. Key flows
+
+1. **Upload photo:** web → gateway → catalog (creates record, returns pre-signed URL) → browser uploads to blob → `media` processes → `media.image-processed` → catalog marks image ready.
+2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `catalog.dataset-ready` → user requests training → `training` queues job → `ml-worker` trains → `training.job-finished` with metrics → model version in registry.
+3. **Personal item:** user takes 10–20 photos of "my keys" → `ml-worker` computes embeddings (no retraining) → stored as reference for the class "keys".
+4. **Package:** user picks model + config → `devices` requests → `packager` builds and signs → device downloads.
+5. **Device delivery:** (a) online — `device-agent` paired with a 6-digit code polls the API and downloads new packages; (b) offline — user downloads the `.zip` from the site, copies it to the device by cable/USB, agent imports it. Both verify the signature.
+
+## 6. ML choices (behind adapters)
+
+| Concern | Interface | First adapter | Note |
+|---|---|---|---|
+| Detector | `IDetectorTrainer` | YOLOX-nano/tiny (Apache-2.0), exported ONNX → `.blob` | Ultralytics YOLOv8/11 is AGPL-3.0 — unsuitable for a future commercial product without a licence. |
+| Personal items | `IEmbedder` | small image-embedding model on device CPU (ONNX Runtime) | Cosine similarity to reference embeddings. |
+| OCR | — (ready model) | PaddleOCR (Apache-2.0) on device | Not trained by the service. |
+| Starter classes | — | Common household objects + **UAH banknotes** (own photos) | Banknote recognition is a top need for blind users. |
+| Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
+| Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
+| Compute | `IComputeProvider` | Local worker (GTX 1050) | Later: Azure GPU VM, RunPod, Kaggle. |
+| Labeling | `ILabelingTool` | Label Studio (Apache-2.0) via API | Users/projects created by `catalog`. |
+
+## 7. Data & storage
+
+- PostgreSQL 17, one database per service (EF Core migrations in C#, Alembic not needed — Python services are stateless).
+- Blob: `IBlobStorage` — MinIO locally, Azure Blob Storage in the cloud.
+- Redis: caching, rate limiting, pairing codes TTL.
+- Kafka: Strimzi (in-cluster) by default; Azure Event Hubs (Kafka protocol) as an adapter if the budget allows.
+
+## 8. Security
+
+- Passwords hashed by ASP.NET Core Identity; JWT access tokens (short) + rotating refresh tokens; JWKS for other services.
+- Role-based authorization at gateway and inside each service (defence in depth).
+- Device credentials separate from user tokens; packages signed with Ed25519, device verifies before activation.
+- EXIF/GPS stripped and faces blurred on every image; consent at upload; deleting an account deletes all its photos; sharing with the community only by explicit consent.
+- "Not a medical device" disclaimer at registration and in the device greeting on first start only.
+- Repository is private; the lecturer gets read access.
+- Secrets: Kubernetes secrets locally, Azure Key Vault in the cloud.
+
+## 9. Observability
+
+OpenTelemetry SDKs in every service → OTel Collector → Prometheus (metrics), Loki (logs), Tempo (traces) → Grafana dashboards. Trace id propagated through HTTP, gRPC and Kafka headers.
+
+## 10. Deployment
+
+- **Kubernetes everywhere.** Local: `kind` cluster + Helm charts + Tilt for fast rebuilds. Cloud: **AKS** (Azure for Students), images in GitHub Container Registry.
+- Managed Azure services are used where the student subscription covers them (Blob Storage, possibly PostgreSQL Flexible Server free tier); otherwise the same component runs in-cluster. Swapping is configuration only, thanks to adapters.
+- One Helm umbrella chart `service/deploy/helm/sensepath`, values per environment (`local`, `azure`).
+
+## 11. Engineering conventions
+
+- **Language:** all code, comments, docs, commits in English; UI in Ukrainian (i18n-ready).
+- **TDD:** red → green → refactor. Unit tests first; integration tests with Testcontainers (real PostgreSQL, Kafka, MinIO); Playwright end-to-end for key flows; Protobuf contract checks.
+  - C#: xUnit + Shouldly (FluentAssertions v8 is commercial) + NSubstitute; Python: pytest; Rust: `cargo test`; Angular: Jest/Vitest + Testing Library.
+- **Internal structure of C# services:** Clean Architecture — `Domain`, `Application`, `Infrastructure`, `Api` projects; ports/adapters.
+- **Repo:** monorepo, each service self-contained (own build, Dockerfile, tests, Helm sub-chart) so it can be split into its own repo later.
+- **Git:** Conventional Commits; `main` protected; short-lived feature branches; PRs with CI green.
+- **CI:** GitHub Actions with path filters — only changed services build/test; image push to GHCR on `main`.
+- **Decisions:** ADRs in `docs/adr/`.
+
+## 12. Repository layout
+
+```
+sensepath/
+  CONTEXT.md
+  docs/            architecture.md, plan.md, adr/
+  service/
+    contracts/     protobuf (gRPC + events)
+    gateway/  identity/  catalog/  training/  devices/  support/   (C#)
+    media/         (Rust)
+    ml-worker/  packager/   (Python)
+    web/           (Angular)
+    deploy/        helm/, kind/, Tiltfile, otel/, grafana/
+  device/
+    agent/         (Python: pairing, package sync, signature check)
+    runtime/       (Python: OAK-D S2 pipeline, search, OCR, TTS, joystick)
+  prior-work/      (university labs — keep out of git, see open questions)
+```
+
+## 13. Resolved / open questions
+
+- Laptop RAM: 32 GB — the full stack (kind + Kafka + PostgreSQL + Grafana) runs locally on the HP 250 G10. Training runs on the GTX 1050 PC.
+- `prior-work/` is excluded from git via `.gitignore`.
+- Open: which Azure services the student subscription covers — check after activation.

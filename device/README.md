@@ -1,0 +1,7 @@
+# SensePath Device
+
+Wearable assistant for fully blind users. Current prototype: laptop + Luxonis OAK-D S2; target: single-board computer, head-mounted camera, compute unit and battery on the belt, five-way joystick, audio output. Works offline.
+
+Planned for M4:
+- `agent/` — pairs with the service using a 6-digit code, downloads or imports (`.zip` by cable/USB) signed packages, verifies Ed25519 signatures.
+- `runtime/` — OAK-D S2 pipeline: object detection, personal-item matching, OCR, spoken output (Piper), keyboard emulation of the joystick.
