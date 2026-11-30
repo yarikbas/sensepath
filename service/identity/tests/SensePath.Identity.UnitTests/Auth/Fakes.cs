@@ -34,3 +34,21 @@ internal sealed class SequentialSecrets : IRefreshTokenSecrets
 
     public string Hash(string value) => $"hash({value})";
 }
+
+internal sealed class RecordingEmailSender : IEmailSender
+{
+    public List<EmailMessage> Sent { get; } = [];
+
+    public bool Fail { get; set; }
+
+    public Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
+    {
+        if (Fail)
+        {
+            throw new InvalidOperationException("SMTP is down");
+        }
+
+        Sent.Add(message);
+        return Task.CompletedTask;
+    }
+}

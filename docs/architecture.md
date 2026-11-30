@@ -82,6 +82,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 ## 8. Security
 
 - Passwords hashed by ASP.NET Core Identity; JWT access tokens (short) + rotating refresh tokens; JWKS for other services.
+- Email must be confirmed before the first sign-in: a single-use link (valid 2 days) is emailed through `IEmailSender` (SMTP adapter; Mailpit locally). Later this letter moves to a `notifications` service fed by Kafka events.
 - Role-based authorization at gateway and inside each service (defence in depth).
 - Device credentials separate from user tokens; packages signed with Ed25519, device verifies before activation.
 - EXIF/GPS stripped and faces blurred on every image; consent at upload; deleting an account deletes all its photos; sharing with the community only by explicit consent.

@@ -5,7 +5,8 @@ public sealed record UserAccount(
     string Email,
     string DisplayName,
     string PreferredLanguage,
-    IReadOnlyList<string> Roles);
+    IReadOnlyList<string> Roles,
+    bool EmailConfirmed);
 
 public sealed record NewUser(string Email, string Password, string DisplayName, string PreferredLanguage);
 
@@ -27,4 +28,12 @@ public interface IUserAccounts
     Task<UserAccount?> FindByCredentialsAsync(string email, string password, CancellationToken cancellationToken);
 
     Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<UserAccount?> FindByEmailAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>Creates a single-use, URL-safe token that proves ownership of the email address.</summary>
+    Task<string> CreateEmailConfirmationTokenAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Marks the email as confirmed; returns the account, or null when the token is invalid or expired.</summary>
+    Task<UserAccount?> ConfirmEmailAsync(Guid userId, string token, CancellationToken cancellationToken);
 }

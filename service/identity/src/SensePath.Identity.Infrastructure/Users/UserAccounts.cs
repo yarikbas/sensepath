@@ -1,4 +1,6 @@
+using System.Text;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using SensePath.Identity.Application.Abstractions;
 
 namespace SensePath.Identity.Infrastructure.Users;
@@ -57,6 +59,54 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
         return user is null ? null : await ToAccountAsync(user);
     }
 
+    public async Task<UserAccount?> FindByEmailAsync(string email, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        return user is null ? null : await ToAccountAsync(user);
+    }
+
+    public async Task<string> CreateEmailConfirmationTokenAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString())
+            ?? throw new InvalidOperationException($"User {userId} does not exist.");
+        var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+        return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+    }
+
+    public async Task<UserAccount?> ConfirmEmailAsync(Guid userId, string token, CancellationToken cancellationToken)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return null;
+        }
+
+        if (user.EmailConfirmed)
+        {
+            // A second click on the same link: the token is no longer valid, but the person did own the address.
+            return null;
+        }
+
+        string decoded;
+        try
+        {
+            decoded = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        var result = await userManager.ConfirmEmailAsync(user, decoded);
+        return result.Succeeded ? await ToAccountAsync(user) : null;
+    }
+
     private async Task<UserAccount> ToAccountAsync(ApplicationUser user) =>
-        new(user.Id, user.Email!, user.DisplayName, user.PreferredLanguage, [.. await userManager.GetRolesAsync(user)]);
+        new(
+            user.Id,
+            user.Email!,
+            user.DisplayName,
+            user.PreferredLanguage,
+            [.. await userManager.GetRolesAsync(user)],
+            user.EmailConfirmed);
 }
