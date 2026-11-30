@@ -48,3 +48,9 @@ runs/
 !.env.example
 *.pem
 *.key
+
+# Helm dependencies are built locally from file:// charts
+service/**/chart/charts/
+service/deploy/helm/*/charts/
+service/**/chart/Chart.lock
+service/deploy/helm/*/Chart.lock

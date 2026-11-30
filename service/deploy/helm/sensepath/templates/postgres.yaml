@@ -1,0 +1,103 @@
+{{- if .Values.postgres.enabled }}
+{{- /*
+Passwords are generated on first install and reused on upgrades (lookup), so data stays reachable.
+Each service gets its own database, its own login and its own Secret "<service>-db".
+*/ -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace "postgres-credentials" -}}
+{{- $passwords := dict -}}
+{{- range $db := prepend .Values.postgres.databases "postgres" -}}
+{{- if and $existing $existing.data (hasKey $existing.data $db) -}}
+{{- $_ := set $passwords $db (index $existing.data $db | b64dec) -}}
+{{- else -}}
+{{- $_ := set $passwords $db (randAlphaNum 24) -}}
+{{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-credentials
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  {{- range $db, $password := $passwords }}
+  {{ $db }}: {{ $password | b64enc }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-init
+type: Opaque
+stringData:
+  01-databases.sql: |
+    {{- range $db := .Values.postgres.databases }}
+    CREATE ROLE "{{ $db }}" LOGIN PASSWORD '{{ index $passwords $db }}';
+    CREATE DATABASE "{{ $db }}" OWNER "{{ $db }}";
+    {{- end }}
+{{- range $db := .Values.postgres.databases }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $db }}-db
+type: Opaque
+stringData:
+  ConnectionStrings__{{ $db | title }}Db: "Host=postgres;Port=5432;Database={{ $db }};Username={{ $db }};Password={{ index $passwords $db }}"
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports:
+    - { name: postgres, port: 5432 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-credentials, key: postgres }
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+      volumes:
+        - name: init
+          secret: { secretName: postgres-init }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+{{- end }}

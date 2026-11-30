@@ -1,0 +1,18 @@
+image:
+  repository: ghcr.io/yarikbas/sensepath-gateway
+  tag: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+service:
+  type: ClusterIP
+otel:
+  endpoint: ""
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+resources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { memory: 256Mi }
+env:
+  # The web pod's nginx is the only direct caller; trust its X-Forwarded-For (pod network of kind/AKS).
+  ForwardedHeaders__KnownNetworks__0: 10.0.0.0/8

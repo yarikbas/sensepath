@@ -1,0 +1,36 @@
+# Starts the whole SensePath service on a local kind cluster without Tilt (Windows PowerShell).
+# Usage: .\service\deploy\up.ps1          (from the repository root)
+# Needs: Docker Desktop, kind, kubectl, helm (winget install Kubernetes.kind Kubernetes.kubectl Helm.Helm).
+$ErrorActionPreference = 'Stop'
+Set-Location (Join-Path $PSScriptRoot '..\..')
+
+$cluster = 'sensepath'
+$namespace = 'sensepath'
+
+function Run([string]$exe, [string[]]$arguments) {
+  & $exe @arguments
+  if ($LASTEXITCODE -ne 0) { throw "$exe $($arguments -join ' ') failed" }
+}
+
+if (-not ((kind get clusters) -contains $cluster)) {
+  Run kind @('create', 'cluster', '--config', 'service/deploy/kind/cluster.yaml')
+}
+
+foreach ($svc in 'identity', 'gateway', 'web') {
+  Run docker @('build', '-t', "sensepath-${svc}:dev", "service/$svc")
+  Run kind @('load', 'docker-image', "sensepath-${svc}:dev", '--name', $cluster)
+}
+
+foreach ($chart in 'service/identity/chart', 'service/gateway/chart', 'service/web/chart', 'service/deploy/helm/sensepath') {
+  Run helm @('dependency', 'update', $chart)
+}
+
+Run helm @('upgrade', '--install', 'sensepath', 'service/deploy/helm/sensepath',
+  '--namespace', $namespace, '--create-namespace', '--wait', '--timeout', '10m')
+Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment', 'identity', 'gateway', 'web')
+Run kubectl @('-n', $namespace, 'rollout', 'status', 'deployment', 'identity', 'gateway', 'web', '--timeout', '5m')
+
+Write-Host ''
+Write-Host 'SensePath:  http://localhost:8080'
+Write-Host 'Mailpit:    http://localhost:8025'
+Write-Host 'Grafana:    http://localhost:3000'

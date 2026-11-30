@@ -1,0 +1,41 @@
+name: local-cluster
+
+# Brings the whole service up on a kind cluster and runs the end-to-end smoke test:
+# register through the web origin, confirm via the letter in Mailpit, read the profile,
+# and find gateway + identity traces in Tempo.
+on:
+  pull_request:
+    paths:
+      - "service/deploy/**"
+      - "service/*/chart/**"
+      - "service/identity/src/**"
+      - "service/gateway/src/**"
+      - "service/web/src/**"
+      - "service/web/nginx.conf.template"
+      - "service/*/Dockerfile"
+      - ".github/workflows/deploy.yml"
+  push:
+    branches: [main]
+    paths: ["service/**"]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: sensepath
+          config: service/deploy/kind/cluster.yaml
+      - uses: azure/setup-helm@v4
+      - name: Build images and install the chart
+        run: service/deploy/up.sh
+      - name: Smoke test
+        run: service/deploy/smoke-test.sh
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n sensepath get pods -o wide
+          kubectl -n sensepath describe pods | tail -n 200
+          for d in identity gateway web; do echo "== $d"; kubectl -n sensepath logs deploy/$d --tail=100 || true; done

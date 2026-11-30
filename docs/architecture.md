@@ -76,8 +76,8 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 
 - PostgreSQL 17, one database per service (EF Core migrations in C#, Alembic not needed — Python services are stateless).
 - Blob: `IBlobStorage` — MinIO locally, Azure Blob Storage in the cloud.
-- Redis: caching, rate limiting, pairing codes TTL.
-- Kafka: Strimzi (in-cluster) by default; Azure Event Hubs (Kafka protocol) as an adapter if the budget allows.
+- Redis protocol (Valkey locally): caching, rate limiting, pairing codes TTL.
+- Kafka: single-node KRaft broker locally (ADR-0008); in Azure Strimzi or Event Hubs (Kafka protocol), chosen by budget.
 
 ## 8. Security
 
@@ -98,7 +98,8 @@ OpenTelemetry SDKs in every service → OTel Collector → Prometheus (metrics),
 
 - **Kubernetes everywhere.** Local: `kind` cluster + Helm charts + Tilt for fast rebuilds. Cloud: **AKS** (Azure for Students), images in GitHub Container Registry.
 - Managed Azure services are used where the student subscription covers them (Blob Storage, possibly PostgreSQL Flexible Server free tier); otherwise the same component runs in-cluster. Swapping is configuration only, thanks to adapters.
-- One Helm umbrella chart `service/deploy/helm/sensepath`, values per environment (`local`, `azure`).
+- One Helm umbrella chart `service/deploy/helm/sensepath` (local infrastructure inside it, ADR-0008); each service has its own chart in `service/<name>/chart` built on the `sensepath-lib` library chart; values per environment (`local` = defaults, `azure`).
+- The web pod (nginx) serves the PWA and proxies `/api` to the gateway, so the browser talks to one origin.
 
 ## 11. Engineering conventions
 

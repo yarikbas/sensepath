@@ -1,0 +1,16 @@
+apiVersion: v2
+name: sensepath
+description: "Whole SensePath service in one release - application services plus local infrastructure."
+type: application
+version: 0.1.0
+appVersion: "latest"
+dependencies:
+  - name: identity
+    version: 0.1.0
+    repository: file://../../../identity/chart
+  - name: gateway
+    version: 0.1.0
+    repository: file://../../../gateway/chart
+  - name: web
+    version: 0.1.0
+    repository: file://../../../web/chart

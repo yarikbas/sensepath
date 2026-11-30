@@ -1,0 +1,10 @@
+apiVersion: v2
+name: web
+description: "SensePath web app (Angular PWA served by nginx; /api proxied to the gateway)."
+type: application
+version: 0.1.0
+appVersion: "latest"
+dependencies:
+  - name: sensepath-lib
+    version: 0.1.0
+    repository: file://../../deploy/helm/sensepath-lib
