@@ -6,9 +6,13 @@ allow_k8s_contexts('kind-sensepath')
 
 SERVICES = ['identity', 'gateway', 'web']
 
-for svc in SERVICES:
-    docker_build('sensepath-' + svc, 'service/' + svc,
-                 ignore=['**/bin', '**/obj', '**/node_modules', '**/dist', '**/.angular', '**/chart'])
+IGNORE = ['**/bin', '**/obj', '**/node_modules', '**/dist', '**/.angular', '**/chart']
+
+# identity also needs the shared building blocks and the Protobuf contracts.
+docker_build('sensepath-identity', 'service', dockerfile='service/identity/Dockerfile',
+             only=['identity', 'building-blocks', 'contracts'], ignore=IGNORE)
+docker_build('sensepath-gateway', 'service/gateway', ignore=IGNORE)
+docker_build('sensepath-web', 'service/web', ignore=IGNORE)
 
 charts = ['service/%s/chart' % s for s in SERVICES] + ['service/deploy/helm/sensepath']
 local_resource(

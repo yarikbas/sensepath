@@ -23,3 +23,5 @@ env:
   Email__SmtpHost: mailpit
   Email__SmtpPort: "1025"
   Email__Security: None
+  Kafka__BootstrapServers: kafka:9092
+  Kafka__ClientId: identity

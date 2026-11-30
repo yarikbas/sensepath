@@ -17,6 +17,8 @@ public class AuthServiceTests
     private readonly IAccessTokenIssuer _accessTokens = Substitute.For<IAccessTokenIssuer>();
     private readonly InMemoryRefreshTokens _refreshTokens = new();
     private readonly RecordingEmailSender _email = new();
+    private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly RecordingIdentityEvents _events = new();
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
     private readonly AuthService _sut;
 
@@ -32,6 +34,8 @@ public class AuthServiceTests
             new SequentialSecrets(),
             _refreshTokens,
             _email,
+            _unitOfWork,
+            _events,
             _clock,
             Options.Create(new AuthOptions
             {
@@ -54,6 +58,29 @@ public class AuthServiceTests
         var letter = _email.Sent.ShouldHaveSingleItem();
         letter.To.ShouldBe("bob@example.com");
         letter.TextBody.ShouldContain($"https://app.example/confirm-email?userId={Bob.Id}&token=tok%2Ben%2F1");
+    }
+
+    [Fact]
+    public async Task Registration_publishes_UserRegistered_in_the_same_committed_transaction()
+    {
+        _users.RegisterAsync(Arg.Any<NewUser>(), Roles.User, Arg.Any<CancellationToken>()).Returns(RegistrationResult.Success(Bob));
+
+        await _sut.RegisterAsync(new NewUser("bob@example.com", "Secret#123", "Bob", "en"), CancellationToken.None);
+
+        _events.Registered.ShouldBe([Bob]);
+        _unitOfWork.Log.ShouldBe(["begin", "save", "commit"]);
+    }
+
+    [Fact]
+    public async Task Failed_registration_publishes_nothing_and_commits_nothing()
+    {
+        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(RegistrationResult.Failure("DuplicateEmail"));
+
+        await _sut.RegisterAsync(new NewUser("a@b.c", "x", "A", "uk"), CancellationToken.None);
+
+        _events.Registered.ShouldBeEmpty();
+        _unitOfWork.Log.ShouldBe(["begin", "rollback"]);
     }
 
     [Fact]

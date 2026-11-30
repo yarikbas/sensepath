@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SensePath.Contracts/SensePath.Contracts.csproj" />
+    <Project Path="src/SensePath.Messaging/SensePath.Messaging.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SensePath.Messaging.Tests/SensePath.Messaging.Tests.csproj" />
+  </Folder>
+</Solution>

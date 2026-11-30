@@ -12,8 +12,11 @@ if ! kind get clusters | grep -qx "$CLUSTER"; then
   kind create cluster --config service/deploy/kind/cluster.yaml
 fi
 
+# identity is built from service/ because it also needs building-blocks and contracts.
+docker build -t sensepath-identity:dev -f service/identity/Dockerfile service
+docker build -t sensepath-gateway:dev service/gateway
+docker build -t sensepath-web:dev service/web
 for svc in identity gateway web; do
-  docker build -t "sensepath-$svc:dev" "service/$svc"
   kind load docker-image "sensepath-$svc:dev" --name "$CLUSTER"
 done
 

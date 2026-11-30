@@ -1,0 +1,25 @@
+using Google.Protobuf.WellKnownTypes;
+using SensePath.Contracts.Identity.V1;
+using SensePath.Identity.Application.Abstractions;
+using SensePath.Messaging;
+
+namespace SensePath.Identity.Infrastructure.Events;
+
+/// <summary>Maps identity events to the Protobuf contracts and records them in the outbox.</summary>
+internal sealed class IdentityEvents(IEventOutbox outbox, TimeProvider clock) : IIdentityEvents
+{
+    public const string UserEventsTopic = "identity.user-events";
+
+    public void UserRegistered(UserAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        outbox.Add(UserEventsTopic, account.Id.ToString(), new UserRegistered
+        {
+            UserId = account.Id.ToString(),
+            Email = account.Email,
+            DisplayName = account.DisplayName,
+            PreferredLanguage = account.PreferredLanguage,
+            RegisteredAt = Timestamp.FromDateTimeOffset(clock.GetUtcNow()),
+        });
+    }
+}
