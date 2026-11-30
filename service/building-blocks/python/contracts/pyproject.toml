@@ -1,0 +1,19 @@
+[project]
+name = "sensepath-contracts"
+version = "0.1.0"
+description = "Python classes generated from service/contracts/proto (Kafka events and gRPC messages)."
+requires-python = ">=3.12"
+dependencies = ["protobuf>=7.35.1,<8"]
+
+[dependency-groups]
+dev = ["grpcio-tools==1.85.4", "pytest==9.2.0"]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sensepath"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
