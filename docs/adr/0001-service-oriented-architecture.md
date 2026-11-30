@@ -6,7 +6,7 @@ Status: accepted (2026-11-29)
 SensePath starts as a coursework project (deadline 2027-01-03) but is meant to grow into a product (ПІС coursework, bachelor thesis, release). One developer works with an AI assistant. Different parts have different natural languages: business APIs (C#), ML (Python), CPU-heavy image processing (Rust).
 
 ## Decision
-A small set of services (gateway, identity, catalog, media, training, ml-worker, devices, packager, support) plus an Angular web app, all in one monorepo. Each service is self-contained under `service/<name>/` so it can later move to its own repository.
+A small set of services (gateway, identity, catalog, media, training, ml-worker, devices, packager, support, billing) plus an Angular web app, all in one monorepo. Each service is self-contained under `service/<name>/` so it can later move to its own repository.
 
 ## Alternatives
 - Monolith: fastest, but mixes languages poorly and does not reflect the target product.

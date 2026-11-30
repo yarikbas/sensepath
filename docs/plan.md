@@ -10,7 +10,7 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 - C# service template (Clean Architecture, OpenTelemetry, health checks, outbox + idempotent consumer library, Testcontainers base) — reused by every C# service.
 - `identity`: register, login, refresh, roles, JWKS; full tests.
 - `gateway`: YARP routing, JWT validation, rate limit.
-- `web`: Angular 22 + Material shell, i18n (uk), login/register pages, role-based navigation, accessibility baseline (NVDA check).
+- `web`: Angular 22 + Material shell, responsive + PWA, i18n (uk), login/register pages, role-based navigation, voice-control foundation (`ISpeechInput`/`ISpeechOutput`, command router), accessibility baseline (NVDA, TalkBack).
 - `deploy`: kind cluster, Helm umbrella chart, PostgreSQL, Redis, Kafka (Strimzi), MinIO, OTel Collector + Grafana/Prometheus/Loki/Tempo, Tilt.
 - CI: GitHub Actions per service with path filters, GHCR images.
 
@@ -19,7 +19,8 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 ## M2 — Data (07.12 – 13.12)
 
 - `catalog`: object classes, datasets (create, compose from library, import, export), images with pre-signed upload, personal objects with reference photos.
-- `media` (Rust): validate, strip EXIF/GPS, thumbnails, perceptual-hash duplicates; Kafka in/out.
+- `media` (Rust): validate, strip EXIF/GPS, face blurring, thumbnails, perceptual-hash duplicates; Kafka in/out.
+- Starter class library incl. UAH banknotes (own photos).
 - Label Studio deployed in-cluster; `ILabelingTool` adapter: projects, tasks, annotation sync back; admin review flow (approve/reject).
 - `web`: dataset pages (tables, filters, sorting, editing), upload, labeling links, review queue.
 
@@ -36,16 +37,17 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 ## M4 — Packages, config, voice, device (21.12 – 27.12)
 
 - `devices`: versioned config profiles (language, voice, speed, volume, joystick mapping, active classes, personal items), device registry, 6-digit pairing, package requests, delivery log.
-- `packager`: build package (manifest, models, labels, embeddings, config), Ed25519 signature.
-- `web`: configuration pages with voice control (`ISpeechInput` → Web Speech API), spoken feedback, device pairing, package download (`.zip`).
-- `device/agent` + `device/runtime` (Python, laptop + OAK-D S2): pair, download/import package, verify signature, run detector + personal-item matching, speak results (Piper), keyboard emulating the joystick.
+- `packager`: build package (manifest, detector `.blob` + ONNX, labels, embeddings, config incl. uncertainty format, direction format, joystick mapping), Ed25519 signature.
+- `web`: full voice control for blind users across all their pages, spoken feedback, configuration pages, device pairing, package download (`.zip`).
+- `device/agent` + `device/runtime` (Python, laptop + OAK-D S2): pair, download/import package, verify signature, run detector + personal-item matching, speak results (Piper), offline voice commands (Vosk uk), joystick layout (decisions-log §11.8) emulated by keyboard, first-start disclaimer.
 
 **Done when:** a blind user changes config by voice, gets a package, and the laptop with OAK-D S2 finds "my keys" vs "keys".
 
 ## M5 — Admin, cloud, report (28.12 – 03.01)
 
+- `billing`: plans, one-time device purchase, monthly subscription with free trial, sponsored subscriptions, contributor discounts (1 cent per labelled upload / verified annotation), LiqPay/WayForPay sandbox, payment history, entitlements via gRPC.
 - `support`: tickets.
-- Admin dashboard: users/roles, statistics with charts (users, datasets, labels, trainings, devices), reports.
+- Admin dashboard: users/roles, statistics with charts (users, datasets, labels, trainings, devices, revenue, contributions), reports.
 - Playwright end-to-end tests for the main flows; load sanity check.
 - AKS deployment (Azure for Students), managed services where free.
 - Explanatory note (Ukrainian, per university guidelines): analysis, analogues, tool choice, ER diagrams, algorithms, UI structure, install guide, user guide, testing, ≥15 sources.

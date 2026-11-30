@@ -29,13 +29,16 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 | `gateway` | C# (.NET 10, YARP) | — | Single public entry. JWT validation, routing, rate limiting, CORS, aggregated OpenAPI. |
 | `identity` | C# (ASP.NET Core Identity) | users, roles, refresh tokens, helper links, device credentials | Registration, login, JWT (RS256) + JWKS, refresh tokens, roles, device pairing codes. |
 | `catalog` | C# | object classes, datasets, images (metadata), annotations, personal objects | Class library, dataset builder (pick ready-made / compose / import / export), personal items with reference photos, labeling tasks via `ILabelingTool` (Label Studio adapter), label review. |
-| `media` | **Rust** | — (stateless; files in blob storage) | Image pipeline: validate, strip EXIF/GPS, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
+| `media` | **Rust** | — (stateless; files in blob storage) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
 | `training` | C# | training jobs, runs, metrics, model registry | Queue of training jobs, scheduling to compute providers via `IComputeProvider`, status tracking, model versions and publishing. |
 | `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, computes embeddings for personal items, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Runs anywhere: the user's PC (GTX 1050), cloud GPU, Kaggle/Colab. |
 | `devices` | C# | device configs (versioned), devices, packages (metadata), delivery log | Config profiles (language, voice, volume, speech rate, joystick mapping, active classes), device registry, package requests and delivery. |
-| `packager` | Python | — | Builds the device package (models, labels, embeddings, config, manifest) and signs it (Ed25519). |
+| `packager` | Python | — | Builds the device package (detector as OAK `.blob` **and** ONNX, personal-item embeddings, labels, config, manifest) and signs it (Ed25519). |
 | `support` | C# | tickets, messages | Support tickets between users and support/admin. |
-| `web` | TypeScript, Angular 22 + Angular Material | — | UI for all roles; Ukrainian UI via i18n (more languages later); voice control on configuration pages for blind users through `ISpeechInput` (Web Speech API adapter first). |
+| `billing` | C# | plans, subscriptions, trials, payments, contribution credits | One-time device purchase, monthly subscription (create/change/download configurations), free trial, sponsored subscriptions (a foundation pays for other users), contributor discounts (1 cent per uploaded labelled photo, 1 cent per verified annotation, transferable to someone else's subscription), payments through `IPaymentProvider` (LiqPay/WayForPay sandbox first). Other services ask `billing` for entitlements via gRPC. |
+| `web` | TypeScript, Angular 22 + Angular Material | — | Responsive site + installable PWA for phones (TalkBack/VoiceOver). Ukrainian UI via i18n (more languages later). **For blind users the whole site is fully voice-controlled** (navigation, forms, actions, spoken feedback) through `ISpeechInput`/`ISpeechOutput` (Web Speech API adapters first). |
+
+Contributions: uploads and verified annotations emit Kafka events that `billing` turns into contribution credits.
 
 Statistics for the admin dashboard: each service exposes its own read endpoints; `gateway` composes them (no shared database).
 
@@ -63,6 +66,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 | Detector | `IDetectorTrainer` | YOLOX-nano/tiny (Apache-2.0), exported ONNX → `.blob` | Ultralytics YOLOv8/11 is AGPL-3.0 — unsuitable for a future commercial product without a licence. |
 | Personal items | `IEmbedder` | small image-embedding model on device CPU (ONNX Runtime) | Cosine similarity to reference embeddings. |
 | OCR | — (ready model) | PaddleOCR (Apache-2.0) on device | Not trained by the service. |
+| Starter classes | — | Common household objects + **UAH banknotes** (own photos) | Banknote recognition is a top need for blind users. |
 | Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
 | Compute | `IComputeProvider` | Local worker (GTX 1050) | Later: Azure GPU VM, RunPod, Kaggle. |
@@ -80,7 +84,9 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 - Passwords hashed by ASP.NET Core Identity; JWT access tokens (short) + rotating refresh tokens; JWKS for other services.
 - Role-based authorization at gateway and inside each service (defence in depth).
 - Device credentials separate from user tokens; packages signed with Ed25519, device verifies before activation.
-- EXIF/GPS stripped from every image; sharing data with the community only by explicit consent.
+- EXIF/GPS stripped and faces blurred on every image; consent at upload; deleting an account deletes all its photos; sharing with the community only by explicit consent.
+- "Not a medical device" disclaimer at registration and in the device greeting on first start only.
+- Repository is private; the lecturer gets read access.
 - Secrets: Kubernetes secrets locally, Azure Key Vault in the cloud.
 
 ## 9. Observability
