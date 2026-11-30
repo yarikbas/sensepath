@@ -3,8 +3,10 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Identity.Api.Endpoints;
+using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Infrastructure.Users;
 using Testcontainers.PostgreSql;
 
@@ -16,6 +18,8 @@ namespace SensePath.Identity.IntegrationTests;
 public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    public MailboxFake Mailbox { get; } = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -33,17 +37,29 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:IdentityDb", _postgres.GetConnectionString());
+        builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Mailbox));
     }
 
-    public async Task<TokenResponse> RegisterAsync(HttpClient client, string? email = null, string password = "Password123")
-    {
-        email ??= $"user-{Guid.NewGuid():N}@example.com";
-        var response = await client.PostAsJsonAsync(
+    /// <summary>Registers an account without confirming the email.</summary>
+    public async Task<HttpResponseMessage> RegisterOnlyAsync(HttpClient client, string email, string password = "Password123") =>
+        await client.PostAsJsonAsync(
             "/auth/register",
             new RegisterRequest(email, password, "Test User", "uk"),
             TestContext.Current.CancellationToken);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<TokenResponse>(TestContext.Current.CancellationToken))!;
+
+    /// <summary>Registers, follows the confirmation link from the letter and returns the issued tokens.</summary>
+    public async Task<TokenResponse> RegisterAsync(HttpClient client, string? email = null, string password = "Password123")
+    {
+        email ??= $"user-{Guid.NewGuid():N}@example.com";
+        (await RegisterOnlyAsync(client, email, password)).EnsureSuccessStatusCode();
+
+        var (userId, token) = Mailbox.LastConfirmationLink(email);
+        var confirmed = await client.PostAsJsonAsync(
+            "/auth/confirm-email",
+            new ConfirmEmailRequest(userId, token),
+            TestContext.Current.CancellationToken);
+        confirmed.EnsureSuccessStatusCode();
+        return (await confirmed.Content.ReadFromJsonAsync<TokenResponse>(TestContext.Current.CancellationToken))!;
     }
 
     public async Task<HttpClient> CreateClientWithRoleAsync(string role)

@@ -13,6 +13,8 @@ public enum AuthError
     InvalidRefreshToken,
     RefreshTokenReused,
     RegistrationFailed,
+    EmailNotConfirmed,
+    InvalidConfirmationToken,
 }
 
 public sealed record AuthResult(TokenPair? Tokens, AuthError Error, IReadOnlyList<string> Details)

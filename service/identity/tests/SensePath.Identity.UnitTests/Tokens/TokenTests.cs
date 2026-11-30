@@ -9,7 +9,7 @@ namespace SensePath.Identity.UnitTests.Tokens;
 
 public class TokenTests
 {
-    private static readonly UserAccount User = new(Guid.NewGuid(), "a@example.com", "Alice", "uk", ["user", "annotator"]);
+    private static readonly UserAccount User = new(Guid.NewGuid(), "a@example.com", "Alice", "uk", ["user", "annotator"], EmailConfirmed: true);
 
     [Fact]
     public async Task Access_token_is_signed_and_carries_identity_and_roles()

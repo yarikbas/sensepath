@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Application.Auth;
+using SensePath.Identity.Infrastructure.Email;
 using SensePath.Identity.Infrastructure.Persistence;
 using SensePath.Identity.Infrastructure.Tokens;
 using SensePath.Identity.Infrastructure.Users;
@@ -16,6 +18,7 @@ public static class DependencyInjection
     {
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
 
         services.AddDbContext<IdentityDb>(options =>
@@ -31,7 +34,14 @@ public static class DependencyInjection
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddRoles<IdentityRole<Guid>>()
-            .AddEntityFrameworkStores<IdentityDb>();
+            .AddEntityFrameworkStores<IdentityDb>()
+            .AddDefaultTokenProviders();
+
+        // Confirmation links stay valid for 2 days; the token also dies once the email is confirmed.
+        services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromDays(2));
+        services.AddDataProtection()
+            .SetApplicationName("sensepath-identity")
+            .PersistKeysToDbContext<IdentityDb>();
 
         services.AddSingleton<SigningKeys>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
@@ -39,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IUserAccounts, UserAccounts>();
         services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddScoped<AuthService>();
         services.AddHostedService<DatabaseInitializer>();
         return services;
