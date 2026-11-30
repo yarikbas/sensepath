@@ -24,11 +24,13 @@ internal static class KeyRotation
             return;
         }
 
+        // Let the shared cache catch up in the background, and validate this request with keys fetched now.
         context.Options.ConfigurationManager.RequestRefresh();
-        var configuration = await context.Options.ConfigurationManager.GetConfigurationAsync(context.HttpContext.RequestAborted);
+        var keys = await context.HttpContext.RequestServices.GetRequiredService<FreshSigningKeys>()
+            .GetAsync(context.HttpContext.RequestAborted);
 
         var parameters = context.Options.TokenValidationParameters.Clone();
-        parameters.IssuerSigningKeys = configuration.SigningKeys;
+        parameters.IssuerSigningKeys = keys;
         var result = await new JsonWebTokenHandler().ValidateTokenAsync(header["Bearer ".Length..].Trim(), parameters);
         if (result.IsValid)
         {

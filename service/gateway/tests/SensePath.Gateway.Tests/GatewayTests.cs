@@ -121,6 +121,21 @@ public sealed class KeyRotationTests : IAsyncLifetime
 
         (await client.GetAsync("/api/identity/users/me", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task Tokens_with_unknown_keys_do_not_flood_identity_with_key_downloads()
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", FakeIdentityService.IssueTokenWithForeignKey());
+
+        for (var i = 0; i < 5; i++)
+        {
+            (await client.GetAsync("/api/identity/users/me", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        // One download for the cache, one forced download; the cache's own background refresh may add one.
+        _factory.Identity.JwksRequests.ShouldBeLessThanOrEqualTo(3);
+    }
 }
 
 public sealed class RateLimitTests : IAsyncLifetime
