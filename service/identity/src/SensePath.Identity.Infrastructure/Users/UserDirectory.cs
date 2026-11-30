@@ -1,0 +1,57 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using SensePath.Identity.Application.Abstractions;
+using SensePath.Identity.Domain;
+
+namespace SensePath.Identity.Infrastructure.Users;
+
+internal sealed class UserDirectory(UserManager<ApplicationUser> userManager) : IUserDirectory
+{
+    public async Task<UserPage> ListAsync(string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = userManager.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(u => EF.Functions.ILike(u.Email!, pattern) || EF.Functions.ILike(u.DisplayName, pattern));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var users = await query
+            .OrderBy(u => u.Email)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        var items = new List<UserAccount>(users.Count);
+        foreach (var user in users)
+        {
+            var roles = await userManager.GetRolesAsync(user);
+            items.Add(new UserAccount(user.Id, user.Email!, user.DisplayName, user.PreferredLanguage, [.. roles]));
+        }
+
+        return new UserPage(items, total, page, pageSize);
+    }
+
+    public async Task<SetRolesOutcome> SetRolesAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken)
+    {
+        if (roles.Any(r => !Roles.IsKnown(r)))
+        {
+            return SetRolesOutcome.UnknownRole;
+        }
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return SetRolesOutcome.UserNotFound;
+        }
+
+        var current = await userManager.GetRolesAsync(user);
+        await userManager.RemoveFromRolesAsync(user, current.Except(roles));
+        await userManager.AddToRolesAsync(user, roles.Except(current));
+        return SetRolesOutcome.Updated;
+    }
+}

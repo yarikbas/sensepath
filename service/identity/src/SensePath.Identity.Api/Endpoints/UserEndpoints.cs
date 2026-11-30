@@ -1,0 +1,67 @@
+using System.Security.Claims;
+using Microsoft.IdentityModel.JsonWebTokens;
+using SensePath.Identity.Application.Abstractions;
+using SensePath.Identity.Domain;
+
+namespace SensePath.Identity.Api.Endpoints;
+
+public sealed record UserResponse(Guid Id, string Email, string DisplayName, string PreferredLanguage, IReadOnlyList<string> Roles);
+
+public sealed record SetRolesRequest(IReadOnlyCollection<string> Roles);
+
+internal static class UserEndpoints
+{
+    public static void MapUserEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/users/me", async (ClaimsPrincipal principal, IUserAccounts users, CancellationToken ct) =>
+            {
+                if (!Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id))
+                {
+                    return Results.Unauthorized();
+                }
+
+                var account = await users.FindByIdAsync(id, ct);
+                return account is null ? Results.NotFound() : Results.Ok(ToResponse(account));
+            })
+            .RequireAuthorization()
+            .WithTags("Users");
+
+        var admin = app.MapGroup("/admin/users").WithTags("Admin");
+
+        admin.MapGet("/", async (string? search, int? page, int? pageSize, IUserDirectory directory, CancellationToken ct) =>
+            {
+                var result = await directory.ListAsync(search, page ?? 1, pageSize ?? 20, ct);
+                return Results.Ok(new
+                {
+                    items = result.Items.Select(ToResponse),
+                    result.Total,
+                    result.Page,
+                    result.PageSize,
+                });
+            })
+            .RequireAuthorization(Policies.AdminOrSupport);
+
+        admin.MapPut("/{id:guid}/roles", async (Guid id, SetRolesRequest request, IUserDirectory directory, CancellationToken ct) =>
+                await directory.SetRolesAsync(id, request.Roles, ct) switch
+                {
+                    SetRolesOutcome.Updated => Results.NoContent(),
+                    SetRolesOutcome.UserNotFound => Results.NotFound(),
+                    _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = ["UnknownRole"] }),
+                })
+            .RequireAuthorization(Policies.Admin);
+    }
+
+    private static UserResponse ToResponse(UserAccount a) => new(a.Id, a.Email, a.DisplayName, a.PreferredLanguage, a.Roles);
+}
+
+internal static class Policies
+{
+    public const string Admin = "admin";
+    public const string AdminOrSupport = "admin-or-support";
+
+    public static void Configure(Microsoft.AspNetCore.Authorization.AuthorizationOptions options)
+    {
+        options.AddPolicy(Admin, p => p.RequireRole(Roles.Admin));
+        options.AddPolicy(AdminOrSupport, p => p.RequireRole(Roles.Admin, Roles.Support));
+    }
+}
