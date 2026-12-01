@@ -1,0 +1,10 @@
+apiVersion: v2
+name: identity
+description: "SensePath identity service (accounts, roles, tokens, email confirmation)."
+type: application
+version: 0.1.0
+appVersion: "latest"
+dependencies:
+  - name: sensepath-lib
+    version: 0.1.0
+    repository: file://../../deploy/helm/sensepath-lib

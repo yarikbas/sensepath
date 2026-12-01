@@ -160,4 +160,49 @@ public sealed class RateLimitTests : IAsyncLifetime
 
         statuses.ShouldBe([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests]);
     }
+
+    [Fact]
+    public async Task Behind_the_web_proxy_each_real_client_has_its_own_limit()
+    {
+        async Task<HttpStatusCode> LoginFrom(string clientIp)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/identity/auth/login") { Content = JsonContent.Create(new { }) };
+            request.Headers.Add("X-Forwarded-For", clientIp);
+            return (await _factory.CreateClient().SendAsync(request, Ct)).StatusCode;
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            (await LoginFrom("203.0.113.10")).ShouldBe(HttpStatusCode.OK);
+        }
+
+        (await LoginFrom("203.0.113.10")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await LoginFrom("198.51.100.20")).ShouldBe(HttpStatusCode.OK);
+    }
+}
+
+public sealed class UntrustedProxyTests : IAsyncLifetime
+{
+    private readonly GatewayFactory _factory = new() { AuthPermitLimit = 1, CallerAddress = IPAddress.Parse("192.0.2.1") };
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask InitializeAsync() => _factory.InitializeAsync();
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
+
+    [Fact]
+    public async Task Forwarded_headers_from_unknown_callers_are_ignored()
+    {
+        // A client outside the trusted network cannot dodge the limit by faking X-Forwarded-For.
+        var statuses = new List<HttpStatusCode>();
+        foreach (var fakeIp in new[] { "203.0.113.1", "203.0.113.2" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/identity/auth/login") { Content = JsonContent.Create(new { }) };
+            request.Headers.Add("X-Forwarded-For", fakeIp);
+            statuses.Add((await _factory.CreateClient().SendAsync(request, Ct)).StatusCode);
+        }
+
+        statuses.ShouldBe([HttpStatusCode.OK, HttpStatusCode.TooManyRequests]);
+    }
 }

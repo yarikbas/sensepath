@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -70,5 +71,23 @@ internal static class GatewaySetup
             .AllowAnyHeader()
             .AllowAnyMethod()
             .WithExposedHeaders("Retry-After")));
+    }
+
+    /// <summary>
+    /// The web pod's nginx forwards browser calls to the gateway. Trust its X-Forwarded-For only when the
+    /// direct caller is inside <c>ForwardedHeaders:KnownNetworks</c> (the cluster's pod network), so rate
+    /// limits apply to the real client and outsiders cannot fake their address.
+    /// </summary>
+    public static void AddGatewayForwardedHeaders(this IServiceCollection services, IConfiguration configuration)
+    {
+        var networks = configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            foreach (var network in networks)
+            {
+                options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+            }
+        });
     }
 }

@@ -6,8 +6,9 @@ RUN npm ci
 COPY . .
 RUN npx ng build
 
-# Run: static files behind nginx (non-root, port 8080). /api is routed to the gateway by the ingress.
+# Run: static files behind nginx (non-root, port 8080); /api is proxied to the gateway.
 FROM nginxinc/nginx-unprivileged:1.29-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+ENV GATEWAY_URL=http://gateway:8080
 COPY --from=build /src/dist/web/browser /usr/share/nginx/html
 EXPOSE 8080

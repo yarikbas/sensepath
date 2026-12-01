@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Starts the whole SensePath service on a local kind cluster without Tilt.
+# Usage: service/deploy/up.sh            (from the repository root)
+# Needs: docker, kind, kubectl, helm.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+CLUSTER=sensepath
+NAMESPACE=sensepath
+
+if ! kind get clusters | grep -qx "$CLUSTER"; then
+  kind create cluster --config service/deploy/kind/cluster.yaml
+fi
+
+for svc in identity gateway web; do
+  docker build -t "sensepath-$svc:dev" "service/$svc"
+  kind load docker-image "sensepath-$svc:dev" --name "$CLUSTER"
+done
+
+for chart in service/identity/chart service/gateway/chart service/web/chart service/deploy/helm/sensepath; do
+  helm dependency update "$chart" >/dev/null
+done
+
+installed=$(helm status sensepath -n "$NAMESPACE" >/dev/null 2>&1 && echo yes || echo no)
+
+helm upgrade --install sensepath service/deploy/helm/sensepath \
+  --namespace "$NAMESPACE" --create-namespace --wait --timeout 10m
+
+if [[ $installed == yes ]]; then
+  # Pods keep the same image tag (dev); restart them so freshly built images are picked up.
+  kubectl -n "$NAMESPACE" rollout restart deployment identity gateway web
+  kubectl -n "$NAMESPACE" rollout status deployment identity gateway web --timeout 5m
+fi
+
+echo
+echo "SensePath:  http://localhost:8080"
+echo "Mailpit:    http://localhost:8025"
+echo "Grafana:    http://localhost:3000"

@@ -44,6 +44,7 @@ builder.Services.AddOpenTelemetry()
     .ConfigureResource(r => r.AddService("identity"))
     .WithTracing(t => t.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddNpgsql())
     .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddNpgsqlInstrumentation())
+    .WithLogging()
     .UseOtlpExporter();
 
 var app = builder.Build();

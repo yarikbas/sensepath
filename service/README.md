@@ -8,7 +8,7 @@ Web platform for datasets, labeling, model training, device configuration and pa
 | `gateway/` | C# .NET 10, YARP | M1 |
 | `identity/` | C# .NET 10, ASP.NET Core Identity | M1 |
 | `web/` | Angular 22 + Material | M1 |
-| `deploy/` | kind, Helm, Tilt, OpenTelemetry, Grafana | M1 |
+| `deploy/` | kind, Helm, Tilt, OpenTelemetry, Grafana | M1, see [deploy/README.md](deploy/README.md) |
 | `catalog/` | C# | M2 |
 | `media/` | Rust | M2 |
 | `training/` | C# | M3 |

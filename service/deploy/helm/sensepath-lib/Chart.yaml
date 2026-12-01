@@ -1,0 +1,5 @@
+apiVersion: v2
+name: sensepath-lib
+description: "Shared templates for SensePath service charts (Deployment + Service with probes and OpenTelemetry)."
+type: library
+version: 0.1.0

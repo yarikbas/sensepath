@@ -1,0 +1,77 @@
+# deploy
+
+Runs the whole SensePath service on your computer in a local Kubernetes cluster ([kind](https://kind.sigs.k8s.io/)).
+
+| Address | What |
+|---|---|
+| http://localhost:8080 | SensePath web app (API calls go through it to the gateway) |
+| http://localhost:8025 | Mailpit: every letter the services send (e.g. email confirmation) |
+| http://localhost:3000 | Grafana: traces (Tempo), logs (Loki), metrics (Prometheus) |
+
+## One-time setup (Windows)
+
+1. Install **Docker Desktop** and give it at least 8 GB of memory (Settings → Resources).
+2. Install the tools:
+   ```powershell
+   winget install Kubernetes.kind Kubernetes.kubectl Helm.Helm
+   ```
+3. Optional, for the development loop: install **Tilt** (`iex ((new-object net.webclient).DownloadString('https://raw.githubusercontent.com/tilt-dev/tilt/master/scripts/install.ps1'))`).
+
+## Start
+
+From the repository root:
+
+```powershell
+.\service\deploy\up.ps1        # Windows
+```
+```bash
+service/deploy/up.sh           # Linux / macOS / Git Bash
+```
+
+The first run takes about 10 minutes (it downloads images and builds the services). Later runs are faster.
+
+### Development loop with Tilt
+
+```bash
+kind create cluster --config service/deploy/kind/cluster.yaml   # once
+tilt up                                                          # from the repository root
+```
+
+Tilt rebuilds and redeploys a service when you change its files; its dashboard (http://localhost:10350) shows logs of every pod.
+
+### Check that everything works
+
+```bash
+service/deploy/smoke-test.sh
+```
+
+This registers a user through the web origin, reads the confirmation letter from Mailpit, confirms the email, reads the profile, and checks that gateway and identity traces reached Tempo. CI runs the same script (`.github/workflows/deploy.yml`).
+
+### Stop / remove
+
+```bash
+kind delete cluster --name sensepath
+```
+
+## What runs inside
+
+| Component | Image | Why |
+|---|---|---|
+| `web` | `service/web` | Angular PWA on nginx; proxies `/api` to the gateway |
+| `gateway` | `service/gateway` | The only entry to the services |
+| `identity` | `service/identity` | Accounts, tokens, email confirmation |
+| `postgres` | `postgres:17-alpine` | One database + login per service; passwords generated on first install (`postgres-credentials` Secret) |
+| `kafka` | `apache/kafka` | Events between services (single node, KRaft) |
+| `valkey` | `valkey/valkey` | Redis-compatible cache |
+| `mailpit` | `axllent/mailpit` | Fake mail server with a web UI |
+| `lgtm` | `grafana/otel-lgtm` | OTel Collector + Prometheus + Loki + Tempo + Grafana |
+
+Charts: `helm/sensepath` (umbrella + local infrastructure), `helm/sensepath-lib` (shared Deployment/Service template), and one chart per service in `service/<name>/chart`. See [ADR-0008](../../docs/adr/0008-local-infrastructure.md).
+
+## Useful commands
+
+```bash
+kubectl -n sensepath get pods
+kubectl -n sensepath logs deploy/identity -f
+kubectl -n sensepath exec -it postgres-0 -- psql -U postgres -d identity
+```

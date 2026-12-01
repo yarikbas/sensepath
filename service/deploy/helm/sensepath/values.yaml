@@ -1,0 +1,61 @@
+# Defaults are for the local kind cluster. values-azure.yaml (M5) switches infra to managed services.
+
+global:
+  # Every service sends traces, metrics and logs here (OTLP gRPC).
+  otelEndpoint: http://lgtm:4317
+
+identity:
+  image:
+    repository: sensepath-identity
+    tag: dev
+  env:
+    Auth__ConfirmEmailUrl: http://localhost:8080/confirm-email
+    Email__SmtpHost: mailpit
+    Email__SmtpPort: "1025"
+    Email__Security: None
+
+gateway:
+  image:
+    repository: sensepath-gateway
+    tag: dev
+
+web:
+  image:
+    repository: sensepath-web
+    tag: dev
+  service:
+    # Reachable from the host as http://localhost:8080 (see kind/cluster.yaml).
+    type: NodePort
+    nodePort: 30080
+
+# ---- Local infrastructure (in-cluster). Turn off a block when a managed service replaces it. ----
+
+postgres:
+  enabled: true
+  image: postgres:17-alpine
+  storage: 2Gi
+  # One database and one login per service; services never share a database.
+  databases:
+    - identity
+
+valkey:
+  enabled: true
+  image: valkey/valkey:9.2-alpine
+
+kafka:
+  enabled: true
+  image: apache/kafka:4.3.2
+  storage: 2Gi
+
+mailpit:
+  enabled: true
+  image: axllent/mailpit:v1.34
+  # Web UI with all letters: http://localhost:8025
+  nodePort: 30025
+
+observability:
+  enabled: true
+  # Grafana + Prometheus + Loki + Tempo + OTel Collector in one container (for development only).
+  image: grafana/otel-lgtm:0.41.2
+  # Grafana: http://localhost:3000
+  nodePort: 30030
