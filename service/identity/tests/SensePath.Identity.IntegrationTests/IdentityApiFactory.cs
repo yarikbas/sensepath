@@ -37,6 +37,7 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:IdentityDb", _postgres.GetConnectionString());
+        builder.UseSetting("Outbox:Enabled", "false"); // tests read the outbox table; nothing is sent to Kafka
         builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Mailbox));
     }
 

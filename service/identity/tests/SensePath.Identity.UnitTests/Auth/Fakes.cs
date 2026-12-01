@@ -52,3 +52,49 @@ internal sealed class RecordingEmailSender : IEmailSender
         return Task.CompletedTask;
     }
 }
+
+internal sealed class FakeUnitOfWork : IUnitOfWork
+{
+    public List<string> Log { get; } = [];
+
+    public Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken)
+    {
+        Log.Add("begin");
+        return Task.FromResult<ITransaction>(new Transaction(Log));
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        Log.Add("save");
+        return Task.CompletedTask;
+    }
+
+    private sealed class Transaction(List<string> log) : ITransaction
+    {
+        private bool _committed;
+
+        public Task CommitAsync(CancellationToken cancellationToken)
+        {
+            _committed = true;
+            log.Add("commit");
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (!_committed)
+            {
+                log.Add("rollback");
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+}
+
+internal sealed class RecordingIdentityEvents : IIdentityEvents
+{
+    public List<UserAccount> Registered { get; } = [];
+
+    public void UserRegistered(UserAccount account) => Registered.Add(account);
+}

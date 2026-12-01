@@ -15,21 +15,35 @@ public sealed partial class AuthService(
     IRefreshTokenSecrets secrets,
     IRefreshTokenRepository refreshTokens,
     IEmailSender email,
+    IUnitOfWork unitOfWork,
+    IIdentityEvents events,
     TimeProvider clock,
     IOptions<AuthOptions> options,
     ILogger<AuthService> logger)
 {
     private readonly AuthOptions _options = options.Value;
 
-    /// <summary>Creates the account and sends the confirmation letter. No tokens until the email is confirmed.</summary>
+    /// <summary>
+    /// Creates the account and records <c>UserRegistered</c> in one transaction, then sends the
+    /// confirmation letter. No tokens until the email is confirmed.
+    /// </summary>
     public async Task<RegistrationResult> RegisterAsync(NewUser newUser, CancellationToken cancellationToken)
     {
-        var registration = await users.RegisterAsync(newUser, Roles.User, cancellationToken);
-        if (registration.Succeeded)
+        RegistrationResult registration;
+        await using (var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken))
         {
-            await SendConfirmationAsync(registration.Account!, cancellationToken);
+            registration = await users.RegisterAsync(newUser, Roles.User, cancellationToken);
+            if (!registration.Succeeded)
+            {
+                return registration;
+            }
+
+            events.UserRegistered(registration.Account!);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
+        await SendConfirmationAsync(registration.Account!, cancellationToken);
         return registration;
     }
 

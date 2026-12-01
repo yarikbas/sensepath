@@ -2,10 +2,14 @@ name: identity
 
 on:
   pull_request:
-    paths: ["service/identity/**", ".github/workflows/identity.yml"]
+    paths:
+      - "service/identity/**"
+      - "service/building-blocks/dotnet/**"
+      - "service/contracts/proto/**"
+      - ".github/workflows/identity.yml"
   push:
     branches: [main]
-    paths: ["service/identity/**"]
+    paths: ["service/identity/**", "service/building-blocks/dotnet/**", "service/contracts/proto/**"]
 
 jobs:
   test:
@@ -39,7 +43,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
-          context: service/identity
+          context: service
+          file: service/identity/Dockerfile
           push: true
           tags: |
             ghcr.io/${{ github.repository_owner }}/sensepath-identity:${{ github.sha }}

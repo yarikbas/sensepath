@@ -1,0 +1,27 @@
+name: building-blocks
+
+on:
+  pull_request:
+    paths:
+      - "service/building-blocks/dotnet/**"
+      - "service/contracts/proto/**"
+      - ".github/workflows/building-blocks.yml"
+  push:
+    branches: [main]
+    paths: ["service/building-blocks/dotnet/**", "service/contracts/proto/**"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/building-blocks/dotnet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: service/building-blocks/dotnet/global.json
+      - run: dotnet restore
+      - run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release   # PostgreSQL + Kafka via Testcontainers

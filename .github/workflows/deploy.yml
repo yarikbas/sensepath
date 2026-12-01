@@ -9,6 +9,8 @@ on:
       - "service/deploy/**"
       - "service/*/chart/**"
       - "service/identity/src/**"
+      - "service/building-blocks/dotnet/src/**"
+      - "service/contracts/proto/**"
       - "service/gateway/src/**"
       - "service/web/src/**"
       - "service/web/nginx.conf.template"

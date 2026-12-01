@@ -6,9 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Application.Auth;
 using SensePath.Identity.Infrastructure.Email;
+using SensePath.Identity.Infrastructure.Events;
 using SensePath.Identity.Infrastructure.Persistence;
 using SensePath.Identity.Infrastructure.Tokens;
 using SensePath.Identity.Infrastructure.Users;
+using SensePath.Messaging;
 
 namespace SensePath.Identity.Infrastructure;
 
@@ -50,6 +52,9 @@ public static class DependencyInjection
         services.AddScoped<IUserAccounts, UserAccounts>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IIdentityEvents, IdentityEvents>();
+        services.AddEventOutbox<IdentityDb>(configuration);
         services.AddScoped<AuthService>();
         services.AddHostedService<DatabaseInitializer>();
         return services;

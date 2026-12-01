@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Domain;
 using SensePath.Identity.Infrastructure.Users;
+using SensePath.Messaging;
 
 namespace SensePath.Identity.Infrastructure.Persistence;
 
@@ -30,6 +31,7 @@ public sealed class IdentityDb(DbContextOptions<IdentityDb> options)
         });
 
         builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
+        builder.AddOutbox();
 
         builder.Entity<RefreshToken>(token =>
         {

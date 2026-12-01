@@ -16,8 +16,11 @@ if (-not ((kind get clusters) -contains $cluster)) {
   Run kind @('create', 'cluster', '--config', 'service/deploy/kind/cluster.yaml')
 }
 
+# identity is built from service/ because it also needs building-blocks and contracts.
+Run docker @('build', '-t', 'sensepath-identity:dev', '-f', 'service/identity/Dockerfile', 'service')
+Run docker @('build', '-t', 'sensepath-gateway:dev', 'service/gateway')
+Run docker @('build', '-t', 'sensepath-web:dev', 'service/web')
 foreach ($svc in 'identity', 'gateway', 'web') {
-  Run docker @('build', '-t', "sensepath-${svc}:dev", "service/$svc")
   Run kind @('load', 'docker-image', "sensepath-${svc}:dev", '--name', $cluster)
 }
 

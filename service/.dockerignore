@@ -1,0 +1,11 @@
+# Context for images built from service/ (identity and future C# services).
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+**/chart/
+deploy/
+web/
+**/tests/
+**/TestResults/
