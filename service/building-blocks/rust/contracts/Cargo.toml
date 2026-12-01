@@ -1,0 +1,15 @@
+[package]
+name = "sensepath-contracts"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Rust types generated from service/contracts/proto (Kafka events and gRPC messages)."
+publish = false
+
+[dependencies]
+prost = "0.14.6"
+prost-types = "0.14.6"
+
+[build-dependencies]
+prost-build = "0.14.6"
+protoc-bin-vendored = "3.3.0"

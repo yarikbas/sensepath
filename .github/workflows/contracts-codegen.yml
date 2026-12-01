@@ -1,0 +1,52 @@
+name: contracts-codegen
+
+# Python and Rust code generated from service/contracts/proto must build and round-trip events.
+on:
+  pull_request:
+    paths:
+      - "service/contracts/proto/**"
+      - "service/building-blocks/python/contracts/**"
+      - "service/building-blocks/rust/contracts/**"
+      - ".github/workflows/contracts-codegen.yml"
+  push:
+    branches: [main]
+    paths:
+      - "service/contracts/proto/**"
+      - "service/building-blocks/python/contracts/**"
+      - "service/building-blocks/rust/contracts/**"
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/building-blocks/python/contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install
+        run: uv sync --locked
+      - name: Generated code is up to date
+        run: |
+          uv run python scripts/generate.py
+          git diff --exit-code -- src
+          test -z "$(git status --porcelain -- src)"
+      - name: Test
+        run: uv run pytest
+
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/building-blocks/rust/contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked
