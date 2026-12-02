@@ -5,6 +5,7 @@ Code shared by the C# services. Each service references these projects; later th
 | Project | What |
 |---|---|
 | `SensePath.Contracts` | C# types generated at build time from `service/contracts/proto` (Grpc.Tools). The `.proto` files stay the single source of truth. |
+| `SensePath.ServiceDefaults` | What every HTTP service needs: OpenTelemetry (`AddServiceDefaults`), `/health/live` + `/health/ready`, access-token validation with identity's JWKS (`AddIdentityJwt`), `User.UserId()`. |
 | `SensePath.Messaging` | Transactional outbox: `IEventOutbox`, `OutboxMessage` table (`modelBuilder.AddOutbox()`), background relay to Kafka (`IMessagePublisher`, Kafka adapter). Idempotent consumer: `IHandleEvent<T>`, `InboxMessage` table (`modelBuilder.AddInbox()`), Kafka consumer that commits offsets only after handling. |
 
 ## Transactional outbox in one picture

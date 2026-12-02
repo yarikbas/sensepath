@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/SensePath.Contracts/SensePath.Contracts.csproj" />
     <Project Path="src/SensePath.Messaging/SensePath.Messaging.csproj" />
+    <Project Path="src/SensePath.ServiceDefaults/SensePath.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SensePath.Messaging.Tests/SensePath.Messaging.Tests.csproj" />

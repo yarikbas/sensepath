@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
-# register through the web origin -> letter in Mailpit -> confirm -> profile -> trace in Tempo.
+# register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> traces in Tempo.
 # Needs: curl, jq, kubectl.
 set -euo pipefail
 
@@ -17,6 +17,9 @@ retry() { # retry <seconds> <command...>
     sleep 3
   done
 }
+
+echo "0. All services are rolled out and ready"
+kubectl -n "$NAMESPACE" rollout status deployment --timeout=5m
 
 echo "1. Web app answers"
 retry 120 curl -sf -o /dev/null "$WEB/"
@@ -50,12 +53,21 @@ echo "6. Profile through the gateway"
 me=$(curl -sf "$WEB/api/identity/users/me" -H "Authorization: Bearer $access")
 [[ $(jq -r .email <<<"$me") == "$EMAIL" ]] || { echo "unexpected profile: $me" >&2; exit 1; }
 
-echo "7. Traces of gateway and identity reach Tempo"
+echo "7. Create a class and a dataset in the catalog"
+auth=(-H "Authorization: Bearer $access" -H 'Content-Type: application/json')
+class_id=$(curl -sf -X POST "$WEB/api/catalog/classes" "${auth[@]}" -d '{"key":"keys","name":"Ключі"}' | jq -r .id)
+dataset_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
+  -d "$(jq -n --arg c "$class_id" '{name:"Дім", classIds:[$c]}')" | jq -r .id)
+# Lower-case search must find "Дім"; the Cyrillic query has to be URL-encoded.
+listed=$(curl -sfG "$WEB/api/catalog/datasets" --data-urlencode "search=дім" -H "Authorization: Bearer $access" | jq -r '.items[0].id')
+[[ $listed == "$dataset_id" ]] || { echo "dataset not listed (created $dataset_id, listed $listed)" >&2; exit 1; }
+
+echo "8. Traces of gateway, identity and catalog reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
 has_traces() {
-  for svc in gateway identity; do
+  for svc in gateway identity catalog; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }

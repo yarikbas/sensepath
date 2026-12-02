@@ -2,6 +2,8 @@
 {{- /*
 Passwords are generated on first install and reused on upgrades (lookup), so data stays reachable.
 Each service gets its own database, its own login and its own Secret "<service>-db".
+GSS encryption is off: we do not use Kerberos, and probing for it needs libgssapi, which the .NET
+runtime image does not ship (a missing library crashed pods while PostgreSQL was still starting).
 */ -}}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace "postgres-credentials" -}}
 {{- $passwords := dict -}}
@@ -30,10 +32,12 @@ metadata:
   name: postgres-init
 type: Opaque
 stringData:
+  # Idempotent: runs on every install and upgrade, so a service added later gets its database too.
   01-databases.sql: |
     {{- range $db := .Values.postgres.databases }}
-    CREATE ROLE "{{ $db }}" LOGIN PASSWORD '{{ index $passwords $db }}';
-    CREATE DATABASE "{{ $db }}" OWNER "{{ $db }}";
+    SELECT format('CREATE ROLE %I LOGIN', '{{ $db }}') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ $db }}')\gexec
+    ALTER ROLE "{{ $db }}" PASSWORD '{{ index $passwords $db }}';
+    SELECT format('CREATE DATABASE %I OWNER %I', '{{ $db }}', '{{ $db }}') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '{{ $db }}')\gexec
     {{- end }}
 {{- range $db := .Values.postgres.databases }}
 ---
@@ -43,7 +47,7 @@ metadata:
   name: {{ $db }}-db
 type: Opaque
 stringData:
-  ConnectionStrings__{{ $db | title }}Db: "Host=postgres;Port=5432;Database={{ $db }};Username={{ $db }};Password={{ index $passwords $db }}"
+  ConnectionStrings__{{ $db | title }}Db: "Host=postgres;Port=5432;Database={{ $db }};Username={{ $db }};Password={{ index $passwords $db }};GSS Encryption Mode=Disable"
 {{- end }}
 ---
 apiVersion: v1
@@ -88,10 +92,6 @@ spec:
             limits: { memory: 512Mi }
           volumeMounts:
             - { name: data, mountPath: /var/lib/postgresql/data }
-            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
-      volumes:
-        - name: init
-          secret: { secretName: postgres-init }
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -100,4 +100,33 @@ spec:
         resources:
           requests:
             storage: {{ .Values.postgres.storage }}
+---
+# Creates missing databases and logins. A new name per release revision makes it run on every upgrade;
+# services that start before it finishes just restart until their database exists.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-setup-{{ .Release.Revision }}
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: setup
+          image: {{ .Values.postgres.image }}
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-credentials, key: postgres }
+          command: ["sh", "-c"]
+          args:
+            - until pg_isready -h postgres -U postgres; do sleep 2; done;
+              psql -h postgres -U postgres -v ON_ERROR_STOP=1 -f /sql/01-databases.sql
+          volumeMounts:
+            - { name: sql, mountPath: /sql, readOnly: true }
+      volumes:
+        - name: sql
+          secret: { secretName: postgres-init }
 {{- end }}

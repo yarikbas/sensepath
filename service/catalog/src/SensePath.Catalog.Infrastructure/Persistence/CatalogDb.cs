@@ -1,0 +1,47 @@
+using Microsoft.EntityFrameworkCore;
+using SensePath.Catalog.Domain;
+
+namespace SensePath.Catalog.Infrastructure.Persistence;
+
+public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(options)
+{
+    /// <summary>ICU collation: Ukrainian alphabetical order and case-insensitive search for names.</summary>
+    public const string UkrainianCollation = "uk-x-icu";
+
+    public DbSet<ObjectClass> Classes => Set<ObjectClass>();
+
+    public DbSet<Dataset> Datasets => Set<Dataset>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ObjectClass>(c =>
+        {
+            c.ToTable("object_classes");
+            c.HasKey(x => x.Id);
+            c.Property(x => x.Key).HasMaxLength(50);
+            c.Property(x => x.Name).HasMaxLength(ObjectClass.MaxNameLength).UseCollation(UkrainianCollation);
+            c.Ignore(x => x.IsLibrary);
+            c.HasIndex(x => new { x.OwnerId, x.Key }).IsUnique().AreNullsDistinct(false);
+        });
+
+        modelBuilder.Entity<Dataset>(d =>
+        {
+            d.ToTable("datasets");
+            d.HasKey(x => x.Id);
+            d.Property(x => x.Name).HasMaxLength(Dataset.MaxNameLength).UseCollation(UkrainianCollation);
+            d.Property(x => x.Description).HasMaxLength(Dataset.MaxDescriptionLength);
+            d.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            d.Ignore(x => x.ClassIds);
+            d.HasMany(x => x.Classes).WithOne().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
+            d.Navigation(x => x.Classes).HasField("_classes").UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+            d.HasIndex(x => new { x.OwnerId, x.UpdatedAt });
+        });
+
+        modelBuilder.Entity<DatasetClass>(dc =>
+        {
+            dc.ToTable("dataset_classes");
+            dc.HasKey(x => new { x.DatasetId, x.ClassId });
+            dc.HasOne<ObjectClass>().WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+}

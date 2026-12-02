@@ -75,7 +75,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 ## 7. Data & storage
 
 - PostgreSQL 17, one database per service (EF Core migrations in C#, Alembic not needed — Python services are stateless).
-- Blob: `IBlobStorage` — MinIO locally, Azure Blob Storage in the cloud.
+- Blob: `IBlobStorage` — S3 adapter first, SeaweedFS (S3 API) locally; Azure Blob Storage adapter for the cloud (decision 2026-12-02, MinIO stopped publishing community images).
 - Redis protocol (Valkey locally): caching, rate limiting, pairing codes TTL.
 - Kafka: single-node KRaft broker locally (ADR-0008); in Azure Strimzi or Event Hubs (Kafka protocol), chosen by budget.
 
@@ -104,7 +104,7 @@ OpenTelemetry SDKs in every service → OTel Collector → Prometheus (metrics),
 ## 11. Engineering conventions
 
 - **Language:** all code, comments, docs, commits in English; UI in Ukrainian (i18n-ready).
-- **TDD:** red → green → refactor. Unit tests first; integration tests with Testcontainers (real PostgreSQL, Kafka, MinIO); Playwright end-to-end for key flows; Protobuf contract checks.
+- **TDD:** red → green → refactor. Unit tests first; integration tests with Testcontainers (real PostgreSQL, Kafka, SeaweedFS); Playwright end-to-end for key flows; Protobuf contract checks.
   - C#: xUnit + Shouldly (FluentAssertions v8 is commercial) + NSubstitute; Python: pytest; Rust: `cargo test`; Angular: Jest/Vitest + Testing Library.
 - **Internal structure of C# services:** Clean Architecture — `Domain`, `Application`, `Infrastructure`, `Api` projects; ports/adapters.
 - **Repo:** monorepo, each service self-contained (own build, Dockerfile, tests, Helm sub-chart) so it can be split into its own repo later.

@@ -1,0 +1,70 @@
+using Microsoft.EntityFrameworkCore;
+using SensePath.Catalog.Application;
+using SensePath.Catalog.Domain;
+
+namespace SensePath.Catalog.Infrastructure.Persistence;
+
+internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
+{
+    public async Task<IReadOnlyList<ObjectClass>> VisibleClassesAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.Classes.Where(c => c.OwnerId == null || c.OwnerId == userId).OrderBy(c => c.Name).ToListAsync(cancellationToken);
+
+    public Task<bool> ClassKeyTakenAsync(string key, Guid? ownerId, CancellationToken cancellationToken) =>
+        db.Classes.AnyAsync(c => c.Key == key && (c.OwnerId == null || c.OwnerId == ownerId), cancellationToken);
+
+    public Task<ObjectClass?> FindClassAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Classes.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<ObjectClass>> FindClassesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Classes.Where(c => ids.Contains(c.Id)).ToListAsync(cancellationToken);
+
+    public Task<bool> ClassInUseAsync(Guid classId, CancellationToken cancellationToken) =>
+        db.Set<DatasetClass>().AnyAsync(dc => dc.ClassId == classId, cancellationToken);
+
+    public Task<Dataset?> FindDatasetAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Datasets.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+
+    public async Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, DatasetQuery query, CancellationToken cancellationToken)
+    {
+        var datasets = db.Datasets.Where(d => d.OwnerId == ownerId);
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = $"%{EscapeLike(query.Search.Trim())}%";
+            datasets = datasets.Where(d => EF.Functions.ILike(d.Name, pattern, "\\"));
+        }
+
+        if (query.Status is { } status)
+        {
+            datasets = datasets.Where(d => d.Status == status);
+        }
+
+        var total = await datasets.CountAsync(cancellationToken);
+        var sorted = query.Sort switch
+        {
+            DatasetSort.NameAsc => datasets.OrderBy(d => d.Name),
+            DatasetSort.NameDesc => datasets.OrderByDescending(d => d.Name),
+            DatasetSort.CreatedAsc => datasets.OrderBy(d => d.CreatedAt),
+            DatasetSort.CreatedDesc => datasets.OrderByDescending(d => d.CreatedAt),
+            DatasetSort.UpdatedAsc => datasets.OrderBy(d => d.UpdatedAt),
+            _ => datasets.OrderByDescending(d => d.UpdatedAt),
+        };
+        var items = await sorted.ThenBy(d => d.Id)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync(cancellationToken);
+        return new Page<Dataset>(items, total);
+    }
+
+    public void Add(ObjectClass objectClass) => db.Classes.Add(objectClass);
+
+    public void Remove(ObjectClass objectClass) => db.Classes.Remove(objectClass);
+
+    public void Add(Dataset dataset) => db.Datasets.Add(dataset);
+
+    public void Remove(Dataset dataset) => db.Datasets.Remove(dataset);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
+    private static string EscapeLike(string text) =>
+        text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+}

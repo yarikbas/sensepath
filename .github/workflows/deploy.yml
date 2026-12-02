@@ -9,6 +9,7 @@ on:
       - "service/deploy/**"
       - "service/*/chart/**"
       - "service/identity/src/**"
+      - "service/catalog/src/**"
       - "service/building-blocks/dotnet/src/**"
       - "service/contracts/proto/**"
       - "service/gateway/src/**"
