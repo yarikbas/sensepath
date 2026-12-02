@@ -22,6 +22,7 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapClassEndpoints();
 app.MapDatasetEndpoints();
+app.MapImageEndpoints();
 app.MapHealthEndpoints();
 
 await app.RunAsync();

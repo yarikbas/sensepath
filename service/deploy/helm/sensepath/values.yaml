@@ -20,6 +20,9 @@ catalog:
   image:
     repository: sensepath-catalog
     tag: dev
+  env:
+    # Signed photo links point at the web origin; its nginx forwards /catalog-images/ to SeaweedFS.
+    Storage__PublicUrl: http://localhost:8080
 
 gateway:
   image:
@@ -54,6 +57,11 @@ kafka:
   enabled: true
   image: apache/kafka:4.3.2
   storage: 2Gi
+
+seaweedfs:
+  enabled: true
+  image: chrislusf/seaweedfs:4.54
+  storage: 5Gi
 
 mailpit:
   enabled: true

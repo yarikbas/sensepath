@@ -14,3 +14,4 @@ resources:
   limits: { memory: 64Mi }
 env:
   GATEWAY_URL: http://gateway:8080
+  STORAGE_URL: http://seaweedfs:8333

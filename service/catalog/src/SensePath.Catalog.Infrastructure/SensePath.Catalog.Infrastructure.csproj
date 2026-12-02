@@ -2,8 +2,13 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="AWSSDK.S3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SensePath.Catalog.Application\SensePath.Catalog.Application.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.Messaging\SensePath.Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SensePath.Catalog.IntegrationTests" />
   </ItemGroup>
 </Project>

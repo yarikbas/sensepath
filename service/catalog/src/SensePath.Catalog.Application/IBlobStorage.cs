@@ -1,0 +1,29 @@
+namespace SensePath.Catalog.Application;
+
+/// <summary>Facts about a stored object.</summary>
+public sealed record BlobInfo(long SizeBytes, string? ContentType);
+
+/// <summary>
+/// Port to blob storage (S3 adapter for SeaweedFS locally; Azure Blob adapter later). Files never
+/// pass through the services: clients upload and download with short-lived signed links.
+/// </summary>
+public interface IBlobStorage
+{
+    /// <summary>A link that lets the holder PUT exactly one object with this content type until it expires.</summary>
+    Uri CreateUploadUrl(string key, string contentType, TimeSpan lifetime);
+
+    /// <summary>A link that lets the holder GET the object until it expires.</summary>
+    Uri CreateDownloadUrl(string key, TimeSpan lifetime);
+
+    /// <summary><c>null</c> when nothing is stored under <paramref name="key"/>.</summary>
+    Task<BlobInfo?> GetInfoAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Deleting a missing object is not an error.</summary>
+    Task DeleteAsync(string key, CancellationToken cancellationToken);
+}
+
+/// <summary>Port for the events catalog publishes (outbox adapter in Infrastructure).</summary>
+public interface ICatalogEvents
+{
+    void ImageUploaded(Domain.DatasetImage image);
+}

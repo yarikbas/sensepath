@@ -62,7 +62,16 @@ dataset_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
 listed=$(curl -sfG "$WEB/api/catalog/datasets" --data-urlencode "search=дім" -H "Authorization: Bearer $access" | jq -r '.items[0].id')
 [[ $listed == "$dataset_id" ]] || { echo "dataset not listed (created $dataset_id, listed $listed)" >&2; exit 1; }
 
-echo "8. Traces of gateway, identity and catalog reach Tempo"
+echo "8. Upload a photo with a signed link through the web origin and read it back"
+printf 'smoke-photo' > /tmp/smoke.png
+upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" -d '{"contentType":"image/png","fileName":"smoke.png"}')
+image_id=$(jq -r .id <<<"$upload")
+curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/png' --data-binary @/tmp/smoke.png -o /dev/null
+curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images/$image_id/complete" -H "Authorization: Bearer $access" -o /dev/null
+download=$(curl -sf "$WEB/api/catalog/datasets/$dataset_id/images" -H "Authorization: Bearer $access" | jq -r '.[0].downloadUrl')
+[[ $(curl -sf "$download") == smoke-photo ]] || { echo "downloaded photo differs" >&2; exit 1; }
+
+echo "9. Traces of gateway, identity and catalog reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT

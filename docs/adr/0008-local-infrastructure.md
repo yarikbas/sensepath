@@ -14,7 +14,7 @@ The local stack must start with one command on a Windows laptop (Docker Desktop 
   - `grafana/otel-lgtm`: OTel Collector + Prometheus + Loki + Tempo + Grafana in one container.
 - Every service has its own chart `service/<name>/chart`, built on the library chart `sensepath-lib` (Deployment + Service + probes + OTLP settings).
 - The web pod's nginx proxies `/api` to the gateway: one origin, no CORS, one published port. The gateway trusts `X-Forwarded-For` only from the pod network.
-- Object storage is added in M2 together with its first user (`catalog`), behind `IBlobStorage`.
+- Object storage: SeaweedFS (S3 API, `chrislusf/seaweedfs`), added in M2 with its first user `catalog`, behind `IBlobStorage`. Browsers reach it through the web origin: nginx forwards `/catalog-images/` unchanged (path and Host are part of the S3 signature).
 - Tilt uses `helm upgrade --install` (`helm_resource`), not `helm template`, so generated secrets survive redeploys.
 - CI runs the whole stack on kind and executes `service/deploy/smoke-test.sh`.
 
