@@ -41,6 +41,8 @@ public sealed class TestDb(DbContextOptions<TestDb> options, string schema) : Db
     {
         modelBuilder.HasDefaultSchema(schema);
         modelBuilder.AddOutbox();
+        modelBuilder.AddInbox();
+        modelBuilder.Entity<Note>().ToTable("notes");
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
@@ -52,6 +54,14 @@ public sealed class TestDb(DbContextOptions<TestDb> options, string schema) : Db
     {
         public object Create(DbContext context, bool designTime) => (((TestDb)context).Schema, designTime);
     }
+}
+
+/// <summary>Business data a test handler writes, to prove it commits together with the inbox row.</summary>
+public sealed class Note
+{
+    public Guid Id { get; set; }
+
+    public string Text { get; set; } = string.Empty;
 }
 
 /// <summary>Publisher that records messages and can be told to fail.</summary>

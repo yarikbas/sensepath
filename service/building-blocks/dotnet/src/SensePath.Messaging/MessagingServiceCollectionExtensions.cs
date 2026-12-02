@@ -22,4 +22,33 @@ public static class MessagingServiceCollectionExtensions
         services.AddHostedService<OutboxRelayService<TDb>>();
         return services;
     }
+
+    /// <summary>
+    /// Idempotent Kafka consumer for <typeparamref name="TDb"/> (which must call <c>modelBuilder.AddInbox()</c>).
+    /// Configuration sections: <c>Inbox</c>, <c>Kafka</c>. Register handlers on the returned builder.
+    /// </summary>
+    public static EventInboxBuilder AddEventInbox<TDb>(this IServiceCollection services, IConfiguration configuration)
+        where TDb : DbContext
+    {
+        services.Configure<InboxOptions>(configuration.GetSection(InboxOptions.SectionName));
+        services.Configure<KafkaOptions>(configuration.GetSection(KafkaOptions.SectionName));
+        services.TryAddSingleton(TimeProvider.System);
+        var registry = new EventHandlerRegistry();
+        services.AddSingleton(registry);
+        services.AddHostedService<KafkaEventConsumer<TDb>>();
+        return new EventInboxBuilder(services, registry);
+    }
+}
+
+public sealed class EventInboxBuilder(IServiceCollection services, EventHandlerRegistry registry)
+{
+    /// <summary>Handle <typeparamref name="TEvent"/> with <typeparamref name="THandler"/> (scoped).</summary>
+    public EventInboxBuilder Handle<TEvent, THandler>()
+        where TEvent : class, Google.Protobuf.IMessage<TEvent>, new()
+        where THandler : class, IHandleEvent<TEvent>
+    {
+        services.AddScoped<IHandleEvent<TEvent>, THandler>();
+        registry.Add<TEvent>();
+        return this;
+    }
 }
