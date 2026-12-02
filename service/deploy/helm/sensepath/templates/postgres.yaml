@@ -2,6 +2,8 @@
 {{- /*
 Passwords are generated on first install and reused on upgrades (lookup), so data stays reachable.
 Each service gets its own database, its own login and its own Secret "<service>-db".
+GSS encryption is off: we do not use Kerberos, and probing for it needs libgssapi, which the .NET
+runtime image does not ship (a missing library crashed pods while PostgreSQL was still starting).
 */ -}}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace "postgres-credentials" -}}
 {{- $passwords := dict -}}
@@ -45,7 +47,7 @@ metadata:
   name: {{ $db }}-db
 type: Opaque
 stringData:
-  ConnectionStrings__{{ $db | title }}Db: "Host=postgres;Port=5432;Database={{ $db }};Username={{ $db }};Password={{ index $passwords $db }}"
+  ConnectionStrings__{{ $db | title }}Db: "Host=postgres;Port=5432;Database={{ $db }};Username={{ $db }};Password={{ index $passwords $db }};GSS Encryption Mode=Disable"
 {{- end }}
 ---
 apiVersion: v1

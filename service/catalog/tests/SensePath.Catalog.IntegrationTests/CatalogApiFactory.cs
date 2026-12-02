@@ -32,7 +32,19 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     public async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
-        _ = Server; // start the host so migrations run once
+
+        // Migrations run in the background; wait until the service reports ready.
+        using var client = CreateClient();
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        while (!(await client.GetAsync("/health/ready")).IsSuccessStatusCode)
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("catalog did not become ready");
+            }
+
+            await Task.Delay(200);
+        }
     }
 
     public override async ValueTask DisposeAsync()

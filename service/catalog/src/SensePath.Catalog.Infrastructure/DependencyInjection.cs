@@ -17,7 +17,9 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ICatalogStore, CatalogStore>();
         services.AddScoped<CatalogService>();
+        services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
+        services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
         return services;
     }
 }

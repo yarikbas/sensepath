@@ -18,6 +18,9 @@ retry() { # retry <seconds> <command...>
   done
 }
 
+echo "0. All services are rolled out and ready"
+kubectl -n "$NAMESPACE" rollout status deployment --timeout=5m
+
 echo "1. Web app answers"
 retry 120 curl -sf -o /dev/null "$WEB/"
 
