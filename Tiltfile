@@ -4,13 +4,14 @@ load('ext://helm_resource', 'helm_resource')
 
 allow_k8s_contexts('kind-sensepath')
 
-SERVICES = ['identity', 'gateway', 'web']
+SERVICES = ['identity', 'catalog', 'gateway', 'web']
 
 IGNORE = ['**/bin', '**/obj', '**/node_modules', '**/dist', '**/.angular', '**/chart']
 
-# identity also needs the shared building blocks and the Protobuf contracts.
-docker_build('sensepath-identity', 'service', dockerfile='service/identity/Dockerfile',
-             only=['identity', 'building-blocks', 'contracts'], ignore=IGNORE)
+# identity and catalog also need the shared building blocks and the Protobuf contracts.
+for svc in ['identity', 'catalog']:
+    docker_build('sensepath-' + svc, 'service', dockerfile='service/%s/Dockerfile' % svc,
+                 only=[svc, 'building-blocks', 'contracts'], ignore=IGNORE)
 docker_build('sensepath-gateway', 'service/gateway', ignore=IGNORE)
 docker_build('sensepath-web', 'service/web', ignore=IGNORE)
 
@@ -30,7 +31,7 @@ helm_resource(
     flags=['--create-namespace'],
     image_deps=['sensepath-' + s for s in SERVICES],
     image_keys=[('%s.image.repository' % s, '%s.image.tag' % s) for s in SERVICES],
-    deps=['service/deploy/helm', 'service/identity/chart', 'service/gateway/chart', 'service/web/chart'],
+    deps=['service/deploy/helm'] + ['service/%s/chart' % s for s in SERVICES],
     resource_deps=['chart-deps'],
     labels=['sensepath'],
 )

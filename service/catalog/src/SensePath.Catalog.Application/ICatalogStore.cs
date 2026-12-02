@@ -1,0 +1,53 @@
+using SensePath.Catalog.Domain;
+
+namespace SensePath.Catalog.Application;
+
+public enum DatasetSort
+{
+    UpdatedDesc,
+    UpdatedAsc,
+    NameAsc,
+    NameDesc,
+    CreatedDesc,
+    CreatedAsc,
+}
+
+public sealed record DatasetQuery(string? Search, DatasetStatus? Status, DatasetSort Sort, int Page, int PageSize)
+{
+    public const int MaxPageSize = 100;
+}
+
+public sealed record Page<T>(IReadOnlyList<T> Items, int Total);
+
+/// <summary>Port to the catalog's own database (EF Core adapter in Infrastructure).</summary>
+public interface ICatalogStore
+{
+    /// <summary>Library classes plus the user's own classes, ordered by name.</summary>
+    Task<IReadOnlyList<ObjectClass>> VisibleClassesAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Is <paramref name="key"/> already used by a library class or, for a personal class, by one of
+    /// the owner's classes? Model labels must be unique among the classes a user can pick.
+    /// </summary>
+    Task<bool> ClassKeyTakenAsync(string key, Guid? ownerId, CancellationToken cancellationToken);
+
+    Task<ObjectClass?> FindClassAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ObjectClass>> FindClassesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    Task<bool> ClassInUseAsync(Guid classId, CancellationToken cancellationToken);
+
+    Task<Dataset?> FindDatasetAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, DatasetQuery query, CancellationToken cancellationToken);
+
+    void Add(ObjectClass objectClass);
+
+    void Remove(ObjectClass objectClass);
+
+    void Add(Dataset dataset);
+
+    void Remove(Dataset dataset);
+
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+}

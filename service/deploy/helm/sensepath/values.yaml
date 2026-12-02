@@ -16,6 +16,11 @@ identity:
     Kafka__BootstrapServers: kafka:9092
     Kafka__ClientId: identity
 
+catalog:
+  image:
+    repository: sensepath-catalog
+    tag: dev
+
 gateway:
   image:
     repository: sensepath-gateway
@@ -39,6 +44,7 @@ postgres:
   # One database and one login per service; services never share a database.
   databases:
     - identity
+    - catalog
 
 valkey:
   enabled: true
