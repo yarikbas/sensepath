@@ -58,7 +58,8 @@ auth=(-H "Authorization: Bearer $access" -H 'Content-Type: application/json')
 class_id=$(curl -sf -X POST "$WEB/api/catalog/classes" "${auth[@]}" -d '{"key":"keys","name":"Ключі"}' | jq -r .id)
 dataset_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
   -d "$(jq -n --arg c "$class_id" '{name:"Дім", classIds:[$c]}')" | jq -r .id)
-listed=$(curl -sf "$WEB/api/catalog/datasets?search=дім" -H "Authorization: Bearer $access" | jq -r '.items[0].id')
+# Lower-case search must find "Дім"; the Cyrillic query has to be URL-encoded.
+listed=$(curl -sfG "$WEB/api/catalog/datasets" --data-urlencode "search=дім" -H "Authorization: Bearer $access" | jq -r '.items[0].id')
 [[ $listed == "$dataset_id" ]] || { echo "dataset not listed (created $dataset_id, listed $listed)" >&2; exit 1; }
 
 echo "8. Traces of gateway, identity and catalog reach Tempo"
