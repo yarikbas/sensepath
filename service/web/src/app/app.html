@@ -14,6 +14,9 @@
       {{ 'nav.home' | transloco }}
     </a>
     @if (auth.isAuthenticated()) {
+      <a mat-button routerLink="/datasets" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.datasets' | transloco
+      }}</a>
       <a mat-button routerLink="/profile" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.profile' | transloco
       }}</a>

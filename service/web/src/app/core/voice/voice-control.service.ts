@@ -8,11 +8,12 @@ import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { VoiceCommandMatcher } from './voice-command-matcher';
 
 export type VoiceCommandId =
-  'home' | 'profile' | 'login' | 'register' | 'help' | 'readPage' | 'logout' | 'stop';
+  'home' | 'profile' | 'datasets' | 'login' | 'register' | 'help' | 'readPage' | 'logout' | 'stop';
 
 const PAGES: Partial<Record<VoiceCommandId, string>> = {
   home: '/',
   profile: '/profile',
+  datasets: '/datasets',
   login: '/login',
   register: '/register',
 };

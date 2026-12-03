@@ -32,6 +32,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/profile/profile.page').then((m) => m.ProfilePage),
   },
   {
+    path: 'datasets',
+    title: 'pages.datasets',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/datasets/datasets.page').then((m) => m.DatasetsPage),
+  },
+  {
     path: '**',
     title: 'pages.notFound',
     loadComponent: () => import('./pages/not-found/not-found.page').then((m) => m.NotFoundPage),
