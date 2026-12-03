@@ -1,0 +1,131 @@
+<p>
+  <a routerLink="/datasets">{{ 'dataset.back' | transloco }}</a>
+</p>
+
+@if (loadError(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (dataset(); as d) {
+  <div class="header">
+    <h1>{{ d.name }}</h1>
+    @if (editable()) {
+      <a mat-stroked-button class="edit" [routerLink]="['/datasets', d.id, 'edit']">
+        {{ 'dataset.edit' | transloco }}
+      </a>
+    }
+  </div>
+
+  <dl class="details">
+    <dt>{{ 'dataset.status' | transloco }}</dt>
+    <dd>{{ 'datasetStatus.' + d.status | transloco }}</dd>
+    @if (d.description) {
+      <dt>{{ 'dataset.description' | transloco }}</dt>
+      <dd>{{ d.description }}</dd>
+    }
+    <dt>{{ 'dataset.updated' | transloco }}</dt>
+    <dd>{{ d.updatedAt | localDate }}</dd>
+  </dl>
+
+  @if (!editable()) {
+    <p class="locked">{{ 'dataset.locked' | transloco }}</p>
+  }
+
+  <h2>{{ 'dataset.classes' | transloco }}</h2>
+  @if (d.classes.length > 0) {
+    <ul class="classes">
+      @for (c of d.classes; track c.id) {
+        <li>{{ c.name }}</li>
+      }
+    </ul>
+  } @else {
+    <p>{{ 'dataset.noClasses' | transloco }}</p>
+  }
+
+  <h2>{{ 'dataset.photos' | transloco: { count: images().length } }}</h2>
+
+  @if (editable()) {
+    <div class="upload">
+      <button
+        mat-flat-button
+        type="button"
+        aria-describedby="photo-hint"
+        [disabled]="uploading()"
+        (click)="fileInput.click()"
+      >
+        <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
+        {{ 'dataset.upload' | transloco }}
+      </button>
+      <!-- The real picker stays out of the tab order; the button above opens it. -->
+      <input
+        #fileInput
+        class="visually-hidden"
+        type="file"
+        multiple
+        tabindex="-1"
+        aria-hidden="true"
+        [accept]="accept"
+        (change)="upload($event)"
+      />
+      <span id="photo-hint" class="hint">{{ 'dataset.uploadHint' | transloco }}</span>
+    </div>
+  }
+
+  <p role="status" class="upload-status">
+    @if (status(); as s) {
+      {{ s.key | transloco: s.params }}
+    }
+  </p>
+  @if (problems().length > 0) {
+    <ul role="alert" class="error">
+      @for (p of problems(); track $index) {
+        <li>{{ p }}</li>
+      }
+    </ul>
+  }
+
+  @if (images().length > 0) {
+    <ul class="photos">
+      @for (image of images(); track image.id) {
+        <li>
+          @if (image.downloadUrl) {
+            <img
+              [src]="image.downloadUrl"
+              [alt]="'dataset.photoAlt' | transloco: { name: photoName(image) }"
+              loading="lazy"
+            />
+          }
+          @if (editable()) {
+            <button
+              mat-icon-button
+              type="button"
+              class="delete-photo"
+              [attr.aria-label]="'dataset.deletePhoto' | transloco: { name: photoName(image) }"
+              (click)="deletePhoto(image)"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <p>{{ 'dataset.noPhotos' | transloco }}</p>
+  }
+
+  <section class="danger">
+    @if (confirmingDelete()) {
+      <p>{{ 'dataset.confirmDelete' | transloco: { name: d.name } }}</p>
+      <button mat-flat-button type="button" class="confirm-delete" (click)="deleteDataset()">
+        {{ 'dataset.confirm' | transloco }}
+      </button>
+      <button mat-button type="button" (click)="confirmingDelete.set(false)">
+        {{ 'common.cancel' | transloco }}
+      </button>
+    } @else {
+      <button mat-stroked-button type="button" class="delete" (click)="confirmingDelete.set(true)">
+        {{ 'dataset.delete' | transloco }}
+      </button>
+    }
+  </section>
+}
