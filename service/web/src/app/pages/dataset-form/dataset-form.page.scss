@@ -1,0 +1,39 @@
+form {
+  max-width: 40rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+fieldset {
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  padding: 0.5rem 1rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+
+.new-class {
+  align-items: baseline;
+}
+
+.class-error,
+.form-error {
+  color: var(--mat-sys-error);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  gap: 1rem;
+
+  button {
+    min-height: 48px;
+  }
+}

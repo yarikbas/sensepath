@@ -38,6 +38,20 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/datasets/datasets.page').then((m) => m.DatasetsPage),
   },
   {
+    path: 'datasets/new',
+    title: 'pages.datasetNew',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/dataset-form/dataset-form.page').then((m) => m.DatasetFormPage),
+  },
+  {
+    path: 'datasets/:id/edit',
+    title: 'pages.datasetEdit',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/dataset-form/dataset-form.page').then((m) => m.DatasetFormPage),
+  },
+  {
     path: '**',
     title: 'pages.notFound',
     loadComponent: () => import('./pages/not-found/not-found.page').then((m) => m.NotFoundPage),

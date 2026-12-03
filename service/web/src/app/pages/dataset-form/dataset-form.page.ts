@@ -1,0 +1,147 @@
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { CatalogApi } from '../../core/catalog/catalog-api';
+import { catalogErrorKey } from '../../core/catalog/catalog-errors';
+import { ObjectClass } from '../../core/catalog/catalog.models';
+import { focusFirstInvalid } from '../form-utils';
+
+export const MAX_NAME = 100;
+export const MAX_DESCRIPTION = 1000;
+
+/** Create a dataset (`/datasets/new`) or edit a draft (`/datasets/:id/edit`). */
+@Component({
+  selector: 'app-dataset-form-page',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatInputModule,
+    TranslocoPipe,
+  ],
+  templateUrl: './dataset-form.page.html',
+  styleUrl: './dataset-form.page.scss',
+})
+export class DatasetFormPage implements OnInit {
+  private readonly api = inject(CatalogApi);
+  private readonly router = inject(Router);
+  private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
+
+  /** Route parameter; empty for a new dataset. */
+  readonly id = input<string>();
+
+  protected readonly maxName = MAX_NAME;
+  protected readonly maxDescription = MAX_DESCRIPTION;
+
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    name: ['', [Validators.required, Validators.maxLength(MAX_NAME)]],
+    description: ['', Validators.maxLength(MAX_DESCRIPTION)],
+    newClass: inject(FormBuilder).nonNullable.group({ className: '', classKey: '' }),
+  });
+
+  protected readonly classes = signal<ObjectClass[]>([]);
+  protected readonly library = computed(() => this.classes().filter((c) => c.library));
+  protected readonly own = computed(() => this.classes().filter((c) => !c.library));
+  protected readonly selected = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly loaded = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly classMessage = signal<{ key: string; name?: string } | null>(null);
+  protected readonly classError = signal<string | null>(null);
+
+  async ngOnInit(): Promise<void> {
+    try {
+      const id = this.id();
+      const [classes, dataset] = await Promise.all([
+        this.api.listClasses(),
+        id ? this.api.getDataset(id) : Promise.resolve(null),
+      ]);
+      this.classes.set(classes);
+      if (dataset) {
+        this.form.patchValue({ name: dataset.name, description: dataset.description ?? '' });
+        this.selected.set(new Set(dataset.classes.map((c) => c.id)));
+      }
+    } catch (e) {
+      this.error.set(catalogErrorKey(e));
+    } finally {
+      this.loaded.set(true);
+    }
+  }
+
+  protected toggle(classId: string, checked: boolean): void {
+    const next = new Set(this.selected());
+    if (checked) {
+      next.add(classId);
+    } else {
+      next.delete(classId);
+    }
+    this.selected.set(next);
+  }
+
+  protected async addClass(event?: Event): Promise<void> {
+    event?.preventDefault(); // Enter in these fields must not submit the whole dataset form
+    this.classMessage.set(null);
+    this.classError.set(null);
+    const { className, classKey } = this.form.controls.newClass.getRawValue();
+    const name = className.trim();
+    const key = classKey.trim().toLowerCase();
+    if (!name || !key) {
+      this.classError.set('datasetForm.required');
+      return;
+    }
+    try {
+      const created = await this.api.createClass({ key, name });
+      this.classes.update((all) => [...all, created]);
+      this.toggle(created.id, true);
+      this.form.controls.newClass.reset();
+      this.classMessage.set({ key: 'datasetForm.classAdded', name: created.name });
+    } catch (e) {
+      this.classError.set(catalogErrorKey(e));
+    }
+  }
+
+  protected async submit(): Promise<void> {
+    this.error.set(null);
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      focusFirstInvalid(this.formRef().nativeElement);
+      return;
+    }
+    const { name, description } = this.form.getRawValue();
+    // Keep the order the classes are shown in, so the request does not depend on click order.
+    const classIds = this.classes()
+      .map((c) => c.id)
+      .filter((id) => this.selected().has(id));
+    const body = { name: name.trim(), description: description.trim() || null, classIds };
+
+    this.busy.set(true);
+    try {
+      const id = this.id();
+      const saved = id
+        ? await this.api.updateDataset(id, body)
+        : await this.api.createDataset(body);
+      await this.router.navigate(['/datasets', saved.id]);
+    } catch (e) {
+      this.error.set(catalogErrorKey(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
