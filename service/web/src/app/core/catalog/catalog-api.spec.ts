@@ -1,0 +1,124 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { CatalogApi } from './catalog-api';
+import { DatasetPage, ImageItem, UploadTicket } from './catalog.models';
+import { nextRequest } from '../../../testing/http';
+
+describe('CatalogApi', () => {
+  let api: CatalogApi;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(CatalogApi);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('lists datasets and sends only the filters that are set', async () => {
+    const page: DatasetPage = { items: [], total: 0, page: 2, pageSize: 10 };
+    const result = api.listDatasets({ search: 'дім', sort: '-name', page: 2, pageSize: 10 });
+
+    const req = http.expectOne((r) => r.url === '/api/catalog/datasets');
+    expect(req.request.params.get('search')).toBe('дім');
+    expect(req.request.params.get('sort')).toBe('-name');
+    expect(req.request.params.get('page')).toBe('2');
+    expect(req.request.params.get('pageSize')).toBe('10');
+    expect(req.request.params.has('status')).toBe(false);
+    req.flush(page);
+
+    expect(await result).toEqual(page);
+  });
+
+  it('creates, updates and deletes a dataset', async () => {
+    const body = { name: 'Кухня', description: null, classIds: ['c1'] };
+
+    const created = api.createDataset(body);
+    const post = http.expectOne('/api/catalog/datasets');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual(body);
+    post.flush({ id: 'd1' });
+    expect((await created).id).toBe('d1');
+
+    const updated = api.updateDataset('d1', body);
+    const put = http.expectOne('/api/catalog/datasets/d1');
+    expect(put.request.method).toBe('PUT');
+    put.flush({ id: 'd1' });
+    await updated;
+
+    const deleted = api.deleteDataset('d1');
+    const del = http.expectOne('/api/catalog/datasets/d1');
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null);
+    await deleted;
+  });
+
+  it('lists and creates object classes', async () => {
+    const list = api.listClasses();
+    http
+      .expectOne('/api/catalog/classes')
+      .flush([{ id: 'c1', key: 'cup', name: 'Чашка', library: true }]);
+    expect((await list)[0].name).toBe('Чашка');
+
+    const created = api.createClass({ key: 'my-keys', name: 'Мої ключі' });
+    const post = http.expectOne('/api/catalog/classes');
+    expect(post.request.body).toEqual({ key: 'my-keys', name: 'Мої ключі' });
+    post.flush({ id: 'c2', key: 'my-keys', name: 'Мої ключі', library: false });
+    expect((await created).id).toBe('c2');
+  });
+
+  it('uploads a photo: asks for a link, puts the file there without our token, then completes', async () => {
+    const file = new File(['abc'], 'чашка.jpg', { type: 'image/jpeg' });
+    const ticket: UploadTicket = {
+      id: 'i1',
+      uploadUrl: 'http://localhost:8080/catalog-images/datasets/d1/i1?X-Amz-Signature=x',
+      contentType: 'image/jpeg',
+      expiresAt: '2030-01-01T00:00:00Z',
+      maxSizeBytes: 15 * 1024 * 1024,
+    };
+    const image: ImageItem = {
+      id: 'i1',
+      fileName: 'чашка.jpg',
+      contentType: 'image/jpeg',
+      sizeBytes: 3,
+      status: 'Uploaded',
+      downloadUrl: null,
+      createdAt: '2030-01-01T00:00:00Z',
+    };
+
+    const result = api.uploadImage('d1', file);
+
+    const start = await nextRequest(http, '/api/catalog/datasets/d1/images');
+    expect(start.request.method).toBe('POST');
+    expect(start.request.body).toEqual({ contentType: 'image/jpeg', fileName: 'чашка.jpg' });
+    start.flush(ticket);
+
+    const put = await nextRequest(http, ticket.uploadUrl);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toBe(file);
+    expect(put.request.headers.get('Content-Type')).toBe('image/jpeg');
+    put.flush(null);
+
+    const complete = await nextRequest(http, '/api/catalog/datasets/d1/images/i1/complete');
+    expect(complete.request.method).toBe('POST');
+    complete.flush(image);
+
+    expect(await result).toEqual(image);
+  });
+
+  it('lists and deletes photos of a dataset', async () => {
+    const list = api.listImages('d1');
+    http.expectOne('/api/catalog/datasets/d1/images').flush([]);
+    expect(await list).toEqual([]);
+
+    const deleted = api.deleteImage('d1', 'i1');
+    const del = http.expectOne('/api/catalog/datasets/d1/images/i1');
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null);
+    await deleted;
+  });
+});
