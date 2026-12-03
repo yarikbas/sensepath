@@ -1,0 +1,113 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { DatasetsPage } from './dataset-list.page';
+import { CatalogApi } from '../../core/catalog/catalog-api';
+import { DatasetPage } from '../../core/catalog/catalog.models';
+import { translocoTesting } from '../../../testing/i18n';
+
+const twoDatasets: DatasetPage = {
+  items: [
+    { id: 'd1', name: 'Кухня', status: 'Draft', classCount: 3, updatedAt: '2026-12-01T10:00:00Z' },
+    { id: 'd2', name: 'Гроші', status: 'Ready', classCount: 7, updatedAt: '2026-11-30T10:00:00Z' },
+  ],
+  total: 2,
+  page: 1,
+  pageSize: 20,
+};
+
+describe('DatasetsPage', () => {
+  const api = { listDatasets: vi.fn() };
+
+  async function setup(
+    query: Record<string, string> = {},
+    result: Promise<DatasetPage> = Promise.resolve(twoDatasets),
+  ) {
+    api.listDatasets.mockReset().mockReturnValue(result);
+    await TestBed.configureTestingModule({
+      imports: [DatasetsPage, translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: CatalogApi, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
+        },
+      ],
+    }).compileComponents();
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(DatasetsPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement, router };
+  }
+
+  it('shows the newest datasets first with translated statuses and a spoken summary', async () => {
+    const { el } = await setup();
+    expect(api.listDatasets).toHaveBeenCalledWith({ sort: '-updatedAt', page: 1, pageSize: 20 });
+    const rows = el.querySelectorAll('tr.dataset-row');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Кухня');
+    expect(rows[0].textContent).toContain('Чернетка');
+    expect(rows[1].textContent).toContain('Готовий');
+    expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/datasets/d1');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Знайдено датасетів: 2');
+  });
+
+  it('restores search, filter, sorting and page from the address bar', async () => {
+    await setup({ search: 'кух', status: 'Ready', sort: 'name', page: '2' });
+    expect(api.listDatasets).toHaveBeenCalledWith({
+      search: 'кух',
+      status: 'Ready',
+      sort: 'name',
+      page: 2,
+      pageSize: 20,
+    });
+  });
+
+  it('searches from the first page and keeps the filters in the address bar', async () => {
+    const { fixture, el, router } = await setup({ page: '3' });
+    const input = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+    input.value = 'гроші';
+    input.dispatchEvent(new Event('input'));
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(api.listDatasets).toHaveBeenLastCalledWith({
+      search: 'гроші',
+      sort: '-updatedAt',
+      page: 1,
+      pageSize: 20,
+    });
+    expect(router.navigate).toHaveBeenLastCalledWith([], {
+      queryParams: { search: 'гроші', status: null, sort: null, page: null },
+      replaceUrl: true,
+    });
+  });
+
+  it('filters by status as soon as it is chosen', async () => {
+    const { fixture, el } = await setup();
+    const select = el.querySelector<HTMLSelectElement>('select')!;
+    select.value = 'InReview';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(api.listDatasets).toHaveBeenLastCalledWith({
+      status: 'InReview',
+      sort: '-updatedAt',
+      page: 1,
+      pageSize: 20,
+    });
+  });
+
+  it('explains when there is nothing yet', async () => {
+    const { el } = await setup({}, Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }));
+    expect(el.textContent).toContain('Датасетів ще немає');
+    expect(el.querySelector('table')).toBeNull();
+  });
+
+  it('reports a failure as an alert', async () => {
+    const { el } = await setup({}, Promise.reject(new HttpErrorResponse({ status: 503 })));
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('тимчасово недоступний');
+  });
+});

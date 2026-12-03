@@ -35,7 +35,8 @@ export const routes: Routes = [
     path: 'datasets',
     title: 'pages.datasets',
     canActivate: [authGuard],
-    loadComponent: () => import('./pages/datasets/datasets.page').then((m) => m.DatasetsPage),
+    loadComponent: () =>
+      import('./pages/dataset-list/dataset-list.page').then((m) => m.DatasetsPage),
   },
   {
     path: 'datasets/new',
