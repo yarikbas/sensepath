@@ -84,6 +84,13 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toBe('Відкриваю: Профіль');
   });
 
+  it('opens the datasets by voice', () => {
+    voice.start();
+    input.heard.next('мої датасети');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/datasets');
+    expect(output.said.at(-1)).toBe('Відкриваю: Датасети');
+  });
+
   it('reads the help', () => {
     voice.start();
     input.heard.next('допомога');

@@ -1,0 +1,92 @@
+<h1>{{ (id() ? 'datasetForm.titleEdit' : 'datasetForm.titleNew') | transloco }}</h1>
+
+<form #formEl [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-form-field>
+    <mat-label>{{ 'datasetForm.name' | transloco }}</mat-label>
+    <input matInput formControlName="name" required [maxlength]="maxName" autocomplete="off" />
+    @if (form.controls.name.hasError('required')) {
+      <mat-error>{{ 'datasetForm.required' | transloco }}</mat-error>
+    }
+  </mat-form-field>
+
+  <mat-form-field>
+    <mat-label>{{ 'datasetForm.description' | transloco }}</mat-label>
+    <textarea
+      matInput
+      formControlName="description"
+      rows="3"
+      [maxlength]="maxDescription"
+    ></textarea>
+    <mat-hint>{{ 'datasetForm.tooLong' | transloco: { max: maxDescription } }}</mat-hint>
+  </mat-form-field>
+
+  <h2>{{ 'datasetForm.classes' | transloco }}</h2>
+
+  @if (loaded() && classes().length === 0) {
+    <p>{{ 'datasetForm.noClasses' | transloco }}</p>
+  }
+  @for (group of [library(), own()]; track $index) {
+    @if (group.length > 0) {
+      <fieldset class="classes">
+        <legend>
+          {{ ($index === 0 ? 'datasetForm.library' : 'datasetForm.own') | transloco }}
+        </legend>
+        @for (c of group; track c.id) {
+          <mat-checkbox [checked]="selected().has(c.id)" (change)="toggle(c.id, $event.checked)">
+            {{ c.name }}
+          </mat-checkbox>
+        }
+      </fieldset>
+    }
+  }
+
+  <fieldset class="new-class" formGroupName="newClass">
+    <legend>{{ 'datasetForm.newClass' | transloco }}</legend>
+    <mat-form-field>
+      <mat-label>{{ 'datasetForm.className' | transloco }}</mat-label>
+      <input
+        matInput
+        formControlName="className"
+        [maxlength]="maxName"
+        autocomplete="off"
+        (keydown.enter)="addClass($event)"
+      />
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>{{ 'datasetForm.classKey' | transloco }}</mat-label>
+      <input
+        matInput
+        formControlName="classKey"
+        maxlength="50"
+        autocomplete="off"
+        spellcheck="false"
+        (keydown.enter)="addClass($event)"
+      />
+      <mat-hint>{{ 'datasetForm.classKeyHint' | transloco }}</mat-hint>
+    </mat-form-field>
+    <button mat-stroked-button type="button" class="add-class" (click)="addClass()">
+      {{ 'datasetForm.addClass' | transloco }}
+    </button>
+    <p role="status" class="class-status">
+      @if (classMessage(); as m) {
+        {{ m.key | transloco: { name: m.name } }}
+      }
+    </p>
+    @if (classError(); as e) {
+      <p role="alert" class="class-error">{{ e | transloco }}</p>
+    }
+  </fieldset>
+
+  @if (error(); as e) {
+    <p role="alert" class="form-error">{{ e | transloco }}</p>
+  }
+
+  <div class="actions">
+    <button mat-flat-button type="submit" [disabled]="busy()">
+      {{ 'common.save' | transloco }}
+    </button>
+    <a mat-button [routerLink]="id() ? ['/datasets', id()] : ['/datasets']">
+      {{ 'common.cancel' | transloco }}
+    </a>
+  </div>
+</form>

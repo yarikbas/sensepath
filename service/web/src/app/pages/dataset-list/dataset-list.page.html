@@ -1,0 +1,80 @@
+<div class="header">
+  <h1>{{ 'datasets.title' | transloco }}</h1>
+  <a mat-flat-button routerLink="/datasets/new">{{ 'datasets.create' | transloco }}</a>
+</div>
+
+<form
+  class="filters"
+  role="search"
+  [attr.aria-label]="'datasets.filters' | transloco"
+  [formGroup]="filters"
+  (ngSubmit)="search()"
+>
+  <mat-form-field>
+    <mat-label>{{ 'datasets.search' | transloco }}</mat-label>
+    <input matInput type="search" formControlName="search" autocomplete="off" />
+  </mat-form-field>
+  <mat-form-field>
+    <mat-label>{{ 'datasets.status' | transloco }}</mat-label>
+    <select matNativeControl formControlName="status" (change)="search()">
+      <option value="">{{ 'datasets.allStatuses' | transloco }}</option>
+      @for (s of statuses; track s) {
+        <option [value]="s">{{ 'datasetStatus.' + s | transloco }}</option>
+      }
+    </select>
+  </mat-form-field>
+  <button mat-stroked-button type="submit">{{ 'datasets.find' | transloco }}</button>
+</form>
+
+<p role="status" class="summary">
+  @if (loaded() && !failed()) {
+    {{ 'datasets.found' | transloco: { count: total() } }}
+  }
+</p>
+
+@if (failed()) {
+  <p role="alert" class="error">{{ 'common.networkError' | transloco }}</p>
+} @else if (loaded() && total() === 0) {
+  <p class="empty">{{ 'datasets.empty' | transloco }}</p>
+} @else if (loaded()) {
+  <table
+    mat-table
+    [dataSource]="items()"
+    matSort
+    [matSortActive]="sortField()"
+    [matSortDirection]="sortDirection()"
+    (matSortChange)="sortBy($event)"
+  >
+    <ng-container matColumnDef="name">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ 'datasets.name' | transloco }}</th>
+      <td mat-cell *matCellDef="let d">
+        <a [routerLink]="['/datasets', d.id]">{{ d.name }}</a>
+      </td>
+    </ng-container>
+    <ng-container matColumnDef="status">
+      <th mat-header-cell *matHeaderCellDef>{{ 'datasets.status' | transloco }}</th>
+      <td mat-cell *matCellDef="let d">{{ 'datasetStatus.' + d.status | transloco }}</td>
+    </ng-container>
+    <ng-container matColumnDef="classCount">
+      <th mat-header-cell *matHeaderCellDef>{{ 'datasets.classes' | transloco }}</th>
+      <td mat-cell *matCellDef="let d">{{ d.classCount }}</td>
+    </ng-container>
+    <ng-container matColumnDef="updatedAt">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>
+        {{ 'datasets.updated' | transloco }}
+      </th>
+      <td mat-cell *matCellDef="let d">{{ d.updatedAt | localDate }}</td>
+    </ng-container>
+
+    <tr mat-header-row *matHeaderRowDef="columns"></tr>
+    <tr mat-row class="dataset-row" *matRowDef="let row; columns: columns"></tr>
+  </table>
+
+  <mat-paginator
+    [length]="total()"
+    [pageIndex]="query().page - 1"
+    [pageSize]="query().pageSize"
+    [pageSizeOptions]="pageSizes"
+    (page)="changePage($event)"
+  />
+}

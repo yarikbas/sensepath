@@ -10,7 +10,8 @@
     "home": "Home",
     "profile": "Profile",
     "login": "Log in",
-    "register": "Sign up"
+    "register": "Sign up",
+    "datasets": "Datasets"
   },
   "pages": {
     "home": "Home page",
@@ -18,7 +19,11 @@
     "login": "Log in",
     "register": "Sign up",
     "notFound": "Page not found",
-    "confirmEmail": "Email confirmation"
+    "confirmEmail": "Email confirmation",
+    "datasets": "Datasets",
+    "datasetNew": "New dataset",
+    "datasetEdit": "Edit dataset",
+    "dataset": "Dataset"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -76,40 +81,106 @@
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, log in, sign up, read page, log out, stop.",
+    "help": "Commands: home, profile, datasets, log in, sign up, read page, log out, stop.",
     "commands": {
-      "home": [
-        "home",
-        "go home"
-      ],
-      "profile": [
-        "profile",
-        "my profile"
-      ],
-      "login": [
-        "log in",
-        "login"
-      ],
-      "register": [
-        "sign up",
-        "register"
-      ],
-      "help": [
-        "help",
-        "commands"
-      ],
-      "readPage": [
-        "read page",
-        "read"
-      ],
-      "logout": [
-        "log out",
-        "logout"
-      ],
-      "stop": [
-        "stop",
-        "voice off"
-      ]
+      "home": ["home", "go home"],
+      "profile": ["profile", "my profile"],
+      "login": ["log in", "login"],
+      "register": ["sign up", "register"],
+      "help": ["help", "commands"],
+      "readPage": ["read page", "read"],
+      "logout": ["log out", "logout"],
+      "stop": ["stop", "voice off"],
+      "datasets": ["datasets", "my datasets"]
     }
+  },
+  "common": {
+    "networkError": "The service is temporarily unavailable. Please try again later.",
+    "notFound": "Not found or no access.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "loading": "Loading…"
+  },
+  "paginator": {
+    "itemsPerPage": "Items per page:",
+    "next": "Next page",
+    "previous": "Previous page",
+    "first": "First page",
+    "last": "Last page",
+    "range": "{{from}}–{{to}} of {{total}}",
+    "empty": "0 of 0"
+  },
+  "datasetStatus": {
+    "Draft": "Draft",
+    "Labeling": "Labeling",
+    "InReview": "In review",
+    "Ready": "Ready"
+  },
+  "datasets": {
+    "title": "My datasets",
+    "create": "Create dataset",
+    "filters": "Search and filters",
+    "search": "Search by name",
+    "status": "Status",
+    "allStatuses": "All",
+    "find": "Search",
+    "found": "Datasets found: {{count}}",
+    "empty": "No datasets yet. Create the first one to teach the device your things.",
+    "name": "Name",
+    "classes": "Classes",
+    "updated": "Updated"
+  },
+  "datasetForm": {
+    "titleNew": "New dataset",
+    "titleEdit": "Edit dataset",
+    "name": "Name",
+    "description": "Description",
+    "classes": "What the device should recognize",
+    "library": "SensePath library",
+    "own": "My classes",
+    "noClasses": "No classes yet. Add your own below.",
+    "newClass": "New class",
+    "className": "Class name",
+    "classKey": "Key in Latin letters",
+    "classKeyHint": "Lowercase letters, digits and hyphens, e.g. my-keys",
+    "addClass": "Add class",
+    "classAdded": "Class “{{name}}” added and selected",
+    "required": "Required",
+    "tooLong": "At most {{max}} characters"
+  },
+  "catalogErrors": {
+    "ClassKeyTaken": "A class with this key already exists",
+    "InvalidClassKey": "Key: lowercase Latin letters, digits and hyphens",
+    "ClassNotFound": "One of the chosen classes no longer exists. Reload the page.",
+    "DatasetLocked": "The dataset is no longer a draft, so it cannot be changed.",
+    "UnsupportedImageType": "unsupported format",
+    "FileTooLarge": "the file is larger than 15 MB",
+    "EmptyFile": "empty file",
+    "UploadMissing": "the file did not reach the storage",
+    "Unknown": "The action failed. Please try again."
+  },
+  "dataset": {
+    "edit": "Edit",
+    "delete": "Delete dataset",
+    "confirmDelete": "Delete “{{name}}” with all its photos? This cannot be undone.",
+    "confirm": "Yes, delete",
+    "deleted": "Dataset “{{name}}” deleted",
+    "status": "Status",
+    "description": "Description",
+    "classes": "Classes",
+    "noClasses": "No classes chosen yet",
+    "updated": "Updated",
+    "locked": "The dataset is being labeled or reviewed, so it cannot be changed now.",
+    "photos": "Photos ({{count}})",
+    "noPhotos": "No photos yet",
+    "upload": "Add photos",
+    "uploadHint": "JPEG, PNG or WebP, up to 15 MB each. You can pick several.",
+    "uploading": "Uploading {{done}} of {{total}}…",
+    "uploaded": "Photos uploaded: {{count}}",
+    "uploadFailed": "Could not upload “{{name}}”: {{reason}}",
+    "photoAlt": "Photo {{name}}",
+    "deletePhoto": "Delete photo {{name}}",
+    "photoDeleted": "Photo deleted",
+    "back": "Back to datasets"
   }
 }

@@ -1,0 +1,143 @@
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { CatalogApi } from '../../core/catalog/catalog-api';
+import { catalogErrorKey } from '../../core/catalog/catalog-errors';
+import {
+  Dataset,
+  IMAGE_TYPES,
+  ImageItem,
+  MAX_IMAGE_BYTES,
+} from '../../core/catalog/catalog.models';
+import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+
+interface Message {
+  key: string;
+  params?: Record<string, unknown>;
+}
+
+/** One dataset: details, classes, photos and photo upload (`/datasets/:id`). */
+@Component({
+  selector: 'app-dataset-page',
+  imports: [RouterLink, MatButtonModule, MatIconModule, TranslocoPipe, LocalDatePipe],
+  templateUrl: './dataset.page.html',
+  styleUrl: './dataset.page.scss',
+})
+export class DatasetPage implements OnInit {
+  private readonly api = inject(CatalogApi);
+  private readonly router = inject(Router);
+  private readonly i18n = inject(TranslocoService);
+
+  readonly id = input.required<string>();
+
+  protected readonly accept = IMAGE_TYPES.join(',');
+  protected readonly dataset = signal<Dataset | null>(null);
+  protected readonly images = signal<ImageItem[]>([]);
+  protected readonly editable = computed(() => this.dataset()?.status === 'Draft');
+
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly status = signal<Message | null>(null);
+  protected readonly problems = signal<string[]>([]);
+  protected readonly uploading = signal(false);
+  protected readonly confirmingDelete = signal(false);
+
+  async ngOnInit(): Promise<void> {
+    try {
+      const [dataset, images] = await Promise.all([
+        this.api.getDataset(this.id()),
+        this.api.listImages(this.id()),
+      ]);
+      this.dataset.set(dataset);
+      this.images.set(images);
+    } catch (e) {
+      this.loadError.set(catalogErrorKey(e));
+    }
+  }
+
+  /**
+   * Files are sent one at a time: simple to follow for a screen reader ("2 of 5") and gentle on
+   * a slow connection. Files the catalog would refuse anyway are skipped before any request.
+   */
+  protected async upload(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    if (files.length === 0) {
+      return;
+    }
+    this.problems.set([]);
+    this.uploading.set(true);
+    const problems: string[] = [];
+    let done = 0;
+    for (const [index, file] of files.entries()) {
+      this.status.set({
+        key: 'dataset.uploading',
+        params: { done: index + 1, total: files.length },
+      });
+      const refusal = this.refusal(file);
+      if (refusal) {
+        problems.push(this.failure(file, refusal));
+        continue;
+      }
+      try {
+        await this.api.uploadImage(this.id(), file);
+        done++;
+      } catch (e) {
+        problems.push(this.failure(file, catalogErrorKey(e)));
+      }
+    }
+    input.value = '';
+    this.problems.set(problems);
+    this.status.set({ key: 'dataset.uploaded', params: { count: done } });
+    this.uploading.set(false);
+    if (done > 0) {
+      // Fresh list: it carries the signed download links of the new photos.
+      this.images.set(await this.api.listImages(this.id()));
+    }
+  }
+
+  protected async deletePhoto(image: ImageItem): Promise<void> {
+    try {
+      await this.api.deleteImage(this.id(), image.id);
+      this.images.update((all) => all.filter((i) => i.id !== image.id));
+      this.status.set({ key: 'dataset.photoDeleted' });
+    } catch (e) {
+      this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
+    }
+  }
+
+  protected async deleteDataset(): Promise<void> {
+    try {
+      await this.api.deleteDataset(this.id());
+      await this.router.navigate(['/datasets']);
+    } catch (e) {
+      this.confirmingDelete.set(false);
+      this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
+    }
+  }
+
+  protected photoName(image: ImageItem): string {
+    return image.fileName ?? image.id;
+  }
+
+  private refusal(file: File): string | null {
+    if (!IMAGE_TYPES.includes(file.type)) {
+      return 'catalogErrors.UnsupportedImageType';
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return 'catalogErrors.FileTooLarge';
+    }
+    if (file.size === 0) {
+      return 'catalogErrors.EmptyFile';
+    }
+    return null;
+  }
+
+  private failure(file: File, reasonKey: string): string {
+    return this.i18n.translate('dataset.uploadFailed', {
+      name: file.name,
+      reason: this.i18n.translate(reasonKey),
+    });
+  }
+}
