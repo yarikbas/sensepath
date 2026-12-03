@@ -1,0 +1,75 @@
+{{- if .Values.seaweedfs.enabled }}
+{{- /*
+Object storage with an S3 API (decision 2026-12-02, replaces MinIO). One container runs master,
+volume, filer and S3 gateway. The key pair is generated once and kept (lookup), like database passwords.
+Services get it as Secret "storage-credentials" (Storage__AccessKey / Storage__SecretKey).
+*/ -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace "storage-credentials" -}}
+{{- $accessKey := "sensepath" -}}
+{{- $secretKey := randAlphaNum 32 -}}
+{{- if and $existing $existing.data -}}
+{{- $secretKey = index $existing.data "Storage__SecretKey" | b64dec -}}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: storage-credentials
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  Storage__AccessKey: {{ $accessKey | b64enc }}
+  Storage__SecretKey: {{ $secretKey | b64enc }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs
+spec:
+  selector: { app: seaweedfs }
+  ports:
+    - { name: s3, port: 8333 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: seaweedfs
+spec:
+  serviceName: seaweedfs
+  replicas: 1
+  selector:
+    matchLabels: { app: seaweedfs }
+  template:
+    metadata:
+      labels: { app: seaweedfs }
+    spec:
+      containers:
+        - name: seaweedfs
+          image: {{ .Values.seaweedfs.image }}
+          args: ["server", "-s3", "-dir=/data", "-volume.max=0"]
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: storage-credentials, key: Storage__AccessKey }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: storage-credentials, key: Storage__SecretKey }
+          ports:
+            - { name: s3, containerPort: 8333 }
+          readinessProbe:
+            tcpSocket: { port: s3 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.seaweedfs.storage }}
+{{- end }}

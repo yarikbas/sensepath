@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package sensepath.catalog.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Catalog.V1";
+
+// Topic: catalog.image-events
+// A photo finished uploading to blob storage; media validates it, strips metadata and blurs faces.
+message ImageUploaded {
+  string image_id = 1;
+  string dataset_id = 2;
+  string owner_id = 3;
+  // Object key in the images bucket, e.g. "datasets/<dataset_id>/<image_id>".
+  string object_key = 4;
+  string content_type = 5;
+  int64 size_bytes = 6;
+  google.protobuf.Timestamp uploaded_at = 7;
+}

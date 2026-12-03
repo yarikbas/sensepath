@@ -3,7 +3,7 @@ using SensePath.Catalog.Domain;
 namespace SensePath.Catalog.Application;
 
 /// <summary>Use cases for object classes and datasets.</summary>
-public sealed class CatalogService(ICatalogStore store, TimeProvider clock)
+public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, TimeProvider clock)
 {
     public Task<IReadOnlyList<ObjectClass>> ListClassesAsync(Caller caller, CancellationToken ct) =>
         store.VisibleClassesAsync(caller.UserId, ct);
@@ -77,13 +77,20 @@ public sealed class CatalogService(ICatalogStore store, TimeProvider clock)
     public async Task<IReadOnlyList<ObjectClass>> ClassesOfAsync(Dataset dataset, CancellationToken ct) =>
         [.. (await store.FindClassesAsync(dataset.ClassIds, ct)).OrderBy(c => c.Name, StringComparer.CurrentCulture)];
 
+    /// <summary>Deletes the dataset with its photos; files go from storage after the database commit.</summary>
     public async Task DeleteDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
-        store.Remove(await OwnDatasetAsync(caller, id, ct));
+        var dataset = await OwnDatasetAsync(caller, id, ct);
+        var images = await store.ImagesOfAsync(dataset.Id, ct);
+        store.Remove(dataset);
         await store.SaveChangesAsync(ct);
+        foreach (var image in images)
+        {
+            await blobs.DeleteAsync(image.ObjectKey, ct);
+        }
     }
 
-    private async Task<Dataset> OwnDatasetAsync(Caller caller, Guid id, CancellationToken ct)
+    internal async Task<Dataset> OwnDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var dataset = await store.FindDatasetAsync(id, ct);
         return dataset?.OwnerId == caller.UserId ? dataset : throw new NotFoundException("Dataset not found.");

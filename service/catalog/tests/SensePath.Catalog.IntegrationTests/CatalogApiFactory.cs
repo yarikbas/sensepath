@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -23,7 +25,19 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
 {
     private const string JwksUrl = "http://identity.test/.well-known/jwks.json";
 
+    public const string StorageAccessKey = "catalog-test";
+    private const string StorageSecretKey = "catalog-test-secret";
+
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    /// <summary>SeaweedFS with its S3 API (same image as the local cluster).</summary>
+    private readonly IContainer _storage = new ContainerBuilder("chrislusf/seaweedfs:4.54")
+        .WithCommand("server", "-s3", "-dir=/data")
+        .WithEnvironment("AWS_ACCESS_KEY_ID", StorageAccessKey)
+        .WithEnvironment("AWS_SECRET_ACCESS_KEY", StorageSecretKey)
+        .WithPortBinding(8333, true)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8333).ForPath("/").ForStatusCodeMatching(code => (int)code < 500)))
+        .Build();
     private readonly RSA _rsa = RSA.Create(2048);
     private readonly RsaSecurityKey _key;
 
@@ -31,7 +45,7 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
     public async ValueTask InitializeAsync()
     {
-        await _postgres.StartAsync();
+        await Task.WhenAll(_postgres.StartAsync(), _storage.StartAsync());
 
         // Migrations run in the background; wait until the service reports ready.
         using var client = CreateClient();
@@ -51,6 +65,7 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+        await _storage.DisposeAsync();
         _rsa.Dispose();
     }
 
@@ -59,6 +74,12 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:CatalogDb", _postgres.GetConnectionString());
         builder.UseSetting("Jwt:JwksUrl", JwksUrl);
+        builder.UseSetting("Outbox:Enabled", "false"); // tests read the outbox table; nothing is sent to Kafka
+        var storageUrl = $"http://{_storage.Hostname}:{_storage.GetMappedPublicPort(8333)}";
+        builder.UseSetting("Storage:ServiceUrl", storageUrl);
+        builder.UseSetting("Storage:PublicUrl", storageUrl);
+        builder.UseSetting("Storage:AccessKey", StorageAccessKey);
+        builder.UseSetting("Storage:SecretKey", StorageSecretKey);
         var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(_rsa.ExportParameters(false)) { KeyId = "test-key" });
         var jwks = JsonSerializer.Serialize(new { keys = new[] { new { kty = jwk.Kty, kid = jwk.Kid, use = "sig", alg = "RS256", n = jwk.N, e = jwk.E } } });
         builder.ConfigureTestServices(services => services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks)));

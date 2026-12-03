@@ -41,6 +41,15 @@ public interface ICatalogStore
 
     Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, DatasetQuery query, CancellationToken cancellationToken);
 
+    Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken);
+
+    /// <summary>All photos of a dataset (any status), oldest first.</summary>
+    Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
+
+    void Add(DatasetImage image);
+
+    void Remove(DatasetImage image);
+
     void Add(ObjectClass objectClass);
 
     void Remove(ObjectClass objectClass);

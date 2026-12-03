@@ -13,8 +13,14 @@ probes:
 resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 384Mi }
-# catalog-db: ConnectionStrings__CatalogDb (umbrella chart locally, Key Vault in Azure).
+# catalog-db: ConnectionStrings__CatalogDb; storage-credentials: Storage__AccessKey/SecretKey
+# (umbrella chart locally, Key Vault in Azure).
 envFromSecrets:
   - catalog-db
+  - storage-credentials
 env:
   Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
+  Kafka__BootstrapServers: kafka:9092
+  Kafka__ClientId: catalog
+  Storage__ServiceUrl: http://seaweedfs:8333
+  Storage__Bucket: catalog-images

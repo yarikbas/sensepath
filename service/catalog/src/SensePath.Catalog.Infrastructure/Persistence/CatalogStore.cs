@@ -55,6 +55,16 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
         return new Page<Dataset>(items, total);
     }
 
+    public Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken) =>
+        db.Set<DatasetImage>().FirstOrDefaultAsync(i => i.Id == imageId && i.DatasetId == datasetId, cancellationToken);
+
+    public async Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
+        await db.Set<DatasetImage>().Where(i => i.DatasetId == datasetId).OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken);
+
+    public void Add(DatasetImage image) => db.Set<DatasetImage>().Add(image);
+
+    public void Remove(DatasetImage image) => db.Set<DatasetImage>().Remove(image);
+
     public void Add(ObjectClass objectClass) => db.Classes.Add(objectClass);
 
     public void Remove(ObjectClass objectClass) => db.Classes.Remove(objectClass);

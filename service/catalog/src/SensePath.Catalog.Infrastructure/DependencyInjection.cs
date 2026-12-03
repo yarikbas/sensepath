@@ -3,7 +3,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SensePath.Catalog.Application;
+using SensePath.Catalog.Infrastructure.Events;
 using SensePath.Catalog.Infrastructure.Persistence;
+using SensePath.Catalog.Infrastructure.Storage;
+using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure;
 
@@ -17,6 +20,16 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ICatalogStore, CatalogStore>();
         services.AddScoped<CatalogService>();
+        services.AddScoped<ImageService>();
+        services.AddScoped<ICatalogEvents, CatalogEvents>();
+        services.AddEventOutbox<CatalogDb>(configuration);
+
+        services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
+        services.AddSingleton<S3BlobStorage>();
+        services.AddSingleton<IBlobStorage>(sp => sp.GetRequiredService<S3BlobStorage>());
+        services.AddSingleton<StorageState>();
+        services.AddHostedService<StorageInitializer>();
+        services.AddHealthChecks().AddCheck<StorageHealthCheck>("storage", tags: ["ready"]);
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

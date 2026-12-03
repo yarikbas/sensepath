@@ -21,6 +21,16 @@ server {
     client_max_body_size 50m;
   }
 
+  # Photos: the browser uploads/downloads with links signed by catalog for this origin. The path
+  # (bucket name) and Host header stay as they are, because the S3 signature covers both.
+  # "^~" wins over the static-file regex above, so /catalog-images/x.png is never served from disk.
+  location ^~ /catalog-images/ {
+    proxy_pass ${STORAGE_URL};
+    proxy_set_header Host $http_host;
+    proxy_request_buffering off;
+    client_max_body_size 16m;
+  }
+
   # Single-page app: unknown paths go to index.html (the Angular router decides).
   location / {
     try_files $uri $uri/ /index.html;

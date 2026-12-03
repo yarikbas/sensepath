@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SensePath.Catalog.Domain;
+using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure.Persistence;
 
@@ -36,6 +37,20 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             d.Navigation(x => x.Classes).HasField("_classes").UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
             d.HasIndex(x => new { x.OwnerId, x.UpdatedAt });
         });
+
+        modelBuilder.Entity<DatasetImage>(i =>
+        {
+            i.ToTable("dataset_images");
+            i.HasKey(x => x.Id);
+            i.Property(x => x.ObjectKey).HasMaxLength(200);
+            i.Property(x => x.ContentType).HasMaxLength(50);
+            i.Property(x => x.FileName).HasMaxLength(DatasetImage.MaxFileNameLength);
+            i.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            i.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
+            i.HasIndex(x => new { x.DatasetId, x.CreatedAt });
+        });
+
+        modelBuilder.AddOutbox();
 
         modelBuilder.Entity<DatasetClass>(dc =>
         {
