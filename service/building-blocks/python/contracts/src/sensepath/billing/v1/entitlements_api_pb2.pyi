@@ -20,13 +20,13 @@ SUBSCRIPTION_STATUS_TRIAL: SubscriptionStatus
 SUBSCRIPTION_STATUS_ACTIVE: SubscriptionStatus
 SUBSCRIPTION_STATUS_EXPIRED: SubscriptionStatus
 
-class CheckEntitlementRequest(_message.Message):
+class CheckRequest(_message.Message):
     __slots__ = ("user_id",)
     USER_ID_FIELD_NUMBER: _ClassVar[int]
     user_id: str
     def __init__(self, user_id: _Optional[str] = ...) -> None: ...
 
-class CheckEntitlementResponse(_message.Message):
+class CheckResponse(_message.Message):
     __slots__ = ("active", "status", "active_until")
     ACTIVE_FIELD_NUMBER: _ClassVar[int]
     STATUS_FIELD_NUMBER: _ClassVar[int]

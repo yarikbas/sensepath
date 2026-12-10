@@ -25,7 +25,7 @@ if _version_not_supported:
     )
 
 
-class EntitlementsStub:
+class EntitlementsServiceStub:
     """Synchronous question other services ask billing before paid actions:
     new device configurations, trainings and package downloads (decisions-log 11.8, "Уточнення").
     Without a subscription the device keeps working with its last package.
@@ -38,13 +38,13 @@ class EntitlementsStub:
             channel: A grpc.Channel.
         """
         self.Check = channel.unary_unary(
-                '/sensepath.billing.v1.Entitlements/Check',
-                request_serializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckEntitlementRequest.SerializeToString,
-                response_deserializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckEntitlementResponse.FromString,
+                '/sensepath.billing.v1.EntitlementsService/Check',
+                request_serializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckRequest.SerializeToString,
+                response_deserializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckResponse.FromString,
                 _registered_method=True)
 
 
-class EntitlementsServicer:
+class EntitlementsServiceServicer:
     """Synchronous question other services ask billing before paid actions:
     new device configurations, trainings and package downloads (decisions-log 11.8, "Уточнення").
     Without a subscription the device keeps working with its last package.
@@ -57,22 +57,22 @@ class EntitlementsServicer:
         raise NotImplementedError('Method not implemented!')
 
 
-def add_EntitlementsServicer_to_server(servicer, server):
+def add_EntitlementsServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'Check': grpc.unary_unary_rpc_method_handler(
                     servicer.Check,
-                    request_deserializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckEntitlementRequest.FromString,
-                    response_serializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckEntitlementResponse.SerializeToString,
+                    request_deserializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckRequest.FromString,
+                    response_serializer=sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'sensepath.billing.v1.Entitlements', rpc_method_handlers)
+            'sensepath.billing.v1.EntitlementsService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('sensepath.billing.v1.Entitlements', rpc_method_handlers)
+    server.add_registered_method_handlers('sensepath.billing.v1.EntitlementsService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
-class Entitlements:
+class EntitlementsService:
     """Synchronous question other services ask billing before paid actions:
     new device configurations, trainings and package downloads (decisions-log 11.8, "Уточнення").
     Without a subscription the device keeps working with its last package.
@@ -92,9 +92,9 @@ class Entitlements:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/sensepath.billing.v1.Entitlements/Check',
-            sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckEntitlementRequest.SerializeToString,
-            sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckEntitlementResponse.FromString,
+            '/sensepath.billing.v1.EntitlementsService/Check',
+            sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckRequest.SerializeToString,
+            sensepath_dot_billing_dot_v1_dot_entitlements__api__pb2.CheckResponse.FromString,
             options,
             channel_credentials,
             insecure,
