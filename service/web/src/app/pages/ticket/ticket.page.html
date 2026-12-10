@@ -1,0 +1,58 @@
+<a class="back" [routerLink]="staff ? '/support-queue' : '/support'">{{
+  (staff ? 'support.backToQueue' : 'support.backToMine') | transloco
+}}</a>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (ticket(); as t) {
+  <h1>{{ t.subject }}</h1>
+  <p class="status">{{ 'support.status.' + t.status | transloco }}</p>
+
+  <ol class="messages" [attr.aria-label]="'support.conversation' | transloco">
+    @for (m of t.messages; track m.id) {
+      <li [class.staff]="m.fromStaff" [class.mine]="m.mine">
+        <p class="author">
+          <strong>{{
+            m.mine
+              ? ('support.you' | transloco)
+              : m.fromStaff
+                ? ('support.staff' | transloco)
+                : m.authorName
+          }}</strong>
+          · {{ m.sentAt | localDate }}
+        </p>
+        <p class="text">{{ m.text }}</p>
+      </li>
+    }
+  </ol>
+
+  @if (canReply()) {
+    <form (submit)="send($event)" novalidate>
+      <div class="field">
+        <label for="reply">{{ 'support.reply' | transloco }}</label>
+        <textarea
+          id="reply"
+          rows="4"
+          [maxLength]="maxText"
+          [value]="reply()"
+          (input)="setReply($event)"
+          [attr.aria-describedby]="t.status === 'closed' ? 'reopen-hint' : null"
+        ></textarea>
+        @if (t.status === 'closed') {
+          <p id="reopen-hint" class="hint">{{ 'support.reopenHint' | transloco }}</p>
+        }
+      </div>
+      <button mat-flat-button type="submit" [disabled]="busy()">
+        {{ 'support.send' | transloco }}
+      </button>
+    </form>
+  }
+
+  @if (t.status !== 'closed') {
+    <button mat-stroked-button type="button" class="close" [disabled]="busy()" (click)="close()">
+      {{ 'support.close' | transloco }}
+    </button>
+  }
+}

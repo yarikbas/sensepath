@@ -1,0 +1,110 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { TicketPage } from './ticket.page';
+import { SupportApi } from '../../core/support/support-api';
+import { AuthService } from '../../core/auth/auth.service';
+import { TICKET } from '../../../testing/support';
+import { SupportTicket } from '../../core/support/support.models';
+import { translocoTesting } from '../../../testing/i18n';
+
+describe('TicketPage', () => {
+  const api = { get: vi.fn(), reply: vi.fn(), close: vi.fn() };
+  const auth = { hasAnyRole: vi.fn() };
+
+  async function setup(ticket: SupportTicket | HttpErrorResponse = TICKET, staff = false) {
+    Object.values(api).forEach((f) => f.mockReset());
+    auth.hasAnyRole.mockReturnValue(staff);
+    if (ticket instanceof HttpErrorResponse) {
+      api.get.mockRejectedValue(ticket);
+    } else {
+      api.get.mockResolvedValue(ticket);
+    }
+    await TestBed.configureTestingModule({
+      imports: [TicketPage, translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: SupportApi, useValue: api },
+        { provide: AuthService, useValue: auth },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(TicketPage);
+    fixture.componentRef.setInput('id', 't1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('shows the conversation, who wrote each message and the state', async () => {
+    const { el } = await setup();
+    expect(el.querySelector('h1')?.textContent).toContain('Пристрій мовчить');
+    expect(el.querySelector('.status')?.textContent).toContain('Є відповідь');
+    const messages = el.querySelectorAll('ol.messages li');
+    expect(messages.length).toBe(2);
+    expect(messages[0].textContent).toContain('Ви');
+    expect(messages[1].textContent).toContain('Підтримка');
+    expect(messages[1].textContent).toContain('Перезапустіть');
+  });
+
+  it('sends a reply and shows the updated conversation', async () => {
+    const { fixture, el } = await setup();
+    const updated = {
+      ...TICKET,
+      status: 'open' as const,
+      messages: [...TICKET.messages, { ...TICKET.messages[0], id: 'm3', text: 'Не допомогло.' }],
+    };
+    api.reply.mockResolvedValue(updated);
+
+    const text = el.querySelector<HTMLTextAreaElement>('#reply')!;
+    text.value = 'Не допомогло.';
+    text.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.reply).toHaveBeenCalledWith('t1', 'Не допомогло.');
+    expect(el.querySelectorAll('ol.messages li').length).toBe(3);
+    expect(el.querySelector<HTMLTextAreaElement>('#reply')!.value).toBe('');
+  });
+
+  it('closes the ticket', async () => {
+    const { fixture, el } = await setup();
+    api.close.mockResolvedValue({ ...TICKET, status: 'closed', closedAt: '2026-12-10T12:00:00Z' });
+
+    el.querySelector<HTMLButtonElement>('button.close')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.close).toHaveBeenCalledWith('t1');
+    expect(el.querySelector('.status')?.textContent).toContain('Закрито');
+    expect(el.querySelector('button.close')).toBeNull();
+  });
+
+  it('lets the owner write again on a closed ticket, but not staff', async () => {
+    const closed = { ...TICKET, status: 'closed' as const };
+    let { el } = await setup(closed);
+    expect(el.querySelector('#reply')).not.toBeNull();
+    expect(el.querySelector('.hint')?.textContent).toContain('відкриє його знову');
+
+    TestBed.resetTestingModule();
+    ({ el } = await setup(
+      { ...closed, messages: closed.messages.map((m) => ({ ...m, mine: false })) },
+      true,
+    ));
+    expect(el.querySelector('#reply')).toBeNull();
+  });
+
+  it('links back to the queue for staff and to my tickets for users', async () => {
+    let { el } = await setup();
+    expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/support');
+    TestBed.resetTestingModule();
+    ({ el } = await setup(TICKET, true));
+    expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/support-queue');
+  });
+
+  it('says when the ticket does not exist', async () => {
+    const { el } = await setup(new HttpErrorResponse({ status: 404 }));
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('не знайдено');
+  });
+});

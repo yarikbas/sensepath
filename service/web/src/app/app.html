@@ -35,6 +35,18 @@
       <a mat-button routerLink="/billing" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.billing' | transloco
       }}</a>
+      <a mat-button routerLink="/support" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.support' | transloco
+      }}</a>
+      @if (auth.hasAnyRole(['support', 'admin'])) {
+        <a
+          mat-button
+          routerLink="/support-queue"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.supportQueue' | transloco }}</a
+        >
+      }
       @if (auth.hasAnyRole(['admin'])) {
         <a mat-button routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">{{
           'nav.review' | transloco
