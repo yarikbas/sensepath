@@ -28,7 +28,7 @@ class ImageUploaded(_message.Message):
     def __init__(self, image_id: _Optional[str] = ..., dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., object_key: _Optional[str] = ..., content_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., uploaded_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class DatasetReady(_message.Message):
-    __slots__ = ("dataset_id", "owner_id", "name", "classes", "image_count", "annotation_count", "approved_at", "manifest_key", "bucket")
+    __slots__ = ("dataset_id", "owner_id", "name", "classes", "image_count", "annotation_count", "approved_at", "manifest_key", "bucket", "approved_by", "labeled_image_count")
     DATASET_ID_FIELD_NUMBER: _ClassVar[int]
     OWNER_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -38,6 +38,8 @@ class DatasetReady(_message.Message):
     APPROVED_AT_FIELD_NUMBER: _ClassVar[int]
     MANIFEST_KEY_FIELD_NUMBER: _ClassVar[int]
     BUCKET_FIELD_NUMBER: _ClassVar[int]
+    APPROVED_BY_FIELD_NUMBER: _ClassVar[int]
+    LABELED_IMAGE_COUNT_FIELD_NUMBER: _ClassVar[int]
     dataset_id: str
     owner_id: str
     name: str
@@ -47,7 +49,9 @@ class DatasetReady(_message.Message):
     approved_at: _timestamp_pb2.Timestamp
     manifest_key: str
     bucket: str
-    def __init__(self, dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., name: _Optional[str] = ..., classes: _Optional[_Iterable[_Union[DatasetClass, _Mapping]]] = ..., image_count: _Optional[int] = ..., annotation_count: _Optional[int] = ..., approved_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., manifest_key: _Optional[str] = ..., bucket: _Optional[str] = ...) -> None: ...
+    approved_by: str
+    labeled_image_count: int
+    def __init__(self, dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., name: _Optional[str] = ..., classes: _Optional[_Iterable[_Union[DatasetClass, _Mapping]]] = ..., image_count: _Optional[int] = ..., annotation_count: _Optional[int] = ..., approved_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., manifest_key: _Optional[str] = ..., bucket: _Optional[str] = ..., approved_by: _Optional[str] = ..., labeled_image_count: _Optional[int] = ...) -> None: ...
 
 class DatasetClass(_message.Message):
     __slots__ = ("class_id", "key", "name")

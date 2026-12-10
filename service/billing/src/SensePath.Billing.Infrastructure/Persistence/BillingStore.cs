@@ -37,5 +37,13 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
 
     public void Add(Payment payment) => db.Payments.Add(payment);
 
+    public Task<bool> ContributionExistsAsync(Guid datasetId, Guid userId, ContributionKind kind, CancellationToken cancellationToken) =>
+        db.Contributions.AnyAsync(c => c.DatasetId == datasetId && c.UserId == userId && c.Kind == kind, cancellationToken);
+
+    public async Task<IReadOnlyList<Contribution>> ContributionsAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.Contributions.Where(c => c.UserId == userId).OrderByDescending(c => c.EarnedAt).Take(MaxRows).ToListAsync(cancellationToken);
+
+    public void Add(Contribution contribution) => db.Contributions.Add(contribution);
+
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 }

@@ -167,7 +167,8 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     public async Task Approval_makes_the_dataset_ready_and_announces_it()
     {
         var s = await InReviewAsync();
-        var admin = factory.CreateClientFor(roles: "admin");
+        var adminId = Guid.NewGuid();
+        var admin = factory.CreateClientFor(adminId, "admin");
 
         var response = await admin.PostAsync($"/datasets/{s.DatasetId}/review/approve", null, Ct);
 
@@ -180,6 +181,8 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         ready.Name.ShouldBe("Дім");
         ready.ImageCount.ShouldBe(2);
         ready.AnnotationCount.ShouldBe(1);
+        ready.LabeledImageCount.ShouldBe(1);
+        ready.ApprovedBy.ShouldBe(adminId.ToString());
         ready.Classes.ShouldHaveSingleItem().ClassId.ShouldBe(s.KeysClassId.ToString());
         ready.Bucket.ShouldBe("catalog-images");
         ready.ManifestKey.ShouldBe($"exports/{s.DatasetId}/manifest.json");

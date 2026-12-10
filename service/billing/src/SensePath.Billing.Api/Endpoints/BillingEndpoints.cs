@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using SensePath.Billing.Application;
 using SensePath.Billing.Domain;
 
@@ -38,6 +39,9 @@ public sealed record CheckoutFormResponse(string Url, IReadOnlyDictionary<string
 /// <param name="Checkout">The form to post to the provider; null when credits covered the whole price.</param>
 public sealed record CheckoutResponse(PaymentResponse Payment, CheckoutFormResponse? Checkout);
 
+/// <param name="Kind">"labeledPhotos" (your uploaded photos with verified boxes) or "verifiedBoxes" (boxes you verified).</param>
+public sealed record ContributionResponse(Guid DatasetId, string Kind, int Count, long CreditCents, DateTimeOffset EarnedAt);
+
 public sealed record ChangePricesRequest(long DeviceCents, long MonthlyCents, int TrialDays);
 
 internal static class BillingEndpoints
@@ -72,6 +76,10 @@ internal static class BillingEndpoints
             var caller = user.ToCaller();
             return (await billing.PaymentsAsync(caller, ct)).Select(p => ToResponse(caller, p)).ToList();
         });
+
+        api.MapGet("/contributions", async (ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
+            (await billing.ContributionsAsync(user.ToCaller(), ct))
+                .Select(c => new ContributionResponse(c.DatasetId, JsonNamingPolicy.CamelCase.ConvertName(c.Kind.ToString()), c.Count, c.CreditCents, c.EarnedAt)).ToList());
 
         api.MapPut("/admin/prices", async (ChangePricesRequest request, ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
             ToResponse(await billing.ChangeSettingsAsync(user.ToCaller(), request.DeviceCents, request.MonthlyCents, request.TrialDays, ct)));
