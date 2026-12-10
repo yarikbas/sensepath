@@ -56,7 +56,8 @@ me=$(curl -sf "$WEB/api/identity/users/me" -H "Authorization: Bearer $access")
 
 echo "7. Create a class and a dataset in the catalog"
 auth=(-H "Authorization: Bearer $access" -H 'Content-Type: application/json')
-class_id=$(curl -sf -X POST "$WEB/api/catalog/classes" "${auth[@]}" -d '{"key":"keys","name":"Ключі"}' | jq -r .id)
+# "keys" is in the starter library already, so the smoke test makes its own class.
+class_id=$(curl -sf -X POST "$WEB/api/catalog/classes" "${auth[@]}" -d '{"key":"smoke-object","name":"Тестовий предмет"}' | jq -r .id)
 dataset_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
   -d "$(jq -n --arg c "$class_id" '{name:"Дім", classIds:[$c]}')" | jq -r .id)
 # Lower-case search must find "Дім"; the Cyrillic query has to be URL-encoded.
