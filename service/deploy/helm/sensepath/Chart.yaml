@@ -17,3 +17,8 @@ dependencies:
   - name: web
     version: 0.1.0
     repository: file://../../../web/chart
+  - name: media
+    version: 0.1.0
+    repository: file://../../../media/chart
+    # Off until catalog reads media's results (next step of M2); then the photo flow is complete.
+    condition: media.enabled

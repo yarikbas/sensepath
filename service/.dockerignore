@@ -1,6 +1,7 @@
-# Context for images built from service/ (identity and future C# services).
+# Context for images built from service/ (identity, catalog, media and future services).
 **/bin/
 **/obj/
+**/target/
 **/node_modules/
 **/dist/
 **/.angular/

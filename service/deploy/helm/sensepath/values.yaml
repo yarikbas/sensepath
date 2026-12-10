@@ -24,6 +24,13 @@ catalog:
     # Signed photo links point at the web origin; its nginx forwards /catalog-images/ to SeaweedFS.
     Storage__PublicUrl: http://localhost:8080
 
+media:
+  # Switched on together with catalog's handling of media.image-events.
+  enabled: false
+  image:
+    repository: sensepath-media
+    tag: dev
+
 gateway:
   image:
     repository: sensepath-gateway
