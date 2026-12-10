@@ -3,7 +3,7 @@ using SensePath.Catalog.Domain;
 namespace SensePath.Catalog.Application;
 
 /// <summary>Use cases for object classes and datasets.</summary>
-public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILabelingTool labeling, TimeProvider clock)
+public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILabelingTool labeling, ICatalogEvents events, TimeProvider clock)
 {
     public Task<IReadOnlyList<ObjectClass>> ListClassesAsync(Caller caller, CancellationToken ct) =>
         store.VisibleClassesAsync(caller.UserId, ct);
@@ -57,9 +57,9 @@ public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILab
             : throw new NotFoundException("Dataset not found.");
     }
 
-    public async Task<Dataset> CreateDatasetAsync(Caller caller, string name, string? description, IReadOnlyCollection<Guid> classIds, CancellationToken ct)
+    public async Task<Dataset> CreateDatasetAsync(Caller caller, string name, string? description, IReadOnlyCollection<Guid> classIds, CancellationToken ct, DatasetKind kind = DatasetKind.Training)
     {
-        var dataset = Dataset.Create(caller.UserId, name, description, await ClassesAsync(classIds, ct), clock.GetUtcNow());
+        var dataset = Dataset.Create(caller.UserId, name, description, await ClassesAsync(classIds, ct), clock.GetUtcNow(), kind);
         store.Add(dataset);
         await store.SaveChangesAsync(ct);
         return dataset;
@@ -85,6 +85,11 @@ public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILab
     {
         var dataset = await OwnDatasetAsync(caller, id, ct);
         var images = await store.ImagesOfAsync(dataset.Id, ct);
+        if (dataset is { Kind: DatasetKind.Personal, Status: DatasetStatus.Ready })
+        {
+            events.PersonalItemRemoved(dataset, clock.GetUtcNow());
+        }
+
         store.Remove(dataset);
         await store.SaveChangesAsync(ct);
         foreach (var key in images.SelectMany(i => i.AllKeys))
@@ -96,6 +101,30 @@ public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILab
         {
             await labeling.DeleteProjectAsync(project, ct);
         }
+    }
+
+    /// <summary>Personal item: check the photos, mark it ready and announce its reference photos.</summary>
+    public async Task<Dataset> MarkPersonalReadyAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var item = await OwnDatasetAsync(caller, id, ct);
+        var images = await store.ImagesOfAsync(id, ct);
+        var photos = images.Where(i => i.Status == ImageStatus.Processed && i.CleanKey is not null).Select(i => i.CleanKey!).ToList();
+        var now = clock.GetUtcNow();
+        item.MarkPersonalReady(photos.Count, images.Count(i => i.Status == ImageStatus.Uploaded), now);
+        var itemClass = (await store.FindClassesAsync(item.ClassIds, ct)).Single();
+        events.PersonalItemReady(item, itemClass, photos, now);
+        await store.SaveChangesAsync(ct);
+        return item;
+    }
+
+    public async Task<Dataset> ReopenPersonalAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var item = await OwnDatasetAsync(caller, id, ct);
+        var now = clock.GetUtcNow();
+        item.ReopenPersonal(now);
+        events.PersonalItemRemoved(item, now);
+        await store.SaveChangesAsync(ct);
+        return item;
     }
 
     internal async Task<Dataset> OwnDatasetAsync(Caller caller, Guid id, CancellationToken ct)

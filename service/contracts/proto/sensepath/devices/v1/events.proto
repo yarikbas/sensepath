@@ -16,6 +16,16 @@ message PackageRequested {
   string config_json = 4;
   int32 config_version = 5;
   google.protobuf.Timestamp requested_at = 6;
+  // The owner's personal items; the packager copies their reference photos into the package.
+  repeated PersonalItem personal_items = 7;
+}
+
+message PersonalItem {
+  string item_id = 1;
+  string name = 2;
+  string class_key = 3;
+  string bucket = 4;
+  repeated string photo_keys = 5;
 }
 
 // Where the model files are and what they detect.

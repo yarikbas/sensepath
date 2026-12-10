@@ -43,3 +43,24 @@ message DatasetClass {
   // Name the device speaks, e.g. "500 гривень".
   string name = 3;
 }
+
+// A personal item ("мої ключі") has enough cleaned photos for the device to tell it apart from
+// other objects of its class. Sent again when photos change; the newest event wins.
+message PersonalItemReady {
+  string item_id = 1;
+  string owner_id = 2;
+  // What the device says, e.g. "мої ключі".
+  string name = 3;
+  // The detector class it belongs to, e.g. "keys".
+  string class_key = 4;
+  string bucket = 5;
+  // Cleaned reference photos (keys in the bucket).
+  repeated string photo_keys = 6;
+  google.protobuf.Timestamp ready_at = 7;
+}
+
+message PersonalItemRemoved {
+  string item_id = 1;
+  string owner_id = 2;
+  google.protobuf.Timestamp removed_at = 3;
+}

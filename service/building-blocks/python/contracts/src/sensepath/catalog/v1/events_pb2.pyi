@@ -58,3 +58,31 @@ class DatasetClass(_message.Message):
     key: str
     name: str
     def __init__(self, class_id: _Optional[str] = ..., key: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
+
+class PersonalItemReady(_message.Message):
+    __slots__ = ("item_id", "owner_id", "name", "class_key", "bucket", "photo_keys", "ready_at")
+    ITEM_ID_FIELD_NUMBER: _ClassVar[int]
+    OWNER_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    CLASS_KEY_FIELD_NUMBER: _ClassVar[int]
+    BUCKET_FIELD_NUMBER: _ClassVar[int]
+    PHOTO_KEYS_FIELD_NUMBER: _ClassVar[int]
+    READY_AT_FIELD_NUMBER: _ClassVar[int]
+    item_id: str
+    owner_id: str
+    name: str
+    class_key: str
+    bucket: str
+    photo_keys: _containers.RepeatedScalarFieldContainer[str]
+    ready_at: _timestamp_pb2.Timestamp
+    def __init__(self, item_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., name: _Optional[str] = ..., class_key: _Optional[str] = ..., bucket: _Optional[str] = ..., photo_keys: _Optional[_Iterable[str]] = ..., ready_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
+class PersonalItemRemoved(_message.Message):
+    __slots__ = ("item_id", "owner_id", "removed_at")
+    ITEM_ID_FIELD_NUMBER: _ClassVar[int]
+    OWNER_ID_FIELD_NUMBER: _ClassVar[int]
+    REMOVED_AT_FIELD_NUMBER: _ClassVar[int]
+    item_id: str
+    owner_id: str
+    removed_at: _timestamp_pb2.Timestamp
+    def __init__(self, item_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., removed_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...

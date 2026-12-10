@@ -73,6 +73,13 @@ namespace SensePath.Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Training");
+
                     b.Property<string>("LabelingProjectId")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
