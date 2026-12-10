@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package sensepath.devices.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Devices.V1";
+
+// Topic: devices.package-requested (keyed by package id). devices -> packager.
+// Build a signed package for the wearable from a published model and a config version.
+message PackageRequested {
+  string package_id = 1;
+  string owner_id = 2;
+  PackagedModel model = 3;
+  // The device configuration as JSON (camelCase), copied into the package as config.json.
+  string config_json = 4;
+  int32 config_version = 5;
+  google.protobuf.Timestamp requested_at = 6;
+}
+
+// Where the model files are and what they detect.
+message PackagedModel {
+  string model_id = 1;
+  int32 version = 2;
+  // Class keys in label order.
+  repeated string labels = 3;
+  string bucket = 4;
+  string onnx_key = 5;
+  // Empty when the model has no OAK blob.
+  string blob_key = 6;
+}

@@ -1,0 +1,41 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using SensePath.Contracts.Packager.V1;
+using SensePath.Contracts.Training.V1;
+using SensePath.Devices.Application;
+using SensePath.Devices.Infrastructure.Events;
+using SensePath.Devices.Infrastructure.Persistence;
+using SensePath.Devices.Infrastructure.Storage;
+using SensePath.Messaging;
+
+namespace SensePath.Devices.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddDevicesInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("DevicesDb")
+            ?? throw new InvalidOperationException("ConnectionStrings:DevicesDb is required.");
+        services.AddDbContext<DevicesDb>(options => options.UseNpgsql(connectionString));
+        services.TryAddSingleton(TimeProvider.System);
+        services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
+        services.Configure<PackagingOptions>(configuration.GetSection(PackagingOptions.SectionName));
+        services.TryAddSingleton<IPackageFiles, S3PackageFiles>();
+        services.AddScoped<IDevicesStore, DevicesStore>();
+        services.AddScoped<IDeviceEvents, DeviceEvents>();
+        services.AddScoped<DevicesService>();
+        services.AddScoped<PackageResults>();
+        services.AddEventOutbox<DevicesDb>(configuration);
+        services.AddEventInbox<DevicesDb>(configuration)
+            .Handle<ModelPublished, ModelEventsHandler>()
+            .Handle<ModelUnpublished, ModelEventsHandler>()
+            .Handle<PackageBuilt, PackageEventsHandler>()
+            .Handle<PackageFailed, PackageEventsHandler>();
+        services.AddSingleton<MigrationState>();
+        services.AddHostedService<DatabaseMigrator>();
+        services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
+        return services;
+    }
+}

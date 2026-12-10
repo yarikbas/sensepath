@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package sensepath.packager.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Packager.V1";
+
+// Topic: packager.package-events (keyed by package id). packager -> devices.
+// The package zip is in storage and signed.
+message PackageBuilt {
+  string package_id = 1;
+  string bucket = 2;
+  string key = 3;
+  int64 size_bytes = 4;
+  // Hex SHA-256 of the zip.
+  string sha256 = 5;
+  // Id of the Ed25519 key that signed manifest.json inside the zip.
+  string key_id = 6;
+  google.protobuf.Timestamp built_at = 7;
+}
+
+// Topic: packager.package-events.
+message PackageFailed {
+  string package_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp failed_at = 3;
+}

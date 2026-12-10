@@ -38,6 +38,11 @@ media:
     repository: sensepath-media
     tag: dev
 
+devices:
+  image:
+    repository: sensepath-devices
+    tag: dev
+
 ml-worker:
   image:
     repository: sensepath-ml-worker
@@ -68,6 +73,7 @@ postgres:
     - identity
     - catalog
     - training
+    - devices
     - labelstudio
 
 valkey:

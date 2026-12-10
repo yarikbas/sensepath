@@ -11,6 +11,7 @@ on:
       - "service/identity/src/**"
       - "service/catalog/src/**"
       - "service/training/src/**"
+      - "service/devices/src/**"
       - "service/media/src/**"
       - "service/media/models/**"
       - "service/media/Cargo.*"

@@ -1,0 +1,26 @@
+image:
+  repository: ghcr.io/yarikbas/sensepath-devices
+  tag: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+service:
+  type: ClusterIP
+otel:
+  endpoint: ""
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }
+# devices-db: ConnectionStrings__DevicesDb; storage-credentials: Storage__AccessKey/SecretKey
+# (umbrella chart locally, Key Vault in Azure).
+envFromSecrets:
+  - devices-db
+  - storage-credentials
+env:
+  Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
+  Kafka__BootstrapServers: kafka:9092
+  Kafka__ClientId: devices
+  Storage__ServiceUrl: http://seaweedfs:8333
+  Packaging__ModelBucket: training-artifacts
