@@ -1,0 +1,145 @@
+<h1>{{ 'pages.billing' | transloco }}</h1>
+
+<p role="status" class="message">
+  @if (message(); as m) {
+    {{ m | transloco }}
+  }
+</p>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (account(); as a) {
+  <section aria-labelledby="state-heading">
+    <h2 id="state-heading">{{ 'billing.stateTitle' | transloco }}</h2>
+    <p class="status">
+      {{ 'billing.status.' + a.status | transloco: { date: (a.activeUntil | localDate) } }}
+    </p>
+    <p class="credits">
+      {{ 'billing.credits' | transloco: { amount: money(a.creditCents) } }}
+      {{ 'billing.creditsHow' | transloco }}
+    </p>
+  </section>
+
+  <section aria-labelledby="pay-heading">
+    <h2 id="pay-heading">{{ 'billing.payTitle' | transloco }}</h2>
+    <p>{{ 'billing.payIntro' | transloco: { price: money(a.prices.monthlyCents) } }}</p>
+    <div class="field">
+      <label for="months">{{ 'billing.months' | transloco }}</label>
+      <select id="months" [value]="months()" (change)="setMonths($event)">
+        @for (m of monthChoices; track m) {
+          <option [value]="m" [selected]="m === months()">
+            {{ 'billing.monthsOption' | transloco: { count: m } }}
+          </option>
+        }
+      </select>
+    </div>
+    @if (a.creditCents > 0) {
+      <div class="field">
+        <label>
+          <input type="checkbox" [checked]="useCredits()" (change)="setUseCredits($event)" />
+          {{ 'billing.useCredits' | transloco: { amount: money(a.creditCents) } }}
+        </label>
+      </div>
+    }
+    <div class="field">
+      <label for="beneficiary">{{ 'billing.beneficiary' | transloco }}</label>
+      <input
+        id="beneficiary"
+        type="email"
+        autocomplete="off"
+        [value]="beneficiary()"
+        (input)="setBeneficiary($event)"
+        aria-describedby="beneficiary-hint"
+      />
+      <p id="beneficiary-hint" class="hint">{{ 'billing.beneficiaryHint' | transloco }}</p>
+    </div>
+    @if (cost(); as c) {
+      <button mat-flat-button type="button" class="pay" [disabled]="busy()" (click)="pay()">
+        {{ 'billing.pay' | transloco: { amount: money(c.amount) } }}
+      </button>
+    }
+  </section>
+
+  <section aria-labelledby="device-heading">
+    <h2 id="device-heading">{{ 'billing.deviceTitle' | transloco }}</h2>
+    @if (a.ownsDevice) {
+      <p>{{ 'billing.deviceOwned' | transloco }}</p>
+    } @else {
+      <p>{{ 'billing.deviceIntro' | transloco: { price: money(a.prices.deviceCents) } }}</p>
+      <button
+        mat-stroked-button
+        type="button"
+        class="buy-device"
+        [disabled]="busy()"
+        (click)="buyDevice()"
+      >
+        {{ 'billing.buyDevice' | transloco }}
+      </button>
+    }
+  </section>
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}
+
+<section aria-labelledby="history-heading">
+  <h2 id="history-heading">{{ 'billing.historyTitle' | transloco }}</h2>
+  @if (payments().length > 0) {
+    <div class="scroll">
+      <table class="payments">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'billing.date' | transloco }}</th>
+            <th scope="col">{{ 'billing.what' | transloco }}</th>
+            <th scope="col">{{ 'billing.amount' | transloco }}</th>
+            <th scope="col">{{ 'billing.result' | transloco }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of payments(); track p.id) {
+            <tr>
+              <th scope="row">{{ p.createdAt | localDate }}</th>
+              <td>
+                @if (p.kind === 'device') {
+                  {{ 'billing.kindDevice' | transloco }}
+                } @else {
+                  {{ 'billing.kindSubscription' | transloco: { count: p.months } }}
+                }
+                @if (p.sponsored) {
+                  · {{ (p.paidByMe ? 'billing.forSomeone' : 'billing.bySponsor') | transloco }}
+                }
+              </td>
+              <td>
+                {{ money(p.amountCents) }}
+                @if (p.creditCents > 0) {
+                  <br /><span class="hint">{{
+                    'billing.discountUsed' | transloco: { amount: money(p.creditCents) }
+                  }}</span>
+                }
+              </td>
+              <td>{{ 'billing.paymentStatus.' + p.status | transloco }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p>{{ 'billing.noPayments' | transloco }}</p>
+  }
+</section>
+
+<section aria-labelledby="contributions-heading">
+  <h2 id="contributions-heading">{{ 'billing.contributionsTitle' | transloco }}</h2>
+  @if (contributions().length > 0) {
+    <ul class="contributions">
+      @for (c of contributions(); track c.datasetId + c.kind) {
+        <li>
+          {{ 'billing.contribution.' + c.kind | transloco: { count: c.count } }}:
+          {{ money(c.creditCents) }} · {{ c.earnedAt | localDate }}
+        </li>
+      }
+    </ul>
+  } @else {
+    <p>{{ 'billing.noContributions' | transloco }}</p>
+  }
+</section>

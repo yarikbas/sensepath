@@ -11,6 +11,9 @@ describe('trainingErrorKey', () => {
     );
     expect(trainingErrorKey(problem(400, 'InvalidEpochs'))).toBe('trainingErrors.InvalidEpochs');
     expect(trainingErrorKey(problem(409, 'WrongStatus'))).toBe('trainingErrors.WrongStatus');
+    expect(trainingErrorKey(problem(402, 'SubscriptionRequired'))).toBe(
+      'trainingErrors.SubscriptionRequired',
+    );
   });
 
   it('treats missing and forbidden alike, and network errors separately', () => {

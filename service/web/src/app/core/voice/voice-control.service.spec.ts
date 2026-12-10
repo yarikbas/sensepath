@@ -153,6 +153,8 @@ describe('VoiceControlService', () => {
     input.heard.next('пакети');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
     expect(output.said.at(-1)).toBe('Відкриваю: Пакети');
+    input.heard.next('оплата');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/billing');
   });
 
   it('lets the open page answer its own commands first', () => {

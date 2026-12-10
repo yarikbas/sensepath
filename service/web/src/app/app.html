@@ -32,6 +32,9 @@
       <a mat-button routerLink="/packages" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.packages' | transloco
       }}</a>
+      <a mat-button routerLink="/billing" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.billing' | transloco
+      }}</a>
       @if (auth.hasAnyRole(['admin'])) {
         <a mat-button routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">{{
           'nav.review' | transloco

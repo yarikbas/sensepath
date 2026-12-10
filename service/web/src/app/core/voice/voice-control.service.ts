@@ -16,6 +16,7 @@ export type VoiceCommandId =
   | 'settings'
   | 'devices'
   | 'packages'
+  | 'billing'
   | 'login'
   | 'register'
   | 'help'
@@ -32,6 +33,7 @@ const PAGES: Partial<Record<VoiceCommandId, string>> = {
   settings: '/settings',
   devices: '/devices',
   packages: '/packages',
+  billing: '/billing',
   login: '/login',
   register: '/register',
 };

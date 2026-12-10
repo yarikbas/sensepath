@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { isNetworkError } from '../../pages/form-utils';
 
 /** Codes from the training service's problem details (`code` extension) that have their own text. */
-const KNOWN = new Set(['AlreadyTraining', 'InvalidEpochs', 'WrongStatus']);
+const KNOWN = new Set(['AlreadyTraining', 'InvalidEpochs', 'WrongStatus', 'SubscriptionRequired']);
 
 /** i18n key of the message to show for a failed training call. */
 export function trainingErrorKey(error: unknown): string {

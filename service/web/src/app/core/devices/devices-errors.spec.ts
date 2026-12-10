@@ -8,6 +8,9 @@ describe('devicesErrorKey', () => {
   it('maps known codes to their own text', () => {
     expect(devicesErrorKey(problem(400, 'InvalidJoystick'))).toBe('devicesErrors.InvalidJoystick');
     expect(devicesErrorKey(problem(409, 'PackageNotReady'))).toBe('devicesErrors.PackageNotReady');
+    expect(devicesErrorKey(problem(402, 'SubscriptionRequired'))).toBe(
+      'devicesErrors.SubscriptionRequired',
+    );
   });
 
   it('treats missing and forbidden alike, and network errors separately', () => {
