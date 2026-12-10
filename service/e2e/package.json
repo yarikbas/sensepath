@@ -1,0 +1,16 @@
+{
+  "name": "sensepath-e2e",
+  "private": true,
+  "description": "Browser end-to-end tests of the whole SensePath service (runs against the kind cluster).",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.15.21",
+    "playwright-core": "1.63.0",
+    "typescript": "5.8.3"
+  }
+}
