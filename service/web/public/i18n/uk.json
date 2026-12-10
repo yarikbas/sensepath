@@ -20,7 +20,8 @@
     "packages": "Пакети",
     "billing": "Підписка",
     "support": "Підтримка",
-    "supportQueue": "Звернення"
+    "supportQueue": "Звернення",
+    "admin": "Адміністрування"
   },
   "pages": {
     "home": "Головна сторінка",
@@ -45,7 +46,9 @@
     "testPayment": "Тестова оплата",
     "support": "Підтримка",
     "ticket": "Звернення",
-    "supportQueue": "Звернення користувачів"
+    "supportQueue": "Звернення користувачів",
+    "admin": "Адміністрування",
+    "adminUsers": "Користувачі та ролі"
   },
   "home": {
     "title": "Вітаємо в SensePath",
@@ -585,5 +588,96 @@
     "TicketClosed": "Звернення закрите, відповісти вже не можна.",
     "NotFound": "Звернення не знайдено.",
     "Unknown": "Не вдалося. Спробуйте ще раз."
+  },
+  "admin": {
+    "usersLink": "Користувачі та ролі",
+    "unavailable": "Не відповіли: {{names}}. Їхні числа зʼявляться, коли сервіси знову запрацюють.",
+    "loadFailed": "Не вдалося завантажити дані.",
+    "chartLabel": "{{name}}: {{total}} за 30 днів, найбільше {{day}}: {{best}}",
+    "chartEmpty": "{{name}}: нічого за 30 днів",
+    "services": {
+      "identity": "Користувачі",
+      "catalog": "Датасети",
+      "training": "Навчання",
+      "devices": "Пристрої",
+      "billing": "Оплата",
+      "support": "Підтримка"
+    },
+    "counters": {
+      "identity": {
+        "users": "Усього користувачів",
+        "confirmed": "Підтвердили пошту",
+        "admins": "Адміністратори",
+        "support": "Підтримка",
+        "annotators": "Розмітники"
+      },
+      "catalog": {
+        "datasets": "Датасети",
+        "readyDatasets": "Готові датасети",
+        "images": "Фото",
+        "annotations": "Розмітки",
+        "classes": "Класи"
+      },
+      "training": {
+        "jobs": "Запуски навчання",
+        "succeededJobs": "Успішні",
+        "failedJobs": "Невдалі",
+        "models": "Моделі",
+        "publishedModels": "Опубліковані моделі"
+      },
+      "devices": {
+        "devices": "Привʼязані пристрої",
+        "packages": "Готові пакети",
+        "failedPackages": "Невдалі пакети",
+        "configs": "Користувачі з налаштуваннями",
+        "personalItems": "Особисті речі"
+      },
+      "billing": {
+        "accounts": "Рахунки",
+        "paying": "Платна підписка",
+        "onTrial": "Пробний період",
+        "devicesSold": "Продано пристроїв",
+        "revenueCents": "Дохід",
+        "creditsEarnedCents": "Нараховано знижок"
+      },
+      "support": {
+        "tickets": "Усього звернень",
+        "open": "Чекають на підтримку",
+        "answered": "З відповіддю",
+        "closed": "Закриті"
+      }
+    },
+    "series": {
+      "identity": {
+        "registrations": "Реєстрації"
+      },
+      "catalog": {
+        "uploads": "Завантажені фото"
+      },
+      "training": {
+        "jobs": "Запуски навчання"
+      },
+      "devices": {
+        "packages": "Запити пакетів"
+      },
+      "billing": {
+        "revenueCents": "Дохід",
+        "creditsEarnedCents": "Знижки за внесок"
+      },
+      "support": {
+        "tickets": "Нові звернення"
+      }
+    },
+    "search": "Пошук за поштою або імʼям",
+    "find": "Знайти",
+    "user": "Користувач",
+    "roles": "Ролі",
+    "rolesOf": "Ролі: {{name}}",
+    "rolesSaved": "Ролі збережено.",
+    "rolesFailed": "Не вдалося зберегти ролі.",
+    "pages": "Сторінки",
+    "prev": "Назад",
+    "next": "Далі",
+    "pageOf": "Сторінка {{page}} з {{pages}}"
   }
 }

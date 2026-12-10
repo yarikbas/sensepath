@@ -48,6 +48,9 @@
         >
       }
       @if (auth.hasAnyRole(['admin'])) {
+        <a mat-button routerLink="/admin" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+          'nav.admin' | transloco
+        }}</a>
         <a mat-button routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">{{
           'nav.review' | transloco
         }}</a>

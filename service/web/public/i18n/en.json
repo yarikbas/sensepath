@@ -20,7 +20,8 @@
     "packages": "Packages",
     "billing": "Subscription",
     "support": "Support",
-    "supportQueue": "Tickets"
+    "supportQueue": "Tickets",
+    "admin": "Administration"
   },
   "pages": {
     "home": "Home page",
@@ -45,7 +46,9 @@
     "testPayment": "Test payment",
     "support": "Support",
     "ticket": "Ticket",
-    "supportQueue": "User tickets"
+    "supportQueue": "User tickets",
+    "admin": "Administration",
+    "adminUsers": "Users and roles"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -585,5 +588,96 @@
     "TicketClosed": "The ticket is closed; it can no longer be answered.",
     "NotFound": "Ticket not found.",
     "Unknown": "Something went wrong. Please try again."
+  },
+  "admin": {
+    "usersLink": "Users and roles",
+    "unavailable": "Did not answer: {{names}}. Their numbers appear when the services are back.",
+    "loadFailed": "Could not load the data.",
+    "chartLabel": "{{name}}: {{total}} in 30 days, most on {{day}}: {{best}}",
+    "chartEmpty": "{{name}}: nothing in 30 days",
+    "services": {
+      "identity": "Users",
+      "catalog": "Datasets",
+      "training": "Training",
+      "devices": "Devices",
+      "billing": "Billing",
+      "support": "Support"
+    },
+    "counters": {
+      "identity": {
+        "users": "All users",
+        "confirmed": "Confirmed email",
+        "admins": "Admins",
+        "support": "Support",
+        "annotators": "Annotators"
+      },
+      "catalog": {
+        "datasets": "Datasets",
+        "readyDatasets": "Ready datasets",
+        "images": "Photos",
+        "annotations": "Annotations",
+        "classes": "Classes"
+      },
+      "training": {
+        "jobs": "Training runs",
+        "succeededJobs": "Succeeded",
+        "failedJobs": "Failed",
+        "models": "Models",
+        "publishedModels": "Published models"
+      },
+      "devices": {
+        "devices": "Paired devices",
+        "packages": "Ready packages",
+        "failedPackages": "Failed packages",
+        "configs": "Users with settings",
+        "personalItems": "Personal items"
+      },
+      "billing": {
+        "accounts": "Accounts",
+        "paying": "Paid subscription",
+        "onTrial": "On trial",
+        "devicesSold": "Devices sold",
+        "revenueCents": "Revenue",
+        "creditsEarnedCents": "Discounts earned"
+      },
+      "support": {
+        "tickets": "All tickets",
+        "open": "Waiting for support",
+        "answered": "Answered",
+        "closed": "Closed"
+      }
+    },
+    "series": {
+      "identity": {
+        "registrations": "Registrations"
+      },
+      "catalog": {
+        "uploads": "Uploaded photos"
+      },
+      "training": {
+        "jobs": "Training runs"
+      },
+      "devices": {
+        "packages": "Package requests"
+      },
+      "billing": {
+        "revenueCents": "Revenue",
+        "creditsEarnedCents": "Contribution discounts"
+      },
+      "support": {
+        "tickets": "New tickets"
+      }
+    },
+    "search": "Search by email or name",
+    "find": "Find",
+    "user": "User",
+    "roles": "Roles",
+    "rolesOf": "Roles: {{name}}",
+    "rolesSaved": "Roles saved.",
+    "rolesFailed": "Could not save the roles.",
+    "pages": "Pages",
+    "prev": "Previous",
+    "next": "Next",
+    "pageOf": "Page {{page}} of {{pages}}"
   }
 }
