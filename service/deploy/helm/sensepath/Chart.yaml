@@ -26,6 +26,9 @@ dependencies:
   - name: ml-worker
     version: 0.1.0
     repository: file://../../../ml-worker/chart
+  - name: packager
+    version: 0.1.0
+    repository: file://../../../packager/chart
   - name: media
     version: 0.1.0
     repository: file://../../../media/chart

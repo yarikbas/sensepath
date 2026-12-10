@@ -48,6 +48,11 @@ ml-worker:
     repository: sensepath-ml-worker
     tag: dev
 
+packager:
+  image:
+    repository: sensepath-packager
+    tag: dev
+
 gateway:
   image:
     repository: sensepath-gateway
