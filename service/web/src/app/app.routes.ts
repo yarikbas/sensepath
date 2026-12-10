@@ -59,6 +59,24 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/dataset/dataset.page').then((m) => m.DatasetPage),
   },
   {
+    path: 'training',
+    title: 'pages.training',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/training/training.page').then((m) => m.TrainingPage),
+  },
+  {
+    path: 'training/jobs/:id',
+    title: 'pages.trainingJob',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/job/job.page').then((m) => m.JobPage),
+  },
+  {
+    path: 'models',
+    title: 'pages.models',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/models/models.page').then((m) => m.ModelsPage),
+  },
+  {
     path: 'review',
     title: 'pages.reviewQueue',
     canActivate: [roleGuard('admin')],

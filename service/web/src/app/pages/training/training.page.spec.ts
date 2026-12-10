@@ -1,0 +1,95 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { TrainingPage } from './training.page';
+import { TrainingApi } from '../../core/training/training-api';
+import { TrainableDataset, TrainingJob } from '../../core/training/training.models';
+import { JOB } from '../../../testing/training';
+import { translocoTesting } from '../../../testing/i18n';
+
+const READY: TrainableDataset = {
+  id: 'd1',
+  name: 'Гроші',
+  labels: ['uah-100', 'uah-500'],
+  imageCount: 20,
+  annotationCount: 31,
+  readyAt: '2026-12-10T09:00:00Z',
+};
+
+describe('TrainingPage', () => {
+  const api = { datasets: vi.fn(), jobs: vi.fn(), start: vi.fn() };
+
+  async function setup(datasets: TrainableDataset[], jobs: TrainingJob[]) {
+    api.datasets.mockReset().mockResolvedValue(datasets);
+    api.jobs.mockReset().mockResolvedValue(jobs);
+    api.start.mockReset();
+    await TestBed.configureTestingModule({
+      imports: [TrainingPage, translocoTesting()],
+      providers: [provideRouter([]), { provide: TrainingApi, useValue: api }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(TrainingPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('lists ready datasets and the jobs with their progress', async () => {
+    const { el } = await setup([READY], [JOB]);
+
+    expect(el.textContent).toContain('Гроші');
+    expect(el.textContent).toContain('Фото: 20, рамок: 31, класів: 2');
+    const job = el.querySelector<HTMLAnchorElement>('a.job')!;
+    expect(job.getAttribute('href')).toBe('/training/jobs/j1');
+    expect(job.textContent).toContain('Гроші');
+    expect(el.textContent).toContain('Триває навчання · епоха 2 з 10');
+  });
+
+  it('starts training with the chosen epochs and opens the job', async () => {
+    const { fixture, el } = await setup([READY], []);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    api.start.mockResolvedValue({ ...JOB, id: 'j9' });
+
+    const epochs = el.querySelector<HTMLInputElement>('input[type=number]')!;
+    expect(epochs.value).toBe('100');
+    epochs.value = '30';
+    epochs.dispatchEvent(new Event('input'));
+    el.querySelector<HTMLButtonElement>('button.start')!.click();
+    await fixture.whenStable();
+
+    expect(api.start).toHaveBeenCalledWith('d1', 30);
+    expect(navigate).toHaveBeenCalledWith(['/training/jobs', 'j9']);
+  });
+
+  it('refuses epochs outside 1..300 without calling the service', async () => {
+    const { fixture, el } = await setup([READY], []);
+
+    const epochs = el.querySelector<HTMLInputElement>('input[type=number]')!;
+    epochs.value = '1000';
+    epochs.dispatchEvent(new Event('input'));
+    el.querySelector<HTMLButtonElement>('button.start')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.start).not.toHaveBeenCalled();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('від 1 до 300');
+  });
+
+  it('explains a refusal from the service', async () => {
+    const { fixture, el } = await setup([READY], []);
+    api.start.mockRejectedValue(
+      new HttpErrorResponse({ status: 409, error: { code: 'AlreadyTraining' } }),
+    );
+
+    el.querySelector<HTMLButtonElement>('button.start')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('вже навчається');
+  });
+
+  it('says what to do when nothing is ready', async () => {
+    const { el } = await setup([], []);
+
+    expect(el.textContent).toContain('Немає перевірених датасетів');
+  });
+});

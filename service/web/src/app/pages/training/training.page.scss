@@ -1,0 +1,27 @@
+.ready,
+.jobs {
+  list-style: none;
+  padding: 0;
+}
+
+.ready > li {
+  border: 1px solid var(--mat-sys-outline-variant, #ccc);
+  border-radius: 8px;
+  padding: 0 16px 16px;
+  margin-bottom: 16px;
+}
+
+.start-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.jobs > li {
+  margin-bottom: 8px;
+}
+
+.error {
+  color: var(--mat-sys-error, #b3261e);
+}

@@ -8,12 +8,24 @@ import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { VoiceCommandMatcher } from './voice-command-matcher';
 
 export type VoiceCommandId =
-  'home' | 'profile' | 'datasets' | 'login' | 'register' | 'help' | 'readPage' | 'logout' | 'stop';
+  | 'home'
+  | 'profile'
+  | 'datasets'
+  | 'training'
+  | 'models'
+  | 'login'
+  | 'register'
+  | 'help'
+  | 'readPage'
+  | 'logout'
+  | 'stop';
 
 const PAGES: Partial<Record<VoiceCommandId, string>> = {
   home: '/',
   profile: '/profile',
   datasets: '/datasets',
+  training: '/training',
+  models: '/models',
   login: '/login',
   register: '/register',
 };

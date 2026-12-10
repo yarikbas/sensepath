@@ -57,6 +57,8 @@ describe('App shell', () => {
     const { el } = await render();
     const nav = el.querySelector('nav')!.textContent!;
     expect(nav).toContain('Профіль');
+    expect(el.querySelector('nav a[href="/training"]')?.textContent).toContain('Навчання');
+    expect(el.querySelector('nav a[href="/models"]')?.textContent).toContain('Моделі');
     expect(nav).not.toContain('Перевірка');
     expect(el.textContent).toContain('Вийти');
   });
