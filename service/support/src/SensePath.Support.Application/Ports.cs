@@ -8,6 +8,9 @@ public sealed record SupportStats(int Open, int Answered, int Closed)
     public int Total => Open + Answered + Closed;
 }
 
+/// <summary>Numbers for the admin dashboard: named counters and timestamped values since a moment (the API sums them per day).</summary>
+public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, IReadOnlyDictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>> Events);
+
 /// <summary>Persistence of the support service.</summary>
 public interface ISupportStore
 {
@@ -27,4 +30,7 @@ public interface ISupportStore
     void Add(TicketMessage message);
 
     Task SaveAsync(CancellationToken cancellationToken);
+
+    /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
+    Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }

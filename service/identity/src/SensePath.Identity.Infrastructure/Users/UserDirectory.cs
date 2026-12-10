@@ -54,4 +54,18 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager) : 
         await userManager.AddToRolesAsync(user, roles.Except(current));
         return SetRolesOutcome.Updated;
     }
+
+    public async Task<UserStats> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var users = await userManager.Users.CountAsync(cancellationToken);
+        var confirmed = await userManager.Users.CountAsync(u => u.EmailConfirmed, cancellationToken);
+        var byRole = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var role in Roles.All)
+        {
+            byRole[role] = (await userManager.GetUsersInRoleAsync(role)).Count;
+        }
+
+        var registered = await userManager.Users.Where(u => u.RegisteredAt >= since).Select(u => u.RegisteredAt).ToListAsync(cancellationToken);
+        return new UserStats(users, confirmed, byRole, registered);
+    }
 }

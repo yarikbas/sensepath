@@ -12,6 +12,7 @@ builder.Services.AddGatewayRateLimiting(builder.Configuration);
 builder.Services.AddGatewayCors(builder.Configuration);
 builder.Services.AddGatewayForwardedHeaders(builder.Configuration);
 builder.Services.AddHealthChecks();
+builder.Services.AddHttpClient(AdminStats.ClientName);
 builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
 builder.Services.AddOpenTelemetry()
@@ -32,6 +33,7 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health/live");
 app.MapHealthChecks("/health/ready");
+app.MapAdminStats();
 app.MapReverseProxy();
 
 await app.RunAsync();

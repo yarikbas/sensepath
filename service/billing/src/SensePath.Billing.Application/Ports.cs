@@ -2,6 +2,9 @@ using SensePath.Billing.Domain;
 
 namespace SensePath.Billing.Application;
 
+/// <summary>Numbers for the admin dashboard: named counters and timestamped values since a moment (the API sums them per day).</summary>
+public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, IReadOnlyDictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>> Events);
+
 /// <summary>Persistence of the billing service.</summary>
 public interface IBillingStore
 {
@@ -28,6 +31,9 @@ public interface IBillingStore
     void Add(Contribution contribution);
 
     Task SaveAsync(CancellationToken cancellationToken);
+
+    /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
+    Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }
 
 /// <summary>Where the browser goes to pay: a form posted to the provider's page.</summary>

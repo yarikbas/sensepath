@@ -13,6 +13,7 @@ internal static class GatewaySetup
     public const string CorsPolicy = "web";
     public const string AuthRateLimitPolicy = "auth";
     public const string AuthenticatedPolicy = "authenticated";
+    public const string AdminPolicy = "admin";
 
     public static void AddGatewayAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
@@ -43,7 +44,8 @@ internal static class GatewaySetup
         });
 
         services.AddAuthorizationBuilder()
-            .AddPolicy(AuthenticatedPolicy, p => p.RequireAuthenticatedUser());
+            .AddPolicy(AuthenticatedPolicy, p => p.RequireAuthenticatedUser())
+            .AddPolicy(AdminPolicy, p => p.RequireRole("admin"));
     }
 
     public static void AddGatewayRateLimiting(this IServiceCollection services, IConfiguration configuration)

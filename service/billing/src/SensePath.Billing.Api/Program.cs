@@ -24,6 +24,7 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapBillingEndpoints();
 app.MapGrpcService<EntitlementsGrpcService>();
+app.MapStatsEndpoints();
 app.MapHealthEndpoints();
 
 await app.RunAsync();

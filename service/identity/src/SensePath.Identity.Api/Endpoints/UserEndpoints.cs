@@ -49,6 +49,26 @@ internal static class UserEndpoints
                     _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = ["UnknownRole"] }),
                 })
             .RequireAuthorization(Policies.Admin);
+
+        app.MapGet("/admin/stats", async (IUserDirectory directory, TimeProvider clock, CancellationToken ct) =>
+            {
+                var now = clock.GetUtcNow();
+                var stats = await directory.StatsAsync(now.AddDays(-StatsResponse.Days), ct);
+                var counters = new Dictionary<string, long>(StringComparer.Ordinal)
+                {
+                    ["users"] = stats.Users,
+                    ["confirmed"] = stats.Confirmed,
+                    ["admins"] = stats.ByRole.GetValueOrDefault(Roles.Admin),
+                    ["support"] = stats.ByRole.GetValueOrDefault(Roles.Support),
+                    ["annotators"] = stats.ByRole.GetValueOrDefault(Roles.Annotator),
+                };
+                return new StatsResponse(counters, new Dictionary<string, IReadOnlyList<DayValue>>
+                {
+                    ["registrations"] = StatsResponse.PerDay(stats.RegisteredSince, now),
+                });
+            })
+            .RequireAuthorization(Policies.Admin)
+            .WithTags("Admin");
     }
 
     private static UserResponse ToResponse(UserAccount a) => new(a.Id, a.Email, a.DisplayName, a.PreferredLanguage, a.Roles);

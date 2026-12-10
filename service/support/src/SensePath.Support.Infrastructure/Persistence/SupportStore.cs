@@ -31,4 +31,21 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
     public void Add(TicketMessage message) => db.Messages.Add(message);
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
+    public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var counts = await StatsAsync(cancellationToken);
+        var counters = new Dictionary<string, long>(StringComparer.Ordinal)
+        {
+            ["tickets"] = counts.Total,
+            ["open"] = counts.Open,
+            ["answered"] = counts.Answered,
+            ["closed"] = counts.Closed,
+        };
+        var opened = await db.Tickets.Where(t => t.CreatedAt >= since).Select(t => t.CreatedAt).ToListAsync(cancellationToken);
+        return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>
+        {
+            ["tickets"] = [.. opened.Select(t => (t, 1L))],
+        });
+    }
 }

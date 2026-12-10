@@ -2,6 +2,9 @@ using SensePath.Devices.Domain;
 
 namespace SensePath.Devices.Application;
 
+/// <summary>Numbers for the admin dashboard: named counters and timestamped values since a moment (the API sums them per day).</summary>
+public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, IReadOnlyDictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>> Events);
+
 /// <summary>Persistence of the devices service. Changes are saved together with outgoing events.</summary>
 public interface IDevicesStore
 {
@@ -55,6 +58,9 @@ public interface IDevicesStore
     void Add(Delivery delivery);
 
     Task SaveAsync(CancellationToken cancellationToken);
+
+    /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
+    Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }
 
 /// <summary>Asks the packager to build a package (an event written through the outbox).</summary>

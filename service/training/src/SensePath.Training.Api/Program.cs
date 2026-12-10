@@ -21,6 +21,7 @@ app.UseAuthorization();
 
 app.MapOpenApi();
 app.MapTrainingEndpoints();
+app.MapStatsEndpoints();
 app.MapHealthEndpoints();
 
 await app.RunAsync();

@@ -19,6 +19,9 @@ public sealed record DatasetQuery(string? Search, DatasetStatus? Status, Dataset
 
 public sealed record Page<T>(IReadOnlyList<T> Items, int Total);
 
+/// <summary>Numbers for the admin dashboard: named counters and timestamped values since a moment (the API sums them per day).</summary>
+public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, IReadOnlyDictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>> Events);
+
 /// <summary>Port to the catalog's own database (EF Core adapter in Infrastructure).</summary>
 public interface ICatalogStore
 {
@@ -67,4 +70,7 @@ public interface ICatalogStore
     void Remove(Dataset dataset);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
+    Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }
