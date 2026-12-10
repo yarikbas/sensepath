@@ -280,4 +280,24 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         item.Bucket.ShouldBe("datasets");
         item.PhotoKeys.Count.ShouldBe(3);
     }
+
+    [Fact]
+    public async Task Without_a_subscription_settings_and_new_packages_are_refused_but_the_device_keeps_its_package()
+    {
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var modelId = await PublishModelAsync();
+        var (device, _) = await PairAsync(owner);
+        var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        await DeliverAsync(new PackageBuilt { PackageId = package.Id.ToString(), Bucket = "device-packages", Key = $"packages/{package.Id}.zip", SizeBytes = 3, Sha256 = "abc", KeyId = "k1" }, package.Id.ToString());
+        factory.Entitlements.Expire(ownerId);
+
+        var save = await owner.PutAsJsonAsync("/config", DeviceSettings.Default with { Volume = 30 }, Json, Ct);
+        save.StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
+        (await save.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("SubscriptionRequired");
+        (await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
+
+        (await owner.GetAsync("/config", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
 }

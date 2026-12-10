@@ -24,3 +24,4 @@ env:
   Kafka__ClientId: devices
   Storage__ServiceUrl: http://seaweedfs:8333
   Packaging__ModelBucket: training-artifacts
+  Billing__GrpcUrl: http://billing:8081

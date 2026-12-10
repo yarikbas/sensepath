@@ -38,9 +38,9 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
     }
 
     /// <summary>What catalog announces when an admin approves a dataset.</summary>
-    private async Task<(HttpClient Owner, Guid DatasetId)> ReadyDatasetAsync()
+    private async Task<(HttpClient Owner, Guid DatasetId)> ReadyDatasetAsync(Guid? ownerId = null)
     {
-        var owner = Guid.NewGuid();
+        var owner = ownerId ?? Guid.NewGuid();
         var dataset = Guid.NewGuid();
         var ready = new DatasetReady
         {
@@ -238,5 +238,18 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
         all!.Select(j => j.Id).ShouldContain(job.Id);
         stranger!.ShouldBeEmpty();
         (await factory.CreateClientFor().GetAsync($"/jobs/{job.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Without_a_subscription_a_training_cannot_start()
+    {
+        var ownerId = Guid.NewGuid();
+        var (owner, dataset) = await ReadyDatasetAsync(ownerId);
+        factory.Entitlements.Expire(ownerId);
+
+        var response = await owner.PostAsJsonAsync("/jobs", new StartJobRequest(dataset, 10), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
+        (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("SubscriptionRequired");
     }
 }

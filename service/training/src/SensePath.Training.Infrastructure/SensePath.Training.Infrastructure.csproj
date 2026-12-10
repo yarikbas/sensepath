@@ -2,6 +2,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SensePath.Training.Application\SensePath.Training.Application.csproj" />

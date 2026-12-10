@@ -14,7 +14,7 @@ public sealed record PackageForDevice(DevicePackage Package, bool AlreadyInstall
 public sealed record Pairing(Device Device, string Token);
 
 /// <summary>Device settings, pairing, packages and the delivery log.</summary>
-public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IPackageFiles files, TimeProvider clock)
+public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IPackageFiles files, IEntitlements entitlements, TimeProvider clock)
 {
     private const int MaxCodeAttempts = 20;
 
@@ -28,6 +28,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     public async Task<ConfigVersion> SaveConfigAsync(Caller caller, DeviceSettings settings, CancellationToken ct)
     {
+        await RequireSubscriptionAsync(caller, ct);
         var previous = await store.LatestConfigAsync(caller.UserId, ct);
         var config = ConfigVersion.Create(caller.UserId, previous, settings, clock.GetUtcNow());
         store.Add(config);
@@ -109,6 +110,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     public async Task<DevicePackage> RequestPackageAsync(Caller caller, Guid modelId, CancellationToken ct)
     {
+        await RequireSubscriptionAsync(caller, ct);
         var model = await store.FindModelAsync(modelId, ct) ?? throw new NotFoundException("Model not found or not published.");
         var config = await store.LatestConfigAsync(caller.UserId, ct);
         if (config is null)
@@ -200,4 +202,12 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
     }
 
     private static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    private async Task RequireSubscriptionAsync(Caller caller, CancellationToken ct)
+    {
+        if (!await entitlements.IsActiveAsync(caller.UserId, ct))
+        {
+            throw new DomainException("SubscriptionRequired", "The trial or subscription has ended. The device keeps its current package.");
+        }
+    }
 }

@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
+using SensePath.Training.Application;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(SensePath.Training.IntegrationTests.TrainingApiFactory))]
@@ -67,8 +69,13 @@ public sealed class TrainingApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks));
+            services.RemoveAll<IEntitlements>();
+            services.AddSingleton<IEntitlements>(Entitlements);
         });
     }
+
+    /// <summary>Billing stand-in: users whose subscription ended.</summary>
+    public MemoryEntitlements Entitlements { get; } = new();
 
     /// <summary>A client authenticated as <paramref name="userId"/> (a new user when omitted).</summary>
     public HttpClient CreateClientFor(Guid? userId = null, params string[] roles)
@@ -90,5 +97,14 @@ public sealed class TrainingApiFactory : WebApplicationFactory<Program>, IAsyncL
     {
         public Task<string> GetDocumentAsync(string address1, CancellationToken cancel) =>
             address1 == address ? Task.FromResult(json) : throw new InvalidOperationException($"Unexpected document {address1}");
+    }
+
+    public sealed class MemoryEntitlements : IEntitlements
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> _expired = new();
+
+        public void Expire(Guid userId) => _expired[userId] = true;
+
+        public Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(!_expired.ContainsKey(userId));
     }
 }

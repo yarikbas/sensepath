@@ -145,6 +145,10 @@ order=$(curl -sf -X POST "$WEB/api/billing/subscription" "${auth[@]}" -d '{"mont
 curl -sf -X POST "$WEB/api/billing/payments/callback" --data-urlencode "order_id=$order" --data-urlencode status=success -o /dev/null
 [[ $(curl -sf "$WEB/api/billing/account" -H "Authorization: Bearer $access" | jq -r '.paidUntil != null') == true ]] \
   || { echo "test payment did not extend the subscription" >&2; exit 1; }
+# devices asks billing over gRPC before saving settings; it lets the change through if billing is unreachable, so check its log.
+curl -sf -X PUT "$WEB/api/devices/config" "${auth[@]}" \
+  -d "$(curl -sf "$WEB/api/devices/config" -H "Authorization: Bearer $access" | jq -c '.settings | .volume = 70')" -o /dev/null
+! kubectl -n "$NAMESPACE" logs deploy/devices | grep -q 'billing is unreachable' || { echo "devices cannot reach billing over gRPC" >&2; exit 1; }
 
 echo "11. Traces of gateway, identity, catalog, media, training, devices and billing reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &

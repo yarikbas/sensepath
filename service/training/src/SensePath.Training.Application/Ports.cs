@@ -53,3 +53,9 @@ public interface ITrainingEvents
 
     void ModelUnpublished(ModelVersion model, DateTimeOffset at);
 }
+
+/// <summary>Asks billing whether the user's trial or subscription is running; new trainings need it.</summary>
+public interface IEntitlements
+{
+    Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken);
+}
