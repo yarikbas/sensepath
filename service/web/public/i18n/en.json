@@ -181,6 +181,14 @@
     "photoAlt": "Photo {{name}}",
     "deletePhoto": "Delete photo {{name}}",
     "photoDeleted": "Photo deleted",
-    "back": "Back to datasets"
+    "back": "Back to datasets",
+    "processing": "Processing: removing metadata and blurring faces…",
+    "facesBlurred": "Faces blurred: {{count}}",
+    "duplicateOf": "Looks like «{{name}}»",
+    "rejection": {
+      "Unreadable": "The image could not be read",
+      "TooSmall": "The image is too small (under 32 pixels)",
+      "TooLarge": "The image is too large (over 50 megapixels)"
+    }
   }
 }

@@ -87,6 +87,12 @@ describe('CatalogApi', () => {
       sizeBytes: 3,
       status: 'Uploaded',
       downloadUrl: null,
+      thumbnailUrl: null,
+      width: null,
+      height: null,
+      facesBlurred: null,
+      duplicateOf: null,
+      rejection: null,
       createdAt: '2030-01-01T00:00:00Z',
     };
 

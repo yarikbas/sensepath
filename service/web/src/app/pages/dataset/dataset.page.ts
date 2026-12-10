@@ -1,4 +1,13 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  InjectionToken,
+  OnInit,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -12,6 +21,11 @@ import {
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+
+/** How often the list is refreshed while photos are being cleaned. */
+export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
+  factory: () => 3000,
+});
 
 interface Message {
   key: string;
@@ -29,6 +43,9 @@ export class DatasetPage implements OnInit {
   private readonly api = inject(CatalogApi);
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
+  private readonly pollMs = inject(IMAGE_POLL_MS);
+  private pollTimer: ReturnType<typeof setTimeout> | undefined;
+  private destroyed = false;
 
   readonly id = input.required<string>();
 
@@ -43,6 +60,13 @@ export class DatasetPage implements OnInit {
   protected readonly uploading = signal(false);
   protected readonly confirmingDelete = signal(false);
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      clearTimeout(this.pollTimer);
+    });
+  }
+
   async ngOnInit(): Promise<void> {
     try {
       const [dataset, images] = await Promise.all([
@@ -50,7 +74,7 @@ export class DatasetPage implements OnInit {
         this.api.listImages(this.id()),
       ]);
       this.dataset.set(dataset);
-      this.images.set(images);
+      this.showImages(images);
     } catch (e) {
       this.loadError.set(catalogErrorKey(e));
     }
@@ -93,7 +117,7 @@ export class DatasetPage implements OnInit {
     this.uploading.set(false);
     if (done > 0) {
       // Fresh list: it carries the signed download links of the new photos.
-      this.images.set(await this.api.listImages(this.id()));
+      this.showImages(await this.api.listImages(this.id()));
     }
   }
 
@@ -119,6 +143,35 @@ export class DatasetPage implements OnInit {
 
   protected photoName(image: ImageItem): string {
     return image.fileName ?? image.id;
+  }
+
+  protected originalName(image: ImageItem): string {
+    const original = this.images().find((i) => i.id === image.duplicateOf);
+    return original ? this.photoName(original) : (image.duplicateOf ?? '');
+  }
+
+  /**
+   * Cleaning takes a few seconds, so the list is fetched again until no photo is waiting.
+   * A failed refresh is not shown: the next one simply tries again.
+   */
+  private showImages(images: ImageItem[]): void {
+    this.images.set(images);
+    clearTimeout(this.pollTimer);
+    if (this.destroyed || !images.some((i) => i.status === 'Uploaded')) {
+      return;
+    }
+    this.pollTimer = setTimeout(async () => {
+      try {
+        const fresh = await this.api.listImages(this.id());
+        if (!this.destroyed) {
+          this.showImages(fresh);
+        }
+      } catch {
+        if (!this.destroyed) {
+          this.showImages(this.images());
+        }
+      }
+    }, this.pollMs);
   }
 
   private refusal(file: File): string | null {

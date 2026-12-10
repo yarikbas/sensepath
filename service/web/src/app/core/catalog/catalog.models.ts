@@ -79,13 +79,30 @@ export interface UploadTicket {
   maxSizeBytes: number;
 }
 
+/**
+ * `Uploaded`: the file is in storage and waits for the media service to clean it.
+ * `Processed`: metadata stripped, faces blurred, preview made. `Rejected`: media could not use it.
+ */
+export type ImageStatus = 'AwaitingUpload' | 'Uploaded' | 'Processed' | 'Rejected';
+
+export type PhotoRejection = 'Unreadable' | 'TooSmall' | 'TooLarge';
+
 export interface ImageItem {
   id: string;
   fileName: string | null;
   contentType: string;
   sizeBytes: number | null;
-  status: 'AwaitingUpload' | 'Uploaded';
+  status: ImageStatus;
+  /** Signed link to the cleaned copy once processed; null when rejected. */
   downloadUrl: string | null;
+  /** Signed link to the 256 px preview; only once processed. */
+  thumbnailUrl: string | null;
+  width: number | null;
+  height: number | null;
+  facesBlurred: number | null;
+  /** An earlier photo of the same dataset that looks almost the same. */
+  duplicateOf: string | null;
+  rejection: PhotoRejection | null;
   createdAt: string;
 }
 

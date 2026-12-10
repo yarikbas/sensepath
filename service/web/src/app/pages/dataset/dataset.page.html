@@ -87,13 +87,37 @@
   @if (images().length > 0) {
     <ul class="photos">
       @for (image of images(); track image.id) {
-        <li>
-          @if (image.downloadUrl) {
-            <img
-              [src]="image.downloadUrl"
-              [alt]="'dataset.photoAlt' | transloco: { name: photoName(image) }"
-              loading="lazy"
-            />
+        <li [class]="image.status">
+          @switch (image.status) {
+            @case ('Processed') {
+              <a [href]="image.downloadUrl" target="_blank" rel="noopener">
+                <img
+                  [src]="image.thumbnailUrl"
+                  [alt]="'dataset.photoAlt' | transloco: { name: photoName(image) }"
+                  loading="lazy"
+                />
+              </a>
+              @if (image.facesBlurred) {
+                <span class="note">
+                  {{ 'dataset.facesBlurred' | transloco: { count: image.facesBlurred } }}
+                </span>
+              }
+              @if (image.duplicateOf) {
+                <span class="note duplicate">
+                  {{ 'dataset.duplicateOf' | transloco: { name: originalName(image) } }}
+                </span>
+              }
+            }
+            @case ('Rejected') {
+              <span class="placeholder">{{ photoName(image) }}</span>
+              <span class="note error">
+                {{ 'dataset.rejection.' + (image.rejection ?? 'Unreadable') | transloco }}
+              </span>
+            }
+            @default {
+              <span class="placeholder">{{ photoName(image) }}</span>
+              <span class="note">{{ 'dataset.processing' | transloco }}</span>
+            }
           }
           @if (editable()) {
             <button
