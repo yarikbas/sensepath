@@ -1,0 +1,28 @@
+{{- if .Values.ingress.enabled }}
+# Public HTTPS entry in the cloud: everything goes to the web pod, whose nginx serves the app and
+# forwards /api to the gateway and signed photo links to storage. cert-manager gets the certificate.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sensepath
+  annotations:
+    {{- with .Values.ingress.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ . }}
+    {{- end }}
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ .Values.ingress.maxBodySize | quote }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts: [{{ .Values.ingress.host | quote }}]
+      secretName: sensepath-tls
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port: { number: 8080 }
+{{- end }}

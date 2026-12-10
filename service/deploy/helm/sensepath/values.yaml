@@ -1,6 +1,8 @@
-# Defaults are for the local kind cluster. values-azure.yaml (M5) switches infra to managed services.
+# Defaults are for the local kind cluster. values-azure.yaml adds the public HTTPS entry and cloud addresses.
 
 global:
+  # Secrets with registry credentials for private images (ghcr.io), e.g. [ghcr]. None on kind.
+  imagePullSecrets: []
   # Every service sends traces, metrics and logs here (OTLP gRPC).
   otelEndpoint: http://lgtm:4317
 
@@ -76,6 +78,14 @@ web:
     # Reachable from the host as http://localhost:8080 (see kind/cluster.yaml).
     type: NodePort
     nodePort: 30080
+
+# Public HTTPS entry (off on kind, where web is a NodePort).
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  clusterIssuer: ""
+  maxBodySize: 20m
 
 # ---- Local infrastructure (in-cluster). Turn off a block when a managed service replaces it. ----
 
