@@ -1,0 +1,19 @@
+[package]
+name = "sensepath-media"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Cleans uploaded photos: upright rotation, no metadata, blurred faces, thumbnail, perceptual hash."
+publish = false
+
+[dependencies]
+sensepath-contracts = { path = "../building-blocks/rust/contracts" }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+tract-onnx = "0.23.11"
+thiserror = "2"
+prost = "0.14.6"
+prost-types = "0.14.6"
+bytes = "1.12"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+
+[dev-dependencies]

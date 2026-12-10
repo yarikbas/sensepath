@@ -37,6 +37,8 @@ target/
 
 # ML artifacts
 *.onnx
+# Small runtime models that ship with a service (licence next to them).
+!service/*/models/*.onnx
 *.blob
 *.pt
 datasets/
