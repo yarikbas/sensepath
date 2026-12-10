@@ -7,9 +7,9 @@ using Status = SensePath.Billing.Domain.SubscriptionStatus;
 namespace SensePath.Billing.Api.Grpc;
 
 /// <summary>gRPC answer to "may this user configure, train or download packages?" (port 8081, HTTP/2).</summary>
-internal sealed class EntitlementsService(BillingService billing) : Entitlements.EntitlementsBase
+internal sealed class EntitlementsGrpcService(BillingService billing) : EntitlementsService.EntitlementsServiceBase
 {
-    public override async Task<CheckEntitlementResponse> Check(CheckEntitlementRequest request, ServerCallContext context)
+    public override async Task<CheckResponse> Check(CheckRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
@@ -19,7 +19,7 @@ internal sealed class EntitlementsService(BillingService billing) : Entitlements
         }
 
         var (active, status, until) = await billing.EntitlementAsync(userId, context.CancellationToken);
-        var response = new CheckEntitlementResponse
+        var response = new CheckResponse
         {
             Active = active,
             Status = status switch

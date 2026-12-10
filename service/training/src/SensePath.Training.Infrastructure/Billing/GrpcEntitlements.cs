@@ -6,10 +6,10 @@ using SensePath.Training.Application;
 namespace SensePath.Training.Infrastructure.Billing;
 
 /// <summary>
-/// billing's <c>Entitlements/Check</c> over gRPC. When billing cannot be reached the answer is "yes":
+/// billing's <c>EntitlementsService/Check</c> over gRPC. When billing cannot be reached the answer is "yes":
 /// a short billing outage must not stop someone from training.
 /// </summary>
-internal sealed partial class GrpcEntitlements(Entitlements.EntitlementsClient client, ILogger<GrpcEntitlements> logger) : IEntitlements
+internal sealed partial class GrpcEntitlements(EntitlementsService.EntitlementsServiceClient client, ILogger<GrpcEntitlements> logger) : IEntitlements
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
 
@@ -18,7 +18,7 @@ internal sealed partial class GrpcEntitlements(Entitlements.EntitlementsClient c
         try
         {
             var answer = await client.CheckAsync(
-                new CheckEntitlementRequest { UserId = userId.ToString() }, deadline: DateTime.UtcNow.Add(Timeout), cancellationToken: cancellationToken);
+                new CheckRequest { UserId = userId.ToString() }, deadline: DateTime.UtcNow.Add(Timeout), cancellationToken: cancellationToken);
             return answer.Active;
         }
         catch (RpcException e) when (e.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
