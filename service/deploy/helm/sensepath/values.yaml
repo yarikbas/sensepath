@@ -38,6 +38,11 @@ media:
     repository: sensepath-media
     tag: dev
 
+ml-worker:
+  image:
+    repository: sensepath-ml-worker
+    tag: dev
+
 gateway:
   image:
     repository: sensepath-gateway

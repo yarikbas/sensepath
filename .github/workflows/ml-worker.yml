@@ -1,0 +1,53 @@
+name: ml-worker
+
+on:
+  pull_request:
+    paths:
+      - "service/ml-worker/**"
+      - "service/building-blocks/python/contracts/**"
+      - "service/contracts/proto/**"
+      - ".github/workflows/ml-worker.yml"
+  push:
+    branches: [main]
+    paths: ["service/ml-worker/**", "service/building-blocks/python/contracts/**", "service/contracts/proto/**"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/ml-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      # Integration tests start Kafka and SeaweedFS in Docker (Testcontainers). PyTorch is not
+      # installed here; the YOLOX adapter is checked on the GPU machine.
+      - name: Test
+        run: uv run pytest
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: service
+          file: service/ml-worker/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/sensepath-ml-worker:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/sensepath-ml-worker:latest

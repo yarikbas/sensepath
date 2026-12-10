@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> photo cleaned by media
-# -> labeling project in Label Studio -> traces in Tempo.
+# -> labeling project in Label Studio -> training and ml-worker up -> traces in Tempo.
 # Needs: curl, jq, kubectl.
 set -euo pipefail
 
@@ -96,6 +96,9 @@ kill $ls_pf 2>/dev/null || true
 
 echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
 [[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
+
+echo "10b. ml-worker is connected and waiting for training jobs"
+retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/ml-worker | grep -q 'waiting for jobs'"
 
 echo "11. Traces of gateway, identity, catalog, media and training reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &

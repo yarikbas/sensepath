@@ -1,0 +1,66 @@
+[project]
+name = "sensepath-ml-worker"
+version = "0.1.0"
+description = "Takes training jobs from Kafka, trains a detector on a reviewed dataset, uploads the model and reports progress."
+requires-python = ">=3.12"
+dependencies = [
+  "sensepath-contracts",
+  "confluent-kafka>=2.16,<3",
+  "boto3>=1.44,<2",
+  "pillow>=13,<14",
+]
+
+[project.optional-dependencies]
+# The real detector training (GPU PC). Not installed in CI: PyTorch wheels are large and need CUDA to be useful.
+# YOLOX itself imports torch in its setup.py, so it is installed after this extra (see README):
+#   uv sync --extra train
+#   uv pip install --no-build-isolation --no-deps "git+https://github.com/Megvii-BaseDetection/YOLOX@0.3.0"
+train = [
+  "torch>=2.4",
+  "torchvision>=0.19",
+  "onnx>=1.17",
+  "pycocotools>=2.0.8",
+  "opencv-python-headless>=4.10",
+  "loguru>=0.7",
+  "tabulate>=0.9",
+  "thop>=0.1.1.post2209072238",
+  "psutil>=6",
+  "tqdm>=4.66",
+  "tensorboard>=2.17",
+  "ninja>=1.11",
+]
+# ONNX -> OAK (RVC2) .blob through Luxonis' blobconverter service.
+oak = ["blobconverter>=1.4,<2"]
+
+[project.scripts]
+ml-worker = "sensepath_ml_worker.main:main"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.15.0",
+    "testcontainers[kafka]==4.15.0",
+]
+
+[tool.uv.sources]
+sensepath-contracts = { path = "../building-blocks/python/contracts" }
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sensepath_ml_worker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs Docker (Kafka and S3 storage in containers)"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "N"]
+# Settings use the .NET "Section__Key" names; JobCancelled is a signal, not an error.
+ignore = ["SIM112", "N818"]

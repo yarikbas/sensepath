@@ -10,3 +10,5 @@ deploy/
 web/
 **/tests/
 **/TestResults/
+**/.venv/
+**/__pycache__/
