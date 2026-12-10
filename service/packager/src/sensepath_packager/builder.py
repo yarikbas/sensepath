@@ -47,7 +47,7 @@ class PackageBuilder:
         try:
             data = build_package(request, self._storage, self._signer, self._clock())
         except FileNotFoundError as error:
-            return Failed(f"Model file not found: {error.args[0] if error.args else error}")
+            return Failed(f"File not found: {error.args[0] if error.args else error}")
         except ValueError as error:
             return Failed(str(error))
         key = f"packages/{request.package_id}.zip"

@@ -7,6 +7,8 @@ model/detector.onnx   the detector (runs anywhere)
 model/detector.blob   the same detector compiled for the OAK camera (when training made one)
 labels.json           class keys in the detector's output order
 config.json           the user's device settings (language, voice, joystick, ...)
+personal.json         the user's own things ("мої ключі"): name, class and reference photos (only when there are any)
+personal/<id>/<n>.jpg reference photos the device compares a found object with
 ```
 
 The zip is built byte-for-byte the same for the same request, so a retry uploads an identical file.
@@ -18,6 +20,7 @@ import base64
 import hashlib
 import io
 import json
+import re
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -31,12 +34,25 @@ MANIFEST = "manifest.json"
 SIGNATURE = "manifest.sig"
 ONNX_PATH = "model/detector.onnx"
 BLOB_PATH = "model/detector.blob"
+PERSONAL_PATH = "personal.json"
 # Fixed timestamp inside the zip so the bytes do not depend on when it was built.
 _ZIP_TIME = (2020, 1, 1, 0, 0, 0)
 
 
 class SourceFiles(Protocol):
     def get(self, bucket: str, key: str) -> bytes: ...
+
+
+@dataclass(frozen=True)
+class PersonalItem:
+    item_id: str
+    name: str
+    class_key: str
+    bucket: str
+    photo_keys: tuple[str, ...]
+
+
+_SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 
 
 @dataclass(frozen=True)
@@ -51,6 +67,7 @@ class PackageRequest:
     blob_key: str
     config_json: str
     config_version: int
+    personal_items: tuple[PersonalItem, ...] = ()
 
 
 class InvalidPackageError(Exception):
@@ -68,6 +85,8 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, n
     }
     if request.blob_key:
         content[BLOB_PATH] = files.get(request.bucket, request.blob_key)
+    if request.personal_items:
+        content[PERSONAL_PATH] = _json(_add_personal(request.personal_items, files, content))
 
     manifest = {
         "format": FORMAT,
@@ -83,6 +102,7 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, n
             "blob": BLOB_PATH if request.blob_key else None,
         },
         "configVersion": request.config_version,
+        "personal": PERSONAL_PATH if request.personal_items else None,
         "files": [
             {"path": path, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
             for path, data in sorted(content.items())
@@ -125,6 +145,20 @@ def verify_package(data: bytes, trusted_keys: Mapping[str, str]) -> dict[str, An
         if content is None or hashlib.sha256(content).hexdigest() != entry["sha256"]:
             raise InvalidPackageError(f"{entry['path']} is missing or was changed")
     return manifest
+
+
+def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, content: dict[str, bytes]) -> list[dict[str, Any]]:
+    listed = []
+    for item in sorted(items, key=lambda i: i.item_id):
+        if not _SAFE_ID.match(item.item_id):
+            raise ValueError(f"Personal item id {item.item_id!r} cannot be a folder name")
+        photos = []
+        for n, key in enumerate(item.photo_keys, start=1):
+            path = f"personal/{item.item_id}/{n}.jpg"
+            content[path] = files.get(item.bucket, key)
+            photos.append(path)
+        listed.append({"id": item.item_id, "name": item.name, "classKey": item.class_key, "photos": photos})
+    return listed
 
 
 def _config(config_json: str) -> dict[str, Any]:

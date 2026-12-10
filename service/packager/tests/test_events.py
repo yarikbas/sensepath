@@ -111,3 +111,18 @@ def test_a_resent_result_keeps_its_event_id():
     assert (
         EventEnvelope.FromString(first.value).event_id != EventEnvelope.FromString(result_message("p2", built, "").value).event_id
     )
+
+
+def test_personal_items_are_decoded():
+    from sensepath.devices.v1.events_pb2 import PersonalItem as PersonalItemMessage
+
+    message = requested()
+    message.personal_items.append(
+        PersonalItemMessage(item_id="i1", name="мої ключі", class_key="keys", bucket="datasets", photo_keys=["a.jpg", "b.jpg"])
+    )
+    request = decode_request(envelope(message))
+
+    assert request is not None
+    (item,) = request.personal_items
+    assert (item.item_id, item.name, item.class_key, item.bucket) == ("i1", "мої ключі", "keys", "datasets")
+    assert item.photo_keys == ("a.jpg", "b.jpg")

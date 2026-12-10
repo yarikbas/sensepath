@@ -137,3 +137,38 @@ def test_config_must_be_a_json_object(signer, config_json):
 def test_model_needs_labels(signer):
     with pytest.raises(ValueError, match="labels"):
         build_package(request(labels=()), MemoryStorage(), signer, NOW)
+
+
+def test_personal_items_bring_their_photos_and_a_list(signer):
+    from sensepath_packager.package import PersonalItem
+
+    storage = MemoryStorage()
+    storage.objects[("datasets", "d1/1.clean.jpg")] = b"photo-1"
+    storage.objects[("datasets", "d1/2.clean.jpg")] = b"photo-2"
+    item = PersonalItem("i1", "мої ключі", "keys", "datasets", ("d1/1.clean.jpg", "d1/2.clean.jpg"))
+
+    files = entries(build_package(request(personal_items=(item,)), storage, signer, NOW))
+
+    assert files["personal/i1/1.jpg"] == b"photo-1"
+    assert files["personal/i1/2.jpg"] == b"photo-2"
+    assert json.loads(files["personal.json"]) == [
+        {"id": "i1", "name": "мої ключі", "classKey": "keys", "photos": ["personal/i1/1.jpg", "personal/i1/2.jpg"]}
+    ]
+    manifest = json.loads(files["manifest.json"])
+    assert manifest["personal"] == "personal.json"
+    assert {"personal/i1/1.jpg", "personal.json"} <= {f["path"] for f in manifest["files"]}
+
+
+def test_without_personal_items_there_is_no_list(signer):
+    files = entries(build_package(request(), MemoryStorage(), signer, NOW))
+
+    assert "personal.json" not in files
+    assert json.loads(files["manifest.json"])["personal"] is None
+
+
+def test_a_personal_item_with_an_unsafe_id_is_refused(signer):
+    from sensepath_packager.package import PersonalItem
+
+    item = PersonalItem("../x", "мої ключі", "keys", "datasets", ())
+    with pytest.raises(ValueError):
+        build_package(request(personal_items=(item,)), MemoryStorage(), signer, NOW)
