@@ -9,7 +9,24 @@ public sealed record StartUploadRequest(string ContentType, string? FileName);
 /// <summary>Upload with <c>PUT {UploadUrl}</c>, header <c>Content-Type: {ContentType}</c>, body = the file; then call <c>complete</c>.</summary>
 public sealed record UploadResponse(Guid Id, Uri UploadUrl, string ContentType, DateTimeOffset ExpiresAt, long MaxSizeBytes);
 
-public sealed record ImageResponse(Guid Id, string? FileName, string ContentType, long? SizeBytes, string Status, Uri? DownloadUrl, DateTimeOffset CreatedAt);
+/// <summary>
+/// <c>Status</c>: <c>Uploaded</c> (media is cleaning it, no links yet), <c>Processed</c> (links to the clean copy and its
+/// preview), <c>Rejected</c> (see <c>Rejection</c>). <c>DuplicateOf</c>: an earlier photo of the dataset that looks the same.
+/// </summary>
+public sealed record ImageResponse(
+    Guid Id,
+    string? FileName,
+    string ContentType,
+    long? SizeBytes,
+    string Status,
+    Uri? DownloadUrl,
+    Uri? ThumbnailUrl,
+    int? Width,
+    int? Height,
+    int? FacesBlurred,
+    Guid? DuplicateOf,
+    string? Rejection,
+    DateTimeOffset CreatedAt);
 
 internal static class ImageEndpoints
 {
@@ -18,7 +35,7 @@ internal static class ImageEndpoints
         var images = app.MapGroup("/datasets/{datasetId:guid}/images").RequireAuthorization().WithTags("Images");
 
         images.MapGet("/", async (Guid datasetId, ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
-            (await service.ListAsync(user.ToCaller(), datasetId, ct)).Select(i => ToResponse(i.Image, i.DownloadUrl)));
+            (await service.ListAsync(user.ToCaller(), datasetId, ct)).Select(i => ToResponse(i.Image, i.DownloadUrl, i.ThumbnailUrl)));
 
         images.MapPost("/", async (Guid datasetId, StartUploadRequest request, ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
         {
@@ -29,7 +46,7 @@ internal static class ImageEndpoints
         });
 
         images.MapPost("/{imageId:guid}/complete", async (Guid datasetId, Guid imageId, ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
-            ToResponse(await service.CompleteUploadAsync(user.ToCaller(), datasetId, imageId, ct), null));
+            ToResponse(await service.CompleteUploadAsync(user.ToCaller(), datasetId, imageId, ct), null, null));
 
         images.MapDelete("/{imageId:guid}", async (Guid datasetId, Guid imageId, ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
         {
@@ -38,6 +55,6 @@ internal static class ImageEndpoints
         });
     }
 
-    private static ImageResponse ToResponse(DatasetImage i, Uri? downloadUrl) =>
-        new(i.Id, i.FileName, i.ContentType, i.SizeBytes, i.Status.ToString(), downloadUrl, i.CreatedAt);
+    private static ImageResponse ToResponse(DatasetImage i, Uri? downloadUrl, Uri? thumbnailUrl) =>
+        new(i.Id, i.FileName, i.ContentType, i.SizeBytes, i.Status.ToString(), downloadUrl, thumbnailUrl, i.Width, i.Height, i.FacesBlurred, i.DuplicateOfId, i.Rejection?.ToString(), i.CreatedAt);
 }

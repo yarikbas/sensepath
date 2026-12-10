@@ -75,6 +75,7 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.UseSetting("ConnectionStrings:CatalogDb", _postgres.GetConnectionString());
         builder.UseSetting("Jwt:JwksUrl", JwksUrl);
         builder.UseSetting("Outbox:Enabled", "false"); // tests read the outbox table; nothing is sent to Kafka
+        builder.UseSetting("Inbox:Enabled", "false"); // tests feed events through InboxProcessor directly
         var storageUrl = $"http://{_storage.Hostname}:{_storage.GetMappedPublicPort(8333)}";
         builder.UseSetting("Storage:ServiceUrl", storageUrl);
         builder.UseSetting("Storage:PublicUrl", storageUrl);

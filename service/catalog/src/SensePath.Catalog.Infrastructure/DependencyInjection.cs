@@ -6,6 +6,7 @@ using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure.Events;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Catalog.Infrastructure.Storage;
+using SensePath.Contracts.Media.V1;
 using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure;
@@ -23,6 +24,9 @@ public static class DependencyInjection
         services.AddScoped<ImageService>();
         services.AddScoped<ICatalogEvents, CatalogEvents>();
         services.AddEventOutbox<CatalogDb>(configuration);
+        services.AddEventInbox<CatalogDb>(configuration)
+            .Handle<ImageProcessed, MediaResultHandler>()
+            .Handle<ImageRejected, MediaResultHandler>();
 
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.AddSingleton<S3BlobStorage>();
