@@ -4,12 +4,12 @@ load('ext://helm_resource', 'helm_resource')
 
 allow_k8s_contexts('kind-sensepath')
 
-SERVICES = ['identity', 'catalog', 'gateway', 'web']
+SERVICES = ['identity', 'catalog', 'media', 'gateway', 'web']
 
-IGNORE = ['**/bin', '**/obj', '**/node_modules', '**/dist', '**/.angular', '**/chart']
+IGNORE = ['**/bin', '**/obj', '**/target', '**/node_modules', '**/dist', '**/.angular', '**/chart']
 
-# identity and catalog also need the shared building blocks and the Protobuf contracts.
-for svc in ['identity', 'catalog']:
+# identity, catalog and media also need the shared building blocks and the Protobuf contracts.
+for svc in ['identity', 'catalog', 'media']:
     docker_build('sensepath-' + svc, 'service', dockerfile='service/%s/Dockerfile' % svc,
                  only=[svc, 'building-blocks', 'contracts'], ignore=IGNORE)
 docker_build('sensepath-gateway', 'service/gateway', ignore=IGNORE)

@@ -25,8 +25,7 @@ catalog:
     Storage__PublicUrl: http://localhost:8080
 
 media:
-  # Switched on together with catalog's handling of media.image-events.
-  enabled: false
+  enabled: true
   image:
     repository: sensepath-media
     tag: dev
