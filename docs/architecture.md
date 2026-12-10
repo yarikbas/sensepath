@@ -54,7 +54,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 ## 5. Key flows
 
 1. **Upload photo:** web → gateway → catalog (creates record, returns pre-signed URL) → browser uploads to blob → `media` processes → `media.image-processed` → catalog marks image ready.
-2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `catalog.dataset-ready` → user requests training → `training` queues job → `ml-worker` trains → `training.job-finished` with metrics → model version in registry.
+2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `DatasetReady` on `catalog.dataset-events` → user requests training → `training` queues job → `ml-worker` trains → `training.job-finished` with metrics → model version in registry.
 3. **Personal item:** user takes 10–20 photos of "my keys" → `ml-worker` computes embeddings (no retraining) → stored as reference for the class "keys".
 4. **Package:** user picks model + config → `devices` requests → `packager` builds and signs → device downloads.
 5. **Device delivery:** (a) online — `device-agent` paired with a 6-digit code polls the API and downloads new packages; (b) offline — user downloads the `.zip` from the site, copies it to the device by cable/USB, agent imports it. Both verify the signature.
@@ -70,7 +70,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 | Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
 | Compute | `IComputeProvider` | Local worker (GTX 1050) | Later: Azure GPU VM, RunPod, Kaggle. |
-| Labeling | `ILabelingTool` | Label Studio (Apache-2.0) via API | Users/projects created by `catalog`. |
+| Labeling | `ILabelingTool` | Label Studio (Apache-2.0) via API | One project per dataset, created by `catalog`; photos streamed by Label Studio from our S3 storage; labels copied back on submit. Annotator accounts are made by an admin in Label Studio for now (no single sign-on in the open-source edition). |
 | Face blurring | `FaceDetector` (Rust trait in `media`) | YuNet (OpenCV Zoo, MIT, 230 KB ONNX) run by `tract` (pure Rust) | No native ONNX runtime in the container. Faces are pixelated in coarse blocks, which cannot be undone. |
 
 ## 7. Data & storage

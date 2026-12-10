@@ -3,7 +3,7 @@ using SensePath.Catalog.Domain;
 namespace SensePath.Catalog.Application;
 
 /// <summary>Use cases for object classes and datasets.</summary>
-public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, TimeProvider clock)
+public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILabelingTool labeling, TimeProvider clock)
 {
     public Task<IReadOnlyList<ObjectClass>> ListClassesAsync(Caller caller, CancellationToken ct) =>
         store.VisibleClassesAsync(caller.UserId, ct);
@@ -77,7 +77,10 @@ public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, Time
     public async Task<IReadOnlyList<ObjectClass>> ClassesOfAsync(Dataset dataset, CancellationToken ct) =>
         [.. (await store.FindClassesAsync(dataset.ClassIds, ct)).OrderBy(c => c.Name, StringComparer.CurrentCulture)];
 
-    /// <summary>Deletes the dataset with its photos; files go from storage after the database commit.</summary>
+    /// <summary>
+    /// Deletes the dataset with its photos and boxes; files and the labeling project go after the
+    /// database commit.
+    /// </summary>
     public async Task DeleteDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var dataset = await OwnDatasetAsync(caller, id, ct);
@@ -87,6 +90,11 @@ public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, Time
         foreach (var key in images.SelectMany(i => i.AllKeys))
         {
             await blobs.DeleteAsync(key, ct);
+        }
+
+        if (dataset.LabelingProjectId is { } project)
+        {
+            await labeling.DeleteProjectAsync(project, ct);
         }
     }
 

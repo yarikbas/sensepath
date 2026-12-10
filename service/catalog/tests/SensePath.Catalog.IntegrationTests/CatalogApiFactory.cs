@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
+using SensePath.Catalog.Application;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(SensePath.Catalog.IntegrationTests.CatalogApiFactory))]
@@ -40,6 +41,8 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         .Build();
     private readonly RSA _rsa = RSA.Create(2048);
     private readonly RsaSecurityKey _key;
+
+    public FakeLabelingTool Labeling { get; } = new();
 
     public CatalogApiFactory() => _key = new RsaSecurityKey(_rsa) { KeyId = "test-key" };
 
@@ -83,7 +86,11 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.UseSetting("Storage:SecretKey", StorageSecretKey);
         var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(_rsa.ExportParameters(false)) { KeyId = "test-key" });
         var jwks = JsonSerializer.Serialize(new { keys = new[] { new { kty = jwk.Kty, kid = jwk.Kid, use = "sig", alg = "RS256", n = jwk.N, e = jwk.E } } });
-        builder.ConfigureTestServices(services => services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks)));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks));
+            services.AddSingleton<ILabelingTool>(Labeling);
+        });
     }
 
     /// <summary>A client authenticated as <paramref name="userId"/> (a new user when omitted).</summary>

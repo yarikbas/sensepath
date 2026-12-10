@@ -18,3 +18,25 @@ message ImageUploaded {
   int64 size_bytes = 6;
   google.protobuf.Timestamp uploaded_at = 7;
 }
+
+// Topic: catalog.dataset-events (keyed by dataset id)
+// An admin approved the labels of a dataset; it can now be used for training.
+message DatasetReady {
+  string dataset_id = 1;
+  string owner_id = 2;
+  string name = 3;
+  // The classes the model will learn, in label order.
+  repeated DatasetClass classes = 4;
+  // Labelled photos (cleaned copies) and boxes in the dataset.
+  int32 image_count = 5;
+  int32 annotation_count = 6;
+  google.protobuf.Timestamp approved_at = 7;
+}
+
+message DatasetClass {
+  string class_id = 1;
+  // Model label, e.g. "uah-500".
+  string key = 2;
+  // Name the device speaks, e.g. "500 гривень".
+  string name = 3;
+}

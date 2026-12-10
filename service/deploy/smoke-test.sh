@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> photo cleaned by media
-# -> traces in Tempo.
+# -> labeling project in Label Studio -> traces in Tempo.
 # Needs: curl, jq, kubectl.
 set -euo pipefail
 
@@ -79,7 +79,21 @@ curl -sf "$(jq -r .downloadUrl <<<"$p")" -o /tmp/clean.jpg
 ! grep -q TestCam /tmp/clean.jpg || { echo "metadata survived cleaning" >&2; exit 1; }
 [[ $(curl -sf "$(jq -r .thumbnailUrl <<<"$p")" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "no JPEG preview" >&2; exit 1; }
 
-echo "9. Traces of gateway, identity, catalog and media reach Tempo"
+echo "9. Labeling starts: catalog creates a Label Studio project that can show the cleaned photo"
+labeling=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/labeling" -H "Authorization: Bearer $access")
+[[ $(jq -r '"\(.done)/\(.total)"' <<<"$labeling") == 0/1 ]] || { echo "unexpected labeling state: $labeling" >&2; exit 1; }
+project=$(jq -r .url <<<"$labeling" | sed -E 's#.*/projects/([0-9]+)/.*#\1#')
+kubectl -n "$NAMESPACE" port-forward svc/label-studio 18090:8080 >/dev/null 2>&1 &
+ls_pf=$!
+ls_token=$(kubectl -n "$NAMESPACE" get secret labelstudio-api -o jsonpath='{.data.LabelStudio__Token}' | base64 -d)
+ls_api() { curl -sf "http://localhost:18090$1" -H "Authorization: Token $ls_token"; }
+retry 30 ls_api /health >/dev/null
+task=$(ls_api "/api/tasks?project=$project" | jq -r '.tasks[0].id')
+link=$(ls_api "/api/tasks/$task" | jq -r .data.image)
+[[ $(ls_api "$link" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "Label Studio cannot read the photo" >&2; exit 1; }
+kill $ls_pf 2>/dev/null || true
+
+echo "10. Traces of gateway, identity, catalog and media reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
