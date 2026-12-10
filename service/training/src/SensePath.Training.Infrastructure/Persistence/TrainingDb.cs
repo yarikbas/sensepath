@@ -1,0 +1,65 @@
+using Microsoft.EntityFrameworkCore;
+using SensePath.Messaging;
+using SensePath.Training.Domain;
+
+namespace SensePath.Training.Infrastructure.Persistence;
+
+public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext(options)
+{
+    public DbSet<TrainableDataset> Datasets => Set<TrainableDataset>();
+
+    public DbSet<TrainingJob> Jobs => Set<TrainingJob>();
+
+    public DbSet<ModelVersion> Models => Set<ModelVersion>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TrainableDataset>(d =>
+        {
+            d.ToTable("trainable_datasets");
+            d.HasKey(x => x.DatasetId);
+            d.Property(x => x.Name).HasMaxLength(100);
+            d.Property(x => x.Bucket).HasMaxLength(100);
+            d.Property(x => x.ManifestKey).HasMaxLength(200);
+            d.PrimitiveCollection(x => x.Labels);
+            d.HasIndex(x => new { x.OwnerId, x.ReadyAt });
+        });
+
+        modelBuilder.Entity<TrainingJob>(j =>
+        {
+            j.ToTable("training_jobs");
+            j.HasKey(x => x.Id);
+            j.Property(x => x.DatasetName).HasMaxLength(100);
+            j.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            j.Property(x => x.Worker).HasMaxLength(100);
+            j.Property(x => x.Error).HasMaxLength(TrainingJob.MaxErrorLength);
+            j.PrimitiveCollection(x => x.Labels);
+            j.OwnsOne(x => x.Metrics, m => m.ToJson());
+            // The per-epoch curve is read and written with its job, never queried on its own.
+            j.OwnsMany(x => x.History, h => h.ToJson());
+            j.Navigation(x => x.History).HasField("_history").UsePropertyAccessMode(PropertyAccessMode.Field);
+            j.Ignore(x => x.IsActive);
+            j.Ignore(x => x.ProgressFraction);
+            j.Ignore(x => x.ArtifactPrefix);
+            j.HasIndex(x => new { x.OwnerId, x.CreatedAt });
+            j.HasIndex(x => new { x.DatasetId, x.Status });
+        });
+
+        modelBuilder.Entity<ModelVersion>(m =>
+        {
+            m.ToTable("model_versions");
+            m.HasKey(x => x.Id);
+            m.Property(x => x.DatasetName).HasMaxLength(100);
+            m.Property(x => x.OnnxKey).HasMaxLength(200);
+            m.Property(x => x.BlobKey).HasMaxLength(200);
+            m.PrimitiveCollection(x => x.Labels);
+            m.OwnsOne(x => x.Metrics, x => x.ToJson());
+            m.Ignore(x => x.IsPublished);
+            m.HasIndex(x => new { x.DatasetId, x.Version }).IsUnique();
+            m.HasIndex(x => new { x.OwnerId, x.CreatedAt });
+        });
+
+        modelBuilder.AddOutbox();
+        modelBuilder.AddInbox();
+    }
+}

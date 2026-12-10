@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SensePath.Training.Api/SensePath.Training.Api.csproj" />
+    <Project Path="src/SensePath.Training.Application/SensePath.Training.Application.csproj" />
+    <Project Path="src/SensePath.Training.Domain/SensePath.Training.Domain.csproj" />
+    <Project Path="src/SensePath.Training.Infrastructure/SensePath.Training.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SensePath.Training.IntegrationTests/SensePath.Training.IntegrationTests.csproj" />
+    <Project Path="tests/SensePath.Training.UnitTests/SensePath.Training.UnitTests.csproj" />
+  </Folder>
+</Solution>

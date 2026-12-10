@@ -16,17 +16,18 @@ if (-not ((kind get clusters) -contains $cluster)) {
   Run kind @('create', 'cluster', '--config', 'service/deploy/kind/cluster.yaml')
 }
 
-# identity, catalog and media are built from service/ because they also need building-blocks and contracts.
+# identity, catalog, training and media are built from service/ because they also need building-blocks and contracts.
 Run docker @('build', '-t', 'sensepath-identity:dev', '-f', 'service/identity/Dockerfile', 'service')
 Run docker @('build', '-t', 'sensepath-catalog:dev', '-f', 'service/catalog/Dockerfile', 'service')
+Run docker @('build', '-t', 'sensepath-training:dev', '-f', 'service/training/Dockerfile', 'service')
 Run docker @('build', '-t', 'sensepath-media:dev', '-f', 'service/media/Dockerfile', 'service')
 Run docker @('build', '-t', 'sensepath-gateway:dev', 'service/gateway')
 Run docker @('build', '-t', 'sensepath-web:dev', 'service/web')
-foreach ($svc in 'identity', 'catalog', 'media', 'gateway', 'web') {
+foreach ($svc in 'identity', 'catalog', 'training', 'media', 'gateway', 'web') {
   Run kind @('load', 'docker-image', "sensepath-${svc}:dev", '--name', $cluster)
 }
 
-foreach ($chart in 'service/identity/chart', 'service/catalog/chart', 'service/media/chart', 'service/gateway/chart', 'service/web/chart', 'service/deploy/helm/sensepath') {
+foreach ($chart in 'service/identity/chart', 'service/catalog/chart', 'service/training/chart', 'service/media/chart', 'service/gateway/chart', 'service/web/chart', 'service/deploy/helm/sensepath') {
   Run helm @('dependency', 'update', $chart)
 }
 
@@ -38,8 +39,8 @@ Run helm @('upgrade', '--install', 'sensepath', 'service/deploy/helm/sensepath',
 
 if ($installed) {
   # Pods keep the same image tag (dev); restart them so freshly built images are picked up.
-  Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment', 'identity', 'catalog', 'media', 'gateway', 'web')
-  Run kubectl @('-n', $namespace, 'rollout', 'status', 'deployment', 'identity', 'catalog', 'media', 'gateway', 'web', '--timeout', '5m')
+  Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment', 'identity', 'catalog', 'training', 'media', 'gateway', 'web')
+  Run kubectl @('-n', $namespace, 'rollout', 'status', 'deployment', 'identity', 'catalog', 'training', 'media', 'gateway', 'web', '--timeout', '5m')
 }
 
 Write-Host ''

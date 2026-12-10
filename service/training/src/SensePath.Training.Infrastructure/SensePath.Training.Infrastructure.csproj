@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SensePath.Training.Application\SensePath.Training.Application.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.Messaging\SensePath.Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SensePath.Training.IntegrationTests" />
+  </ItemGroup>
+</Project>
