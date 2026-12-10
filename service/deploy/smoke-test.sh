@@ -90,7 +90,8 @@ ls_token=$(kubectl -n "$NAMESPACE" get secret labelstudio-api -o jsonpath='{.dat
 ls_api() { curl -sf "http://localhost:18090$1" -H "Authorization: Token $ls_token"; }
 retry 30 ls_api /health >/dev/null
 task=$(ls_api "/api/tasks?project=$project" | jq -r '.tasks[0].id')
-link=$(ls_api "/api/tasks/$task" | jq -r .data.image)
+# Label Studio prefixes its public address (LABEL_STUDIO_HOST); we reach it through the port-forward.
+link=$(ls_api "/api/tasks/$task" | jq -r .data.image | sed -E 's#^https?://[^/]+##')
 [[ $(ls_api "$link" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "Label Studio cannot read the photo" >&2; exit 1; }
 kill $ls_pf 2>/dev/null || true
 
