@@ -17,6 +17,11 @@
       <a mat-button routerLink="/datasets" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.datasets' | transloco
       }}</a>
+      @if (auth.hasAnyRole(['admin'])) {
+        <a mat-button routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+          'nav.review' | transloco
+        }}</a>
+      }
       <a mat-button routerLink="/profile" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.profile' | transloco
       }}</a>

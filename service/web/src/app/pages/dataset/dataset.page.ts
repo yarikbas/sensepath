@@ -18,8 +18,10 @@ import {
   Dataset,
   IMAGE_TYPES,
   ImageItem,
+  LabelingState,
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
+import { HttpErrorResponse } from '@angular/common/http';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
 /** How often the list is refreshed while photos are being cleaned. */
@@ -59,6 +61,9 @@ export class DatasetPage implements OnInit {
   protected readonly problems = signal<string[]>([]);
   protected readonly uploading = signal(false);
   protected readonly confirmingDelete = signal(false);
+  protected readonly labeling = signal<LabelingState | null>(null);
+  protected readonly labelingBusy = signal(false);
+  protected readonly labelingError = signal<Message | null>(null);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -75,6 +80,9 @@ export class DatasetPage implements OnInit {
       ]);
       this.dataset.set(dataset);
       this.showImages(images);
+      if (dataset.status === 'Labeling') {
+        await this.refreshLabeling();
+      }
     } catch (e) {
       this.loadError.set(catalogErrorKey(e));
     }
@@ -138,6 +146,51 @@ export class DatasetPage implements OnInit {
     } catch (e) {
       this.confirmingDelete.set(false);
       this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
+    }
+  }
+
+  protected async startLabeling(): Promise<void> {
+    this.labelingError.set(null);
+    this.labelingBusy.set(true);
+    try {
+      this.labeling.set(await this.api.startLabeling(this.id()));
+      this.dataset.update((d) => (d ? { ...d, status: 'Labeling' } : d));
+    } catch (e) {
+      this.labelingError.set({ key: catalogErrorKey(e) });
+    } finally {
+      this.labelingBusy.set(false);
+    }
+  }
+
+  /** Copies the labels to catalog; while photos are left, says how many are done. */
+  protected async submitLabeling(): Promise<void> {
+    this.labelingError.set(null);
+    this.labelingBusy.set(true);
+    try {
+      await this.api.submitLabeling(this.id());
+      this.dataset.update((d) => (d ? { ...d, status: 'InReview', reviewNote: null } : d));
+    } catch (e) {
+      const body = e instanceof HttpErrorResponse ? e.error : null;
+      if (body?.code === 'LabelingIncomplete') {
+        this.labelingError.set({
+          key: 'labeling.incomplete',
+          params: { done: body.done, total: body.total },
+        });
+        this.labeling.update((l) => (l ? { ...l, done: body.done, total: body.total } : l));
+      } else {
+        this.labelingError.set({ key: catalogErrorKey(e) });
+      }
+    } finally {
+      this.labelingBusy.set(false);
+    }
+  }
+
+  /** Progress is shown when available; the page works without it. */
+  private async refreshLabeling(): Promise<void> {
+    try {
+      this.labeling.set(await this.api.getLabeling(this.id()));
+    } catch {
+      this.labeling.set(null);
     }
   }
 

@@ -137,6 +137,58 @@
     <p>{{ 'dataset.noPhotos' | transloco }}</p>
   }
 
+  <section class="labeling" aria-labelledby="labeling-title">
+    <h2 id="labeling-title">{{ 'labeling.title' | transloco }}</h2>
+    @switch (d.status) {
+      @case ('Draft') {
+        <p>{{ 'labeling.intro' | transloco }}</p>
+        <button
+          mat-flat-button
+          type="button"
+          class="start-labeling"
+          [disabled]="labelingBusy()"
+          (click)="startLabeling()"
+        >
+          {{ (labelingBusy() ? 'labeling.starting' : 'labeling.start') | transloco }}
+        </button>
+      }
+      @case ('Labeling') {
+        @if (d.reviewNote) {
+          <p class="review-note">{{ 'labeling.note' | transloco: { note: d.reviewNote } }}</p>
+        }
+        @if (labeling(); as l) {
+          <p>
+            <a class="labeling-link" [href]="l.url" target="_blank" rel="noopener">
+              {{ 'labeling.open' | transloco }}
+              <span class="hint">{{ 'labeling.opensNewTab' | transloco }}</span>
+            </a>
+          </p>
+          <p class="labeling-progress">
+            {{ 'labeling.progress' | transloco: { done: l.done, total: l.total } }}
+          </p>
+        }
+        <button
+          mat-flat-button
+          type="button"
+          class="submit-labeling"
+          [disabled]="labelingBusy()"
+          (click)="submitLabeling()"
+        >
+          {{ 'labeling.submit' | transloco }}
+        </button>
+      }
+      @case ('InReview') {
+        <p>{{ 'labeling.inReview' | transloco }}</p>
+      }
+      @case ('Ready') {
+        <p>{{ 'labeling.ready' | transloco }}</p>
+      }
+    }
+    @if (labelingError(); as e) {
+      <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+    }
+  </section>
+
   <section class="danger">
     @if (confirmingDelete()) {
       <p>{{ 'dataset.confirmDelete' | transloco: { name: d.name } }}</p>

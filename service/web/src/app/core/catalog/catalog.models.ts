@@ -50,6 +50,8 @@ export interface Dataset {
   classes: DatasetClass[];
   createdAt: string;
   updatedAt: string;
+  /** Why an admin sent the dataset back to labeling. */
+  reviewNote?: string | null;
 }
 
 export interface SaveDataset {
@@ -104,6 +106,31 @@ export interface ImageItem {
   duplicateOf: string | null;
   rejection: PhotoRejection | null;
   createdAt: string;
+}
+
+/** Where to label (Label Studio project) and how many photos are done. */
+export interface LabelingState {
+  url: string;
+  done: number;
+  total: number;
+}
+
+/** A box in fractions of the photo (0..1 from the top-left corner). */
+export interface Box {
+  classId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AnnotatedImage {
+  id: string;
+  fileName: string | null;
+  downloadUrl: string | null;
+  width: number | null;
+  height: number | null;
+  boxes: Box[];
 }
 
 /** Same limits as the catalog domain (`DatasetImage`), checked early to spare a round trip. */
