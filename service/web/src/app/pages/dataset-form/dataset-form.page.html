@@ -1,6 +1,23 @@
 <h1>{{ (id() ? 'datasetForm.titleEdit' : 'datasetForm.titleNew') | transloco }}</h1>
 
 <form #formEl [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  @if (!id()) {
+    <fieldset class="kind">
+      <legend>{{ 'datasetForm.kind' | transloco }}</legend>
+      <label>
+        <input type="radio" formControlName="kind" value="training" />
+        {{ 'datasetForm.kindTraining' | transloco }}
+      </label>
+      <label>
+        <input type="radio" formControlName="kind" value="personal" />
+        {{ 'datasetForm.kindPersonal' | transloco }}
+      </label>
+      @if (form.controls.kind.value === 'personal') {
+        <p class="kind-hint">{{ 'datasetForm.kindPersonalHint' | transloco }}</p>
+      }
+    </fieldset>
+  }
+
   <mat-form-field>
     <mat-label>{{ 'datasetForm.name' | transloco }}</mat-label>
     <input matInput formControlName="name" required [maxlength]="maxName" autocomplete="off" />

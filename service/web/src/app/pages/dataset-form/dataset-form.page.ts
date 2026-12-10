@@ -17,7 +17,7 @@ import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
-import { ObjectClass } from '../../core/catalog/catalog.models';
+import { DatasetKind, ObjectClass } from '../../core/catalog/catalog.models';
 import { focusFirstInvalid } from '../form-utils';
 
 export const MAX_NAME = 100;
@@ -52,6 +52,7 @@ export class DatasetFormPage implements OnInit {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(MAX_NAME)]],
     description: ['', Validators.maxLength(MAX_DESCRIPTION)],
+    kind: 'training' as DatasetKind,
     newClass: inject(FormBuilder).nonNullable.group({ className: '', classKey: '' }),
   });
 
@@ -124,19 +125,19 @@ export class DatasetFormPage implements OnInit {
       focusFirstInvalid(this.formRef().nativeElement);
       return;
     }
-    const { name, description } = this.form.getRawValue();
+    const { name, description, kind } = this.form.getRawValue();
     // Keep the order the classes are shown in, so the request does not depend on click order.
     const classIds = this.classes()
       .map((c) => c.id)
       .filter((id) => this.selected().has(id));
     const body = { name: name.trim(), description: description.trim() || null, classIds };
+    const id = this.id();
 
     this.busy.set(true);
     try {
-      const id = this.id();
       const saved = id
         ? await this.api.updateDataset(id, body)
-        : await this.api.createDataset(body);
+        : await this.api.createDataset({ ...body, kind });
       await this.router.navigate(['/datasets', saved.id]);
     } catch (e) {
       this.error.set(catalogErrorKey(e));

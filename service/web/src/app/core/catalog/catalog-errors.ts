@@ -17,6 +17,8 @@ const KNOWN = new Set([
   'WrongStatus',
   'InvalidNote',
   'UnknownLabel',
+  'TooFewPhotos',
+  'PersonalItemNeedsOneClass',
 ]);
 
 /** i18n key of the message to show for a failed catalog call. */
