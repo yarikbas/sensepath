@@ -147,3 +147,39 @@ public sealed class PackageTests
         package.Key.ShouldBeNull();
     }
 }
+
+public sealed class PersonalItemTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+
+    private static PersonalItem Item(DateTimeOffset at) =>
+        PersonalItem.Ready(Guid.NewGuid(), Guid.NewGuid(), "мої ключі", "keys", "datasets", ["a.jpg", "b.jpg", "c.jpg"], at);
+
+    [Fact]
+    public void Newer_ready_event_replaces_name_and_photos_older_one_is_ignored()
+    {
+        var item = Item(T0);
+
+        item.Apply("старі ключі", "keys", "datasets", ["x.jpg"], T0.AddMinutes(-1)).ShouldBeFalse();
+        item.Name.ShouldBe("мої ключі");
+
+        item.Apply("ключі від дому", "keys", "datasets", ["d.jpg"], T0.AddMinutes(1)).ShouldBeTrue();
+        item.Name.ShouldBe("ключі від дому");
+        item.PhotoKeys.ShouldBe(["d.jpg"]);
+        item.IsActive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Removed_item_stays_removed_until_a_newer_ready_event()
+    {
+        var item = Item(T0);
+
+        item.Remove(T0.AddMinutes(1));
+        item.IsActive.ShouldBeFalse();
+        item.Apply("мої ключі", "keys", "datasets", ["a.jpg"], T0).ShouldBeFalse();
+        item.IsActive.ShouldBeFalse();
+
+        item.Apply("мої ключі", "keys", "datasets", ["a.jpg"], T0.AddMinutes(2)).ShouldBeTrue();
+        item.IsActive.ShouldBeTrue();
+    }
+}

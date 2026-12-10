@@ -18,6 +18,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<PublishedModel> Models => Set<PublishedModel>();
 
+    public DbSet<PersonalItem> PersonalItems => Set<PersonalItem>();
+
     public DbSet<DevicePackage> Packages => Set<DevicePackage>();
 
     public DbSet<Delivery> Deliveries => Set<Delivery>();
@@ -65,6 +67,19 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             m.Property(x => x.BlobKey).HasMaxLength(200);
             m.PrimitiveCollection(x => x.Labels);
             m.Ignore(x => x.DisplayName);
+        });
+
+        modelBuilder.Entity<PersonalItem>(i =>
+        {
+            i.ToTable("personal_items");
+            i.HasKey(x => x.ItemId);
+            i.Property(x => x.ItemId).ValueGeneratedNever();
+            i.Property(x => x.Name).HasMaxLength(200);
+            i.Property(x => x.ClassKey).HasMaxLength(100);
+            i.Property(x => x.Bucket).HasMaxLength(100);
+            i.PrimitiveCollection(x => x.PhotoKeys);
+            i.HasIndex(x => x.OwnerId);
+            i.Ignore(x => x.IsActive);
         });
 
         modelBuilder.Entity<DevicePackage>(p =>

@@ -34,6 +34,14 @@ public interface IDevicesStore
 
     void Remove(PublishedModel model);
 
+    /// <summary>The owner's active personal items.</summary>
+    Task<IReadOnlyList<PersonalItem>> PersonalItemsAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>An item including a removed one (its tombstone).</summary>
+    Task<PersonalItem?> FindPersonalItemAsync(Guid itemId, CancellationToken cancellationToken);
+
+    void Add(PersonalItem item);
+
     Task<IReadOnlyList<DevicePackage>> PackagesAsync(Guid ownerId, CancellationToken cancellationToken);
 
     Task<DevicePackage?> FindPackageAsync(Guid id, CancellationToken cancellationToken);
@@ -52,7 +60,8 @@ public interface IDevicesStore
 /// <summary>Asks the packager to build a package (an event written through the outbox).</summary>
 public interface IDeviceEvents
 {
-    void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config);
+    /// <param name="items">Personal items to compare against on the device (only classes the model knows).</param>
+    void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyList<PersonalItem> items);
 }
 
 /// <summary>Reads built package files from storage.</summary>
