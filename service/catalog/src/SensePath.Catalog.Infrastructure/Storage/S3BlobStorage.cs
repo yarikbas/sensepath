@@ -83,6 +83,12 @@ public sealed class S3BlobStorage : IBlobStorage, IDisposable
     public async Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         await _internal.DeleteObjectAsync(_bucket, key, cancellationToken);
 
+    public async Task PutAsync(string key, byte[] content, string contentType, CancellationToken cancellationToken)
+    {
+        using var stream = new MemoryStream(content);
+        await _internal.PutObjectAsync(new PutObjectRequest { BucketName = _bucket, Key = key, ContentType = contentType, InputStream = stream }, cancellationToken);
+    }
+
     /// <summary>Creates the bucket when it does not exist yet.</summary>
     public async Task EnsureBucketAsync(CancellationToken cancellationToken)
     {

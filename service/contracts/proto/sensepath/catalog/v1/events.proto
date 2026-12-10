@@ -31,6 +31,9 @@ message DatasetReady {
   int32 image_count = 5;
   int32 annotation_count = 6;
   google.protobuf.Timestamp approved_at = 7;
+  // Key (in the catalog images bucket) of the JSON manifest a trainer reads: classes, photos, boxes.
+  string manifest_key = 8;
+  string bucket = 9;
 }
 
 message DatasetClass {
