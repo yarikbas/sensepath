@@ -41,6 +41,7 @@ public class AuthServiceTests
             {
                 RefreshTokenLifetime = TimeSpan.FromDays(30),
                 ConfirmEmailUrl = new Uri("https://app.example/confirm-email"),
+                AdminEmails = { "Owner@Example.com" },
             }),
             NullLogger<AuthService>.Instance);
     }
@@ -58,6 +59,17 @@ public class AuthServiceTests
         var letter = _email.Sent.ShouldHaveSingleItem();
         letter.To.ShouldBe("bob@example.com");
         letter.TextBody.ShouldContain($"https://app.example/confirm-email?userId={Bob.Id}&token=tok%2Ben%2F1");
+    }
+
+    [Fact]
+    public async Task An_email_from_the_admin_list_registers_as_admin_so_a_new_site_has_its_first_admin()
+    {
+        var owner = new NewUser("owner@example.com", "Secret#123", "Owner", "uk");
+        _users.RegisterAsync(owner, Roles.Admin, Arg.Any<CancellationToken>()).Returns(RegistrationResult.Success(Bob));
+
+        (await _sut.RegisterAsync(owner, CancellationToken.None)).Succeeded.ShouldBeTrue();
+
+        await _users.Received(1).RegisterAsync(owner, Roles.Admin, Arg.Any<CancellationToken>());
     }
 
     [Fact]
