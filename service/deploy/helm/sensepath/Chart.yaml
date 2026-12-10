@@ -17,6 +17,9 @@ dependencies:
   - name: devices
     version: 0.1.0
     repository: file://../../../devices/chart
+  - name: billing
+    version: 0.1.0
+    repository: file://../../../billing/chart
   - name: gateway
     version: 0.1.0
     repository: file://../../../gateway/chart

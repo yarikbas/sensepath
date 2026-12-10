@@ -19,7 +19,7 @@ Deployment + ClusterIP Service for one SensePath service.
 The Service is named after the chart (identity, gateway, web), so services find each other
 by the same short DNS name in every environment.
 Values used: image.{repository,tag,pullPolicy}, replicas, port, env (map), envFromSecrets (list),
-probes.{liveness,readiness}, resources, otel.endpoint.
+probes.{liveness,readiness}, resources, otel.endpoint, grpcPort (optional second port for gRPC over HTTP/2).
 */}}
 {{- define "sensepath-lib.workload" -}}
 apiVersion: apps/v1
@@ -51,6 +51,10 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.port | default 8080 }}
+            {{- if .Values.grpcPort }}
+            - name: grpc
+              containerPort: {{ .Values.grpcPort }}
+            {{- end }}
           env:
             {{- $otel := (.Values.otel).endpoint | default (.Values.global).otelEndpoint }}
             {{- if $otel }}
@@ -113,4 +117,9 @@ spec:
       {{- if and (eq ((.Values.service).type | default "ClusterIP") "NodePort") (.Values.service).nodePort }}
       nodePort: {{ .Values.service.nodePort }}
       {{- end }}
+    {{- if .Values.grpcPort }}
+    - name: grpc
+      port: {{ .Values.grpcPort }}
+      targetPort: grpc
+    {{- end }}
 {{- end }}

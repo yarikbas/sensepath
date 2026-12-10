@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\SensePath.Billing.Domain\SensePath.Billing.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -43,6 +43,11 @@ devices:
     repository: sensepath-devices
     tag: dev
 
+billing:
+  image:
+    repository: sensepath-billing
+    tag: dev
+
 ml-worker:
   image:
     repository: sensepath-ml-worker
@@ -79,6 +84,7 @@ postgres:
     - catalog
     - training
     - devices
+    - billing
     - labelstudio
 
 valkey:

@@ -138,12 +138,20 @@ devices_knows_item() {
 }
 retry 60 devices_knows_item
 
-echo "11. Traces of gateway, identity, catalog, media, training and devices reach Tempo"
+echo "10f. billing: a new user is on trial; a test payment for a month extends the subscription"
+on_trial() { [[ $(curl -sf "$WEB/api/billing/account" -H "Authorization: Bearer $access" | jq -r .status) == trial ]]; }
+retry 30 on_trial
+order=$(curl -sf -X POST "$WEB/api/billing/subscription" "${auth[@]}" -d '{"months":1,"useCredits":false}' | jq -r .checkout.fields.order_id)
+curl -sf -X POST "$WEB/api/billing/payments/callback" --data-urlencode "order_id=$order" --data-urlencode status=success -o /dev/null
+[[ $(curl -sf "$WEB/api/billing/account" -H "Authorization: Bearer $access" | jq -r '.paidUntil != null') == true ]] \
+  || { echo "test payment did not extend the subscription" >&2; exit 1; }
+
+echo "11. Traces of gateway, identity, catalog, media, training, devices and billing reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
 has_traces() {
-  for svc in gateway identity catalog media training devices; do
+  for svc in gateway identity catalog media training devices billing; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }
