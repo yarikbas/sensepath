@@ -1,0 +1,36 @@
+section {
+  margin-block: 24px;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  min-width: 100%;
+
+  th,
+  td {
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd);
+    vertical-align: middle;
+  }
+}
+
+.error {
+  color: var(--mat-sys-error, #b3261e);
+}
+
+.models {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  h3 {
+    margin: 0 0 4px;
+  }
+}

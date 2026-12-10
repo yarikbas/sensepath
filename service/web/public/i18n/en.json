@@ -14,7 +14,10 @@
     "datasets": "Datasets",
     "review": "Review",
     "training": "Training",
-    "models": "Models"
+    "models": "Models",
+    "settings": "Settings",
+    "devices": "Devices",
+    "packages": "Packages"
   },
   "pages": {
     "home": "Home page",
@@ -31,7 +34,10 @@
     "reviewQueue": "Review queue",
     "training": "Model training",
     "trainingJob": "Training run",
-    "models": "Models"
+    "models": "Models",
+    "settings": "Device settings",
+    "devices": "Devices",
+    "packages": "Packages"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -89,7 +95,7 @@
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, datasets, training, models, log in, sign up, read page, log out, stop.",
+    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "commands": {
       "home": ["home", "go home"],
       "profile": ["profile", "my profile"],
@@ -101,7 +107,10 @@
       "stop": ["stop", "voice off"],
       "datasets": ["datasets", "my datasets"],
       "training": ["training", "train a model"],
-      "models": ["models", "my models"]
+      "models": ["models", "my models"],
+      "settings": ["settings", "device settings"],
+      "devices": ["devices", "my devices", "pair a device"],
+      "packages": ["packages", "my packages"]
     }
   },
   "common": {
@@ -296,5 +305,161 @@
     "InvalidEpochs": "Epochs must be between 1 and 300.",
     "WrongStatus": "That is no longer possible: the state has changed. Reload the page.",
     "Unknown": "Could not complete the action. Please try again."
+  },
+  "settings": {
+    "intro": "How the device speaks and how the joystick works. Changes reach the device with the next package.",
+    "voiceHint": "Everything can be changed by voice: turn on voice control and say, for example, \"volume 60\" or \"slower\", then \"save\".",
+    "version": "Version {{version}}",
+    "saved": "Saved. Version {{version}}. Build a new package so the device gets the changes.",
+    "speech": "Speech",
+    "language": "Device language",
+    "languages": {
+      "uk": "Ukrainian",
+      "en": "English"
+    },
+    "speechRate": "Speech rate",
+    "volume": "Volume",
+    "uncertainty": "How to tell certainty",
+    "uncertaintyFormats": {
+      "words": "in words (\"probably\", \"surely\")",
+      "percent": "in percent"
+    },
+    "threshold": "Certainty threshold",
+    "thresholdHint": "The device stays silent about less certain findings. A higher threshold means fewer mistakes but also fewer hints.",
+    "direction": "How to tell direction",
+    "directionFormats": {
+      "sides": "left, ahead, right",
+      "clock": "clock face (\"at two o'clock\")"
+    },
+    "classes": "What to name",
+    "classesHint": "Nothing selected means the device names every class of the model.",
+    "noClasses": "No published models yet, so there is nothing to choose from.",
+    "joystick": "Joystick",
+    "joystickHint": "Every action has its own joystick move.",
+    "joystickClash": "Two actions have the same joystick move. Choose a different one for each."
+  },
+  "settingsVoice": {
+    "saving": "Saving…",
+    "sayToSave": "Say \"save\" to keep it.",
+    "summary": "Language {{language}}, speed {{speechRate}}, volume {{volume}}%, threshold {{threshold}}%, certainty {{uncertainty}}, direction {{direction}}.",
+    "changed": {
+      "volume": "Volume: {{volume}}%.",
+      "speechRate": "Speed: {{speechRate}}.",
+      "confidenceThreshold": "Threshold: {{threshold}}%.",
+      "language": "Language: {{language}}.",
+      "uncertainty": "Certainty: {{uncertainty}}.",
+      "direction": "Direction: {{direction}}."
+    },
+    "commands": {
+      "volume": ["volume"],
+      "louder": ["louder"],
+      "quieter": ["quieter"],
+      "speed": ["speed"],
+      "faster": ["faster"],
+      "slower": ["slower"],
+      "threshold": ["threshold"],
+      "languageUk": ["ukrainian"],
+      "languageEn": ["english"],
+      "percent": ["in percent", "percent"],
+      "words": ["in words", "words"],
+      "clock": ["clock", "clock face"],
+      "sides": ["left right", "sides"],
+      "save": ["save"],
+      "read": ["read settings", "what are the settings"]
+    }
+  },
+  "joystick": {
+    "actions": {
+      "previousMode": "Previous mode",
+      "nextMode": "Next mode",
+      "scrollBack": "Back in list",
+      "scrollForward": "Forward in list",
+      "confirm": "Confirm",
+      "volumeUp": "Louder",
+      "volumeDown": "Quieter",
+      "cancel": "Cancel",
+      "repeat": "Repeat",
+      "pushToTalk": "Voice command",
+      "status": "Device status",
+      "powerOff": "Power off"
+    },
+    "gestures": {
+      "up": "up",
+      "down": "down",
+      "left": "left",
+      "right": "right",
+      "center": "press",
+      "hold-up": "hold up",
+      "hold-down": "hold down",
+      "hold-left": "hold left",
+      "hold-right": "hold right",
+      "hold-center": "hold pressed",
+      "double-center": "double press",
+      "long-center": "long press"
+    }
+  },
+  "devices": {
+    "intro": "Your wearables. A paired device downloads new packages by itself when it is online.",
+    "pairTitle": "Pair a new device",
+    "pairHelp": "Get a code and say it to the device or type it in the device app. The code works for 10 minutes, once.",
+    "pair": "Get a code",
+    "codeFor": "Code for the device:",
+    "codeExpires": "Valid until {{time}}.",
+    "listTitle": "Paired devices",
+    "name": "Device",
+    "pairedAt": "Paired",
+    "lastSeen": "Last seen",
+    "never": "not yet",
+    "state": "State",
+    "active": "Active",
+    "revoked": "Disconnected",
+    "actions": "Actions",
+    "revoke": "Disconnect",
+    "revokeNamed": "Disconnect device {{name}}",
+    "none": "No devices yet. Get a code above to pair the first one.",
+    "logTitle": "What devices downloaded",
+    "when": "When",
+    "event": "Event"
+  },
+  "deliveryKind": {
+    "Downloaded": "Downloaded",
+    "Installed": "Installed",
+    "Failed": "Install failed"
+  },
+  "packages": {
+    "intro": "A package holds the model and your settings, signed by SensePath. The device checks the signature before installing.",
+    "modelsTitle": "Published models",
+    "modelSummary": "Classes: {{classes}} · mAP@0.5: {{map}}%",
+    "build": "Build package",
+    "buildNamed": "Build a package with model {{name}}, version {{version}}",
+    "noModels": "No published models yet. After training an admin publishes a model and it appears here.",
+    "listTitle": "My packages",
+    "howToInstall": "A paired device downloads a ready package by itself. Without internet, download the zip and copy it to the device by cable or USB stick.",
+    "model": "Model",
+    "config": "Settings",
+    "configVersion": "version {{version}}",
+    "state": "State",
+    "size": "Size",
+    "megabytes": "{{size}} MB",
+    "actions": "Actions",
+    "download": "Download zip",
+    "downloadNamed": "Download package {{name}}, version {{version}}",
+    "none": "No packages yet."
+  },
+  "packageStatus": {
+    "Requested": "Building",
+    "Ready": "Ready",
+    "Failed": "Build failed"
+  },
+  "devicesErrors": {
+    "InvalidLanguage": "The device does not support this language yet.",
+    "InvalidVoice": "No voice selected.",
+    "InvalidSpeechRate": "Speech rate must be between 0.5 and 2.",
+    "InvalidVolume": "Volume must be between 0 and 100.",
+    "InvalidThreshold": "Threshold must be between 20% and 95%.",
+    "InvalidClasses": "Too many classes (up to 200).",
+    "InvalidJoystick": "Every joystick action needs its own move.",
+    "PackageNotReady": "The package is still being built. Try again in a minute.",
+    "Unknown": "Something went wrong. Please try again."
   }
 }
