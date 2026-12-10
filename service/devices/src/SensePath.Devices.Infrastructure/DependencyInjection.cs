@@ -25,7 +25,7 @@ public static class DependencyInjection
         services.Configure<PackagingOptions>(configuration.GetSection(PackagingOptions.SectionName));
         services.TryAddSingleton<IPackageFiles, S3PackageFiles>();
         services.TryAddSingleton<ISigningKeys, S3SigningKeys>();
-        services.AddGrpcClient<SensePath.Contracts.Billing.V1.Entitlements.EntitlementsClient>(o =>
+        services.AddGrpcClient<SensePath.Contracts.Billing.V1.EntitlementsService.EntitlementsServiceClient>(o =>
             o.Address = new Uri(configuration["Billing:GrpcUrl"] ?? "http://localhost:8081"));
         services.TryAddScoped<IEntitlements, Billing.GrpcEntitlements>();
         services.AddScoped<IDevicesStore, DevicesStore>();

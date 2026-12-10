@@ -21,7 +21,7 @@ public static class DependencyInjection
         services.AddDbContext<TrainingDb>(options => options.UseNpgsql(connectionString));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ITrainingStore, TrainingStore>();
-        services.AddGrpcClient<SensePath.Contracts.Billing.V1.Entitlements.EntitlementsClient>(o =>
+        services.AddGrpcClient<SensePath.Contracts.Billing.V1.EntitlementsService.EntitlementsServiceClient>(o =>
             o.Address = new Uri(configuration["Billing:GrpcUrl"] ?? "http://localhost:8081"));
         services.TryAddScoped<IEntitlements, Billing.GrpcEntitlements>();
         services.AddScoped<TrainingService>();
