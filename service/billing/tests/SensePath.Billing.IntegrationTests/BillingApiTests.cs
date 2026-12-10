@@ -56,7 +56,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
             new FormUrlEncodedContent(new Dictionary<string, string> { ["order_id"] = paymentId.ToString(), ["status"] = status }),
             Ct);
 
-    private Entitlements.EntitlementsClient Grpc() =>
+    private EntitlementsService.EntitlementsServiceClient Grpc() =>
         new(GrpcChannel.ForAddress(factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() }));
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         var userId = Guid.NewGuid();
         await RegisteredAsync(userId, $"grpc-{userId:N}@example.com");
 
-        var answer = await Grpc().CheckAsync(new CheckEntitlementRequest { UserId = userId.ToString() }, cancellationToken: Ct);
+        var answer = await Grpc().CheckAsync(new CheckRequest { UserId = userId.ToString() }, cancellationToken: Ct);
 
         answer.Active.ShouldBeTrue();
         answer.Status.ShouldBe(SubscriptionStatus.Trial);
