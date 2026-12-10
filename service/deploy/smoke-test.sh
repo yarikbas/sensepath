@@ -119,6 +119,25 @@ has_signing_key() {
 }
 retry 60 has_signing_key
 
+echo "10e. A personal item with 3 photos becomes ready and devices learns about it"
+item_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
+  -d "$(jq -n --arg c "$class_id" '{name:"Мій предмет", classIds:[$c], kind:"personal"}')" | jq -r .id)
+for n in 1 2 3; do
+  upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"item.jpg"}')
+  curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @/tmp/smoke.jpg -o /dev/null
+  curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/images/$(jq -r .id <<<"$upload")/complete" -H "Authorization: Bearer $access" -o /dev/null
+done
+item_photos_processed() {
+  curl -sf "$WEB/api/catalog/datasets/$item_id/images" -H "Authorization: Bearer $access" | jq -e 'map(select(.status == "Processed")) | length == 3' >/dev/null
+}
+retry 120 item_photos_processed
+curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/personal/ready" -H "Authorization: Bearer $access" | jq -e '.status == "Ready"' >/dev/null \
+  || { echo "personal item did not become ready" >&2; exit 1; }
+devices_knows_item() {
+  curl -sf "$WEB/api/devices/personal-items" -H "Authorization: Bearer $access" | jq -e --arg id "$item_id" 'any(.[]; .id == $id and .photos == 3)' >/dev/null
+}
+retry 60 devices_knows_item
+
 echo "11. Traces of gateway, identity, catalog, media, training and devices reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
