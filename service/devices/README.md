@@ -14,6 +14,7 @@ Device settings, pairing of wearables, signed packages and the delivery log.
 | `POST /device/pair` `{code, name}` | wearable | Exchange a code for a device token (rate limited per address) |
 | `GET /device/package` | wearable | Newest ready package (`204` when none) and whether it is installed |
 | `GET /device/packages/{id}/file`, `POST /device/packages/{id}/report` | wearable | Download (logged) and report `installed` / `failed` |
+| `GET /device/signing-keys` | wearable | Public keys the packager signs with (`keyId`, `pem`), read from `device-packages/keys/` |
 
 Wearables send `Authorization: Device <token>`. Only a SHA-256 hash of the token is stored.
 

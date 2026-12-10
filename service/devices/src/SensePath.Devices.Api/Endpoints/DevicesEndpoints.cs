@@ -35,6 +35,8 @@ public sealed record PairResponse(Guid DeviceId, string Token);
 
 public sealed record DevicePackageResponse(PackageResponse Package, bool AlreadyInstalled);
 
+public sealed record SigningKeyResponse(string KeyId, string Pem);
+
 public sealed record ReportRequest(DeliveryKind Kind, string? Detail);
 
 internal static class DevicesEndpoints
@@ -116,6 +118,10 @@ internal static class DevicesEndpoints
             var (package, file) = await devices.DownloadForDeviceAsync(http.Device(), id, ct);
             return Results.File(file, "application/zip", FileName(package));
         });
+
+        // Keys the device trusts for package signatures; read again at every sync so a new key reaches devices before packages use it.
+        device.MapGet("/signing-keys", async (ISigningKeys keys, CancellationToken ct) =>
+            (await keys.ListAsync(ct)).Select(k => new SigningKeyResponse(k.KeyId, k.Pem)).ToList());
 
         device.MapPost("/packages/{id:guid}/report", async (Guid id, ReportRequest report, HttpContext http, DevicesService devices, CancellationToken ct) =>
         {

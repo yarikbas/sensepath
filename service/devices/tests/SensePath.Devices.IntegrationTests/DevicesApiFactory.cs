@@ -33,6 +33,9 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
     /// <summary>Package files the fake storage returns, by bucket/key.</summary>
     public MemoryPackageFiles Files { get; } = new();
 
+    /// <summary>Package signing keys the fake storage returns.</summary>
+    public MemorySigningKeys Keys { get; } = new();
+
     public DevicesApiFactory() => _key = new RsaSecurityKey(_rsa) { KeyId = "test-key" };
 
     public async ValueTask InitializeAsync()
@@ -75,6 +78,8 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
             services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks));
             services.RemoveAll<IPackageFiles>();
             services.AddSingleton<IPackageFiles>(Files);
+            services.RemoveAll<ISigningKeys>();
+            services.AddSingleton<ISigningKeys>(Keys);
         });
     }
 
@@ -111,5 +116,15 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
             _files.TryGetValue($"{bucket}/{key}", out var content)
                 ? Task.FromResult<Stream>(new MemoryStream(content))
                 : throw new FileNotFoundException(key);
+    }
+
+    public sealed class MemorySigningKeys : ISigningKeys
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _keys = new();
+
+        public void Put(string keyId, string pem) => _keys[keyId] = pem;
+
+        public Task<IReadOnlyList<SigningKey>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<SigningKey>>([.. _keys.Select(k => new SigningKey(k.Key, k.Value))]);
     }
 }

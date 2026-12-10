@@ -89,6 +89,19 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task A_paired_device_gets_the_keys_that_sign_packages()
+    {
+        const string Pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n";
+        factory.Keys.Put("0f1e2d3c4b5a6978", Pem);
+        var (device, _) = await PairAsync(factory.CreateClientFor());
+
+        var keys = await ReadAsync<SigningKeyResponse[]>(await device.GetAsync("/device/signing-keys", Ct));
+
+        keys.ShouldContain(k => k.KeyId == "0f1e2d3c4b5a6978" && k.Pem == Pem);
+        (await factory.CreateClient().GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Settings_start_from_defaults_and_every_save_is_a_new_version()
     {
         var owner = factory.CreateClientFor();

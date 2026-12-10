@@ -1,0 +1,142 @@
+"""The agent's folder on the device (``~/.sensepath`` by default).
+
+```
+token                device token (owner-only file)
+device.json          device id
+keys/<key id>.pem    trusted package signing keys
+packages/<id>/       unpacked packages: the current one and the one before it (to roll back)
+current.json         which package the runtime uses
+history.json         install order (to know which old package to remove)
+```
+
+A package is unpacked into a temporary folder and only then made current with an atomic rename,
+so a power cut never leaves the runtime with half a package.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from .package import InvalidPackageError, VerifiedPackage, load_trusted_keys, verify_package
+
+KEEP_PACKAGES = 2
+
+
+@dataclass(frozen=True)
+class InstalledPackage:
+    package_id: str
+    model_version: int
+    config_version: int
+    installed_at: str
+
+
+class AgentStore:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "keys").mkdir(exist_ok=True)
+        (root / "packages").mkdir(exist_ok=True)
+
+    # ---- pairing ----
+
+    def save_pairing(self, device_id: str, token: str) -> None:
+        token_file = self.root / "token"
+        fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token)
+        os.chmod(token_file, 0o600)
+        self._write_json("device.json", {"deviceId": device_id})
+
+    def pairing(self) -> tuple[str, str] | None:
+        token_file, device_file = self.root / "token", self.root / "device.json"
+        if not token_file.exists() or not device_file.exists():
+            return None
+        return json.loads(device_file.read_text(encoding="utf-8"))["deviceId"], token_file.read_text(encoding="utf-8")
+
+    # ---- trusted keys ----
+
+    def save_keys(self, pems: dict[str, str]) -> None:
+        folder = self.root / "keys"
+        for old in folder.glob("*.pem"):
+            if old.stem not in pems:
+                old.unlink()
+        for key_id, pem in pems.items():
+            if _safe_name(key_id):
+                (folder / f"{key_id}.pem").write_text(pem, encoding="utf-8")
+
+    def trusted_keys(self) -> dict[str, str]:
+        return {p.stem: p.read_text(encoding="utf-8") for p in sorted((self.root / "keys").glob("*.pem"))}
+
+    # ---- packages ----
+
+    def package_dir(self, package_id: str) -> Path:
+        return self.root / "packages" / package_id
+
+    def current(self) -> InstalledPackage | None:
+        path = self.root / "current.json"
+        if not path.exists():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return InstalledPackage(data["packageId"], data["modelVersion"], data["configVersion"], data["installedAt"])
+
+    def install(self, data: bytes) -> InstalledPackage:
+        """Verifies, unpacks and switches to the package; raises InvalidPackageError and changes nothing if it is bad."""
+        verified = verify_package(data, load_trusted_keys(self.trusted_keys()))
+        if not _safe_name(verified.package_id):
+            raise InvalidPackageError(f"bad package id {verified.package_id!r}")
+        target = self.package_dir(verified.package_id)
+        if not target.exists():
+            self._unpack(verified, target)
+        installed = InstalledPackage(
+            verified.package_id, verified.model_version, verified.config_version, datetime.now(UTC).isoformat()
+        )
+        self._write_json(
+            "current.json",
+            {
+                "packageId": installed.package_id,
+                "modelVersion": installed.model_version,
+                "configVersion": installed.config_version,
+                "installedAt": installed.installed_at,
+                "path": str(target),
+            },
+        )
+        self._remember(installed.package_id)
+        return installed
+
+    def _unpack(self, verified: VerifiedPackage, target: Path) -> None:
+        staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=self.root / "packages"))
+        try:
+            for name, content in verified.files.items():
+                path = staging / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            os.replace(staging, target)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+
+    def _remember(self, package_id: str) -> None:
+        """Keeps the newest packages (install order is in history.json); older folders are removed."""
+        path = self.root / "history.json"
+        history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        history = [p for p in history if p != package_id] + [package_id]
+        kept = history[-KEEP_PACKAGES:]
+        self._write_json("history.json", kept)
+        for folder in (self.root / "packages").iterdir():
+            if folder.is_dir() and not folder.name.startswith(".") and folder.name not in kept:
+                shutil.rmtree(folder, ignore_errors=True)
+
+    def _write_json(self, name: str, value: dict | list) -> None:
+        tmp = self.root / f".{name}.tmp"
+        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.root / name)
+
+
+def _safe_name(value: str) -> bool:
+    return bool(value) and all(ch.isalnum() or ch in "-_" for ch in value)

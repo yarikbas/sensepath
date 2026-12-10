@@ -1,0 +1,65 @@
+import json
+
+import httpx
+import pytest
+
+from sensepath_agent.api import HttpServiceApi, RemotePackage, ServiceError
+
+
+def api_with(handler, token: str | None = "t1") -> HttpServiceApi:
+    return HttpServiceApi("http://service/api/devices", token, transport=httpx.MockTransport(handler))
+
+
+def test_pairs_without_a_token():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/devices/device/pair"
+        assert "authorization" not in request.headers
+        assert json.loads(request.content) == {"code": "123456", "name": "Окуляри"}
+        return httpx.Response(200, json={"deviceId": "dev1", "token": "tok"})
+
+    assert api_with(handler, token=None).pair("123456", "Окуляри") == ("dev1", "tok")
+
+
+def test_a_wrong_code_is_a_clear_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"code": "PairingCodeInvalid", "title": "The code is wrong or expired."})
+
+    with pytest.raises(ServiceError, match="PairingCodeInvalid"):
+        api_with(handler, token=None).pair("000000", "x")
+
+
+def test_device_calls_send_the_device_token():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path.endswith("/device/package"):
+            return httpx.Response(
+                200,
+                json={"package": {"id": "p1", "sha256": "ab", "sizeBytes": 10, "status": "Ready"}, "alreadyInstalled": False},
+            )
+        if request.url.path.endswith("/device/signing-keys"):
+            return httpx.Response(200, json=[{"keyId": "k1", "pem": "PEM"}])
+        if request.url.path.endswith("/device/packages/p1/file"):
+            return httpx.Response(200, content=b"zip")
+        if request.url.path.endswith("/device/packages/p1/report"):
+            assert json.loads(request.content) == {"kind": "installed", "detail": None}
+            return httpx.Response(204)
+        return httpx.Response(404)
+
+    api = api_with(handler)
+
+    assert api.latest() == RemotePackage("p1", "ab", 10, False)
+    assert api.signing_keys() == {"k1": "PEM"}
+    assert api.download("p1") == b"zip"
+    api.report("p1", "installed")
+    assert all(r.headers["authorization"] == "Device t1" for r in seen)
+
+
+def test_no_package_yet():
+    assert api_with(lambda r: httpx.Response(204)).latest() is None
+
+
+def test_a_revoked_device_is_told_so():
+    with pytest.raises(ServiceError, match="401"):
+        api_with(lambda r: httpx.Response(401)).latest()
