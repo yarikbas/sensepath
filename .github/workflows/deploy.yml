@@ -29,6 +29,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # Five images (one a Rust build) plus their copies inside kind do not fit the runner's free
+      # disk; drop preinstalled toolchains this job never uses (Android, .NET, Haskell, ...).
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          large-packages: false
       - uses: actions/checkout@v4
       - uses: helm/kind-action@v1
         with:
