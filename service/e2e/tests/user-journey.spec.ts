@@ -14,6 +14,14 @@ test.describe('a new user', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   let storage: Awaited<ReturnType<import('@playwright/test').BrowserContext['storageState']>>;
 
+  // Refresh tokens rotate and a reused one signs the user out everywhere (theft detection),
+  // so every test continues from the tokens the previous test ended with.
+  const signedIn = async (browser: import('@playwright/test').Browser) =>
+    (await browser.newContext({ storageState: storage })).newPage();
+  const keepTokens = async (page: import('@playwright/test').Page) => {
+    storage = await page.context().storageState();
+  };
+
   test('registers and confirms the email from the letter', async ({ page }) => {
     await page.goto('/register');
     await page.getByLabel("Ім'я").fill('Тест E2E');
@@ -31,16 +39,17 @@ test.describe('a new user', () => {
   });
 
   test('creates a dataset', async ({ browser }) => {
-    const page = await (await browser.newContext({ storageState: storage })).newPage();
+    const page = await signedIn(browser);
     await page.goto('/datasets/new');
     await page.getByLabel('Назва', { exact: true }).fill('E2E: мої речі');
     await page.getByRole('button', { name: 'Зберегти' }).click();
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: мої речі');
+    await keepTokens(page);
   });
 
   test('is on a trial and pays for a month on the test payment page', async ({ browser }) => {
-    const page = await (await browser.newContext({ storageState: storage })).newPage();
+    const page = await signedIn(browser);
     // billing opens the account when the UserRegistered event arrives, a moment after registration.
     await expect(async () => {
       await page.goto('/billing');
@@ -52,10 +61,11 @@ test.describe('a new user', () => {
     await expect(page).toHaveURL(/\/billing\?paid=success/);
     await expect(page.getByRole('status').filter({ hasText: 'Оплата пройшла' })).toBeVisible();
     await expect(page.locator('table.payments tbody tr').first()).toContainText('Оплачено');
+    await keepTokens(page);
   });
 
   test('asks support and sees the conversation', async ({ browser }) => {
-    const page = await (await browser.newContext({ storageState: storage })).newPage();
+    const page = await signedIn(browser);
     await page.goto('/support');
     await page.getByLabel('Тема').fill('Пристрій мовчить');
     await page.getByLabel('Що сталося').fill('Після оновлення не говорить.');
