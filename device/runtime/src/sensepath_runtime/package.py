@@ -49,6 +49,8 @@ class Package:
     config_version: int
     onnx_path: Path
     blob_path: Path | None
+    #: personal.json with the user's own items, or None when the package has none.
+    personal_path: Path | None = None
 
 
 def load_current(home: Path) -> Package:
@@ -69,4 +71,5 @@ def load_current(home: Path) -> Package:
         config_version=int(manifest.get("configVersion", 0)),
         onnx_path=folder / "model" / "detector.onnx",
         blob_path=blob,
+        personal_path=folder / manifest["personal"] if manifest.get("personal") else None,
     )

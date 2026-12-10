@@ -14,6 +14,7 @@ from .adapters.fake_camera import FakeCamera
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import PiperSpeaker, PrintSpeaker
 from .package import NoPackageError, load_current
+from .personal import ColorHistogramEmbedder, PersonalItems
 from .ports import Camera, Listener, Speaker
 from .runtime import Runtime
 
@@ -56,7 +57,8 @@ def main(argv: list[str] | None = None) -> int:
 
         listener = VoskListener(args.vosk)
 
-    runtime = Runtime(package, camera, speaker, listener, home)
+    personal = PersonalItems.load(package.personal_path, ColorHistogramEmbedder())
+    runtime = Runtime(package, camera, speaker, listener, home, personal=personal)
     runtime.start()
     run_keyboard(runtime.gesture, lambda: runtime.stopped)
     return 0
