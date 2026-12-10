@@ -11,17 +11,15 @@ describe('DevicesPage', () => {
     api.devices
       .mockReset()
       .mockResolvedValue([DEVICE, { ...DEVICE, id: 'dev2', name: 'Старий', revoked: true }]);
-    api.deliveries
-      .mockReset()
-      .mockResolvedValue([
-        {
-          deviceId: 'dev1',
-          packageId: 'p1',
-          kind: 'Installed',
-          detail: null,
-          at: '2026-12-10T10:05:00Z',
-        },
-      ]);
+    api.deliveries.mockReset().mockResolvedValue([
+      {
+        deviceId: 'dev1',
+        packageId: 'p1',
+        kind: 'Installed',
+        detail: null,
+        at: '2026-12-10T10:05:00Z',
+      },
+    ]);
     api.pairingCode
       .mockReset()
       .mockResolvedValue({ code: '482913', expiresAt: '2026-12-10T10:10:00Z' });
