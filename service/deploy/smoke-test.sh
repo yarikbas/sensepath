@@ -150,12 +150,17 @@ curl -sf -X PUT "$WEB/api/devices/config" "${auth[@]}" \
   -d "$(curl -sf "$WEB/api/devices/config" -H "Authorization: Bearer $access" | jq -c '.settings | .volume = 70')" -o /dev/null
 ! kubectl -n "$NAMESPACE" logs deploy/devices | grep -q 'billing is unreachable' || { echo "devices cannot reach billing over gRPC" >&2; exit 1; }
 
-echo "11. Traces of gateway, identity, catalog, media, training, devices and billing reach Tempo"
+echo "10g. support: a user opens a ticket and sees it in their list"
+ticket_id=$(curl -sf -X POST "$WEB/api/support/tickets" "${auth[@]}" -d '{"subject":"Smoke test","text":"Is anybody there?"}' | jq -r .id)
+curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id and .status == "open")' >/dev/null \
+  || { echo "the new ticket is not in the user's list" >&2; exit 1; }
+
+echo "11. Traces of gateway, identity, catalog, media, training, devices, billing and support reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
 has_traces() {
-  for svc in gateway identity catalog media training devices billing; do
+  for svc in gateway identity catalog media training devices billing support; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }

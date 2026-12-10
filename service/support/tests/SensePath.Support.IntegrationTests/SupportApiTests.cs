@@ -1,0 +1,125 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using SensePath.Support.Api.Endpoints;
+
+namespace SensePath.Support.IntegrationTests;
+
+public sealed class SupportApiTests(SupportApiFactory factory)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response)
+    {
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<T>(Json, Ct))!;
+    }
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage response)
+    {
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        return doc.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null;
+    }
+
+    private static Task<HttpResponseMessage> OpenAsync(HttpClient client, string subject = "Device is silent", string text = "It stopped speaking.") =>
+        client.PostAsJsonAsync("/tickets", new OpenTicketRequest(subject, text), Ct);
+
+    [Fact]
+    public async Task Anonymous_callers_are_rejected()
+    {
+        (await factory.CreateClient().GetAsync("/tickets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_user_opens_a_ticket_and_sees_it_in_their_list()
+    {
+        var user = factory.CreateClientFor();
+
+        var created = await ReadAsync<TicketResponse>(await OpenAsync(user));
+        created.Status.ShouldBe("open");
+        created.Messages.Count.ShouldBe(1);
+        created.Messages[0].AuthorName.ShouldBe("Test User");
+
+        var mine = await ReadAsync<List<TicketSummaryResponse>>(await user.GetAsync("/tickets", Ct));
+        mine.ShouldContain(t => t.Id == created.Id && t.MessageCount == 1);
+    }
+
+    [Fact]
+    public async Task An_invalid_subject_is_a_bad_request_with_a_code()
+    {
+        var response = await OpenAsync(factory.CreateClientFor(), subject: " ");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeAsync(response)).ShouldBe("InvalidSubject");
+    }
+
+    [Fact]
+    public async Task Another_user_cannot_see_or_answer_a_ticket()
+    {
+        var created = await ReadAsync<TicketResponse>(await OpenAsync(factory.CreateClientFor()));
+        var stranger = factory.CreateClientFor();
+
+        (await stranger.GetAsync($"/tickets/{created.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await stranger.PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("hi"), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await stranger.PostAsync($"/tickets/{created.Id}/close", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Staff_see_the_queue_answer_and_the_owner_reopens_by_replying()
+    {
+        var owner = factory.CreateClientFor();
+        var created = await ReadAsync<TicketResponse>(await OpenAsync(owner));
+        var staff = factory.CreateClientFor(roles: "support");
+
+        var queue = await ReadAsync<List<TicketSummaryResponse>>(await staff.GetAsync("/staff/tickets?status=open", Ct));
+        queue.ShouldContain(t => t.Id == created.Id);
+
+        var answered = await ReadAsync<TicketResponse>(await staff.PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("Please restart it."), Ct));
+        answered.Status.ShouldBe("answered");
+        answered.Messages[^1].FromStaff.ShouldBeTrue();
+
+        var closed = await ReadAsync<TicketResponse>(await owner.PostAsync($"/tickets/{created.Id}/close", null, Ct));
+        closed.Status.ShouldBe("closed");
+
+        var reopened = await ReadAsync<TicketResponse>(await owner.PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("Broken again."), Ct));
+        reopened.Status.ShouldBe("open");
+        reopened.Messages.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Staff_cannot_reply_to_a_closed_ticket()
+    {
+        var owner = factory.CreateClientFor();
+        var created = await ReadAsync<TicketResponse>(await OpenAsync(owner));
+        await owner.PostAsync($"/tickets/{created.Id}/close", null, Ct);
+
+        var response = await factory.CreateClientFor(roles: "admin").PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("ok"), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await CodeAsync(response)).ShouldBe("TicketClosed");
+    }
+
+    [Fact]
+    public async Task The_queue_and_stats_are_for_staff_only()
+    {
+        var user = factory.CreateClientFor();
+
+        (await user.GetAsync("/staff/tickets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await user.GetAsync("/staff/stats", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Stats_count_tickets_by_status()
+    {
+        var staff = factory.CreateClientFor(roles: "support");
+        var before = await ReadAsync<SupportStatsResponse>(await staff.GetAsync("/staff/stats", Ct));
+
+        await OpenAsync(factory.CreateClientFor());
+
+        var after = await ReadAsync<SupportStatsResponse>(await staff.GetAsync("/staff/stats", Ct));
+        after.Open.ShouldBe(before.Open + 1);
+        after.Total.ShouldBe(before.Total + 1);
+    }
+}

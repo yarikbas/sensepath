@@ -13,6 +13,7 @@ on:
       - "service/training/src/**"
       - "service/devices/src/**"
       - "service/billing/src/**"
+      - "service/support/src/**"
       - "service/media/src/**"
       - "service/media/models/**"
       - "service/media/Cargo.*"

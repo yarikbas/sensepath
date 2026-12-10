@@ -12,22 +12,23 @@ if ! kind get clusters | grep -qx "$CLUSTER"; then
   kind create cluster --config service/deploy/kind/cluster.yaml
 fi
 
-# identity, catalog, training, devices, billing, media, ml-worker and packager are built from service/ because they also need building-blocks and contracts.
+# identity, catalog, training, devices, billing, support, media, ml-worker and packager are built from service/ because they also need building-blocks and contracts.
 docker build -t sensepath-identity:dev -f service/identity/Dockerfile service
 docker build -t sensepath-catalog:dev -f service/catalog/Dockerfile service
 docker build -t sensepath-training:dev -f service/training/Dockerfile service
 docker build -t sensepath-devices:dev -f service/devices/Dockerfile service
 docker build -t sensepath-billing:dev -f service/billing/Dockerfile service
+docker build -t sensepath-support:dev -f service/support/Dockerfile service
 docker build -t sensepath-media:dev -f service/media/Dockerfile service
 docker build -t sensepath-ml-worker:dev -f service/ml-worker/Dockerfile service
 docker build -t sensepath-packager:dev -f service/packager/Dockerfile service
 docker build -t sensepath-gateway:dev service/gateway
 docker build -t sensepath-web:dev service/web
-for svc in identity catalog training devices billing media ml-worker packager gateway web; do
+for svc in identity catalog training devices billing support media ml-worker packager gateway web; do
   kind load docker-image "sensepath-$svc:dev" --name "$CLUSTER"
 done
 
-for chart in service/identity/chart service/catalog/chart service/training/chart service/devices/chart service/billing/chart service/media/chart service/ml-worker/chart service/packager/chart service/gateway/chart service/web/chart service/deploy/helm/sensepath; do
+for chart in service/identity/chart service/catalog/chart service/training/chart service/devices/chart service/billing/chart service/support/chart service/media/chart service/ml-worker/chart service/packager/chart service/gateway/chart service/web/chart service/deploy/helm/sensepath; do
   helm dependency update "$chart" >/dev/null
 done
 
@@ -38,8 +39,8 @@ helm upgrade --install sensepath service/deploy/helm/sensepath \
 
 if [[ $installed == yes ]]; then
   # Pods keep the same image tag (dev); restart them so freshly built images are picked up.
-  kubectl -n "$NAMESPACE" rollout restart deployment identity catalog training devices billing media ml-worker packager gateway web
-  kubectl -n "$NAMESPACE" rollout status deployment identity catalog training devices billing media ml-worker packager gateway web --timeout 5m
+  kubectl -n "$NAMESPACE" rollout restart deployment identity catalog training devices billing support media ml-worker packager gateway web
+  kubectl -n "$NAMESPACE" rollout status deployment identity catalog training devices billing support media ml-worker packager gateway web --timeout 5m
 fi
 
 echo
