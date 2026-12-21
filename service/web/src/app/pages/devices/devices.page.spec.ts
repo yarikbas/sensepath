@@ -1,0 +1,90 @@
+import { TestBed } from '@angular/core/testing';
+import { DevicesPage } from './devices.page';
+import { DevicesApi } from '../../core/devices/devices-api';
+import { DEVICE } from '../../../testing/devices';
+import { translocoTesting } from '../../../testing/i18n';
+
+describe('DevicesPage', () => {
+  const api = { devices: vi.fn(), deliveries: vi.fn(), pairingCode: vi.fn(), revoke: vi.fn() };
+
+  async function setup() {
+    api.devices
+      .mockReset()
+      .mockResolvedValue([DEVICE, { ...DEVICE, id: 'dev2', name: 'Старий', revoked: true }]);
+    api.deliveries.mockReset().mockResolvedValue([
+      {
+        deviceId: 'dev1',
+        packageId: 'p1',
+        kind: 'Installed',
+        detail: null,
+        at: '2026-12-10T10:05:00Z',
+      },
+    ]);
+    api.pairingCode
+      .mockReset()
+      .mockResolvedValue({ code: '482913', expiresAt: '2026-12-10T10:10:00Z' });
+    api.revoke.mockReset().mockResolvedValue(undefined);
+    await TestBed.configureTestingModule({
+      imports: [DevicesPage, translocoTesting()],
+      providers: [{ provide: DevicesApi, useValue: api }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(DevicesPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('lists paired devices and what they installed', async () => {
+    const { el } = await setup();
+
+    const rows = el.querySelectorAll('table.devices tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Окуляри');
+    expect(rows[1].textContent).toContain('Від’єднано');
+    expect(rows[1].querySelector('button.revoke')).toBeNull();
+    expect(el.querySelector('table.deliveries')!.textContent).toContain('Встановлено');
+  });
+
+  it('shows a pairing code with digits spoken one by one', async () => {
+    const { fixture, el } = await setup();
+
+    el.querySelector<HTMLButtonElement>('button.pair')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const code = el.querySelector('.code')!;
+    expect(code.textContent!.replace(/\s/g, '')).toBe('482913');
+    expect(code.getAttribute('aria-label')).toBe('4 8 2 9 1 3');
+    expect(el.querySelector('[role=status]')!.textContent).toContain('Код для пристрою');
+  });
+
+  it('disconnects a device', async () => {
+    const { fixture, el } = await setup();
+    api.devices.mockResolvedValue([{ ...DEVICE, revoked: true }]);
+
+    el.querySelector<HTMLButtonElement>('button.revoke')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.revoke).toHaveBeenCalledWith('dev1');
+    expect(el.querySelector('table.devices tbody tr')!.textContent).toContain('Від’єднано');
+  });
+
+  it('explains what to do when nothing is paired yet', async () => {
+    api.devices.mockResolvedValue([]);
+    await TestBed.configureTestingModule({
+      imports: [DevicesPage, translocoTesting()],
+      providers: [
+        {
+          provide: DevicesApi,
+          useValue: { ...api, devices: async () => [], deliveries: async () => [] },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(DevicesPage);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Пристроїв ще немає');
+  });
+});

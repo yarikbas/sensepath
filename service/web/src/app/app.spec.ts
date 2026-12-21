@@ -59,6 +59,9 @@ describe('App shell', () => {
     expect(nav).toContain('Профіль');
     expect(el.querySelector('nav a[href="/training"]')?.textContent).toContain('Навчання');
     expect(el.querySelector('nav a[href="/models"]')?.textContent).toContain('Моделі');
+    expect(el.querySelector('nav a[href="/settings"]')?.textContent).toContain('Налаштування');
+    expect(el.querySelector('nav a[href="/devices"]')?.textContent).toContain('Пристрої');
+    expect(el.querySelector('nav a[href="/packages"]')?.textContent).toContain('Пакети');
     expect(nav).not.toContain('Перевірка');
     expect(el.textContent).toContain('Вийти');
   });

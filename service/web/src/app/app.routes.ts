@@ -77,6 +77,24 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/models/models.page').then((m) => m.ModelsPage),
   },
   {
+    path: 'settings',
+    title: 'pages.settings',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage),
+  },
+  {
+    path: 'devices',
+    title: 'pages.devices',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/devices/devices.page').then((m) => m.DevicesPage),
+  },
+  {
+    path: 'packages',
+    title: 'pages.packages',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/packages/packages.page').then((m) => m.PackagesPage),
+  },
+  {
     path: 'review',
     title: 'pages.reviewQueue',
     canActivate: [roleGuard('admin')],

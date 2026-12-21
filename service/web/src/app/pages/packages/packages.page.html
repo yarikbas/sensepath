@@ -1,0 +1,103 @@
+<h1>{{ 'pages.packages' | transloco }}</h1>
+<p>{{ 'packages.intro' | transloco }}</p>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+<section aria-labelledby="models-heading">
+  <h2 id="models-heading">{{ 'packages.modelsTitle' | transloco }}</h2>
+  @if (models(); as list) {
+    @if (list.length > 0) {
+      <ul class="models">
+        @for (m of list; track m.id) {
+          <li>
+            <h3>{{ m.name }} · v{{ m.version }}</h3>
+            <p>
+              {{
+                'packages.modelSummary'
+                  | transloco: { classes: m.labels.length, map: percent(m.map50) }
+              }}
+              · {{ (m.hasBlob ? 'models.blob' : 'models.onnxOnly') | transloco }}
+            </p>
+            <button
+              mat-flat-button
+              type="button"
+              class="build"
+              [disabled]="busy() !== null"
+              [attr.aria-label]="
+                'packages.buildNamed' | transloco: { name: m.name, version: m.version }
+              "
+              (click)="build(m)"
+            >
+              {{ 'packages.build' | transloco }}
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ 'packages.noModels' | transloco }}</p>
+    }
+  } @else if (!error()) {
+    <p>{{ 'common.loading' | transloco }}</p>
+  }
+</section>
+
+<section aria-labelledby="packages-heading" [attr.aria-busy]="waiting()">
+  <h2 id="packages-heading">{{ 'packages.listTitle' | transloco }}</h2>
+  <p>{{ 'packages.howToInstall' | transloco }}</p>
+  @if (packages().length > 0) {
+    <div class="scroll">
+      <table class="packages">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'packages.model' | transloco }}</th>
+            <th scope="col">{{ 'packages.config' | transloco }}</th>
+            <th scope="col">{{ 'packages.state' | transloco }}</th>
+            <th scope="col">{{ 'packages.size' | transloco }}</th>
+            <th scope="col">{{ 'packages.actions' | transloco }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of packages(); track p.id) {
+            <tr>
+              <th scope="row">{{ p.modelName }} · v{{ p.modelVersion }}</th>
+              <td>{{ 'packages.configVersion' | transloco: { version: p.configVersion } }}</td>
+              <td>
+                {{ 'packageStatus.' + p.status | transloco }}
+                · {{ p.readyAt ?? p.requestedAt | localDate }}
+                @if (p.error) {
+                  <br /><span class="error">{{ p.error }}</span>
+                }
+              </td>
+              <td>
+                @if (p.sizeBytes !== null) {
+                  {{ 'packages.megabytes' | transloco: { size: megabytes(p.sizeBytes) } }}
+                }
+              </td>
+              <td>
+                @if (p.status === 'Ready') {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    class="download"
+                    [disabled]="busy() !== null"
+                    [attr.aria-label]="
+                      'packages.downloadNamed'
+                        | transloco: { name: p.modelName, version: p.modelVersion }
+                    "
+                    (click)="download(p)"
+                  >
+                    {{ 'packages.download' | transloco }}
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p>{{ 'packages.none' | transloco }}</p>
+  }
+</section>

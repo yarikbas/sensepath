@@ -1,0 +1,136 @@
+/** Shapes of the devices service API (through the gateway at /api/devices). */
+
+export const DEVICES_API = '/api/devices';
+
+export type Language = 'uk' | 'en';
+export type UncertaintyFormat = 'words' | 'percent';
+export type DirectionFormat = 'sides' | 'clock';
+export type PackageStatus = 'Requested' | 'Ready' | 'Failed';
+export type DeliveryKind = 'Downloaded' | 'Installed' | 'Failed';
+
+/** What the wearable does and says (DeviceSettings in the devices service). */
+export interface DeviceSettings {
+  language: Language;
+  voice: string;
+  /** 0.5..2 */
+  speechRate: number;
+  /** 0..100 */
+  volume: number;
+  uncertainty: UncertaintyFormat;
+  /** 0.2..0.95: the device stays silent about less certain detections. */
+  confidenceThreshold: number;
+  direction: DirectionFormat;
+  /** Class keys the device announces; empty means every class of the model. */
+  activeClasses: string[];
+  /** Joystick action → gesture. */
+  joystick: Record<string, string>;
+}
+
+export interface DeviceConfig {
+  version: number;
+  settings: DeviceSettings;
+  createdAt: string;
+}
+
+export interface PairingCode {
+  code: string;
+  expiresAt: string;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  pairedAt: string;
+  lastSeenAt: string | null;
+  revoked: boolean;
+  installedPackageId: string | null;
+}
+
+/** A model an admin published for devices. */
+export interface PublishedModel {
+  id: string;
+  name: string;
+  version: number;
+  labels: string[];
+  map50: number;
+  hasBlob: boolean;
+  publishedAt: string;
+}
+
+export interface DevicePackage {
+  id: string;
+  modelId: string;
+  modelName: string;
+  modelVersion: number;
+  configVersion: number;
+  status: PackageStatus;
+  sizeBytes: number | null;
+  sha256: string | null;
+  error: string | null;
+  requestedAt: string;
+  readyAt: string | null;
+}
+
+export interface Delivery {
+  deviceId: string;
+  packageId: string;
+  kind: DeliveryKind;
+  detail: string | null;
+  at: string;
+}
+
+/** Limits of DeviceSettings.Validate in the devices service. */
+export const LIMITS = {
+  speechRate: { min: 0.5, max: 2, step: 0.25 },
+  volume: { min: 0, max: 100, step: 10 },
+  confidenceThreshold: { min: 0.2, max: 0.95, step: 0.05 },
+} as const;
+
+/** Every joystick action and the gestures it may use (DeviceSettings.DefaultJoystick / Gestures). */
+export const JOYSTICK_ACTIONS = [
+  'previousMode',
+  'nextMode',
+  'scrollBack',
+  'scrollForward',
+  'confirm',
+  'volumeUp',
+  'volumeDown',
+  'cancel',
+  'repeat',
+  'pushToTalk',
+  'status',
+  'powerOff',
+] as const;
+
+export const GESTURES = [
+  'up',
+  'down',
+  'left',
+  'right',
+  'center',
+  'hold-up',
+  'hold-down',
+  'hold-left',
+  'hold-right',
+  'hold-center',
+  'double-center',
+  'long-center',
+] as const;
+
+export const VOICES: Record<Language, string> = {
+  uk: 'uk_UA-ukrainian_tts-medium',
+  en: 'en_US-lessac-medium',
+};
+
+/** Actions that share a gesture with another action (the service refuses such a mapping). */
+export function joystickClashes(joystick: Record<string, string>): string[] {
+  const byGesture = new Map<string, string[]>();
+  for (const [action, gesture] of Object.entries(joystick)) {
+    byGesture.set(gesture, [...(byGesture.get(gesture) ?? []), action]);
+  }
+  return [...byGesture.values()].filter((actions) => actions.length > 1).flat();
+}
+
+export function isWaiting(p: DevicePackage): boolean {
+  return p.status === 'Requested';
+}
