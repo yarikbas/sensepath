@@ -1,0 +1,78 @@
+# SensePath device runtime
+
+Runs the package the [agent](../agent/README.md) installed: the detector looks, the device speaks, and the
+joystick (a keyboard for now) or the voice controls it. Works offline.
+
+```
+~/.sensepath/current.json ──▶ package: model/detector.blob | .onnx, labels.json, config.json
+                                   │
+camera (OAK-D S2 / webcam / fake) ─┤──▶ Runtime ──▶ Speaker (Piper / print)
+joystick (keyboard) ───────────────┤      ▲
+voice (Vosk, push to talk) ────────┘──────┘
+```
+
+## Modes and joystick (decision 11.8; the mapping comes from the website settings)
+
+| Gesture | Default action |
+| --- | --- |
+| ↑ / ↓ | previous / next mode: find things → what is around → read text → settings |
+| ← / → | scroll inside a mode (in "find things": which object to look for) |
+| ● | run: say where the chosen object is, or describe what is around |
+| hold ↑ / ↓ | louder / quieter |
+| hold ← | stop speaking |
+| hold → | repeat the last sentence |
+| hold ● | push to talk: «що навколо», «знайди ключі», «гучніше», «повтори», «стан», «стоп», «вимкнись» |
+| ● ×2 | status: mode, model and settings versions |
+| ● long | power off |
+
+On the keyboard: arrows, Shift+arrows (hold), Enter, Shift+Enter or `T` (push to talk), Tab (double), Esc or `q` (long).
+
+The very first start speaks the "not a medical device" warning (decision 11.7), then never again.
+
+## What it says
+
+Following the user's settings from the website:
+
+- **certainty:** in words (nothing, «мабуть», «можливо») or in percent;
+- **threshold:** anything less certain is not mentioned;
+- **direction:** sides (ліворуч, прямо, праворуч) or clock face (на 11, 12, 1 годині);
+- **distance:** in half-metre steps from the stereo camera;
+- **classes to name:** only the chosen ones.
+
+At most three objects, the most certain first. Names of the starter library are built in; other class keys are read as words.
+
+## Run
+
+```bash
+uv sync                                   # fake camera + printed speech: try anywhere
+uv run sensepath-runtime
+
+uv sync --extra oak --extra voice         # the real wearable
+uv run sensepath-runtime --camera oak --speech piper --voices ~/piper-voices --vosk ~/vosk-model-small-uk-v3-nano
+uv sync --extra webcam                    # a laptop webcam and the ONNX model, no distance
+uv run sensepath-runtime --camera webcam
+```
+
+Downloads for the real device: [Piper](https://github.com/rhasspy/piper/releases) with the `uk_UA-ukrainian_tts-medium` voice,
+and a Ukrainian [Vosk model](https://alphacephei.com/vosk/models).
+
+Without a terminal, every input line is a gesture name, which is handy for demos and scripts:
+
+```bash
+printf 'down\ncenter\nlong-center\n' | uv run sensepath-runtime
+```
+
+## Tests
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run pytest
+```
+
+The OAK, webcam, Piper and Vosk adapters need hardware and are checked on the device. Their pure parts are tested: the YOLOX decoder, the key mapping and the Piper command line.
+
+## Not yet
+
+- Personal items ("my keys" vs "keys"): the package does not carry reference embeddings yet.
+- Reading text (OCR).
+- Spoken class names come from a built-in list, not from the package.
