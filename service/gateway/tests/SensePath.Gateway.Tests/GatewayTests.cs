@@ -90,6 +90,15 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
     }
 
     [Fact]
+    public async Task Support_needs_a_token_and_forwards_without_the_prefix()
+    {
+        var anonymous = await factory.CreateClient().GetAsync("/api/support/tickets", Ct);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        factory.Identity.Requests.ShouldNotContain(r => r.Path == "/tickets");
+    }
+
+    [Fact]
     public async Task Unknown_routes_return_not_found()
     {
         var response = await factory.CreateClient().GetAsync("/api/nope", Ct);

@@ -20,6 +20,9 @@ dependencies:
   - name: billing
     version: 0.1.0
     repository: file://../../../billing/chart
+  - name: support
+    version: 0.1.0
+    repository: file://../../../support/chart
   - name: gateway
     version: 0.1.0
     repository: file://../../../gateway/chart
