@@ -42,6 +42,9 @@ media ──ImageProcessed / ImageRejected──► Kafka media.image-events ─
 Errors are problem details with a stable `code` (e.g. `InvalidClassKey`, `ClassKeyTaken`, `ClassNotFound`) that the web app translates.
 
 Rules worth knowing:
+- A starter library is created by the `StarterLibrary` migration: all hryvnia banknotes (`uah-1` … `uah-1000`) and
+  common household objects (`keys`, `wallet`, `glasses`, …). Their ids are UUIDv5 of the key, the same in every
+  environment. Users bring their own photos; the library holds only the classes.
 - A class key is a lowercase slug and becomes the model label, so it must be unique among the classes one user can pick (library + own).
 - Another user's dataset or personal class answers `404`, never `403`, so ids cannot be probed.
 - Names sort and search in Ukrainian order, ignoring case (PostgreSQL ICU collation `uk-x-icu`).

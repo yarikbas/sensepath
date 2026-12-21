@@ -52,6 +52,25 @@ public sealed class ClassesApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task Everyone_starts_with_the_starter_library_including_hryvnia_banknotes()
+    {
+        var classes = (await factory.CreateClientFor().GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!;
+        var library = classes.Where(c => c.Library).ToDictionary(c => c.Key, c => c.Name);
+
+        foreach (var note in new[] { 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 })
+        {
+            library.ShouldContainKey($"uah-{note}");
+        }
+
+        library["uah-1"].ShouldBe("1 гривня");
+        library["uah-2"].ShouldBe("2 гривні");
+        library["uah-500"].ShouldBe("500 гривень");
+        library["keys"].ShouldBe("Ключі");
+        library.Keys.ShouldContain("wallet");
+        library.Keys.ShouldContain("glasses");
+    }
+
+    [Fact]
     public async Task Only_an_admin_adds_library_classes()
     {
         var response = await factory.CreateClientFor().PostAsJsonAsync("/classes", new CreateClassRequest(UniqueKey("uah"), "1000 гривень", Library: true), Ct);
