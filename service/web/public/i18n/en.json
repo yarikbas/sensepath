@@ -18,7 +18,9 @@
     "settings": "Settings",
     "devices": "Devices",
     "packages": "Packages",
-    "billing": "Subscription"
+    "billing": "Subscription",
+    "support": "Support",
+    "supportQueue": "Tickets"
   },
   "pages": {
     "home": "Home page",
@@ -40,7 +42,10 @@
     "devices": "Devices",
     "packages": "Packages",
     "billing": "Subscription",
-    "testPayment": "Test payment"
+    "testPayment": "Test payment",
+    "support": "Support",
+    "ticket": "Ticket",
+    "supportQueue": "User tickets"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -98,7 +103,7 @@
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
+    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, billing, support, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "commands": {
       "home": ["home", "go home"],
       "profile": ["profile", "my profile"],
@@ -114,7 +119,8 @@
       "settings": ["settings", "device settings"],
       "devices": ["devices", "my devices", "pair a device"],
       "packages": ["packages", "my packages"],
-      "billing": ["subscription", "billing", "payment"]
+      "billing": ["subscription", "billing", "payment"],
+      "support": ["support", "contact support", "write to support"]
     }
   },
   "common": {
@@ -541,5 +547,43 @@
     "intro": "This test page stands in for the bank: no money moves. Choose how the payment ends.",
     "succeed": "Pay successfully",
     "decline": "Decline the payment"
+  },
+  "support": {
+    "intro": "Tell us what happened and we will answer here. The answer appears in your tickets.",
+    "newTitle": "New ticket",
+    "subject": "Subject",
+    "text": "What happened",
+    "send": "Send",
+    "required": "Write a subject and a message.",
+    "replyRequired": "Write a message.",
+    "mineTitle": "My tickets",
+    "empty": "No tickets yet.",
+    "status": {
+      "open": "Waiting for support",
+      "answered": "Answered",
+      "closed": "Closed"
+    },
+    "conversation": "Conversation",
+    "you": "You",
+    "staff": "Support",
+    "reply": "Your reply",
+    "reopenHint": "The ticket is closed. Your message opens it again.",
+    "close": "Close ticket",
+    "backToMine": "Back to my tickets",
+    "backToQueue": "Back to the queue",
+    "stats": "Waiting: {{open}}, answered: {{answered}}, closed: {{closed}}, total: {{total}}",
+    "filter": "Show",
+    "all": "All",
+    "queueEmpty": "Nothing here.",
+    "owner": "User",
+    "state": "State",
+    "updated": "Updated"
+  },
+  "supportErrors": {
+    "InvalidSubject": "The subject must be 1–150 characters.",
+    "InvalidText": "The message must be 1–4000 characters.",
+    "TicketClosed": "The ticket is closed; it can no longer be answered.",
+    "NotFound": "Ticket not found.",
+    "Unknown": "Something went wrong. Please try again."
   }
 }

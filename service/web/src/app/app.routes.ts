@@ -108,6 +108,25 @@ export const routes: Routes = [
       import('./pages/test-payment/test-payment.page').then((m) => m.TestPaymentPage),
   },
   {
+    path: 'support',
+    title: 'pages.support',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/support/support.page').then((m) => m.SupportPage),
+  },
+  {
+    path: 'support/:id',
+    title: 'pages.ticket',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/ticket/ticket.page').then((m) => m.TicketPage),
+  },
+  {
+    path: 'support-queue',
+    title: 'pages.supportQueue',
+    canActivate: [roleGuard('support', 'admin')],
+    loadComponent: () =>
+      import('./pages/support-queue/support-queue.page').then((m) => m.SupportQueuePage),
+  },
+  {
     path: 'review',
     title: 'pages.reviewQueue',
     canActivate: [roleGuard('admin')],
