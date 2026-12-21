@@ -6,6 +6,7 @@ using SensePath.Billing.Application;
 using SensePath.Billing.Infrastructure.Events;
 using SensePath.Billing.Infrastructure.Payments;
 using SensePath.Billing.Infrastructure.Persistence;
+using SensePath.Contracts.Catalog.V1;
 using SensePath.Contracts.Identity.V1;
 using SensePath.Messaging;
 
@@ -37,7 +38,8 @@ public static class DependencyInjection
         services.AddScoped<IBillingStore, BillingStore>();
         services.AddScoped<BillingService>();
         services.AddEventInbox<BillingDb>(configuration)
-            .Handle<UserRegistered, UserEventsHandler>();
+            .Handle<UserRegistered, UserEventsHandler>()
+            .Handle<DatasetReady, CatalogEventsHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

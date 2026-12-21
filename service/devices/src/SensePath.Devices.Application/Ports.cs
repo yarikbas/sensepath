@@ -64,7 +64,15 @@ public interface IDeviceEvents
     void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyList<PersonalItem> items);
 }
 
-/// <summary>Reads built package files from storage.</summary>
+/// <summary>
+/// Asks billing whether the user's trial or subscription is running. Without it new settings and new
+/// packages are refused; the device keeps working with what it has (decisions-log 11.8).
+/// </summary>
+public interface IEntitlements
+{
+    Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken);
+}
+
 /// <summary>A public key the packager signs packages with (devices trust packages signed by any listed key).</summary>
 public sealed record SigningKey(string KeyId, string Pem);
 
@@ -74,6 +82,7 @@ public interface ISigningKeys
     Task<IReadOnlyList<SigningKey>> ListAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>Reads built package files from storage.</summary>
 public interface IPackageFiles
 {
     Task<Stream> OpenAsync(string bucket, string key, CancellationToken cancellationToken);

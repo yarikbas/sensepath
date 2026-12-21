@@ -36,6 +36,9 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
     /// <summary>Package signing keys the fake storage returns.</summary>
     public MemorySigningKeys Keys { get; } = new();
 
+    /// <summary>Billing stand-in: users whose subscription ended.</summary>
+    public MemoryEntitlements Entitlements { get; } = new();
+
     public DevicesApiFactory() => _key = new RsaSecurityKey(_rsa) { KeyId = "test-key" };
 
     public async ValueTask InitializeAsync()
@@ -80,6 +83,8 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
             services.AddSingleton<IPackageFiles>(Files);
             services.RemoveAll<ISigningKeys>();
             services.AddSingleton<ISigningKeys>(Keys);
+            services.RemoveAll<IEntitlements>();
+            services.AddSingleton<IEntitlements>(Entitlements);
         });
     }
 
@@ -126,5 +131,14 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
         public Task<IReadOnlyList<SigningKey>> ListAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<SigningKey>>([.. _keys.Select(k => new SigningKey(k.Key, k.Value))]);
+    }
+
+    public sealed class MemoryEntitlements : IEntitlements
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> _expired = new();
+
+        public void Expire(Guid userId) => _expired[userId] = true;
+
+        public Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(!_expired.ContainsKey(userId));
     }
 }

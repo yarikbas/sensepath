@@ -123,3 +123,14 @@ public sealed class SettingsTests
         Should.Throw<DomainException>(() => BillingSettings.Default.Change(device, monthly, trial)).Code.ShouldBe(code);
     }
 }
+
+public sealed class ContributionTests
+{
+    [Fact]
+    public void One_cent_per_unit_and_never_for_nothing()
+    {
+        var c = Contribution.Earned(Guid.NewGuid(), Guid.NewGuid(), ContributionKind.VerifiedBoxes, 7, DateTimeOffset.UtcNow);
+        c.CreditCents.ShouldBe(7);
+        Should.Throw<ArgumentOutOfRangeException>(() => Contribution.Earned(Guid.NewGuid(), Guid.NewGuid(), ContributionKind.LabeledPhotos, 0, DateTimeOffset.UtcNow));
+    }
+}

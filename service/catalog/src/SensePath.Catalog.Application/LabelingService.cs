@@ -120,7 +120,8 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         var manifestKey = DatasetManifest.KeyFor(datasetId);
         var manifest = DatasetManifest.Build(dataset, classes, images, annotations);
         await blobs.PutAsync(manifestKey, manifest.ToJson(), "application/json", ct);
-        events.DatasetReady(dataset, classes, images.Count, annotations.Count, manifestKey, now);
+        var labeled = annotations.Select(a => a.ImageId).Distinct().Count();
+        events.DatasetReady(dataset, classes, images.Count, labeled, annotations.Count, manifestKey, caller.UserId, now);
         await store.SaveChangesAsync(ct);
         return dataset;
     }

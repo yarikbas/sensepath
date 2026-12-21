@@ -34,6 +34,10 @@ message DatasetReady {
   // Key (in the catalog images bucket) of the JSON manifest a trainer reads: classes, photos, boxes.
   string manifest_key = 8;
   string bucket = 9;
+  // The admin who verified the labels (earns contributor credit per verified box).
+  string approved_by = 10;
+  // Photos with at least one box (the owner earns contributor credit per labelled photo).
+  int32 labeled_image_count = 11;
 }
 
 message DatasetClass {

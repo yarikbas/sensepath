@@ -155,4 +155,56 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         saved.MonthlyCents.ShouldBe(700);
         await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(15_000, 500, 30), Ct); // restore for other tests
     }
+
+    private async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid adminId, int boxes)
+    {
+        var ready = new SensePath.Contracts.Catalog.V1.DatasetReady
+        {
+            DatasetId = datasetId.ToString(),
+            OwnerId = ownerId.ToString(),
+            LabeledImageCount = labeledPhotos,
+            ImageCount = labeledPhotos + 1,
+            AnnotationCount = boxes,
+            ApprovedBy = adminId.ToString(),
+            ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+        };
+        var envelope = new EventEnvelope
+        {
+            EventId = Guid.NewGuid().ToString(),
+            EventType = SensePath.Contracts.Catalog.V1.DatasetReady.Descriptor.FullName,
+            AggregateId = datasetId.ToString(),
+            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            Payload = Any.Pack(ready),
+        }.ToByteArray();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var processor = new InboxProcessor<BillingDb>(
+            scope.ServiceProvider.GetRequiredService<BillingDb>(),
+            scope.ServiceProvider,
+            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
+            "billing",
+            TimeProvider.System);
+        (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
+    }
+
+    [Fact]
+    public async Task Verified_labels_earn_credits_for_the_uploader_and_the_reviewer_once_and_lower_the_price()
+    {
+        var ownerId = Guid.NewGuid();
+        var adminId = Guid.NewGuid();
+        var datasetId = Guid.NewGuid();
+
+        await DatasetApprovedAsync(datasetId, ownerId, labeledPhotos: 120, adminId, boxes: 300);
+        await DatasetApprovedAsync(datasetId, ownerId, labeledPhotos: 120, adminId, boxes: 300); // the same approval resent
+
+        var owner = factory.CreateClientFor(ownerId);
+        (await ReadAsync<AccountResponse>(await owner.GetAsync("/account", Ct))).CreditCents.ShouldBe(120);
+        (await ReadAsync<AccountResponse>(await factory.CreateClientFor(adminId).GetAsync("/account", Ct))).CreditCents.ShouldBe(300);
+        var contributions = await ReadAsync<List<ContributionResponse>>(await owner.GetAsync("/contributions", Ct));
+        contributions.ShouldHaveSingleItem().Kind.ShouldBe("labeledPhotos");
+
+        var checkout = await ReadAsync<CheckoutResponse>(await owner.PostAsJsonAsync("/subscription", new SubscribeRequest(1, true, null), Ct));
+        checkout.Payment.CreditCents.ShouldBe(120);
+        checkout.Payment.AmountCents.ShouldBe(500 - 120);
+        (await ReadAsync<AccountResponse>(await owner.GetAsync("/account", Ct))).CreditCents.ShouldBe(0);
+    }
 }

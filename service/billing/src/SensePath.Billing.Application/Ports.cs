@@ -21,6 +21,12 @@ public interface IBillingStore
 
     void Add(Payment payment);
 
+    Task<bool> ContributionExistsAsync(Guid datasetId, Guid userId, ContributionKind kind, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Contribution>> ContributionsAsync(Guid userId, CancellationToken cancellationToken);
+
+    void Add(Contribution contribution);
+
     Task SaveAsync(CancellationToken cancellationToken);
 }
 

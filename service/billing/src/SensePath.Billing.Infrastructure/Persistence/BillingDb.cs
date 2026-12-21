@@ -12,6 +12,8 @@ public sealed class BillingDb(DbContextOptions<BillingDb> options) : DbContext(o
 
     public DbSet<Payment> Payments => Set<Payment>();
 
+    public DbSet<Contribution> Contributions => Set<Contribution>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -47,6 +49,14 @@ public sealed class BillingDb(DbContextOptions<BillingDb> options) : DbContext(o
             p.HasIndex(x => new { x.PayerId, x.CreatedAt });
             p.HasIndex(x => new { x.BeneficiaryId, x.CreatedAt });
             p.Ignore(x => x.IsSponsored);
+        });
+
+        modelBuilder.Entity<Contribution>(c =>
+        {
+            c.ToTable("contributions");
+            c.HasKey(x => new { x.DatasetId, x.UserId, x.Kind });
+            c.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            c.HasIndex(x => new { x.UserId, x.EarnedAt });
         });
     }
 }

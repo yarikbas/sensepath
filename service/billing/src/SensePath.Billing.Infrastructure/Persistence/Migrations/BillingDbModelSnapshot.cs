@@ -78,6 +78,34 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                     b.ToTable("settings", (string)null);
                 });
 
+            modelBuilder.Entity("SensePath.Billing.Domain.Contribution", b =>
+                {
+                    b.Property<Guid>("DatasetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("CreditCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("EarnedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DatasetId", "UserId", "Kind");
+
+                    b.HasIndex("UserId", "EarnedAt");
+
+                    b.ToTable("contributions", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Billing.Domain.Payment", b =>
                 {
                     b.Property<Guid>("Id")

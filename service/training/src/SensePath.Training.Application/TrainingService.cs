@@ -3,7 +3,7 @@ using SensePath.Training.Domain;
 namespace SensePath.Training.Application;
 
 /// <summary>Use cases of people: start and follow trainings, see and publish models.</summary>
-public sealed class TrainingService(ITrainingStore store, IComputeProvider compute, ITrainingEvents events, TimeProvider clock)
+public sealed class TrainingService(ITrainingStore store, IComputeProvider compute, ITrainingEvents events, IEntitlements entitlements, TimeProvider clock)
 {
     public const int DefaultEpochs = 100;
 
@@ -17,6 +17,11 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         if (dataset is null || (dataset.OwnerId != caller.UserId && !caller.IsAdmin))
         {
             throw new NotFoundException("Dataset not found or not reviewed yet.");
+        }
+
+        if (!await entitlements.IsActiveAsync(caller.UserId, ct))
+        {
+            throw new DomainException("SubscriptionRequired", "The trial or subscription has ended.");
         }
 
         if (await store.HasActiveJobAsync(datasetId, ct))

@@ -86,6 +86,33 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         return true;
     }
 
+    /// <summary>catalog.dataset-events DatasetReady: the uploader and the reviewer earn 1 cent per unit, once per dataset.</summary>
+    public async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid? reviewerId, int verifiedBoxes, DateTimeOffset at, CancellationToken ct)
+    {
+        var prices = await store.SettingsAsync(ct);
+        await EarnAsync(datasetId, ownerId, ContributionKind.LabeledPhotos, labeledPhotos, at, prices, ct);
+        if (reviewerId is { } reviewer)
+        {
+            await EarnAsync(datasetId, reviewer, ContributionKind.VerifiedBoxes, verifiedBoxes, at, prices, ct);
+        }
+
+        await store.SaveAsync(ct);
+    }
+
+    public Task<IReadOnlyList<Contribution>> ContributionsAsync(Caller caller, CancellationToken ct) => store.ContributionsAsync(caller.UserId, ct);
+
+    private async Task EarnAsync(Guid datasetId, Guid userId, ContributionKind kind, int count, DateTimeOffset at, BillingSettings prices, CancellationToken ct)
+    {
+        if (count <= 0 || await store.ContributionExistsAsync(datasetId, userId, kind, ct))
+        {
+            return;
+        }
+
+        var contribution = Contribution.Earned(datasetId, userId, kind, count, at);
+        store.Add(contribution);
+        (await AccountOfAsync(userId, string.Empty, prices, ct)).Earn(contribution.CreditCents);
+    }
+
     public async Task<IReadOnlyList<Payment>> PaymentsAsync(Caller caller, CancellationToken ct) => await store.PaymentsAsync(caller.UserId, ct);
 
     public async Task<(bool Active, SubscriptionStatus Status, DateTimeOffset? Until)> EntitlementAsync(Guid userId, CancellationToken ct)

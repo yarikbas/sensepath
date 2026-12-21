@@ -46,7 +46,9 @@ spec:
       containers:
         - name: seaweedfs
           image: {{ .Values.seaweedfs.image }}
-          args: ["server", "-s3", "-dir=/data", "-volume.max=0"]
+          # Small volumes and a fixed volume count: with the 30 GB default size and -volume.max=0 the count is derived
+          # from free disk, so on a small disk (CI runner, laptop) a few buckets use up every volume and uploads fail.
+          args: ["server", "-s3", "-dir=/data", "-master.volumeSizeLimitMB=256", "-volume.max=200"]
           env:
             - name: AWS_ACCESS_KEY_ID
               valueFrom:

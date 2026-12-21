@@ -3,6 +3,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SensePath.Devices.Application\SensePath.Devices.Application.csproj" />
