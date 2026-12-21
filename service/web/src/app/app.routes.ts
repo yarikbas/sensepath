@@ -95,6 +95,19 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/packages/packages.page').then((m) => m.PackagesPage),
   },
   {
+    path: 'billing',
+    title: 'pages.billing',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/billing/billing.page').then((m) => m.BillingPage),
+  },
+  {
+    path: 'billing/test-payment',
+    title: 'pages.testPayment',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/test-payment/test-payment.page').then((m) => m.TestPaymentPage),
+  },
+  {
     path: 'review',
     title: 'pages.reviewQueue',
     canActivate: [roleGuard('admin')],

@@ -17,7 +17,8 @@
     "models": "Models",
     "settings": "Settings",
     "devices": "Devices",
-    "packages": "Packages"
+    "packages": "Packages",
+    "billing": "Subscription"
   },
   "pages": {
     "home": "Home page",
@@ -37,7 +38,9 @@
     "models": "Models",
     "settings": "Device settings",
     "devices": "Devices",
-    "packages": "Packages"
+    "packages": "Packages",
+    "billing": "Subscription",
+    "testPayment": "Test payment"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -110,7 +113,8 @@
       "models": ["models", "my models"],
       "settings": ["settings", "device settings"],
       "devices": ["devices", "my devices", "pair a device"],
-      "packages": ["packages", "my packages"]
+      "packages": ["packages", "my packages"],
+      "billing": ["subscription", "billing", "payment"]
     }
   },
   "common": {
@@ -310,7 +314,8 @@
     "AlreadyTraining": "This dataset is already training. Wait for it to finish or cancel it.",
     "InvalidEpochs": "Epochs must be between 1 and 300.",
     "WrongStatus": "That is no longer possible: the state has changed. Reload the page.",
-    "Unknown": "Could not complete the action. Please try again."
+    "Unknown": "Could not complete the action. Please try again.",
+    "SubscriptionRequired": "The trial or subscription has ended. To start a training, pay on the Subscription page."
   },
   "settings": {
     "intro": "How the device speaks and how the joystick works. Changes reach the device with the next package.",
@@ -466,7 +471,8 @@
     "InvalidClasses": "Too many classes (up to 200).",
     "InvalidJoystick": "Every joystick action needs its own move.",
     "PackageNotReady": "The package is still being built. Try again in a minute.",
-    "Unknown": "Something went wrong. Please try again."
+    "Unknown": "Something went wrong. Please try again.",
+    "SubscriptionRequired": "The trial or subscription has ended. The device keeps its last package; to change settings or build a new package, pay on the Subscription page."
   },
   "personal": {
     "title": "Personal item",
@@ -474,5 +480,66 @@
     "markReady": "Item ready",
     "ready": "Done. The device will recognise this item after the next package.",
     "reopen": "Change photos"
+  },
+  "billingErrors": {
+    "BeneficiaryNotFound": "No SensePath user has this email",
+    "InvalidMonths": "You can pay for 1 to 12 months",
+    "TooManyCredits": "The discount cannot be more than the price",
+    "Unknown": "That did not work. Please try again."
+  },
+  "billing": {
+    "stateTitle": "Status",
+    "payTitle": "Pay for the subscription",
+    "deviceTitle": "Device",
+    "historyTitle": "Payment history",
+    "contributionsTitle": "What earned your discount",
+    "status": {
+      "trial": "Free trial until {{date}}.",
+      "active": "Subscription active until {{date}}.",
+      "expired": "The subscription ended on {{date}}. The device keeps working with its last package, but new settings, trainings and packages are not available."
+    },
+    "credits": "Your discount: {{amount}}.",
+    "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
+    "payIntro": "The subscription lets you change device settings, train models and build packages. A month costs {{price}}.",
+    "months": "How many months",
+    "monthsOption": "{{count}} mo.",
+    "useCredits": "Use the discount (up to {{amount}})",
+    "beneficiary": "Pay for someone else (optional)",
+    "beneficiaryHint": "The email they registered with in SensePath. Empty: pay for yourself.",
+    "pay": "Pay {{amount}}",
+    "deviceIntro": "The SensePath device is bought once: {{price}}.",
+    "deviceOwned": "Device bought.",
+    "buyDevice": "Buy the device",
+    "date": "Date",
+    "what": "What",
+    "amount": "Amount",
+    "result": "Result",
+    "kindDevice": "Device",
+    "kindSubscription": "Subscription, {{count}} mo.",
+    "forSomeone": "for someone else",
+    "bySponsor": "paid by a sponsor",
+    "discountUsed": "discount {{amount}}",
+    "paymentStatus": {
+      "pending": "Pending",
+      "succeeded": "Paid",
+      "failed": "Failed"
+    },
+    "noPayments": "No payments yet.",
+    "noContributions": "No discount yet. Label photos in your datasets: each photo gives 1 cent after review.",
+    "contribution": {
+      "labeledPhotos": "Labelled photos: {{count}}",
+      "verifiedBoxes": "Verified boxes: {{count}}"
+    },
+    "paidWithCredits": "Paid with your discount; no money was charged.",
+    "returned": {
+      "success": "Payment went through. Thank you!",
+      "failure": "The payment did not go through. No money was charged and the discount was returned."
+    }
+  },
+  "testPayment": {
+    "title": "Test payment",
+    "intro": "This test page stands in for the bank: no money moves. Choose how the payment ends.",
+    "succeed": "Pay successfully",
+    "decline": "Decline the payment"
   }
 }

@@ -11,6 +11,7 @@ const KNOWN = new Set([
   'InvalidClasses',
   'InvalidJoystick',
   'PackageNotReady',
+  'SubscriptionRequired',
 ]);
 
 /** i18n key of the message to show for a failed devices call. */

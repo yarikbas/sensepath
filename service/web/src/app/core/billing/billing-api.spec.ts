@@ -1,0 +1,72 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { BillingApi } from './billing-api';
+import { billingErrorKey, isSubscriptionRequired } from './billing-errors';
+import { formatMoney, subscriptionCost } from './billing.models';
+import { ACCOUNT, PAYMENT } from '../../../testing/billing';
+
+describe('BillingApi', () => {
+  let api: BillingApi;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(BillingApi);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('reads the account and starts a checkout', async () => {
+    const account = api.account();
+    http.expectOne('/api/billing/account').flush(ACCOUNT);
+    expect(await account).toEqual(ACCOUNT);
+
+    const body = { months: 3, useCredits: true, beneficiaryEmail: null };
+    const started = api.subscribe(body);
+    const req = http.expectOne('/api/billing/subscription');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(body);
+    req.flush({ payment: PAYMENT, checkout: null });
+    expect((await started).payment.id).toBe('pay1');
+  });
+
+  it('reports a test payment as a form, like a provider callback', async () => {
+    const done = api.reportTestPayment('pay9', 'success');
+    const req = http.expectOne('/api/billing/payments/callback');
+    expect(req.request.headers.get('Content-Type')).toBe('application/x-www-form-urlencoded');
+    expect(req.request.body).toBe('order_id=pay9&status=success');
+    req.flush('');
+    await done;
+  });
+});
+
+describe('billing helpers', () => {
+  it('applies the discount up to the whole price', () => {
+    expect(subscriptionCost(1, ACCOUNT.prices, 120, true)).toEqual({
+      price: 500,
+      credits: 120,
+      amount: 380,
+    });
+    expect(subscriptionCost(1, ACCOUNT.prices, 900, true).amount).toBe(0);
+    expect(subscriptionCost(3, ACCOUNT.prices, 120, false).amount).toBe(1500);
+  });
+
+  it('formats money in the page language', () => {
+    expect(formatMoney(1380, 'USD', 'en')).toMatch(/^USD\s13\.80$/);
+  });
+
+  it('maps errors and recognises an ended subscription', () => {
+    const problem = (status: number, code?: string) =>
+      new HttpErrorResponse({ status, error: code ? { code } : null });
+    expect(billingErrorKey(problem(400, 'BeneficiaryNotFound'))).toBe(
+      'billingErrors.BeneficiaryNotFound',
+    );
+    expect(billingErrorKey(problem(422))).toBe('billingErrors.Unknown');
+    expect(isSubscriptionRequired(problem(402, 'SubscriptionRequired'))).toBe(true);
+    expect(isSubscriptionRequired(problem(400))).toBe(false);
+  });
+});

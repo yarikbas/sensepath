@@ -62,6 +62,7 @@ describe('App shell', () => {
     expect(el.querySelector('nav a[href="/settings"]')?.textContent).toContain('Налаштування');
     expect(el.querySelector('nav a[href="/devices"]')?.textContent).toContain('Пристрої');
     expect(el.querySelector('nav a[href="/packages"]')?.textContent).toContain('Пакети');
+    expect(el.querySelector('nav a[href="/billing"]')?.textContent).toContain('Підписка');
     expect(nav).not.toContain('Перевірка');
     expect(el.textContent).toContain('Вийти');
   });
