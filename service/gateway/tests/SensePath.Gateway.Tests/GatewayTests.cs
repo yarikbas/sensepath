@@ -61,6 +61,20 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
     }
 
     [Fact]
+    public async Task Wearable_routes_pass_without_a_user_token_but_other_device_routes_need_one()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Device some-device-token");
+
+        var device = await client.GetAsync("/api/devices/device/package", Ct);
+        var settings = await client.GetAsync("/api/devices/config", Ct);
+
+        device.StatusCode.ShouldBe(HttpStatusCode.OK);
+        factory.Identity.Requests.ShouldContain(r => r.Path == "/device/package" && r.Authorization == "Device some-device-token");
+        settings.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Unknown_routes_return_not_found()
     {
         var response = await factory.CreateClient().GetAsync("/api/nope", Ct);

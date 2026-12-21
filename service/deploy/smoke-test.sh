@@ -98,15 +98,23 @@ kill $ls_pf 2>/dev/null || true
 echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
 [[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
 
+echo "10a. devices: default settings, pair a wearable with a code, the wearable asks for a package"
+[[ $(curl -sf "$WEB/api/devices/config" -H "Authorization: Bearer $access" | jq -r .settings.language) == uk ]] || { echo "devices is not reachable" >&2; exit 1; }
+pair_code=$(curl -sf -X POST "$WEB/api/devices/pairing-codes" -H "Authorization: Bearer $access" | jq -r .code)
+device_token=$(curl -sf -X POST "$WEB/api/devices/device/pair" -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg c "$pair_code" '{code:$c, name:"smoke-wearable"}')" | jq -r .token)
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/devices/device/package" -H "Authorization: Device $device_token") == 204 ]] \
+  || { echo "paired device was not accepted" >&2; exit 1; }
+
 echo "10b. ml-worker is connected and waiting for training jobs"
 retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/ml-worker | grep -q 'waiting for jobs'"
 
-echo "11. Traces of gateway, identity, catalog, media and training reach Tempo"
+echo "11. Traces of gateway, identity, catalog, media, training and devices reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
 has_traces() {
-  for svc in gateway identity catalog media training; do
+  for svc in gateway identity catalog media training devices; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }
