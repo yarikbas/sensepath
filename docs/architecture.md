@@ -40,7 +40,7 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 
 Contributions: uploads and verified annotations emit Kafka events that `billing` turns into contribution credits.
 
-Statistics for the admin dashboard: each service exposes its own read endpoints; `gateway` composes them (no shared database).
+Statistics for the admin dashboard: each service answers `GET /admin/stats` (role `admin`) with `{ counters: {name: number}, daily: {name: [{day, value}] x 30} }` from its own database; `gateway` asks all of them in parallel with the admin's token on `GET /api/admin/stats` and lists any that did not answer within 5 s as `unavailable` (no shared database).
 
 ## 4. Communication
 

@@ -100,4 +100,21 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     public void Add(Delivery delivery) => db.Deliveries.Add(delivery);
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
+    public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var counters = new Dictionary<string, long>(StringComparer.Ordinal)
+        {
+            ["devices"] = await db.Devices.CountAsync(d => d.RevokedAt == null, cancellationToken),
+            ["packages"] = await db.Packages.CountAsync(p => p.Status == PackageStatus.Ready, cancellationToken),
+            ["failedPackages"] = await db.Packages.CountAsync(p => p.Status == PackageStatus.Failed, cancellationToken),
+            ["configs"] = await db.Configs.Select(c => c.OwnerId).Distinct().CountAsync(cancellationToken),
+            ["personalItems"] = await db.PersonalItems.CountAsync(i => i.RemovedAt == null, cancellationToken),
+        };
+        var packages = await db.Packages.Where(p => p.RequestedAt >= since).Select(p => p.RequestedAt).ToListAsync(cancellationToken);
+        return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>
+        {
+            ["packages"] = [.. packages.Select(p => (p, 1L))],
+        });
+    }
 }

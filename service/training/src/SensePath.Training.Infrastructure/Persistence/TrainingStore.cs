@@ -37,4 +37,21 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public void Add(ModelVersion model) => db.Models.Add(model);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
+    public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var counters = new Dictionary<string, long>(StringComparer.Ordinal)
+        {
+            ["jobs"] = await db.Jobs.CountAsync(cancellationToken),
+            ["succeededJobs"] = await db.Jobs.CountAsync(j => j.Status == JobStatus.Succeeded, cancellationToken),
+            ["failedJobs"] = await db.Jobs.CountAsync(j => j.Status == JobStatus.Failed, cancellationToken),
+            ["models"] = await db.Models.CountAsync(cancellationToken),
+            ["publishedModels"] = await db.Models.CountAsync(m => m.PublishedAt != null, cancellationToken),
+        };
+        var jobs = await db.Jobs.Where(j => j.CreatedAt >= since).Select(j => j.CreatedAt).ToListAsync(cancellationToken);
+        return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>
+        {
+            ["jobs"] = [.. jobs.Select(j => (j, 1L))],
+        });
+    }
 }

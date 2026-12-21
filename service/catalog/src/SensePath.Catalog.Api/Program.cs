@@ -24,6 +24,7 @@ app.MapClassEndpoints();
 app.MapDatasetEndpoints();
 app.MapImageEndpoints();
 app.MapLabelingEndpoints();
+app.MapStatsEndpoints();
 app.MapHealthEndpoints();
 
 await app.RunAsync();

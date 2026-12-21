@@ -34,6 +34,7 @@ app.UseRateLimiter();
 
 app.MapOpenApi();
 app.MapDevicesEndpoints();
+app.MapStatsEndpoints();
 app.MapHealthEndpoints();
 
 await app.RunAsync();

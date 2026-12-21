@@ -90,4 +90,21 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
 
     private static string EscapeLike(string text) =>
         text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+
+    public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var counters = new Dictionary<string, long>(StringComparer.Ordinal)
+        {
+            ["datasets"] = await db.Datasets.CountAsync(cancellationToken),
+            ["readyDatasets"] = await db.Datasets.CountAsync(d => d.Status == DatasetStatus.Ready, cancellationToken),
+            ["images"] = await db.Set<DatasetImage>().CountAsync(i => i.Status == ImageStatus.Processed, cancellationToken),
+            ["annotations"] = await db.Set<Annotation>().CountAsync(cancellationToken),
+            ["classes"] = await db.Classes.CountAsync(cancellationToken),
+        };
+        var uploads = await db.Set<DatasetImage>().Where(i => i.UploadedAt >= since).Select(i => i.UploadedAt!.Value).ToListAsync(cancellationToken);
+        return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>
+        {
+            ["uploads"] = [.. uploads.Select(u => (u, 1L))],
+        });
+    }
 }
