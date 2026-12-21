@@ -29,7 +29,7 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 | `gateway` | C# (.NET 10, YARP) | — | Single public entry. JWT validation, routing, rate limiting, CORS, aggregated OpenAPI. |
 | `identity` | C# (ASP.NET Core Identity) | users, roles, refresh tokens, helper links, device credentials | Registration, login, JWT (RS256) + JWKS, refresh tokens, roles, device pairing codes. |
 | `catalog` | C# | object classes, datasets, images (metadata), annotations, personal objects | Class library, dataset builder (pick ready-made / compose / import / export), personal items with reference photos, labeling tasks via `ILabelingTool` (Label Studio adapter), label review. |
-| `media` | **Rust** | — (stateless; files in blob storage) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
+| `media` | **Rust** | — (stateless; files in blob storage; no outbox: results are deterministic, published before the offset commit, with event ids derived from the upload event) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
 | `training` | C# | training jobs, runs, metrics, model registry | Queue of training jobs, scheduling to compute providers via `IComputeProvider`, status tracking, model versions and publishing. |
 | `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, computes embeddings for personal items, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Runs anywhere: the user's PC (GTX 1050), cloud GPU, Kaggle/Colab. |
 | `devices` | C# | device configs (versioned), devices, packages (metadata), delivery log | Config profiles (language, voice, volume, speech rate, joystick mapping, active classes), device registry, package requests and delivery. |
@@ -71,6 +71,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
 | Compute | `IComputeProvider` | Local worker (GTX 1050) | Later: Azure GPU VM, RunPod, Kaggle. |
 | Labeling | `ILabelingTool` | Label Studio (Apache-2.0) via API | Users/projects created by `catalog`. |
+| Face blurring | `FaceDetector` (Rust trait in `media`) | YuNet (OpenCV Zoo, MIT, 230 KB ONNX) run by `tract` (pure Rust) | No native ONNX runtime in the container. Faces are pixelated in coarse blocks, which cannot be undone. |
 
 ## 7. Data & storage
 

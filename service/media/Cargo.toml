@@ -1,0 +1,34 @@
+[package]
+name = "sensepath-media"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Cleans uploaded photos: upright rotation, no metadata, blurred faces, thumbnail, perceptual hash."
+publish = false
+
+[dependencies]
+sensepath-contracts = { path = "../building-blocks/rust/contracts" }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+tract-onnx = "0.23.11"
+thiserror = "2"
+prost = "0.14.6"
+prost-types = "0.14.6"
+bytes = "1.12"
+object_store = { version = "0.14.2", features = ["aws"] }
+rdkafka = { version = "0.40", features = ["cmake-build"] }
+axum = "0.8.9"
+uuid = { version = "1.29", features = ["v5"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+opentelemetry = "0.33.1"
+opentelemetry_sdk = { version = "0.33.1", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.33.1", features = ["grpc-tonic"] }
+tracing-opentelemetry = "0.34.0"
+anyhow = "1"
+futures = "0.3"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+
+[dev-dependencies]
+testcontainers = "0.27.3"
+testcontainers-modules = { version = "0.15.0", features = ["kafka"] }
+futures = "0.3"

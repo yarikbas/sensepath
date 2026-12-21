@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package sensepath.media.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Media.V1";
+
+// Topic: media.image-events (key: dataset_id)
+// The uploaded photo was cleaned: rotated upright, metadata (EXIF, GPS) removed, faces blurred.
+// The cleaned file replaced the original under the same object key.
+message ImageProcessed {
+  string image_id = 1;
+  string dataset_id = 2;
+  string owner_id = 3;
+  string object_key = 4;
+  string content_type = 5;
+  // Size of the cleaned file, which differs from the uploaded one.
+  int64 size_bytes = 6;
+  int32 width = 7;
+  int32 height = 8;
+  // Small JPEG preview in the same bucket, e.g. "datasets/<dataset_id>/<image_id>.thumb.jpg".
+  string thumbnail_key = 9;
+  // 64-bit difference hash: photos whose hashes differ in only a few bits look alike (duplicates).
+  fixed64 perceptual_hash = 10;
+  int32 faces_blurred = 11;
+  google.protobuf.Timestamp processed_at = 12;
+}
+
+// Topic: media.image-events (key: dataset_id)
+// The uploaded file cannot be used as a photo; media deleted it from storage.
+message ImageRejected {
+  string image_id = 1;
+  string dataset_id = 2;
+  string owner_id = 3;
+  string object_key = 4;
+  RejectionReason reason = 5;
+  google.protobuf.Timestamp processed_at = 6;
+}
+
+enum RejectionReason {
+  REJECTION_REASON_UNSPECIFIED = 0;
+  // Not a JPEG, PNG or WebP picture, or the file is damaged.
+  REJECTION_REASON_UNREADABLE = 1;
+  // Smaller than the minimum side length; too little detail to learn from.
+  REJECTION_REASON_TOO_SMALL = 2;
+  // Larger than the maximum number of pixels (protects memory).
+  REJECTION_REASON_TOO_LARGE = 3;
+}
