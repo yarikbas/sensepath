@@ -1,0 +1,90 @@
+using SensePath.Training.Domain;
+
+namespace SensePath.Training.Application;
+
+/// <summary>Use cases of people: start and follow trainings, see and publish models.</summary>
+public sealed class TrainingService(ITrainingStore store, IComputeProvider compute, ITrainingEvents events, TimeProvider clock)
+{
+    public const int DefaultEpochs = 100;
+
+    public Task<IReadOnlyList<TrainableDataset>> DatasetsAsync(Caller caller, CancellationToken ct) =>
+        store.DatasetsOfAsync(caller.UserId, ct);
+
+    /// <summary>One active job per dataset: a second request while one runs is refused.</summary>
+    public async Task<TrainingJob> RequestAsync(Caller caller, Guid datasetId, int? epochs, CancellationToken ct)
+    {
+        var dataset = await store.FindDatasetAsync(datasetId, ct);
+        if (dataset is null || (dataset.OwnerId != caller.UserId && !caller.IsAdmin))
+        {
+            throw new NotFoundException("Dataset not found or not reviewed yet.");
+        }
+
+        if (await store.HasActiveJobAsync(datasetId, ct))
+        {
+            throw new DomainException("AlreadyTraining", "This dataset is already being trained.");
+        }
+
+        var job = TrainingJob.Queue(dataset, epochs ?? DefaultEpochs, clock.GetUtcNow());
+        store.Add(job);
+        compute.Submit(job, dataset);
+        await store.SaveChangesAsync(ct);
+        return job;
+    }
+
+    public Task<IReadOnlyList<TrainingJob>> JobsAsync(Caller caller, CancellationToken ct) =>
+        store.JobsAsync(caller.IsAdmin ? null : caller.UserId, ct);
+
+    public async Task<TrainingJob> JobAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var job = await store.FindJobAsync(id, ct);
+        return job is not null && (job.OwnerId == caller.UserId || caller.IsAdmin)
+            ? job
+            : throw new NotFoundException("Training not found.");
+    }
+
+    public async Task<TrainingJob> CancelAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var job = await JobAsync(caller, id, ct);
+        job.Cancel(clock.GetUtcNow());
+        compute.Cancel(job);
+        await store.SaveChangesAsync(ct);
+        return job;
+    }
+
+    public Task<IReadOnlyList<ModelVersion>> ModelsAsync(Caller caller, CancellationToken ct) =>
+        store.ModelsAsync(caller.IsAdmin ? null : caller.UserId, ct);
+
+    public async Task<ModelVersion> PublishAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var model = await AdminModelAsync(caller, id, ct);
+        if (model.Publish(clock.GetUtcNow()))
+        {
+            events.ModelPublished(model);
+            await store.SaveChangesAsync(ct);
+        }
+
+        return model;
+    }
+
+    public async Task<ModelVersion> UnpublishAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var model = await AdminModelAsync(caller, id, ct);
+        if (model.Unpublish())
+        {
+            events.ModelUnpublished(model, clock.GetUtcNow());
+            await store.SaveChangesAsync(ct);
+        }
+
+        return model;
+    }
+
+    private async Task<ModelVersion> AdminModelAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        if (!caller.IsAdmin)
+        {
+            throw new ForbiddenException("Only an admin publishes models.");
+        }
+
+        return await store.FindModelAsync(id, ct) ?? throw new NotFoundException("Model not found.");
+    }
+}

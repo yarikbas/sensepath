@@ -46,7 +46,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 
 - **Browser → gateway:** REST/JSON over HTTPS, OpenAPI documented.
 - **Service → service (queries/commands that need an answer):** **gRPC** (HTTP/2, Protobuf) — faster and strictly typed.
-- **Events (something happened):** **Kafka**. Example topics: `media.image-processed`, `catalog.dataset-ready`, `training.job-requested`, `training.job-finished`, `devices.package-requested`, `packager.package-built`.
+- **Events (something happened):** **Kafka**. Example topics: `media.image-processed`, `catalog.dataset-ready`, `training.job-requests`, `training.worker-events`, `training.model-events`, `devices.package-requested`, `packager.package-built`.
 - **Reliability:** transactional **outbox** in each producing service (event written in the same DB transaction, relayed to Kafka), **idempotent consumers** (processed-message table), retries with dead-letter topics.
 - **Contracts:** all Protobuf files (gRPC + event payloads) live in `service/contracts/`, generated for C#, Python and Rust; `buf breaking` in CI prevents breaking changes.
 - **Big files** (images, models, packages) never go through Kafka/gRPC — only blob references; clients up/download via short-lived pre-signed URLs.
@@ -54,7 +54,7 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 ## 5. Key flows
 
 1. **Upload photo:** web → gateway → catalog (creates record, returns pre-signed URL) → browser uploads to blob → `media` processes → `media.image-processed` → catalog marks image ready.
-2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `DatasetReady` on `catalog.dataset-events` → user requests training → `training` queues job → `ml-worker` trains → `training.job-finished` with metrics → model version in registry.
+2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `DatasetReady` on `catalog.dataset-events` → user requests training → `training` queues job (`TrainingRequested`) → `ml-worker` trains and reports progress → `TrainingSucceeded` with metrics → model version in registry → admin publishes (`ModelPublished`).
 3. **Personal item:** user takes 10–20 photos of "my keys" → `ml-worker` computes embeddings (no retraining) → stored as reference for the class "keys".
 4. **Package:** user picks model + config → `devices` requests → `packager` builds and signs → device downloads.
 5. **Device delivery:** (a) online — `device-agent` paired with a 6-digit code polls the API and downloads new packages; (b) offline — user downloads the `.zip` from the site, copies it to the device by cable/USB, agent imports it. Both verify the signature.

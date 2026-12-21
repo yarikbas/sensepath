@@ -181,6 +181,31 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         ready.ImageCount.ShouldBe(2);
         ready.AnnotationCount.ShouldBe(1);
         ready.Classes.ShouldHaveSingleItem().ClassId.ShouldBe(s.KeysClassId.ToString());
+        ready.Bucket.ShouldBe("catalog-images");
+        ready.ManifestKey.ShouldBe($"exports/{s.DatasetId}/manifest.json");
+    }
+
+    [Fact]
+    public async Task Approval_writes_the_manifest_a_trainer_reads()
+    {
+        var s = await InReviewAsync();
+
+        (await factory.CreateClientFor(roles: "admin").PostAsync($"/datasets/{s.DatasetId}/review/approve", null, Ct)).EnsureSuccessStatusCode();
+
+        var blobs = factory.Services.GetRequiredService<IBlobStorage>();
+        using var http = new HttpClient();
+        var manifest = await http.GetFromJsonAsync<System.Text.Json.JsonElement>(blobs.CreateDownloadUrl($"exports/{s.DatasetId}/manifest.json", TimeSpan.FromMinutes(1)), Ct);
+        manifest.GetProperty("datasetId").GetGuid().ShouldBe(s.DatasetId);
+        var cls = manifest.GetProperty("classes").EnumerateArray().ShouldHaveSingleItem();
+        cls.GetProperty("name").GetString().ShouldBe("Ключі");
+        var images = manifest.GetProperty("images").EnumerateArray().ToList();
+        images.Count.ShouldBe(2);
+        var first = images.Single(i => i.GetProperty("id").GetGuid() == s.Images[0]);
+        first.GetProperty("key").GetString().ShouldEndWith(".clean");
+        first.GetProperty("width").GetInt32().ShouldBe(640);
+        var box = first.GetProperty("boxes").EnumerateArray().ShouldHaveSingleItem();
+        box.GetProperty("label").GetString().ShouldBe(cls.GetProperty("key").GetString());
+        box.GetProperty("x").GetDouble().ShouldBe(0.1);
     }
 
     [Fact]

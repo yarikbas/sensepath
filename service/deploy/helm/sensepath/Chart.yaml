@@ -11,6 +11,9 @@ dependencies:
   - name: catalog
     version: 0.1.0
     repository: file://../../../catalog/chart
+  - name: training
+    version: 0.1.0
+    repository: file://../../../training/chart
   - name: gateway
     version: 0.1.0
     repository: file://../../../gateway/chart

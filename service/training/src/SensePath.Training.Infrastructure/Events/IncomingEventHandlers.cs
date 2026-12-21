@@ -1,0 +1,67 @@
+using SensePath.Contracts.Catalog.V1;
+using SensePath.Contracts.Training.V1;
+using SensePath.Messaging;
+using SensePath.Training.Application;
+
+namespace SensePath.Training.Infrastructure.Events;
+
+/// <summary>catalog's <c>DatasetReady</c> (topic <c>catalog.dataset-events</c>): a dataset can be trained.</summary>
+internal sealed class DatasetReadyHandler(WorkerReports reports) : IHandleEvent<DatasetReady>
+{
+    public const string Topic = "catalog.dataset-events";
+
+    public Task HandleAsync(DatasetReady message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!Guid.TryParse(message.DatasetId, out var datasetId) || !Guid.TryParse(message.OwnerId, out var ownerId))
+        {
+            return Task.CompletedTask;
+        }
+
+        var labels = message.Classes.Select(c => c.Key).ToList();
+        return reports.DatasetReadyAsync(datasetId, ownerId, message.Name, labels, message.ImageCount, message.AnnotationCount, message.Bucket, message.ManifestKey, message.ApprovedAt.ToDateTimeOffset(), cancellationToken);
+    }
+}
+
+/// <summary>ml-worker's reports (topic <c>training.worker-events</c>).</summary>
+internal sealed class WorkerEventsHandler(WorkerReports reports)
+    : IHandleEvent<TrainingStarted>, IHandleEvent<TrainingProgress>, IHandleEvent<TrainingSucceeded>, IHandleEvent<TrainingFailed>
+{
+    public const string Topic = "training.worker-events";
+
+    public Task HandleAsync(TrainingStarted message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.JobId, out var id)
+            ? reports.StartedAsync(id, message.Worker, message.StartedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(TrainingProgress message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.JobId, out var id)
+            ? reports.ProgressAsync(id, message.Epoch, message.Epochs, message.Loss, message.Map50, message.ReportedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(TrainingSucceeded message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!Guid.TryParse(message.JobId, out var id) || message.Metrics is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var metrics = new Domain.ModelMetrics(message.Metrics.Map50, message.Metrics.Map5095, message.Metrics.Precision, message.Metrics.Recall);
+        return reports.SucceededAsync(id, metrics, message.OnnxKey, message.BlobKey, message.FinishedAt.ToDateTimeOffset(), cancellationToken);
+    }
+
+    public Task HandleAsync(TrainingFailed message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.JobId, out var id)
+            ? reports.FailedAsync(id, message.Reason, message.FailedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+}

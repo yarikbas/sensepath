@@ -1,0 +1,40 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using SensePath.Contracts.Catalog.V1;
+using SensePath.Contracts.Training.V1;
+using SensePath.Messaging;
+using SensePath.Training.Application;
+using SensePath.Training.Infrastructure.Compute;
+using SensePath.Training.Infrastructure.Events;
+using SensePath.Training.Infrastructure.Persistence;
+
+namespace SensePath.Training.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddTrainingInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("TrainingDb")
+            ?? throw new InvalidOperationException("ConnectionStrings:TrainingDb is required.");
+        services.AddDbContext<TrainingDb>(options => options.UseNpgsql(connectionString));
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ITrainingStore, TrainingStore>();
+        services.AddScoped<TrainingService>();
+        services.AddScoped<WorkerReports>();
+        services.AddScoped<IComputeProvider, LocalWorkerCompute>();
+        services.AddScoped<ITrainingEvents, TrainingEvents>();
+        services.AddEventOutbox<TrainingDb>(configuration);
+        services.AddEventInbox<TrainingDb>(configuration)
+            .Handle<DatasetReady, DatasetReadyHandler>()
+            .Handle<TrainingStarted, WorkerEventsHandler>()
+            .Handle<TrainingProgress, WorkerEventsHandler>()
+            .Handle<TrainingSucceeded, WorkerEventsHandler>()
+            .Handle<TrainingFailed, WorkerEventsHandler>();
+        services.AddSingleton<MigrationState>();
+        services.AddHostedService<DatabaseMigrator>();
+        services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
+        return services;
+    }
+}

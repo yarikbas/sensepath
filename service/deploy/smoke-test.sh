@@ -95,12 +95,15 @@ link=$(ls_api "/api/tasks/$task" | jq -r .data.image | sed -E 's#^https?://[^/]+
 [[ $(ls_api "$link" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "Label Studio cannot read the photo" >&2; exit 1; }
 kill $ls_pf 2>/dev/null || true
 
-echo "10. Traces of gateway, identity, catalog and media reach Tempo"
+echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
+[[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
+
+echo "11. Traces of gateway, identity, catalog, media and training reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
 has_traces() {
-  for svc in gateway identity catalog media; do
+  for svc in gateway identity catalog media training; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }

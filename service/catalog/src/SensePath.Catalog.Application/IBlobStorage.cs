@@ -20,6 +20,9 @@ public interface IBlobStorage
 
     /// <summary>Deleting a missing object is not an error.</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Stores a small object the service writes itself (e.g. a dataset manifest); replaces any old one.</summary>
+    Task PutAsync(string key, byte[] content, string contentType, CancellationToken cancellationToken);
 }
 
 /// <summary>Port for the events catalog publishes (outbox adapter in Infrastructure).</summary>
@@ -28,5 +31,5 @@ public interface ICatalogEvents
     void ImageUploaded(Domain.DatasetImage image);
 
     /// <summary>The admin approved the labels; training may use the dataset.</summary>
-    void DatasetReady(Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int annotationCount, DateTimeOffset approvedAt);
+    void DatasetReady(Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int annotationCount, string manifestKey, DateTimeOffset approvedAt);
 }

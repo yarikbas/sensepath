@@ -113,9 +113,14 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         var now = clock.GetUtcNow();
         dataset.Approve(now);
         var annotations = await store.AnnotationsOfAsync(datasetId, ct);
-        var images = (await store.ImagesOfAsync(datasetId, ct)).Count(i => i.Status == ImageStatus.Processed);
+        var images = (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Status == ImageStatus.Processed).ToList();
         var classes = (await catalog.ClassesOfAsync(dataset, ct)).OrderBy(c => c.Key, StringComparer.Ordinal).ToList();
-        events.DatasetReady(dataset, classes, images, annotations.Count, now);
+
+        // The manifest goes first: if the commit then fails, a stale file is simply overwritten next time.
+        var manifestKey = DatasetManifest.KeyFor(datasetId);
+        var manifest = DatasetManifest.Build(dataset, classes, images, annotations);
+        await blobs.PutAsync(manifestKey, manifest.ToJson(), "application/json", ct);
+        events.DatasetReady(dataset, classes, images.Count, annotations.Count, manifestKey, now);
         await store.SaveChangesAsync(ct);
         return dataset;
     }

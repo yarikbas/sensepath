@@ -1,13 +1,15 @@
 using Google.Protobuf.WellKnownTypes;
+using Microsoft.Extensions.Options;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
+using SensePath.Catalog.Infrastructure.Storage;
 using SensePath.Contracts.Catalog.V1;
 using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure.Events;
 
 /// <summary>Writes catalog events to the outbox; they are published after the transaction commits.</summary>
-internal sealed class CatalogEvents(IEventOutbox outbox) : ICatalogEvents
+internal sealed class CatalogEvents(IEventOutbox outbox, IOptions<StorageOptions> storage) : ICatalogEvents
 {
     public const string ImageTopic = "catalog.image-events";
     public const string DatasetTopic = "catalog.dataset-events";
@@ -28,7 +30,7 @@ internal sealed class CatalogEvents(IEventOutbox outbox) : ICatalogEvents
         });
     }
 
-    public void DatasetReady(Dataset dataset, IReadOnlyList<ObjectClass> classes, int imageCount, int annotationCount, DateTimeOffset approvedAt)
+    public void DatasetReady(Dataset dataset, IReadOnlyList<ObjectClass> classes, int imageCount, int annotationCount, string manifestKey, DateTimeOffset approvedAt)
     {
         ArgumentNullException.ThrowIfNull(dataset);
         ArgumentNullException.ThrowIfNull(classes);
@@ -40,6 +42,8 @@ internal sealed class CatalogEvents(IEventOutbox outbox) : ICatalogEvents
             ImageCount = imageCount,
             AnnotationCount = annotationCount,
             ApprovedAt = Timestamp.FromDateTimeOffset(approvedAt),
+            ManifestKey = manifestKey,
+            Bucket = storage.Value.Bucket,
         };
         ready.Classes.AddRange(classes.Select(c => new Contracts.Catalog.V1.DatasetClass { ClassId = c.Id.ToString(), Key = c.Key, Name = c.Name }));
         outbox.Add(DatasetTopic, dataset.Id.ToString(), ready);

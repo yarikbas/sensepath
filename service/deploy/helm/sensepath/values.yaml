@@ -27,6 +27,11 @@ catalog:
     LabelStudio__PublicUrl: http://localhost:8090
     LabelStudio__StorageUrl: http://seaweedfs:8333
 
+training:
+  image:
+    repository: sensepath-training
+    tag: dev
+
 media:
   enabled: true
   image:
@@ -57,6 +62,7 @@ postgres:
   databases:
     - identity
     - catalog
+    - training
     - labelstudio
 
 valkey:
