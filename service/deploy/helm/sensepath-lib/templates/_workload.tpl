@@ -72,6 +72,14 @@ spec:
           {{- end }}
           {{- with .Values.probes }}
           {{- if .liveness }}
+          # On a busy node a process can take minutes to start listening; until it does, the startup
+          # probe holds the liveness probe back, so the pod is not restarted mid-start (or mid-migration).
+          startupProbe:
+            httpGet:
+              path: {{ .liveness }}
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
           livenessProbe:
             httpGet:
               path: {{ .liveness }}
