@@ -10,6 +10,7 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 | `src/app/core/voice` | Voice control for blind users. Ports `SpeechInput` / `SpeechOutput` with Web Speech API adapters; `VoiceCommandMatcher` maps a transcript to a command using phrase lists from the language file; `VoiceControlService` runs the commands and answers through the screen reader (aria-live) and speech. |
 | `src/app/core/i18n` | Translation loader and a title strategy that translates page titles and announces every navigation. |
 | `src/app/core/training` | `TrainingApi` (ready datasets, jobs, cancel, models, publish) and error-code mapping for the training service. |
+| `src/app/core/devices` | `DevicesApi` (settings, pairing codes, devices, published models, packages, zip download), error-code mapping, and `parseSettingsCommand`, which turns phrases like «гучність 60» or «повільніше» into a settings change. |
 | `src/app/pages` | Login, registration (with the "not a medical device" consent), email confirmation, home, profile, 404. Pages are lazy-loaded. |
 
 ## Accessibility rules
@@ -19,6 +20,8 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 - Form errors: focus moves to the first invalid field; server errors use `role="alert"`.
 - Charts are decoration (`aria-hidden`): the same numbers are always in a table next to them.
 - Voice control: button or **Alt+V**; say «допомога» for the command list. Phrases live in `voice.commands` of the language file, so a new language needs no code.
+- A page can understand its own phrases: it registers a handler with `VoiceControlService.setPageHandler` and removes it when it closes. The settings page (`/settings`) uses this, so every setting can be changed and saved by voice (`settingsVoice.commands`).
+- Numbers a screen reader must read digit by digit (the pairing code) get an `aria-label` with spaces between digits.
 
 ## Identity API used
 
