@@ -5,10 +5,10 @@ kind: Service
 metadata:
   name: lgtm
 spec:
-  type: NodePort
+  type: {{ if .Values.observability.nodePort }}NodePort{{ else }}ClusterIP{{ end }}
   selector: { app: lgtm }
   ports:
-    - { name: grafana, port: 3000, nodePort: {{ .Values.observability.nodePort }} }
+    - { name: grafana, port: 3000{{ with .Values.observability.nodePort }}, nodePort: {{ . }}{{ end }} }
     - { name: otlp-grpc, port: 4317 }
     - { name: otlp-http, port: 4318 }
     - { name: tempo, port: 3200 }

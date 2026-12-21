@@ -41,11 +41,16 @@ apiVersion: v1
 kind: Service
 metadata:
   name: label-studio
+  {{- with .Values.labelStudio.serviceAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  type: NodePort
+  # NodePort on kind; LoadBalancer with its own public name in Azure (labelStudio.serviceType).
+  type: {{ .Values.labelStudio.serviceType | default (ternary "NodePort" "ClusterIP" (not (empty .Values.labelStudio.nodePort))) }}
   selector: { app: label-studio }
   ports:
-    - { name: http, port: 8080, nodePort: {{ .Values.labelStudio.nodePort }} }
+    - { name: http, port: 8080{{ if and .Values.labelStudio.nodePort (not .Values.labelStudio.serviceType) }}, nodePort: {{ .Values.labelStudio.nodePort }}{{ end }} }
 ---
 apiVersion: apps/v1
 kind: Deployment
