@@ -5,9 +5,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Core.Api" />
     <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <Protobuf Include="../../../../contracts/proto/**/*.proto" ProtoRoot="../../../../contracts/proto" GrpcServices="None" />
+    <!-- Events are messages only; "*_api.proto" files are gRPC services and get client and server stubs. -->
+    <Protobuf Include="../../../../contracts/proto/**/*.proto" Exclude="../../../../contracts/proto/**/*_api.proto" ProtoRoot="../../../../contracts/proto" GrpcServices="None" />
+    <Protobuf Include="../../../../contracts/proto/**/*_api.proto" ProtoRoot="../../../../contracts/proto" GrpcServices="Both" />
   </ItemGroup>
 </Project>

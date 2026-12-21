@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package sensepath.billing.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Billing.V1";
+
+// Synchronous question other services ask billing before paid actions:
+// new device configurations, trainings and package downloads (decisions-log 11.8, "Уточнення").
+// Without a subscription the device keeps working with its last package.
+service EntitlementsService {
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+message CheckRequest {
+  string user_id = 1;
+}
+
+enum SubscriptionStatus {
+  SUBSCRIPTION_STATUS_UNSPECIFIED = 0;
+  SUBSCRIPTION_STATUS_TRIAL = 1;
+  SUBSCRIPTION_STATUS_ACTIVE = 2;
+  SUBSCRIPTION_STATUS_EXPIRED = 3;
+}
+
+message CheckResponse {
+  bool active = 1;
+  SubscriptionStatus status = 2;
+  // End of the trial or of the paid period; unset when the user is unknown to billing.
+  google.protobuf.Timestamp active_until = 3;
+}

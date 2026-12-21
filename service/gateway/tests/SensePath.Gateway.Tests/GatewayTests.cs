@@ -75,6 +75,21 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
     }
 
     [Fact]
+    public async Task Billing_prices_and_the_payment_callback_are_public_but_accounts_need_a_token()
+    {
+        var client = factory.CreateClient();
+
+        var prices = await client.GetAsync("/api/billing/prices", Ct);
+        var callback = await client.PostAsync("/api/billing/payments/callback", new FormUrlEncodedContent(new Dictionary<string, string> { ["data"] = "x" }), Ct);
+        var account = await client.GetAsync("/api/billing/account", Ct);
+
+        prices.StatusCode.ShouldBe(HttpStatusCode.OK);
+        callback.StatusCode.ShouldBe(HttpStatusCode.OK);
+        factory.Identity.Requests.ShouldContain(r => r.Path == "/payments/callback");
+        account.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Unknown_routes_return_not_found()
     {
         var response = await factory.CreateClient().GetAsync("/api/nope", Ct);
