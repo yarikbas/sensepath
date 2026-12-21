@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..personal import crop_rgb
 from ..ports import Detection
 from ..yolox import decode_yolox
 
@@ -46,8 +47,14 @@ class WebcamCamera:  # pragma: no cover - needs a camera
             tensor = padded.transpose(2, 0, 1)[None].astype(np.float32)
             output = self._session.run(None, {self._input: tensor})[0]
             found = [
-                Detection(self._labels[label], score, min(1.0, x * INPUT_SIZE / (w * scale)), None)
-                for label, score, x, _box in decode_yolox(output, INPUT_SIZE, score_threshold=self._threshold)
+                Detection(
+                    self._labels[label],
+                    score,
+                    min(1.0, x * INPUT_SIZE / (w * scale)),
+                    None,
+                    crop=crop_rgb(frame, tuple(v / scale for v in box)),
+                )
+                for label, score, x, box in decode_yolox(output, INPUT_SIZE, score_threshold=self._threshold)
             ]
             with self._lock:
                 self._latest = found

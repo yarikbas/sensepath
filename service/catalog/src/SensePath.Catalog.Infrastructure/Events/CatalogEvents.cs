@@ -48,4 +48,33 @@ internal sealed class CatalogEvents(IEventOutbox outbox, IOptions<StorageOptions
         ready.Classes.AddRange(classes.Select(c => new Contracts.Catalog.V1.DatasetClass { ClassId = c.Id.ToString(), Key = c.Key, Name = c.Name }));
         outbox.Add(DatasetTopic, dataset.Id.ToString(), ready);
     }
+
+    public void PersonalItemReady(Dataset item, ObjectClass itemClass, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(itemClass);
+        ArgumentNullException.ThrowIfNull(photoKeys);
+        var ready = new PersonalItemReady
+        {
+            ItemId = item.Id.ToString(),
+            OwnerId = item.OwnerId.ToString(),
+            Name = item.Name,
+            ClassKey = itemClass.Key,
+            Bucket = storage.Value.Bucket,
+            ReadyAt = Timestamp.FromDateTimeOffset(readyAt),
+        };
+        ready.PhotoKeys.AddRange(photoKeys);
+        outbox.Add(DatasetTopic, item.Id.ToString(), ready);
+    }
+
+    public void PersonalItemRemoved(Dataset item, DateTimeOffset removedAt)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        outbox.Add(DatasetTopic, item.Id.ToString(), new PersonalItemRemoved
+        {
+            ItemId = item.Id.ToString(),
+            OwnerId = item.OwnerId.ToString(),
+            RemovedAt = Timestamp.FromDateTimeOffset(removedAt),
+        });
+    }
 }

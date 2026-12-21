@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SensePath.Contracts.Catalog.V1;
 using SensePath.Contracts.Packager.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Devices.Application;
@@ -33,7 +34,9 @@ public static class DependencyInjection
             .Handle<ModelPublished, ModelEventsHandler>()
             .Handle<ModelUnpublished, ModelEventsHandler>()
             .Handle<PackageBuilt, PackageEventsHandler>()
-            .Handle<PackageFailed, PackageEventsHandler>();
+            .Handle<PackageFailed, PackageEventsHandler>()
+            .Handle<PersonalItemReady, PersonalItemEventsHandler>()
+            .Handle<PersonalItemRemoved, PersonalItemEventsHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

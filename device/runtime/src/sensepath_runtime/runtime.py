@@ -10,7 +10,8 @@ import json
 from pathlib import Path
 
 from .package import Package
-from .ports import Camera, Listener, Speaker
+from .personal import PersonalItems
+from .ports import Camera, Detection, Listener, Speaker
 from .speech_text import Phrases
 
 MODES = ("find", "around", "read", "settings")
@@ -41,7 +42,15 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
 
 
 class Runtime:
-    def __init__(self, package: Package, camera: Camera, speaker: Speaker, listener: Listener | None, home: Path) -> None:
+    def __init__(
+        self,
+        package: Package,
+        camera: Camera,
+        speaker: Speaker,
+        listener: Listener | None,
+        home: Path,
+        personal: PersonalItems | None = None,
+    ) -> None:
         self.package = package
         self.settings = package.settings
         self.phrases = Phrases(self.settings.language)
@@ -49,6 +58,7 @@ class Runtime:
         self._speaker = speaker
         self._listener = listener
         self._home = home
+        self._personal = personal or PersonalItems.empty()
         self._mode = 0
         self._target = 0
         self._volume = self.settings.volume
@@ -96,13 +106,13 @@ class Runtime:
     def _on_confirm(self) -> None:
         mode = MODES[self._mode]
         if mode == "around":
-            self._say(self.phrases.describe(self._camera.latest(), self.settings))
+            self._say(self.phrases.describe(self._seen(), self.settings))
         elif mode == "find":
             labels = self._targets()
             if not labels:
                 self._say(self.phrases.text("noClasses"))
                 return
-            self._say(self.phrases.find(labels[self._target], self._camera.latest(), self.settings))
+            self._say(self.phrases.find(labels[self._target], self._seen(), self.settings))
         elif mode == "read":
             self._say(self.phrases.text("readNotReady"))
         else:
@@ -150,12 +160,12 @@ class Runtime:
             if f" {word} " in text:
                 label = self._label_named(text.split(f" {word} ", 1)[1])
                 if label is not None:
-                    self._say(self.phrases.find(label, self._camera.latest(), self.settings))
+                    self._say(self.phrases.find(label, self._seen(), self.settings))
                     return
         for action in ("around", "volumeUp", "volumeDown", "repeat", "status", "cancel", "powerOff"):
             if any(f" {phrase} " in text for phrase in commands[action]):
                 if action == "around":
-                    self._say(self.phrases.describe(self._camera.latest(), self.settings))
+                    self._say(self.phrases.describe(self._seen(), self.settings))
                 else:
                     self.action(action)
                 return
@@ -188,6 +198,10 @@ class Runtime:
         self._volume = max(0, min(100, self._volume + step))
         self._speaker.configure(self._volume, self.settings.speech_rate)
         self._say(self.phrases.text("volume", volume=self._volume))
+
+    def _seen(self) -> list[Detection]:
+        """What the camera sees, with the user's own items named ("мої ключі")."""
+        return self._personal.identify(self._camera.latest())
 
     def _say(self, text: str) -> None:
         self._last = text

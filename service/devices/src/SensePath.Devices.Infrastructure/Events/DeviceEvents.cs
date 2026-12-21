@@ -28,8 +28,9 @@ internal sealed class DeviceEvents(IEventOutbox outbox, IOptions<PackagingOption
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase) },
     };
 
-    public void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config)
+    public void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyList<Domain.PersonalItem> items)
     {
+        ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(config);
@@ -42,7 +43,7 @@ internal sealed class DeviceEvents(IEventOutbox outbox, IOptions<PackagingOption
             BlobKey = model.BlobKey ?? string.Empty,
         };
         packaged.Labels.AddRange(model.Labels);
-        outbox.Add(Topic, package.Id.ToString(), new PackageRequested
+        var request = new PackageRequested
         {
             PackageId = package.Id.ToString(),
             OwnerId = package.OwnerId.ToString(),
@@ -50,6 +51,20 @@ internal sealed class DeviceEvents(IEventOutbox outbox, IOptions<PackagingOption
             ConfigJson = System.Text.Json.JsonSerializer.Serialize(config.Settings, Json),
             ConfigVersion = config.Version,
             RequestedAt = Timestamp.FromDateTimeOffset(package.RequestedAt),
-        });
+        };
+        foreach (var item in items)
+        {
+            var personal = new SensePath.Contracts.Devices.V1.PersonalItem
+            {
+                ItemId = item.ItemId.ToString(),
+                Name = item.Name,
+                ClassKey = item.ClassKey,
+                Bucket = item.Bucket,
+            };
+            personal.PhotoKeys.AddRange(item.PhotoKeys);
+            request.PersonalItems.Add(personal);
+        }
+
+        outbox.Add(Topic, package.Id.ToString(), request);
     }
 }

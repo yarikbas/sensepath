@@ -137,57 +137,89 @@
     <p>{{ 'dataset.noPhotos' | transloco }}</p>
   }
 
-  <section class="labeling" aria-labelledby="labeling-title">
-    <h2 id="labeling-title">{{ 'labeling.title' | transloco }}</h2>
-    @switch (d.status) {
-      @case ('Draft') {
-        <p>{{ 'labeling.intro' | transloco }}</p>
+  @if (personal()) {
+    <section class="personal" aria-labelledby="personal-title">
+      <h2 id="personal-title">{{ 'personal.title' | transloco }}</h2>
+      @if (d.status === 'Ready') {
+        <p>{{ 'personal.ready' | transloco }}</p>
+        <button
+          mat-stroked-button
+          type="button"
+          class="personal-reopen"
+          [disabled]="labelingBusy()"
+          (click)="reopenPersonal()"
+        >
+          {{ 'personal.reopen' | transloco }}
+        </button>
+      } @else {
+        <p>{{ 'personal.intro' | transloco: { min: minPersonalPhotos } }}</p>
         <button
           mat-flat-button
           type="button"
-          class="start-labeling"
+          class="personal-ready"
           [disabled]="labelingBusy()"
-          (click)="startLabeling()"
+          (click)="markPersonalReady()"
         >
-          {{ (labelingBusy() ? 'labeling.starting' : 'labeling.start') | transloco }}
+          {{ 'personal.markReady' | transloco }}
         </button>
       }
-      @case ('Labeling') {
-        @if (d.reviewNote) {
-          <p class="review-note">{{ 'labeling.note' | transloco: { note: d.reviewNote } }}</p>
+      @if (labelingError(); as e) {
+        <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+      }
+    </section>
+  } @else {
+    <section class="labeling" aria-labelledby="labeling-title">
+      <h2 id="labeling-title">{{ 'labeling.title' | transloco }}</h2>
+      @switch (d.status) {
+        @case ('Draft') {
+          <p>{{ 'labeling.intro' | transloco }}</p>
+          <button
+            mat-flat-button
+            type="button"
+            class="start-labeling"
+            [disabled]="labelingBusy()"
+            (click)="startLabeling()"
+          >
+            {{ (labelingBusy() ? 'labeling.starting' : 'labeling.start') | transloco }}
+          </button>
         }
-        @if (labeling(); as l) {
-          <p>
-            <a class="labeling-link" [href]="l.url" target="_blank" rel="noopener">
-              {{ 'labeling.open' | transloco }}
-              <span class="hint">{{ 'labeling.opensNewTab' | transloco }}</span>
-            </a>
-          </p>
-          <p class="labeling-progress">
-            {{ 'labeling.progress' | transloco: { done: l.done, total: l.total } }}
-          </p>
+        @case ('Labeling') {
+          @if (d.reviewNote) {
+            <p class="review-note">{{ 'labeling.note' | transloco: { note: d.reviewNote } }}</p>
+          }
+          @if (labeling(); as l) {
+            <p>
+              <a class="labeling-link" [href]="l.url" target="_blank" rel="noopener">
+                {{ 'labeling.open' | transloco }}
+                <span class="hint">{{ 'labeling.opensNewTab' | transloco }}</span>
+              </a>
+            </p>
+            <p class="labeling-progress">
+              {{ 'labeling.progress' | transloco: { done: l.done, total: l.total } }}
+            </p>
+          }
+          <button
+            mat-flat-button
+            type="button"
+            class="submit-labeling"
+            [disabled]="labelingBusy()"
+            (click)="submitLabeling()"
+          >
+            {{ 'labeling.submit' | transloco }}
+          </button>
         }
-        <button
-          mat-flat-button
-          type="button"
-          class="submit-labeling"
-          [disabled]="labelingBusy()"
-          (click)="submitLabeling()"
-        >
-          {{ 'labeling.submit' | transloco }}
-        </button>
+        @case ('InReview') {
+          <p>{{ 'labeling.inReview' | transloco }}</p>
+        }
+        @case ('Ready') {
+          <p>{{ 'labeling.ready' | transloco }}</p>
+        }
       }
-      @case ('InReview') {
-        <p>{{ 'labeling.inReview' | transloco }}</p>
+      @if (labelingError(); as e) {
+        <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
       }
-      @case ('Ready') {
-        <p>{{ 'labeling.ready' | transloco }}</p>
-      }
-    }
-    @if (labelingError(); as e) {
-      <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
-    }
-  </section>
+    </section>
+  }
 
   <section class="danger">
     @if (confirmingDelete()) {

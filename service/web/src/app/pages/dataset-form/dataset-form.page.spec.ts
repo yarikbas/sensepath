@@ -95,6 +95,7 @@ describe('DatasetFormPage', () => {
       name: 'Гроші',
       description: null,
       classIds: ['c2', 'c3'],
+      kind: 'training',
     });
     expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd9']);
   });
@@ -162,5 +163,31 @@ describe('DatasetFormPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('уже не чернетка');
+  });
+
+  it('creates a personal item with one class', async () => {
+    const { fixture, el, router } = await setup();
+    api.createDataset.mockResolvedValue({ ...kitchen, id: 'd7', kind: 'personal' });
+    el.querySelector<HTMLInputElement>('input[type="radio"][value="personal"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.kind-hint')?.textContent).toContain('щонайменше 3 фото');
+    fill(el, 'name', 'Мої ключі');
+    checkbox(el, 'Мої ключі').click();
+    fixture.detectChanges();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(api.createDataset).toHaveBeenCalledWith({
+      name: 'Мої ключі',
+      description: null,
+      classIds: ['c3'],
+      kind: 'personal',
+    });
+    expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd7']);
+  });
+
+  it('does not offer to change the kind when editing', async () => {
+    const { el } = await setup('d1');
+    expect(el.querySelector('input[type="radio"]')).toBeNull();
   });
 });

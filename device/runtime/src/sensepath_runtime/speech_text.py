@@ -134,7 +134,7 @@ class Phrases:
         return [d for d in found if d.confidence >= settings.threshold and (not active or d.label in active)]
 
     def _sentence(self, d: Detection, settings: Settings) -> str:
-        name = self.name(d.label)
+        name = d.name or self.name(d.label)
         where = self._direction(d.x, settings.direction)
         if settings.uncertainty == "percent":
             value = round(d.confidence * 100)

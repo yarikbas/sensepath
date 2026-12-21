@@ -165,7 +165,11 @@
     "addClass": "Add class",
     "classAdded": "Class “{{name}}” added and selected",
     "required": "Required",
-    "tooLong": "At most {{max}} characters"
+    "tooLong": "At most {{max}} characters",
+    "kind": "What is it?",
+    "kindTraining": "Photos to train a model",
+    "kindPersonal": "My own item (for example, my keys)",
+    "kindPersonalHint": "Choose one class, for example \"Keys\", and add at least 3 photos of the item from different sides. The device will say \"my keys\", not just \"keys\"."
   },
   "catalogErrors": {
     "ClassKeyTaken": "A class with this key already exists",
@@ -182,7 +186,9 @@
     "PhotosProcessing": "Some photos are still being processed. Wait a few seconds and try again.",
     "WrongStatus": "The dataset has changed meanwhile. Refresh the page.",
     "InvalidNote": "Write what to fix (up to 1000 characters).",
-    "UnknownLabel": "The labels use a class the dataset does not have."
+    "UnknownLabel": "The labels use a class the dataset does not have.",
+    "TooFewPhotos": "Add at least 3 photos of the item from different sides",
+    "PersonalItemNeedsOneClass": "A personal item has exactly one class, for example \"Keys\""
   },
   "dataset": {
     "edit": "Edit",
@@ -461,5 +467,12 @@
     "InvalidJoystick": "Every joystick action needs its own move.",
     "PackageNotReady": "The package is still being built. Try again in a minute.",
     "Unknown": "Something went wrong. Please try again."
+  },
+  "personal": {
+    "title": "Personal item",
+    "intro": "Add at least {{min}} photos of the item from different sides and press \"Item ready\". No labeling needed.",
+    "markReady": "Item ready",
+    "ready": "Done. The device will recognise this item after the next package.",
+    "reopen": "Change photos"
   }
 }

@@ -234,4 +234,50 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         await DeliverAsync(new ModelUnpublished { ModelId = modelId.ToString() }, modelId.ToString());
         (await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+
+    private async Task<Guid> PersonalItemReadyAsync(Guid ownerId, string name, string classKey, DateTimeOffset readyAt, Guid? itemId = null)
+    {
+        var id = itemId ?? Guid.NewGuid();
+        var ready = new SensePath.Contracts.Catalog.V1.PersonalItemReady
+        {
+            ItemId = id.ToString(),
+            OwnerId = ownerId.ToString(),
+            Name = name,
+            ClassKey = classKey,
+            Bucket = "datasets",
+            ReadyAt = Timestamp.FromDateTimeOffset(readyAt),
+        };
+        ready.PhotoKeys.AddRange([$"{id}/1.clean.jpg", $"{id}/2.clean.jpg", $"{id}/3.clean.jpg"]);
+        (await DeliverAsync(ready, id.ToString())).ShouldBe(InboxResult.Handled);
+        return id;
+    }
+
+    [Fact]
+    public async Task Packages_carry_the_owners_personal_items_of_classes_the_model_knows()
+    {
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var modelId = await PublishModelAsync("keys", "cup");
+        var now = DateTimeOffset.UtcNow;
+        var keys = await PersonalItemReadyAsync(ownerId, "мої ключі", "keys", now);
+        await PersonalItemReadyAsync(ownerId, "мій гаманець", "wallet", now);
+        await PersonalItemReadyAsync(Guid.NewGuid(), "чужа чашка", "cup", now);
+        var cup = await PersonalItemReadyAsync(ownerId, "моя чашка", "cup", now);
+        await DeliverAsync(new SensePath.Contracts.Catalog.V1.PersonalItemRemoved { ItemId = cup.ToString(), OwnerId = ownerId.ToString(), RemovedAt = Timestamp.FromDateTimeOffset(now) }, cup.ToString());
+
+        // An older event that arrives late does not bring back an old name.
+        await PersonalItemReadyAsync(ownerId, "старі ключі", "keys", now.AddMinutes(-5), keys);
+
+        var items = await ReadAsync<List<PersonalItemResponse>>(await owner.GetAsync("/personal-items", Ct));
+        items.Select(i => i.Name).Order().ShouldBe(["мій гаманець", "мої ключі"]);
+
+        var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        var request = await OutboxAsync<PackageRequested>("devices.package-requested", package.Id.ToString());
+        var item = request.PersonalItems.ShouldHaveSingleItem();
+        item.ItemId.ShouldBe(keys.ToString());
+        item.Name.ShouldBe("мої ключі");
+        item.ClassKey.ShouldBe("keys");
+        item.Bucket.ShouldBe("datasets");
+        item.PhotoKeys.Count.ShouldBe(3);
+    }
 }

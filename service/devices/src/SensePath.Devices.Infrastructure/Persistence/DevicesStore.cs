@@ -73,6 +73,14 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
 
     public void Remove(PublishedModel model) => db.Models.Remove(model);
 
+    public async Task<IReadOnlyList<PersonalItem>> PersonalItemsAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.PersonalItems.Where(i => i.OwnerId == ownerId && i.RemovedAt == null).OrderBy(i => i.Name).Take(MaxRows).ToListAsync(cancellationToken);
+
+    public Task<PersonalItem?> FindPersonalItemAsync(Guid itemId, CancellationToken cancellationToken) =>
+        db.PersonalItems.SingleOrDefaultAsync(i => i.ItemId == itemId, cancellationToken);
+
+    public void Add(PersonalItem item) => db.PersonalItems.Add(item);
+
     public async Task<IReadOnlyList<DevicePackage>> PackagesAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await db.Packages.Where(p => p.OwnerId == ownerId).OrderByDescending(p => p.RequestedAt).Take(MaxRows).ToListAsync(cancellationToken);
 

@@ -15,6 +15,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import {
+  MIN_PERSONAL_PHOTOS,
   Dataset,
   IMAGE_TYPES,
   ImageItem,
@@ -64,6 +65,8 @@ export class DatasetPage implements OnInit {
   protected readonly labeling = signal<LabelingState | null>(null);
   protected readonly labelingBusy = signal(false);
   protected readonly labelingError = signal<Message | null>(null);
+  protected readonly minPersonalPhotos = MIN_PERSONAL_PHOTOS;
+  protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -163,6 +166,26 @@ export class DatasetPage implements OnInit {
   }
 
   /** Copies the labels to catalog; while photos are left, says how many are done. */
+  protected async markPersonalReady(): Promise<void> {
+    await this.changePersonal(() => this.api.markPersonalReady(this.id()));
+  }
+
+  protected async reopenPersonal(): Promise<void> {
+    await this.changePersonal(() => this.api.reopenPersonal(this.id()));
+  }
+
+  private async changePersonal(call: () => Promise<Dataset>): Promise<void> {
+    this.labelingError.set(null);
+    this.labelingBusy.set(true);
+    try {
+      this.dataset.set(await call());
+    } catch (e) {
+      this.labelingError.set({ key: catalogErrorKey(e) });
+    } finally {
+      this.labelingBusy.set(false);
+    }
+  }
+
   protected async submitLabeling(): Promise<void> {
     this.labelingError.set(null);
     this.labelingBusy.set(true);

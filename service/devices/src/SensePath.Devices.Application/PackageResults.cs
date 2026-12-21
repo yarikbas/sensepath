@@ -21,6 +21,36 @@ public sealed class PackageResults(IDevicesStore store, TimeProvider clock)
         }
     }
 
+    public async Task PersonalItemReadyAsync(
+        Guid itemId, Guid ownerId, string name, string classKey, string bucket, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt, CancellationToken ct)
+    {
+        var item = await store.FindPersonalItemAsync(itemId, ct);
+        if (item is null)
+        {
+            store.Add(PersonalItem.Ready(itemId, ownerId, name, classKey, bucket, photoKeys, readyAt));
+        }
+        else
+        {
+            item.Apply(name, classKey, bucket, photoKeys, readyAt);
+        }
+
+        await store.SaveAsync(ct);
+    }
+
+    public async Task PersonalItemRemovedAsync(Guid itemId, Guid ownerId, DateTimeOffset removedAt, CancellationToken ct)
+    {
+        var item = await store.FindPersonalItemAsync(itemId, ct);
+        if (item is null)
+        {
+            // A removal seen first still leaves a tombstone, so a late ready event cannot bring the item back.
+            item = PersonalItem.Ready(itemId, ownerId, string.Empty, string.Empty, string.Empty, [], DateTimeOffset.MinValue);
+            store.Add(item);
+        }
+
+        item.Remove(removedAt);
+        await store.SaveAsync(ct);
+    }
+
     public async Task BuiltAsync(Guid packageId, string bucket, string key, long size, string sha256, CancellationToken ct)
     {
         var package = await store.FindPackageAsync(packageId, ct);

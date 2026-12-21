@@ -9,6 +9,12 @@ export const DATASET_STATUSES: readonly DatasetStatus[] = [
   'Ready',
 ];
 
+/** A training dataset (labeled, trains a model) or a personal item (photos of one own thing). */
+export type DatasetKind = 'training' | 'personal';
+
+/** A personal item needs at least this many photos (the catalog checks it too). */
+export const MIN_PERSONAL_PHOTOS = 3;
+
 /** `-` in front means descending. */
 export type DatasetSort =
   'name' | '-name' | 'updatedAt' | '-updatedAt' | 'createdAt' | '-createdAt';
@@ -27,6 +33,7 @@ export interface DatasetSummary {
   status: DatasetStatus;
   classCount: number;
   updatedAt: string;
+  kind?: DatasetKind;
 }
 
 export interface DatasetPage {
@@ -52,12 +59,16 @@ export interface Dataset {
   updatedAt: string;
   /** Why an admin sent the dataset back to labeling. */
   reviewNote?: string | null;
+  /** Missing means training (older responses). */
+  kind?: DatasetKind;
 }
 
 export interface SaveDataset {
   name: string;
   description: string | null;
   classIds: string[];
+  /** Only when creating; the kind cannot change later. */
+  kind?: DatasetKind;
 }
 
 export interface ObjectClass {

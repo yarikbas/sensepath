@@ -32,4 +32,10 @@ public interface ICatalogEvents
 
     /// <summary>The admin approved the labels; training may use the dataset.</summary>
     void DatasetReady(Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int annotationCount, string manifestKey, DateTimeOffset approvedAt);
+
+    /// <summary>A personal item is ready; devices use its cleaned photos as references.</summary>
+    void PersonalItemReady(Domain.Dataset item, Domain.ObjectClass itemClass, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt);
+
+    /// <summary>A personal item was reopened or deleted; devices stop using it.</summary>
+    void PersonalItemRemoved(Domain.Dataset item, DateTimeOffset removedAt);
 }

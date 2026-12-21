@@ -17,7 +17,7 @@ from sensepath.devices.v1.events_pb2 import PackageRequested
 from sensepath.packager.v1.events_pb2 import PackageBuilt, PackageFailed
 
 from .builder import Built, Failed
-from .package import PackageRequest
+from .package import PackageRequest, PersonalItem
 
 REQUEST_TOPIC = "devices.package-requested"
 RESULT_TOPIC = "packager.package-events"
@@ -54,6 +54,9 @@ def decode_request(value: bytes) -> PackageRequest | None:
         blob_key=event.model.blob_key,
         config_json=event.config_json,
         config_version=event.config_version,
+        personal_items=tuple(
+            PersonalItem(i.item_id, i.name, i.class_key, i.bucket, tuple(i.photo_keys)) for i in event.personal_items
+        ),
     )
 
 

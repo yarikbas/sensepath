@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..personal import crop_rgb
 from ..ports import Detection
 from ..yolox import decode_yolox
 
@@ -44,6 +45,10 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         left.out.link(stereo.left)
         right.out.link(stereo.right)
 
+        rgb_out = pipeline.create(dai.node.XLinkOut)
+        rgb_out.setStreamName("rgb")
+        network.passthrough.link(rgb_out.input)
+
         nn_out, depth_out = pipeline.create(dai.node.XLinkOut), pipeline.create(dai.node.XLinkOut)
         nn_out.setStreamName("nn")
         depth_out.setStreamName("depth")
@@ -53,6 +58,7 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         self._device = dai.Device(pipeline)
         self._nn = self._device.getOutputQueue("nn", maxSize=1, blocking=False)
         self._depth = self._device.getOutputQueue("depth", maxSize=1, blocking=False)
+        self._rgb = self._device.getOutputQueue("rgb", maxSize=1, blocking=False)
         threading.Thread(target=self._run, name="oak", daemon=True).start()
 
     def latest(self) -> list[Detection]:
@@ -61,16 +67,21 @@ class OakCamera:  # pragma: no cover - needs an OAK device
 
     def _run(self) -> None:
         depth = None
+        picture = None
         while True:
             packet = self._nn.get()
             frame = self._depth.tryGet()
             if frame is not None:
                 depth = frame.getFrame()
+            rgb = self._rgb.tryGet()
+            if rgb is not None:
+                picture = rgb.getCvFrame()
             layer = np.array(packet.getFirstLayerFp16(), dtype=np.float32)
             output = layer.reshape(1, -1, 5 + len(self._labels))
             found = []
             for label, score, x, box in decode_yolox(output, INPUT_SIZE, score_threshold=self._threshold):
-                found.append(Detection(self._labels[label], score, x, _distance(depth, box)))
+                crop = crop_rgb(picture, box) if picture is not None else None
+                found.append(Detection(self._labels[label], score, x, _distance(depth, box), crop=crop))
             with self._lock:
                 self._latest = found
 

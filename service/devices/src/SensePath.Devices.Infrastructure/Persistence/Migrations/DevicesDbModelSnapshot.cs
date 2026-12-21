@@ -201,6 +201,46 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.ToTable("pairing_codes", (string)null);
                 });
 
+            modelBuilder.Entity("SensePath.Devices.Domain.PersonalItem", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Bucket")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClassKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("PhotoKeys")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("personal_items", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Devices.Domain.PublishedModel", b =>
                 {
                     b.Property<Guid>("ModelId")

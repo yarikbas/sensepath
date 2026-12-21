@@ -120,10 +120,14 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
         var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, clock.GetUtcNow());
         store.Add(package);
-        events.PackageRequested(package, model, config);
+        var labels = model.Labels.ToHashSet(StringComparer.Ordinal);
+        var items = (await store.PersonalItemsAsync(caller.UserId, ct)).Where(i => labels.Contains(i.ClassKey)).ToList();
+        events.PackageRequested(package, model, config, items);
         await store.SaveAsync(ct);
         return package;
     }
+
+    public Task<IReadOnlyList<PersonalItem>> PersonalItemsAsync(Caller caller, CancellationToken ct) => store.PersonalItemsAsync(caller.UserId, ct);
 
     public Task<IReadOnlyList<DevicePackage>> PackagesAsync(Caller caller, CancellationToken ct) => store.PackagesAsync(caller.UserId, ct);
 

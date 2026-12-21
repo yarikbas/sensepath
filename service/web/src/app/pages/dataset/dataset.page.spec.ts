@@ -59,6 +59,8 @@ describe('DatasetPage', () => {
     startLabeling: vi.fn(),
     getLabeling: vi.fn(),
     submitLabeling: vi.fn(),
+    markPersonalReady: vi.fn(),
+    reopenPersonal: vi.fn(),
   };
 
   async function setup(
@@ -301,5 +303,50 @@ describe('DatasetPage', () => {
   it('says so when the dataset does not exist or is not yours', async () => {
     const { el } = await setup(new HttpErrorResponse({ status: 404, error: { code: 'NotFound' } }));
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Не знайдено');
+  });
+
+  describe('personal item', () => {
+    const keys: Dataset = {
+      ...draft,
+      name: 'Мої ключі',
+      kind: 'personal',
+      classes: [{ id: 'c3', key: 'keys', name: 'Ключі' }],
+    };
+
+    it('is marked ready instead of labeled', async () => {
+      const { fixture, el } = await setup(keys);
+      expect(el.querySelector('button.start-labeling')).toBeNull();
+      api.markPersonalReady.mockResolvedValue({ ...keys, status: 'Ready' });
+
+      el.querySelector<HTMLButtonElement>('button.personal-ready')!.click();
+      await settle(fixture);
+
+      expect(api.markPersonalReady).toHaveBeenCalledWith('d1');
+      expect(el.querySelector('.personal')?.textContent).toContain('наступного пакета');
+      expect(el.querySelector('input[type="file"]')).toBeNull();
+    });
+
+    it('says how many photos it needs', async () => {
+      const { fixture, el } = await setup(keys);
+      api.markPersonalReady.mockRejectedValue(
+        new HttpErrorResponse({ status: 400, error: { code: 'TooFewPhotos' } }),
+      );
+
+      el.querySelector<HTMLButtonElement>('button.personal-ready')!.click();
+      await settle(fixture);
+
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('щонайменше 3 фото');
+    });
+
+    it('can be opened again to change the photos', async () => {
+      const { fixture, el } = await setup({ ...keys, status: 'Ready' });
+      api.reopenPersonal.mockResolvedValue(keys);
+
+      el.querySelector<HTMLButtonElement>('button.personal-reopen')!.click();
+      await settle(fixture);
+
+      expect(api.reopenPersonal).toHaveBeenCalledWith('d1');
+      expect(el.querySelector('input[type="file"]')).not.toBeNull();
+    });
   });
 });

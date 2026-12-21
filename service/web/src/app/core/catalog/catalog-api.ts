@@ -83,6 +83,20 @@ export class CatalogApi {
     );
   }
 
+  /** A personal item with enough cleaned photos becomes Ready and goes into the next device package. */
+  markPersonalReady(datasetId: string): Promise<Dataset> {
+    return firstValueFrom(
+      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/personal/ready`, null),
+    );
+  }
+
+  /** Back to Draft to change the photos; devices forget the item until it is ready again. */
+  reopenPersonal(datasetId: string): Promise<Dataset> {
+    return firstValueFrom(
+      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/personal/reopen`, null),
+    );
+  }
+
   /** Creates the labeling project; the dataset moves from Draft to Labeling. */
   startLabeling(datasetId: string): Promise<LabelingState> {
     return firstValueFrom(

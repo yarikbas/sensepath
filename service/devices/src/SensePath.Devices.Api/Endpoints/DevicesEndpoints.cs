@@ -14,6 +14,8 @@ public sealed record ModelResponse(Guid Id, string Name, int Version, IReadOnlyL
 
 public sealed record RequestPackage(Guid ModelId);
 
+public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos);
+
 public sealed record PackageResponse(
     Guid Id,
     Guid ModelId,
@@ -75,6 +77,10 @@ internal static class DevicesEndpoints
         api.MapGet("/models", async (DevicesService devices, CancellationToken ct) =>
             (await devices.ModelsAsync(ct))
                 .Select(m => new ModelResponse(m.ModelId, m.DisplayName, m.Version, m.Labels, m.Map50, m.BlobKey is not null, m.PublishedAt)).ToList());
+
+        api.MapGet("/personal-items", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            (await devices.PersonalItemsAsync(user.ToCaller(), ct))
+                .Select(i => new PersonalItemResponse(i.ItemId, i.Name, i.ClassKey, i.PhotoKeys.Count)).ToList());
 
         api.MapPost("/packages", async (RequestPackage request, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
