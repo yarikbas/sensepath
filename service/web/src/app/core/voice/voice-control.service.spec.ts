@@ -144,6 +144,48 @@ describe('VoiceControlService', () => {
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 
+  it('opens device settings, devices and packages by voice', () => {
+    voice.start();
+    input.heard.next('налаштування пристрою');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/settings');
+    input.heard.next('мої пристрої');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/devices');
+    input.heard.next('пакети');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
+    expect(output.said.at(-1)).toBe('Відкриваю: Пакети');
+  });
+
+  it('lets the open page answer its own commands first', () => {
+    const heard: string[] = [];
+    const remove = voice.setPageHandler((text) => {
+      heard.push(text);
+      return text.includes('гучність') ? 'Гучність 60' : null;
+    });
+    voice.start();
+
+    input.heard.next('гучність 60');
+    expect(output.said.at(-1)).toBe('Гучність 60');
+
+    input.heard.next('мій профіль');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/profile');
+    expect(heard).toEqual(['гучність 60', 'мій профіль']);
+
+    remove();
+    input.heard.next('гучність 60');
+    expect(output.said.at(-1)).toContain('Не зрозумів');
+  });
+
+  it('keeps a newer page handler when an older page removes its own', () => {
+    const removeOld = voice.setPageHandler(() => 'old');
+    voice.setPageHandler(() => 'new');
+    removeOld();
+    voice.start();
+
+    input.heard.next('будь-що');
+
+    expect(output.said.at(-1)).toBe('new');
+  });
+
   it('turns itself off when microphone access is denied', () => {
     voice.start();
     input.heard.error('not-allowed');

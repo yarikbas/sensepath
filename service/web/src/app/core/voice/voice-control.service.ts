@@ -13,6 +13,9 @@ export type VoiceCommandId =
   | 'datasets'
   | 'training'
   | 'models'
+  | 'settings'
+  | 'devices'
+  | 'packages'
   | 'login'
   | 'register'
   | 'help'
@@ -26,9 +29,18 @@ const PAGES: Partial<Record<VoiceCommandId, string>> = {
   datasets: '/datasets',
   training: '/training',
   models: '/models',
+  settings: '/settings',
+  devices: '/devices',
+  packages: '/packages',
   login: '/login',
   register: '/register',
 };
+
+/**
+ * Lets the open page understand its own phrases (e.g. "гучність 60" on the settings page).
+ * Returns the text to say, or null when the phrase is not for this page.
+ */
+export type PageVoiceHandler = (transcript: string) => string | null;
 
 /**
  * Site-wide voice control: listens through the SpeechInput port, matches phrases from the
@@ -46,8 +58,19 @@ export class VoiceControlService {
 
   private readonly isActive = signal(false);
   private subscription: Subscription | null = null;
+  private pageHandler: PageVoiceHandler | null = null;
 
   readonly active = this.isActive.asReadonly();
+
+  /** Called by a page when it opens; call the returned function when it closes. */
+  setPageHandler(handler: PageVoiceHandler): () => void {
+    this.pageHandler = handler;
+    return () => {
+      if (this.pageHandler === handler) {
+        this.pageHandler = null;
+      }
+    };
+  }
 
   toggle(): void {
     if (this.isActive()) {
@@ -85,6 +108,11 @@ export class VoiceControlService {
   private handle(transcript: string): void {
     if (this.output.isSpeaking()) {
       return; // most likely our own voice coming back through the microphone
+    }
+    const answer = this.pageHandler?.(transcript) ?? null;
+    if (answer !== null) {
+      this.say(answer);
+      return;
     }
     const phrases = this.i18n.translateObject('voice.commands') as Record<VoiceCommandId, string[]>;
     const command = new VoiceCommandMatcher<VoiceCommandId>(phrases).match(transcript);

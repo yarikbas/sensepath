@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> photo cleaned by media
-# -> labeling project in Label Studio -> training and ml-worker up -> traces in Tempo.
+# -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo.
 # Needs: curl, jq, kubectl.
 set -euo pipefail
 
@@ -108,6 +108,9 @@ device_token=$(curl -sf -X POST "$WEB/api/devices/device/pair" -H 'Content-Type:
 
 echo "10b. ml-worker is connected and waiting for training jobs"
 retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/ml-worker | grep -q 'waiting for jobs'"
+
+echo "10c. packager has its signing key and waits for package requests"
+retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/packager | grep -q 'waiting for package requests'"
 
 echo "11. Traces of gateway, identity, catalog, media, training and devices reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &

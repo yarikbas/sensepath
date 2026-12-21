@@ -1,0 +1,103 @@
+<h1>{{ 'pages.devices' | transloco }}</h1>
+<p>{{ 'devices.intro' | transloco }}</p>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+<section aria-labelledby="pair-heading">
+  <h2 id="pair-heading">{{ 'devices.pairTitle' | transloco }}</h2>
+  <p>{{ 'devices.pairHelp' | transloco }}</p>
+  <button mat-flat-button type="button" class="pair" [disabled]="busy()" (click)="pair()">
+    {{ 'devices.pair' | transloco }}
+  </button>
+  <div role="status">
+    @if (code(); as c) {
+      <p>{{ 'devices.codeFor' | transloco }}</p>
+      <p class="code" [attr.aria-label]="spelled(c.code)">{{ c.code }}</p>
+      <p>{{ 'devices.codeExpires' | transloco: { time: (c.expiresAt | localDate) } }}</p>
+    }
+  </div>
+</section>
+
+<section aria-labelledby="list-heading">
+  <h2 id="list-heading">{{ 'devices.listTitle' | transloco }}</h2>
+  @if (devices(); as list) {
+    @if (list.length > 0) {
+      <div class="scroll">
+        <table class="devices">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'devices.name' | transloco }}</th>
+              <th scope="col">{{ 'devices.pairedAt' | transloco }}</th>
+              <th scope="col">{{ 'devices.lastSeen' | transloco }}</th>
+              <th scope="col">{{ 'devices.state' | transloco }}</th>
+              <th scope="col">{{ 'devices.actions' | transloco }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of list; track d.id) {
+              <tr>
+                <th scope="row">{{ d.name }}</th>
+                <td>{{ d.pairedAt | localDate }}</td>
+                <td>
+                  {{ d.lastSeenAt ? (d.lastSeenAt | localDate) : ('devices.never' | transloco) }}
+                </td>
+                <td>{{ (d.revoked ? 'devices.revoked' : 'devices.active') | transloco }}</td>
+                <td>
+                  @if (!d.revoked) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="revoke"
+                      [disabled]="busy()"
+                      [attr.aria-label]="'devices.revokeNamed' | transloco: { name: d.name }"
+                      (click)="revoke(d)"
+                    >
+                      {{ 'devices.revoke' | transloco }}
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p>{{ 'devices.none' | transloco }}</p>
+    }
+  } @else if (!error()) {
+    <p>{{ 'common.loading' | transloco }}</p>
+  }
+</section>
+
+@if (deliveries().length > 0) {
+  <section aria-labelledby="log-heading">
+    <h2 id="log-heading">{{ 'devices.logTitle' | transloco }}</h2>
+    <div class="scroll">
+      <table class="deliveries">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'devices.when' | transloco }}</th>
+            <th scope="col">{{ 'devices.name' | transloco }}</th>
+            <th scope="col">{{ 'devices.event' | transloco }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (l of deliveries(); track $index) {
+            <tr>
+              <td>{{ l.at | localDate }}</td>
+              <td>{{ names().get(l.deviceId) ?? '—' }}</td>
+              <td>
+                {{ 'deliveryKind.' + l.kind | transloco }}
+                @if (l.detail) {
+                  · {{ l.detail }}
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}

@@ -18,6 +18,9 @@ on:
       - "service/ml-worker/src/**"
       - "service/ml-worker/pyproject.toml"
       - "service/ml-worker/uv.lock"
+      - "service/packager/src/**"
+      - "service/packager/pyproject.toml"
+      - "service/packager/uv.lock"
       - "service/building-blocks/python/contracts/**"
       - "service/building-blocks/dotnet/src/**"
       - "service/contracts/proto/**"
@@ -33,7 +36,10 @@ on:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Building nine images takes 14-20 minutes and `helm --wait` may take up to 10 more, so 30 minutes
+    # cancelled slow runs before helm could report which pod was stuck. Leave room for that and for
+    # the diagnostics below.
+    timeout-minutes: 50
     steps:
       # Five images (one a Rust build) plus their copies inside kind do not fit the runner's free
       # disk; drop preinstalled toolchains this job never uses (Android, .NET, Haskell, ...).
@@ -52,7 +58,8 @@ jobs:
       - name: Smoke test
         run: service/deploy/smoke-test.sh
       - name: Diagnostics
-        if: failure()
+        # Also on cancel (job timeout), so a hang still leaves pod states and logs behind.
+        if: failure() || cancelled()
         run: |
           kubectl -n sensepath get pods -o wide
           kubectl -n sensepath get events --sort-by=.lastTimestamp | tail -n 60

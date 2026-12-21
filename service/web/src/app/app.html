@@ -23,6 +23,15 @@
       <a mat-button routerLink="/models" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.models' | transloco
       }}</a>
+      <a mat-button routerLink="/settings" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.settings' | transloco
+      }}</a>
+      <a mat-button routerLink="/devices" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.devices' | transloco
+      }}</a>
+      <a mat-button routerLink="/packages" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.packages' | transloco
+      }}</a>
       @if (auth.hasAnyRole(['admin'])) {
         <a mat-button routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">{{
           'nav.review' | transloco

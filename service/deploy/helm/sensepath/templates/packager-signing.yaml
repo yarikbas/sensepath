@@ -1,0 +1,18 @@
+{{- /*
+The Ed25519 key that signs device packages. Made once and kept (lookup + keep), like the storage
+keys: a new key would make every paired device refuse new packages until it learns the new key.
+*/ -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace "packager-signing" -}}
+{{- $key := genPrivateKey "ed25519" -}}
+{{- if and $existing $existing.data -}}
+{{- $key = index $existing.data "Signing__PrivateKey" | b64dec -}}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: packager-signing
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  Signing__PrivateKey: {{ $key | b64enc }}
