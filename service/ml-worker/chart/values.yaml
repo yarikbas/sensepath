@@ -1,0 +1,26 @@
+image:
+  repository: ghcr.io/yarikbas/sensepath-ml-worker
+  tag: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+service:
+  type: ClusterIP
+otel:
+  endpoint: ""
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 1Gi }
+# storage-credentials: Storage__AccessKey/SecretKey (umbrella chart locally, Key Vault in Azure).
+envFromSecrets:
+  - storage-credentials
+env:
+  Kafka__BootstrapServers: kafka:9092
+  Storage__ServiceUrl: http://seaweedfs:8333
+  Training__ArtifactBucket: training-artifacts
+  Worker__Name: cluster-fake
+  # The cluster image has no PyTorch or GPU: it proves the pipeline with placeholder models.
+  # Real models come from a worker on a GPU machine (see service/ml-worker/README.md).
+  Worker__Trainer: fake
