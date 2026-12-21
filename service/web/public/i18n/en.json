@@ -11,7 +11,8 @@
     "profile": "Profile",
     "login": "Log in",
     "register": "Sign up",
-    "datasets": "Datasets"
+    "datasets": "Datasets",
+    "review": "Review"
   },
   "pages": {
     "home": "Home page",
@@ -23,7 +24,9 @@
     "datasets": "Datasets",
     "datasetNew": "New dataset",
     "datasetEdit": "Edit dataset",
-    "dataset": "Dataset"
+    "dataset": "Dataset",
+    "review": "Label review",
+    "reviewQueue": "Review queue"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -157,7 +160,13 @@
     "FileTooLarge": "the file is larger than 15 MB",
     "EmptyFile": "empty file",
     "UploadMissing": "the file did not reach the storage",
-    "Unknown": "The action failed. Please try again."
+    "Unknown": "The action failed. Please try again.",
+    "NoClasses": "Choose at least one class first.",
+    "NoPhotos": "Add at least one photo first.",
+    "PhotosProcessing": "Some photos are still being processed. Wait a few seconds and try again.",
+    "WrongStatus": "The dataset has changed meanwhile. Refresh the page.",
+    "InvalidNote": "Write what to fix (up to 1000 characters).",
+    "UnknownLabel": "The labels use a class the dataset does not have."
   },
   "dataset": {
     "edit": "Edit",
@@ -190,5 +199,31 @@
       "TooSmall": "The image is too small (under 32 pixels)",
       "TooLarge": "The image is too large (over 50 megapixels)"
     }
+  },
+  "labeling": {
+    "title": "Labeling",
+    "intro": "During labeling people draw a box around every object on every photo. Photos cannot be changed afterwards.",
+    "start": "Start labeling",
+    "starting": "Creating the labeling project…",
+    "open": "Open labeling in Label Studio",
+    "opensNewTab": "(opens in a new tab)",
+    "progress": "Labelled {{done}} of {{total}}",
+    "submit": "Send for review",
+    "incomplete": "Only {{done}} of {{total}} photos are labelled. Label the rest and send again.",
+    "note": "An admin sent it back: {{note}}",
+    "inReview": "Labels sent. An admin will review them soon.",
+    "ready": "The dataset is reviewed and ready for training."
+  },
+  "review": {
+    "empty": "Nothing waits for review.",
+    "classes": "Classes: {{count}}",
+    "back": "Back to the review queue",
+    "photoAlt": "Photo {{name}}. Marked: {{labels}}",
+    "nothingMarked": "Nothing marked",
+    "approve": "Approve",
+    "reject": "Send back",
+    "note": "What to fix (the owner will see it)",
+    "noteRequired": "Write what to fix to send the dataset back.",
+    "summary": "Photos: {{photos}}, boxes: {{boxes}}"
   }
 }

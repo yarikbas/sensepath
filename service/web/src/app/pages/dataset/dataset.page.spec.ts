@@ -37,6 +37,8 @@ const photo = (id: string, fileName: string, extra: Partial<ImageItem> = {}): Im
   ...extra,
 });
 
+const labeling = { url: 'http://localhost:8090/projects/3/data', done: 1, total: 2 };
+
 const waiting = (id: string, fileName: string): ImageItem =>
   photo(id, fileName, {
     status: 'Uploaded',
@@ -54,6 +56,9 @@ describe('DatasetPage', () => {
     uploadImage: vi.fn(),
     deleteImage: vi.fn(),
     deleteDataset: vi.fn(),
+    startLabeling: vi.fn(),
+    getLabeling: vi.fn(),
+    submitLabeling: vi.fn(),
   };
 
   async function setup(
@@ -67,6 +72,7 @@ describe('DatasetPage', () => {
       api.getDataset.mockResolvedValue(dataset);
     }
     api.listImages.mockResolvedValue(images);
+    api.getLabeling.mockResolvedValue(labeling);
     await TestBed.configureTestingModule({
       imports: [DatasetPage, translocoTesting()],
       providers: [
@@ -227,6 +233,69 @@ describe('DatasetPage', () => {
     const calls = api.listImages.mock.calls.length;
     await new Promise((r) => setTimeout(r, 30));
     expect(api.listImages.mock.calls.length).toBe(calls);
+  });
+
+  it('starts labeling and shows where to label', async () => {
+    const { fixture, el } = await setup();
+    api.startLabeling.mockResolvedValue({ ...labeling, done: 0 });
+
+    el.querySelector<HTMLButtonElement>('button.start-labeling')!.click();
+    await settle(fixture);
+
+    expect(api.startLabeling).toHaveBeenCalledWith('d1');
+    expect(el.textContent).toContain('Розмічається');
+    const link = el.querySelector<HTMLAnchorElement>('a.labeling-link')!;
+    expect(link.href).toBe(labeling.url);
+    expect(link.target).toBe('_blank');
+    expect(el.querySelector('.labeling-progress')?.textContent).toContain('Розмічено 0 з 2');
+    // Photos are fixed from now on.
+    expect(el.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it('explains why labeling cannot start yet', async () => {
+    const { fixture, el } = await setup();
+    api.startLabeling.mockRejectedValue(
+      new HttpErrorResponse({ status: 400, error: { code: 'PhotosProcessing' } }),
+    );
+
+    el.querySelector<HTMLButtonElement>('button.start-labeling')!.click();
+    await settle(fixture);
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('ще обробляються');
+  });
+
+  it('shows progress and the admin note while labeling', async () => {
+    const { el } = await setup({ ...draft, status: 'Labeling', reviewNote: 'Рамки завеликі' });
+
+    expect(el.querySelector('.labeling-progress')?.textContent).toContain('Розмічено 1 з 2');
+    expect(el.querySelector('.review-note')?.textContent).toContain('Рамки завеликі');
+  });
+
+  it('sends the labels for review', async () => {
+    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
+    api.submitLabeling.mockResolvedValue(undefined);
+
+    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
+    await settle(fixture);
+
+    expect(api.submitLabeling).toHaveBeenCalledWith('d1');
+    expect(el.textContent).toContain('На перевірці');
+    expect(el.querySelector('button.submit-labeling')).toBeNull();
+  });
+
+  it('says how many photos are left when labeling is not finished', async () => {
+    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
+    api.submitLabeling.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 409,
+        error: { code: 'LabelingIncomplete', done: 1, total: 2 },
+      }),
+    );
+
+    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
+    await settle(fixture);
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Розмічено лише 1 з 2');
   });
 
   it('says so when the dataset does not exist or is not yours', async () => {

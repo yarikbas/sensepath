@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth/auth.guards';
+import { authGuard, guestGuard, roleGuard } from './core/auth/auth.guards';
 
 export const routes: Routes = [
   {
@@ -57,6 +57,19 @@ export const routes: Routes = [
     title: 'pages.dataset',
     canActivate: [authGuard],
     loadComponent: () => import('./pages/dataset/dataset.page').then((m) => m.DatasetPage),
+  },
+  {
+    path: 'review',
+    title: 'pages.reviewQueue',
+    canActivate: [roleGuard('admin')],
+    loadComponent: () =>
+      import('./pages/review-list/review-list.page').then((m) => m.ReviewListPage),
+  },
+  {
+    path: 'review/:id',
+    title: 'pages.review',
+    canActivate: [roleGuard('admin')],
+    loadComponent: () => import('./pages/review/review.page').then((m) => m.ReviewPage),
   },
   {
     path: '**',

@@ -102,3 +102,13 @@
   align-items: center;
   gap: 1rem;
 }
+
+.labeling {
+  margin-top: 2rem;
+}
+
+.review-note {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--mat-sys-error);
+  background: var(--mat-sys-surface-container);
+}

@@ -2,12 +2,15 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+  AnnotatedImage,
   CATALOG_API,
   CreateClass,
   Dataset,
   DatasetPage,
   DatasetQuery,
+  DatasetSummary,
   ImageItem,
+  LabelingState,
   ObjectClass,
   SaveDataset,
   UploadTicket,
@@ -77,6 +80,49 @@ export class CatalogApi {
   async deleteImage(datasetId: string, imageId: string): Promise<void> {
     await firstValueFrom(
       this.http.delete(`${CATALOG_API}/datasets/${datasetId}/images/${imageId}`),
+    );
+  }
+
+  /** Creates the labeling project; the dataset moves from Draft to Labeling. */
+  startLabeling(datasetId: string): Promise<LabelingState> {
+    return firstValueFrom(
+      this.http.post<LabelingState>(`${CATALOG_API}/datasets/${datasetId}/labeling`, null),
+    );
+  }
+
+  getLabeling(datasetId: string): Promise<LabelingState> {
+    return firstValueFrom(
+      this.http.get<LabelingState>(`${CATALOG_API}/datasets/${datasetId}/labeling`),
+    );
+  }
+
+  /** Copies the labels and hands the dataset to an admin (409 LabelingIncomplete while photos are left). */
+  async submitLabeling(datasetId: string): Promise<void> {
+    await firstValueFrom(
+      this.http.post(`${CATALOG_API}/datasets/${datasetId}/labeling/submit`, null),
+    );
+  }
+
+  /** Admin: datasets waiting for review. */
+  reviewQueue(): Promise<DatasetSummary[]> {
+    return firstValueFrom(this.http.get<DatasetSummary[]>(`${CATALOG_API}/review`));
+  }
+
+  annotations(datasetId: string): Promise<AnnotatedImage[]> {
+    return firstValueFrom(
+      this.http.get<AnnotatedImage[]>(`${CATALOG_API}/datasets/${datasetId}/annotations`),
+    );
+  }
+
+  approve(datasetId: string): Promise<Dataset> {
+    return firstValueFrom(
+      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/review/approve`, null),
+    );
+  }
+
+  reject(datasetId: string, note: string): Promise<Dataset> {
+    return firstValueFrom(
+      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/review/reject`, { note }),
     );
   }
 }
