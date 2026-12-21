@@ -24,7 +24,22 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
     public async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
-        _ = Server; // start the host so migrations run once
+        await WaitUntilReadyAsync(); // migrations run in the background once the host starts
+    }
+
+    private async Task WaitUntilReadyAsync()
+    {
+        using var client = CreateClient();
+        var deadline = DateTime.UtcNow.AddMinutes(1);
+        while ((await client.GetAsync("/health/ready")).StatusCode != System.Net.HttpStatusCode.OK)
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Identity did not become ready (database migrations) within a minute.");
+            }
+
+            await Task.Delay(100);
+        }
     }
 
     public override async ValueTask DisposeAsync()
