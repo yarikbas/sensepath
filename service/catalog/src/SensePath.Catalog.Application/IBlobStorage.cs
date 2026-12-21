@@ -26,4 +26,7 @@ public interface IBlobStorage
 public interface ICatalogEvents
 {
     void ImageUploaded(Domain.DatasetImage image);
+
+    /// <summary>The admin approved the labels; training may use the dataset.</summary>
+    void DatasetReady(Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int annotationCount, DateTimeOffset approvedAt);
 }

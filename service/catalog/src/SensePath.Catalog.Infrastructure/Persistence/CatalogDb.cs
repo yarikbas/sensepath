@@ -35,7 +35,10 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             d.Ignore(x => x.ClassIds);
             d.HasMany(x => x.Classes).WithOne().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             d.Navigation(x => x.Classes).HasField("_classes").UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+            d.Property(x => x.LabelingProjectId).HasMaxLength(50);
+            d.Property(x => x.ReviewNote).HasMaxLength(Dataset.MaxReviewNoteLength);
             d.HasIndex(x => new { x.OwnerId, x.UpdatedAt });
+            d.HasIndex(x => new { x.Status, x.UpdatedAt });
         });
 
         modelBuilder.Entity<DatasetImage>(i =>
@@ -57,6 +60,16 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
 
         modelBuilder.AddOutbox();
         modelBuilder.AddInbox();
+
+        modelBuilder.Entity<Annotation>(a =>
+        {
+            a.ToTable("annotations");
+            a.HasKey(x => x.Id);
+            a.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
+            a.HasOne<DatasetImage>().WithMany().HasForeignKey(x => x.ImageId).OnDelete(DeleteBehavior.Cascade);
+            a.HasOne<ObjectClass>().WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Restrict);
+            a.HasIndex(x => new { x.DatasetId, x.ImageId });
+        });
 
         modelBuilder.Entity<DatasetClass>(dc =>
         {

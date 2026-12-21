@@ -46,6 +46,14 @@ public interface ICatalogStore
     /// <summary>All photos of a dataset (any status), oldest first.</summary>
     Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    /// <summary>Datasets of every owner waiting for an admin, oldest change first.</summary>
+    Task<IReadOnlyList<Dataset>> DatasetsInReviewAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Annotation>> AnnotationsOfAsync(Guid datasetId, CancellationToken cancellationToken);
+
+    /// <summary>Replaces all boxes of a dataset with <paramref name="annotations"/>.</summary>
+    Task ReplaceAnnotationsAsync(Guid datasetId, IReadOnlyList<Annotation> annotations, CancellationToken cancellationToken);
+
     void Add(DatasetImage image);
 
     void Remove(DatasetImage image);

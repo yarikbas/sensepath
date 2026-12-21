@@ -5,6 +5,7 @@ public sealed class Dataset
 {
     public const int MaxNameLength = 100;
     public const int MaxDescriptionLength = 1000;
+    public const int MaxReviewNoteLength = 1000;
 
     private readonly List<DatasetClass> _classes = [];
 
@@ -28,6 +29,12 @@ public sealed class Dataset
 
     public IReadOnlyCollection<DatasetClass> Classes => _classes;
 
+    /// <summary>The project in the labeling tool, once labeling has started.</summary>
+    public string? LabelingProjectId { get; private set; }
+
+    /// <summary>Why the admin sent the dataset back to labeling; cleared on approval.</summary>
+    public string? ReviewNote { get; private set; }
+
     public IReadOnlyList<Guid> ClassIds => [.. _classes.Select(c => c.ClassId)];
 
     public static Dataset Create(Guid ownerId, string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)
@@ -45,6 +52,62 @@ public sealed class Dataset
         }
 
         Apply(name, description, classes, now);
+    }
+
+    /// <summary>Checks before anything is created in the labeling tool.</summary>
+    public void EnsureCanStartLabeling(int photos, int processing)
+    {
+        if (Status != DatasetStatus.Draft)
+        {
+            throw new DomainException("DatasetLocked", "Labeling has already started.");
+        }
+
+        if (_classes.Count == 0)
+        {
+            throw new DomainException("NoClasses", "Choose at least one class before labeling.");
+        }
+
+        if (processing > 0)
+        {
+            throw new DomainException("PhotosProcessing", "Some photos are still being processed.");
+        }
+
+        if (photos == 0)
+        {
+            throw new DomainException("NoPhotos", "Add at least one photo before labeling.");
+        }
+    }
+
+    public void StartLabeling(string projectId, DateTimeOffset now)
+    {
+        Move(DatasetStatus.Draft, DatasetStatus.Labeling, now);
+        LabelingProjectId = projectId;
+    }
+
+    public void SubmitForReview(DateTimeOffset now) => Move(DatasetStatus.Labeling, DatasetStatus.InReview, now);
+
+    public void Approve(DateTimeOffset now)
+    {
+        Move(DatasetStatus.InReview, DatasetStatus.Ready, now);
+        ReviewNote = null;
+    }
+
+    public void Reject(string note, DateTimeOffset now)
+    {
+        var reason = Text.Required(note, MaxReviewNoteLength, "InvalidNote");
+        Move(DatasetStatus.InReview, DatasetStatus.Labeling, now);
+        ReviewNote = reason;
+    }
+
+    private void Move(DatasetStatus from, DatasetStatus to, DateTimeOffset now)
+    {
+        if (Status != from)
+        {
+            throw new DomainException("WrongStatus", $"The dataset is {Status}, not {from}.");
+        }
+
+        Status = to;
+        UpdatedAt = now;
     }
 
     private void Apply(string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)

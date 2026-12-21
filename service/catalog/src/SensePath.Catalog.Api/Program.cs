@@ -23,6 +23,7 @@ app.MapOpenApi();
 app.MapClassEndpoints();
 app.MapDatasetEndpoints();
 app.MapImageEndpoints();
+app.MapLabelingEndpoints();
 app.MapHealthEndpoints();
 
 await app.RunAsync();

@@ -25,6 +25,28 @@ browser ──POST complete► catalog: HEAD object → size/type check → Uplo
 - JPEG, PNG and WebP up to 15 MB. A file that is too large is deleted on `complete`.
 - Storage sits behind `IBlobStorage`; the S3 adapter (`Storage:*` settings) works with SeaweedFS, AWS S3 and other S3-compatible stores.
 
+### Labeling and review
+
+```
+owner ──POST /datasets/{id}/labeling──► catalog ──ILabelingTool──► Label Studio project (classes + cleaned photos)
+people draw boxes in Label Studio (http://localhost:8090)
+owner ──POST …/labeling/submit──► catalog copies the boxes (fractions 0..1) → InReview
+admin ──GET /review, GET /datasets/{id}/annotations, POST …/review/approve | reject {note}
+approve → Ready + DatasetReady (outbox → catalog.dataset-events) for training
+```
+
+| Endpoint | What |
+|---|---|
+| `POST /datasets/{id}/labeling` | Owner: Draft → Labeling. Needs classes and cleaned photos, none still processing (`NoClasses`, `NoPhotos`, `PhotosProcessing`). Returns `{url, done, total}` |
+| `GET /datasets/{id}/labeling` | Owner or admin: link and progress |
+| `POST /datasets/{id}/labeling/submit` | Owner: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left |
+| `GET /review` | Admin: datasets waiting for review |
+| `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes |
+| `POST /datasets/{id}/review/approve`, `…/reject {note}` | Admin: Ready, or back to Labeling with the note (`reviewNote` on the dataset) |
+
+If Label Studio fails, the answer is `502 LabelingUnavailable` and nothing changes (a half-made project is deleted).
+Deleting a dataset deletes its project too.
+
 ### Cleaning results from media
 
 ```

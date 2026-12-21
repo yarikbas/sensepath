@@ -15,7 +15,8 @@ public sealed record DatasetResponse(
     string Status,
     IReadOnlyList<DatasetClassResponse> Classes,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? ReviewNote = null);
 
 public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt);
 
@@ -102,9 +103,9 @@ internal static class DatasetEndpoints
         });
     }
 
-    private static async Task<DatasetResponse> ToResponseAsync(Dataset dataset, CatalogService catalog, CancellationToken ct)
+    internal static async Task<DatasetResponse> ToResponseAsync(Dataset dataset, CatalogService catalog, CancellationToken ct)
     {
         var chosen = (await catalog.ClassesOfAsync(dataset, ct)).Select(c => new DatasetClassResponse(c.Id, c.Key, c.Name)).ToList();
-        return new DatasetResponse(dataset.Id, dataset.Name, dataset.Description, dataset.Status.ToString(), chosen, dataset.CreatedAt, dataset.UpdatedAt);
+        return new DatasetResponse(dataset.Id, dataset.Name, dataset.Description, dataset.Status.ToString(), chosen, dataset.CreatedAt, dataset.UpdatedAt, dataset.ReviewNote);
     }
 }

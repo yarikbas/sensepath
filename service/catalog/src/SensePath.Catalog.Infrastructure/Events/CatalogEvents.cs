@@ -10,6 +10,7 @@ namespace SensePath.Catalog.Infrastructure.Events;
 internal sealed class CatalogEvents(IEventOutbox outbox) : ICatalogEvents
 {
     public const string ImageTopic = "catalog.image-events";
+    public const string DatasetTopic = "catalog.dataset-events";
 
     public void ImageUploaded(DatasetImage image)
     {
@@ -25,5 +26,22 @@ internal sealed class CatalogEvents(IEventOutbox outbox) : ICatalogEvents
             SizeBytes = image.SizeBytes ?? 0,
             UploadedAt = Timestamp.FromDateTimeOffset(image.UploadedAt ?? DateTimeOffset.UtcNow),
         });
+    }
+
+    public void DatasetReady(Dataset dataset, IReadOnlyList<ObjectClass> classes, int imageCount, int annotationCount, DateTimeOffset approvedAt)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+        ArgumentNullException.ThrowIfNull(classes);
+        var ready = new DatasetReady
+        {
+            DatasetId = dataset.Id.ToString(),
+            OwnerId = dataset.OwnerId.ToString(),
+            Name = dataset.Name,
+            ImageCount = imageCount,
+            AnnotationCount = annotationCount,
+            ApprovedAt = Timestamp.FromDateTimeOffset(approvedAt),
+        };
+        ready.Classes.AddRange(classes.Select(c => new Contracts.Catalog.V1.DatasetClass { ClassId = c.Id.ToString(), Key = c.Key, Name = c.Name }));
+        outbox.Add(DatasetTopic, dataset.Id.ToString(), ready);
     }
 }

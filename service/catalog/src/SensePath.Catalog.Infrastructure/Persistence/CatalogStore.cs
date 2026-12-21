@@ -61,6 +61,19 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public async Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
         await db.Set<DatasetImage>().Where(i => i.DatasetId == datasetId).OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Dataset>> DatasetsInReviewAsync(CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.Status == DatasetStatus.InReview).OrderBy(d => d.UpdatedAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Annotation>> AnnotationsOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
+        await db.Set<Annotation>().Where(a => a.DatasetId == datasetId).OrderBy(a => a.Id).ToListAsync(cancellationToken);
+
+    /// <summary>Tracked changes only: the swap is saved together with the dataset in one transaction.</summary>
+    public async Task ReplaceAnnotationsAsync(Guid datasetId, IReadOnlyList<Annotation> annotations, CancellationToken cancellationToken)
+    {
+        db.Set<Annotation>().RemoveRange(await db.Set<Annotation>().Where(a => a.DatasetId == datasetId).ToListAsync(cancellationToken));
+        db.Set<Annotation>().AddRange(annotations);
+    }
+
     public void Add(DatasetImage image) => db.Set<DatasetImage>().Add(image);
 
     public void Remove(DatasetImage image) => db.Set<DatasetImage>().Remove(image);
