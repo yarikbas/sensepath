@@ -5,6 +5,7 @@ import { DatasetPage } from './dataset.page';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
+import { IMAGE_POLL_MS } from './dataset.page';
 
 const draft: Dataset = {
   id: 'd1',
@@ -19,15 +20,32 @@ const draft: Dataset = {
   updatedAt: '2026-12-02T10:00:00Z',
 };
 
-const photo = (id: string, fileName: string): ImageItem => ({
+const photo = (id: string, fileName: string, extra: Partial<ImageItem> = {}): ImageItem => ({
   id,
   fileName,
   contentType: 'image/jpeg',
   sizeBytes: 1000,
-  status: 'Uploaded',
-  downloadUrl: `http://localhost:8080/catalog-images/datasets/d1/${id}?sig=1`,
+  status: 'Processed',
+  downloadUrl: `http://localhost:8080/catalog-images/datasets/d1/${id}.clean?sig=1`,
+  thumbnailUrl: `http://localhost:8080/catalog-images/datasets/d1/${id}.thumb?sig=1`,
+  width: 640,
+  height: 480,
+  facesBlurred: 0,
+  duplicateOf: null,
+  rejection: null,
   createdAt: '2026-12-02T10:00:00Z',
+  ...extra,
 });
+
+const waiting = (id: string, fileName: string): ImageItem =>
+  photo(id, fileName, {
+    status: 'Uploaded',
+    downloadUrl: `http://localhost:8080/catalog-images/datasets/d1/${id}?sig=1`,
+    thumbnailUrl: null,
+    width: null,
+    height: null,
+    facesBlurred: null,
+  });
 
 describe('DatasetPage', () => {
   const api = {
@@ -51,7 +69,11 @@ describe('DatasetPage', () => {
     api.listImages.mockResolvedValue(images);
     await TestBed.configureTestingModule({
       imports: [DatasetPage, translocoTesting()],
-      providers: [provideRouter([]), { provide: CatalogApi, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: CatalogApi, useValue: api },
+        { provide: IMAGE_POLL_MS, useValue: 5 },
+      ],
     }).compileComponents();
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -90,7 +112,9 @@ describe('DatasetPage', () => {
     ]);
     const img = el.querySelector('img')!;
     expect(img.getAttribute('alt')).toBe('Фото чашка.jpg');
-    expect(img.getAttribute('src')).toContain('/catalog-images/datasets/d1/i1');
+    // The small preview is shown; the cleaned full-size copy opens from a link.
+    expect(img.getAttribute('src')).toContain('/datasets/d1/i1.thumb');
+    expect(el.querySelector('.photos a')?.getAttribute('href')).toContain('/datasets/d1/i1.clean');
     expect(el.querySelector('a.edit')?.getAttribute('href')).toBe('/datasets/d1/edit');
   });
 
@@ -160,6 +184,49 @@ describe('DatasetPage', () => {
     expect(el.querySelector('input[type="file"]')).toBeNull();
     expect(el.querySelector('a.edit')).toBeNull();
     expect(el.querySelector('button.delete-photo')).toBeNull();
+  });
+
+  it('says what happened to each photo after cleaning', async () => {
+    const { el } = await setup(draft, [
+      photo('i1', 'чашка.jpg', { facesBlurred: 2 }),
+      photo('i2', 'копія.jpg', { duplicateOf: 'i1' }),
+      photo('i3', 'шум.jpg', {
+        status: 'Rejected',
+        rejection: 'Unreadable',
+        downloadUrl: null,
+        thumbnailUrl: null,
+      }),
+    ]);
+    const items = [...el.querySelectorAll('.photos li')].map((li) => li.textContent ?? '');
+    expect(items[0]).toContain('Розмито облич: 2');
+    expect(items[1]).toContain('Схоже на «чашка.jpg»');
+    expect(items[2]).toContain('Не вдалося прочитати зображення');
+    expect(el.querySelectorAll('img').length).toBe(2);
+  });
+
+  it('shows photos still being cleaned and refreshes until they are ready', async () => {
+    const ready = photo('i1', 'чашка.jpg');
+    const { fixture, el } = await setup(draft, [waiting('i1', 'чашка.jpg')]);
+    // While a photo waits for cleaning nothing of it is shown: faces may not be blurred yet.
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('.photos li')?.textContent).toContain('Обробляємо');
+
+    api.listImages.mockResolvedValue([ready]);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('img')).not.toBeNull();
+    });
+    const calls = api.listImages.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.listImages.mock.calls.length).toBe(calls);
+  });
+
+  it('stops refreshing when the page is closed', async () => {
+    const { fixture } = await setup(draft, [waiting('i1', 'чашка.jpg')]);
+    fixture.destroy();
+    const calls = api.listImages.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.listImages.mock.calls.length).toBe(calls);
   });
 
   it('says so when the dataset does not exist or is not yours', async () => {

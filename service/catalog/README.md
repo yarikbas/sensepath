@@ -11,7 +11,7 @@ Object classes ("keys", "500 UAH") and datasets (a user's collection of photos f
 | `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
 | `POST /datasets/{id}/images` `{contentType, fileName?}` | Starts a photo upload: returns a signed `uploadUrl` (15 min) |
 | `POST /datasets/{id}/images/{imageId}/complete` | Checks the file in storage, marks it uploaded, publishes `ImageUploaded` (`409 UploadMissing` if not uploaded) |
-| `GET /datasets/{id}/images`, `DELETE /datasets/{id}/images/{imageId}` | Photos with signed `downloadUrl` (10 min); delete removes the file too |
+| `GET /datasets/{id}/images`, `DELETE /datasets/{id}/images/{imageId}` | Photos with signed `downloadUrl` and `thumbnailUrl` (10 min), size, blurred faces, `duplicateOf`, `rejection`; delete removes every copy |
 
 ### Photo upload
 
@@ -24,6 +24,20 @@ browser ──POST complete► catalog: HEAD object → size/type check → Uplo
 - Files never pass through the services; the signed link allows exactly one key and one content type, for 15 minutes.
 - JPEG, PNG and WebP up to 15 MB. A file that is too large is deleted on `complete`.
 - Storage sits behind `IBlobStorage`; the S3 adapter (`Storage:*` settings) works with SeaweedFS, AWS S3 and other S3-compatible stores.
+
+### Cleaning results from media
+
+```
+media ──ImageProcessed / ImageRejected──► Kafka media.image-events ──► catalog inbox (idempotent)
+```
+
+- `ImageProcessed`: status `Processed`; the links now point at the clean copy (`<key>.clean`, no EXIF/GPS, faces
+  blurred) and the 256 px preview (`<key>.thumb`). The perceptual hash is compared with the dataset's other photos;
+  a distance of 5 bits or less marks the photo as a duplicate of the earliest look-alike (`duplicateOf`), shown to the
+  person but not deleted.
+- `ImageRejected`: status `Rejected` with a reason (`Unreadable`, `TooSmall`, `TooLarge`); nothing is downloadable.
+- A result for a photo that was deleted meanwhile removes the clean copy and the preview, so no file is orphaned.
+- Results only move a photo out of `Uploaded`, so a replayed or late event changes nothing.
 
 Errors are problem details with a stable `code` (e.g. `InvalidClassKey`, `ClassKeyTaken`, `ClassNotFound`) that the web app translates.
 

@@ -51,4 +51,4 @@ Settings use the same names as the C# services: `Kafka__BootstrapServers`, `Stor
 - `tests/end_to_end.rs`: Kafka in, SeaweedFS, Kafka out, with the real face model.
 
 The Helm chart is part of the umbrella release but switched off (`media.enabled: false`) until catalog reads the
-results; otherwise catalog would still link the deleted uploads.
+results; otherwise catalog would still link the deleted uploads. It is on since catalog reads the results.

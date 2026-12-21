@@ -46,11 +46,17 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             i.Property(x => x.ContentType).HasMaxLength(50);
             i.Property(x => x.FileName).HasMaxLength(DatasetImage.MaxFileNameLength);
             i.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            i.Property(x => x.CleanKey).HasMaxLength(220);
+            i.Property(x => x.ThumbnailKey).HasMaxLength(220);
+            i.Property(x => x.Rejection).HasConversion<string>().HasMaxLength(20);
+            // PostgreSQL has no unsigned 64-bit type: keep the same bits in a bigint.
+            i.Property(x => x.PerceptualHash).HasConversion(h => h.HasValue ? (long?)unchecked((long)h.Value) : null, v => v.HasValue ? (ulong?)unchecked((ulong)v.Value) : null);
             i.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             i.HasIndex(x => new { x.DatasetId, x.CreatedAt });
         });
 
         modelBuilder.AddOutbox();
+        modelBuilder.AddInbox();
 
         modelBuilder.Entity<DatasetClass>(dc =>
         {

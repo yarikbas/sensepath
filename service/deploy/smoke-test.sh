@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
-# register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> traces in Tempo.
+# register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> photo cleaned by media
+# -> traces in Tempo.
 # Needs: curl, jq, kubectl.
 set -euo pipefail
 
@@ -62,21 +63,28 @@ dataset_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
 listed=$(curl -sfG "$WEB/api/catalog/datasets" --data-urlencode "search=дім" -H "Authorization: Bearer $access" | jq -r '.items[0].id')
 [[ $listed == "$dataset_id" ]] || { echo "dataset not listed (created $dataset_id, listed $listed)" >&2; exit 1; }
 
-echo "8. Upload a photo with a signed link through the web origin and read it back"
-printf 'smoke-photo' > /tmp/smoke.png
-upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" -d '{"contentType":"image/png","fileName":"smoke.png"}')
+echo "8. Upload a photo with a signed link through the web origin; media cleans it"
+# 80x40 JPEG with EXIF "rotate 90°", camera "TestCam" and a GPS position (service/media/tests/fixtures/gps-rotated.jpg).
+base64 -d > /tmp/smoke.jpg <<<'/9j/4AAQSkZJRgABAQAAAQABAAD/4QCoRXhpZgAATU0AKgAAAAgAAwEPAAIAAAAIAAAAMgESAAMAAAABAAYAAIglAAQAAAABAAAAOgAAAABUZXN0Q2FtAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAABwAAMAAgAAAAJFAAAAAAQABQAAAAMAAACIAAAAAAAAADEAAAABAAAAMgAAAAEAAAAeAAAAAQAAABgAAAABAAAAAQAAAAEAAAAtAAAAAf/bAEMAAgEBAQEBAgEBAQICAgICBAMCAgICBQQEAwQGBQYGBgUGBgYHCQgGBwkHBgYICwgJCgoKCgoGCAsMCwoMCQoKCv/bAEMBAgICAgICBQMDBQoHBgcKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCv/AABEIACgAUAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APi+iiiv5TP9/AooooAK+Q6+vK+Q6/1U/Zl/81X/ANyP/u4f5r/tDP8Ammf+53/3UCiiiv8AVQ/zXCiiigD68ooor/lXP+lAKKKKACvkOvryvkOv9VP2Zf8AzVf/AHI/+7h/mv8AtDP+aZ/7nf8A3UCiiiv9VD/NcKKKKAPryiiiv+Vc/wClAKKKKACvkOiiv9VP2Zf/ADVf/cj/AO7h/mv+0M/5pn/ud/8AdQKKKK/1UP8ANcKKKKAP/9k='
+upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"smoke.jpg"}')
 image_id=$(jq -r .id <<<"$upload")
-curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/png' --data-binary @/tmp/smoke.png -o /dev/null
+curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @/tmp/smoke.jpg -o /dev/null
 curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images/$image_id/complete" -H "Authorization: Bearer $access" -o /dev/null
-download=$(curl -sf "$WEB/api/catalog/datasets/$dataset_id/images" -H "Authorization: Bearer $access" | jq -r '.[0].downloadUrl')
-[[ $(curl -sf "$download") == smoke-photo ]] || { echo "downloaded photo differs" >&2; exit 1; }
+photo() { curl -sf "$WEB/api/catalog/datasets/$dataset_id/images" -H "Authorization: Bearer $access" | jq -c '.[0]'; }
+processed() { [[ $(photo | jq -r .status) == Processed ]]; }
+retry 120 processed
+p=$(photo)
+[[ $(jq -r '"\(.width)x\(.height)"' <<<"$p") == 40x80 ]] || { echo "photo was not turned upright: $p" >&2; exit 1; }
+curl -sf "$(jq -r .downloadUrl <<<"$p")" -o /tmp/clean.jpg
+! grep -q TestCam /tmp/clean.jpg || { echo "metadata survived cleaning" >&2; exit 1; }
+[[ $(curl -sf "$(jq -r .thumbnailUrl <<<"$p")" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "no JPEG preview" >&2; exit 1; }
 
-echo "9. Traces of gateway, identity and catalog reach Tempo"
+echo "9. Traces of gateway, identity, catalog and media reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
 has_traces() {
-  for svc in gateway identity catalog; do
+  for svc in gateway identity catalog media; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }

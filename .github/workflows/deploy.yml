@@ -2,7 +2,7 @@ name: local-cluster
 
 # Brings the whole service up on a kind cluster and runs the end-to-end smoke test:
 # register through the web origin, confirm via the letter in Mailpit, read the profile,
-# and find gateway + identity traces in Tempo.
+# upload a photo that media cleans, and find the services' traces in Tempo.
 on:
   pull_request:
     paths:
@@ -10,6 +10,9 @@ on:
       - "service/*/chart/**"
       - "service/identity/src/**"
       - "service/catalog/src/**"
+      - "service/media/src/**"
+      - "service/media/models/**"
+      - "service/media/Cargo.*"
       - "service/building-blocks/dotnet/src/**"
       - "service/contracts/proto/**"
       - "service/gateway/src/**"
@@ -26,6 +29,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # Five images (one a Rust build) plus their copies inside kind do not fit the runner's free
+      # disk; drop preinstalled toolchains this job never uses (Android, .NET, Haskell, ...).
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false # kind-action keeps its binaries there
+          large-packages: false
       - uses: actions/checkout@v4
       - uses: helm/kind-action@v1
         with:

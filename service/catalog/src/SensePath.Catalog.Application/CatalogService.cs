@@ -84,9 +84,9 @@ public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, Time
         var images = await store.ImagesOfAsync(dataset.Id, ct);
         store.Remove(dataset);
         await store.SaveChangesAsync(ct);
-        foreach (var image in images)
+        foreach (var key in images.SelectMany(i => i.AllKeys))
         {
-            await blobs.DeleteAsync(image.ObjectKey, ct);
+            await blobs.DeleteAsync(key, ct);
         }
     }
 
