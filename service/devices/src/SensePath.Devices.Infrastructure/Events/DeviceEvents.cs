@@ -13,6 +13,9 @@ public sealed class PackagingOptions
 
     /// <summary>Bucket where ml-worker puts model files (keys come from ModelPublished).</summary>
     public string ModelBucket { get; set; } = "training-artifacts";
+
+    /// <summary>Bucket where the packager puts packages and its public keys (<c>keys/&lt;key id&gt;.pem</c>).</summary>
+    public string PackageBucket { get; set; } = "device-packages";
 }
 
 /// <summary>Asks the packager for a package (topic <c>devices.package-requested</c>), through the outbox.</summary>

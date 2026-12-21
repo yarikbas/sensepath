@@ -112,6 +112,13 @@ retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/ml-worker | grep -q 'wai
 echo "10c. packager has its signing key and waits for package requests"
 retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/packager | grep -q 'waiting for package requests'"
 
+echo "10d. the paired wearable gets the packager's public key from devices"
+has_signing_key() {
+  curl -sf "$WEB/api/devices/device/signing-keys" -H "Authorization: Device $device_token" \
+    | jq -e 'length > 0 and (.[0].pem | startswith("-----BEGIN PUBLIC KEY-----"))' >/dev/null
+}
+retry 60 has_signing_key
+
 echo "11. Traces of gateway, identity, catalog, media, training and devices reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!

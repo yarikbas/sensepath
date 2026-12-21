@@ -56,6 +56,15 @@ public interface IDeviceEvents
 }
 
 /// <summary>Reads built package files from storage.</summary>
+/// <summary>A public key the packager signs packages with (devices trust packages signed by any listed key).</summary>
+public sealed record SigningKey(string KeyId, string Pem);
+
+/// <summary>Where the packager publishes its public keys.</summary>
+public interface ISigningKeys
+{
+    Task<IReadOnlyList<SigningKey>> ListAsync(CancellationToken cancellationToken);
+}
+
 public interface IPackageFiles
 {
     Task<Stream> OpenAsync(string bucket, string key, CancellationToken cancellationToken);

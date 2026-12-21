@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.Configure<PackagingOptions>(configuration.GetSection(PackagingOptions.SectionName));
         services.TryAddSingleton<IPackageFiles, S3PackageFiles>();
+        services.TryAddSingleton<ISigningKeys, S3SigningKeys>();
         services.AddScoped<IDevicesStore, DevicesStore>();
         services.AddScoped<IDeviceEvents, DeviceEvents>();
         services.AddScoped<DevicesService>();
