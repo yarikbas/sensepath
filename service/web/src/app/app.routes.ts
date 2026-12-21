@@ -127,6 +127,19 @@ export const routes: Routes = [
       import('./pages/support-queue/support-queue.page').then((m) => m.SupportQueuePage),
   },
   {
+    path: 'admin',
+    title: 'pages.admin',
+    canActivate: [roleGuard('admin')],
+    loadComponent: () => import('./pages/admin/admin.page').then((m) => m.AdminPage),
+  },
+  {
+    path: 'admin/users',
+    title: 'pages.adminUsers',
+    canActivate: [roleGuard('admin', 'support')],
+    loadComponent: () =>
+      import('./pages/admin-users/admin-users.page').then((m) => m.AdminUsersPage),
+  },
+  {
     path: 'review',
     title: 'pages.reviewQueue',
     canActivate: [roleGuard('admin')],

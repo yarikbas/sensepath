@@ -1,0 +1,81 @@
+<h1>{{ 'pages.adminUsers' | transloco }}</h1>
+
+<p role="status">
+  @if (message(); as m) {
+    {{ m | transloco }}
+  }
+</p>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+<form class="search" (submit)="find($event)">
+  <div class="field">
+    <label for="search">{{ 'admin.search' | transloco }}</label>
+    <input id="search" type="search" [value]="search()" (input)="setSearch($event)" />
+  </div>
+  <button mat-stroked-button type="submit">{{ 'admin.find' | transloco }}</button>
+</form>
+
+@if (result(); as r) {
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.user' | transloco }}</th>
+          <th scope="col">{{ 'admin.roles' | transloco }}</th>
+          @if (canEdit) {
+            <th scope="col">
+              <span class="cdk-visually-hidden">{{ 'common.save' | transloco }}</span>
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (u of r.items; track u.id) {
+          <tr>
+            <td>
+              {{ u.displayName }}<br />
+              <small>{{ u.email }}</small>
+            </td>
+            <td>
+              <fieldset class="roles">
+                <legend class="cdk-visually-hidden">
+                  {{ 'admin.rolesOf' | transloco: { name: u.displayName } }}
+                </legend>
+                @for (role of roles; track role) {
+                  <label>
+                    <input
+                      type="checkbox"
+                      [value]="role"
+                      [checked]="rolesOf(u).includes(role)"
+                      [disabled]="!canEdit"
+                      (change)="toggle(u, role, $event)"
+                    />
+                    {{ 'roles.' + role | transloco }}
+                  </label>
+                }
+              </fieldset>
+            </td>
+            @if (canEdit) {
+              <td>
+                <button mat-flat-button type="button" class="save" (click)="save(u)">
+                  {{ 'common.save' | transloco }}
+                </button>
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <nav class="pager" [attr.aria-label]="'admin.pages' | transloco">
+    <button mat-button type="button" class="prev" [disabled]="page() <= 1" (click)="go(-1)">
+      {{ 'admin.prev' | transloco }}
+    </button>
+    <span>{{ 'admin.pageOf' | transloco: { page: page(), pages: pages() } }}</span>
+    <button mat-button type="button" class="next" [disabled]="page() >= pages()" (click)="go(1)">
+      {{ 'admin.next' | transloco }}
+    </button>
+  </nav>
+}
