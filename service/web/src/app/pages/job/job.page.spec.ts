@@ -1,0 +1,92 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { JobPage, TRAINING_POLL_MS } from './job.page';
+import { TrainingApi } from '../../core/training/training-api';
+import { TrainingJob } from '../../core/training/training.models';
+import { JOB } from '../../../testing/training';
+import { translocoTesting } from '../../../testing/i18n';
+
+describe('JobPage', () => {
+  const api = { job: vi.fn(), cancel: vi.fn() };
+
+  async function setup(...answers: TrainingJob[]) {
+    api.job.mockReset();
+    for (const a of answers) {
+      api.job.mockResolvedValueOnce(a);
+    }
+    api.job.mockResolvedValue(answers[answers.length - 1]);
+    api.cancel.mockReset();
+    await TestBed.configureTestingModule({
+      imports: [JobPage, translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: TrainingApi, useValue: api },
+        { provide: TRAINING_POLL_MS, useValue: 10 },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(JobPage);
+    fixture.componentRef.setInput('id', 'j1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('shows progress and every epoch as a table next to the chart', async () => {
+    const { fixture, el } = await setup(JOB);
+    fixture.destroy();
+
+    expect(el.querySelector('h1')!.textContent).toContain('Гроші');
+    const bar = el.querySelector('progress')!;
+    expect(bar.value).toBeCloseTo(0.2);
+    expect(el.textContent).toContain('local-gtx1050');
+    const rows = el.querySelectorAll('table tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[1].textContent).toContain('25');
+    expect(el.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('keeps refreshing while the job runs and stops when it ends', async () => {
+    const done: TrainingJob = {
+      ...JOB,
+      status: 'Succeeded',
+      epoch: 10,
+      progress: 1,
+      modelId: 'm1',
+      metrics: { map50: 0.82, map50To95: 0.51, precision: 0.9, recall: 0.75 },
+    };
+    const { fixture, el } = await setup(JOB, done);
+
+    await vi.waitFor(() => expect(api.job).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 50));
+    fixture.detectChanges();
+
+    expect(api.job).toHaveBeenCalledTimes(2);
+    expect(el.textContent).toContain('mAP@0.5: 82%');
+    expect(el.textContent).toContain('Точність: 90%');
+    expect(el.querySelector<HTMLAnchorElement>('a.models')!.getAttribute('href')).toBe('/models');
+    expect(el.querySelector('button.cancel')).toBeNull();
+  });
+
+  it('cancels a running job', async () => {
+    const { fixture, el } = await setup(JOB);
+    api.cancel.mockResolvedValue({ ...JOB, status: 'Cancelled' });
+
+    el.querySelector<HTMLButtonElement>('button.cancel')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    fixture.destroy();
+
+    expect(api.cancel).toHaveBeenCalledWith('j1');
+    expect(el.textContent).toContain('Скасовано');
+  });
+
+  it('shows why a job failed', async () => {
+    const { el } = await setup({
+      ...JOB,
+      status: 'Failed',
+      error: 'RuntimeError: CUDA out of memory',
+    });
+
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('CUDA out of memory');
+  });
+});

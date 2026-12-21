@@ -91,6 +91,15 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toBe('Відкриваю: Датасети');
   });
 
+  it('opens training and models by voice', () => {
+    voice.start();
+    input.heard.next('навчання');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/training');
+    input.heard.next('мої моделі');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/models');
+    expect(output.said.at(-1)).toBe('Відкриваю: Моделі');
+  });
+
   it('reads the help', () => {
     voice.start();
     input.heard.next('допомога');

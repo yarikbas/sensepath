@@ -1,0 +1,86 @@
+<h1>{{ 'pages.training' | transloco }}</h1>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+}
+
+<section aria-labelledby="ready-heading">
+  <h2 id="ready-heading">{{ 'training.ready' | transloco }}</h2>
+  <p>{{ 'training.readyIntro' | transloco }}</p>
+
+  @if (datasets(); as items) {
+    @if (items.length > 0) {
+      <ul class="ready">
+        @for (d of items; track d.id) {
+          <li>
+            <h3>{{ d.name }}</h3>
+            <p>
+              {{
+                'training.datasetSummary'
+                  | transloco
+                    : { photos: d.imageCount, boxes: d.annotationCount, classes: d.labels.length }
+              }}
+              · {{ d.readyAt | localDate }}
+            </p>
+            <div class="start-row">
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'training.epochs' | transloco }}</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  min="1"
+                  [max]="maxEpochs"
+                  step="1"
+                  [name]="'epochs-' + d.id"
+                  [(ngModel)]="epochs[d.id]"
+                />
+                <mat-hint>{{ 'training.epochsHint' | transloco }}</mat-hint>
+              </mat-form-field>
+              <button
+                mat-flat-button
+                type="button"
+                class="start"
+                [disabled]="busy() !== null"
+                (click)="start(d)"
+              >
+                {{ 'training.start' | transloco }}
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ 'training.none' | transloco }}</p>
+    }
+  } @else if (!error()) {
+    <p>{{ 'common.loading' | transloco }}</p>
+  }
+</section>
+
+<section aria-labelledby="jobs-heading">
+  <h2 id="jobs-heading">{{ 'training.jobs' | transloco }}</h2>
+  @if (jobs().length > 0) {
+    <ul class="jobs">
+      @for (j of jobs(); track j.id) {
+        <li>
+          <a class="job" [routerLink]="['/training/jobs', j.id]">{{ j.datasetName }}</a>
+          <span>
+            ·
+            {{
+              'training.jobLine'
+                | transloco
+                  : {
+                      status: 'jobStatus.' + j.status | transloco,
+                      epoch: j.epoch,
+                      epochs: j.epochs,
+                    }
+            }}
+            · {{ j.createdAt | localDate }}
+          </span>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p>{{ 'training.noJobs' | transloco }}</p>
+  }
+</section>

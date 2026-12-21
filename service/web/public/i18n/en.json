@@ -12,7 +12,9 @@
     "login": "Log in",
     "register": "Sign up",
     "datasets": "Datasets",
-    "review": "Review"
+    "review": "Review",
+    "training": "Training",
+    "models": "Models"
   },
   "pages": {
     "home": "Home page",
@@ -26,7 +28,10 @@
     "datasetEdit": "Edit dataset",
     "dataset": "Dataset",
     "review": "Label review",
-    "reviewQueue": "Review queue"
+    "reviewQueue": "Review queue",
+    "training": "Model training",
+    "trainingJob": "Training run",
+    "models": "Models"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -84,7 +89,7 @@
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, datasets, log in, sign up, read page, log out, stop.",
+    "help": "Commands: home, profile, datasets, training, models, log in, sign up, read page, log out, stop.",
     "commands": {
       "home": ["home", "go home"],
       "profile": ["profile", "my profile"],
@@ -94,7 +99,9 @@
       "readPage": ["read page", "read"],
       "logout": ["log out", "logout"],
       "stop": ["stop", "voice off"],
-      "datasets": ["datasets", "my datasets"]
+      "datasets": ["datasets", "my datasets"],
+      "training": ["training", "train a model"],
+      "models": ["models", "my models"]
     }
   },
   "common": {
@@ -225,5 +232,69 @@
     "note": "What to fix (the owner will see it)",
     "noteRequired": "Write what to fix to send the dataset back.",
     "summary": "Photos: {{photos}}, boxes: {{boxes}}"
+  },
+  "jobStatus": {
+    "Queued": "Queued",
+    "Running": "Training",
+    "Succeeded": "Done",
+    "Failed": "Failed",
+    "Cancelled": "Cancelled"
+  },
+  "training": {
+    "ready": "Ready for training",
+    "readyIntro": "Datasets an admin has reviewed. Each can train a model that recognises its classes.",
+    "none": "No reviewed datasets. Label a dataset and send it for review.",
+    "datasetSummary": "Photos: {{photos}}, boxes: {{boxes}}, classes: {{classes}}",
+    "epochs": "Epochs (passes over all photos)",
+    "epochsHint": "More epochs give a more accurate model but take longer. Usually 50–100.",
+    "epochsRange": "Epochs must be between 1 and {{max}}.",
+    "start": "Start training",
+    "jobs": "Training runs",
+    "noJobs": "Nothing has been trained yet.",
+    "jobLine": "{{status}} · epoch {{epoch}} of {{epochs}}",
+    "back": "Back to training",
+    "worker": "Running on: {{worker}}",
+    "waitingWorker": "Waiting for a free training machine.",
+    "progress": "Training progress",
+    "chartTitle": "How the model learned",
+    "chartHint": "Loss should fall and mAP rise. The same numbers are in the table below.",
+    "epoch": "Epoch",
+    "loss": "Loss",
+    "map50": "mAP@0.5",
+    "cancel": "Cancel training",
+    "failed": "Training failed: {{error}}",
+    "result": "Model quality on validation photos",
+    "openModels": "Go to models"
+  },
+  "metrics": {
+    "map50": "mAP@0.5: {{value}}%",
+    "map50To95": "mAP@0.5:0.95: {{value}}%",
+    "precision": "Precision: {{value}}%",
+    "recall": "Recall: {{value}}%",
+    "explain": "Precision: how much of what the model finds is right. Recall: how much of what is there the model finds."
+  },
+  "models": {
+    "intro": "Models appear after a successful training run. Devices only get published ones.",
+    "none": "No models yet. They appear after a successful training run.",
+    "dataset": "Dataset",
+    "version": "Version",
+    "precision": "Precision",
+    "recall": "Recall",
+    "format": "Format",
+    "blob": "ONNX and OAK .blob",
+    "onnxOnly": "ONNX only (the device compiles it)",
+    "state": "State",
+    "published": "Published",
+    "notPublished": "Not published",
+    "publish": "Publish for devices",
+    "unpublish": "Unpublish",
+    "actions": "Actions",
+    "caption": "Trained models"
+  },
+  "trainingErrors": {
+    "AlreadyTraining": "This dataset is already training. Wait for it to finish or cancel it.",
+    "InvalidEpochs": "Epochs must be between 1 and 300.",
+    "WrongStatus": "That is no longer possible: the state has changed. Reload the page.",
+    "Unknown": "Could not complete the action. Please try again."
   }
 }

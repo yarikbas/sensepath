@@ -1,0 +1,84 @@
+<h1>{{ 'pages.models' | transloco }}</h1>
+<p>{{ 'models.intro' | transloco }}</p>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (models(); as list) {
+  @if (list.length > 0) {
+    <div class="scroll">
+      <table>
+        <caption class="cdk-visually-hidden">
+          {{
+            'models.caption' | transloco
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'models.dataset' | transloco }}</th>
+            <th scope="col">{{ 'models.version' | transloco }}</th>
+            <th scope="col">{{ 'training.map50' | transloco }}</th>
+            <th scope="col">{{ 'models.precision' | transloco }}</th>
+            <th scope="col">{{ 'models.recall' | transloco }}</th>
+            <th scope="col">{{ 'models.format' | transloco }}</th>
+            <th scope="col">{{ 'models.state' | transloco }}</th>
+            @if (isAdmin) {
+              <th scope="col">{{ 'models.actions' | transloco }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of list; track m.id) {
+            <tr>
+              <th scope="row">{{ m.datasetName }}</th>
+              <td>v{{ m.version }} · {{ m.createdAt | localDate }}</td>
+              <td>{{ percent(m.metrics.map50) }}%</td>
+              <td>{{ percent(m.metrics.precision) }}%</td>
+              <td>{{ percent(m.metrics.recall) }}%</td>
+              <td>{{ (m.hasBlob ? 'models.blob' : 'models.onnxOnly') | transloco }}</td>
+              <td>
+                @if (m.published) {
+                  {{ 'models.published' | transloco }}
+                  @if (m.publishedAt) {
+                    · {{ m.publishedAt | localDate }}
+                  }
+                } @else {
+                  {{ 'models.notPublished' | transloco }}
+                }
+              </td>
+              @if (isAdmin) {
+                <td>
+                  @if (m.published) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      class="unpublish"
+                      [disabled]="busy() !== null"
+                      (click)="setPublished(m, false)"
+                    >
+                      {{ 'models.unpublish' | transloco }}
+                    </button>
+                  } @else {
+                    <button
+                      mat-flat-button
+                      type="button"
+                      class="publish"
+                      [disabled]="busy() !== null"
+                      (click)="setPublished(m, true)"
+                    >
+                      {{ 'models.publish' | transloco }}
+                    </button>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p>{{ 'metrics.explain' | transloco }}</p>
+  } @else {
+    <p>{{ 'models.none' | transloco }}</p>
+  }
+}
