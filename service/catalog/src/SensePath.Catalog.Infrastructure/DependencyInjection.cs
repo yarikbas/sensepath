@@ -32,6 +32,9 @@ public static class DependencyInjection
             .Handle<ImageProcessed, MediaResultHandler>()
             .Handle<ImageRejected, MediaResultHandler>();
 
+        services.AddPeriodicJob<Leftovers>(TimeSpan.FromMinutes(1), (leftovers, ct) => leftovers.CleanAsync(ct));
+        services.AddPeriodicJob<StaleUploads>(TimeSpan.FromHours(1), (uploads, ct) => uploads.CleanAsync(ct));
+
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.AddSingleton<S3BlobStorage>();
         services.AddSingleton<IBlobStorage>(sp => sp.GetRequiredService<S3BlobStorage>());

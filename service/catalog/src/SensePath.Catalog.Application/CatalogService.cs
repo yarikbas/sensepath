@@ -3,7 +3,7 @@ using SensePath.Catalog.Domain;
 namespace SensePath.Catalog.Application;
 
 /// <summary>Use cases for object classes and datasets.</summary>
-public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILabelingTool labeling, ICatalogEvents events, TimeProvider clock)
+public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, TimeProvider clock)
 {
     public Task<IReadOnlyList<ObjectClass>> ListClassesAsync(Caller caller, CancellationToken ct) =>
         store.VisibleClassesAsync(caller.UserId, ct);
@@ -78,29 +78,27 @@ public sealed class CatalogService(ICatalogStore store, IBlobStorage blobs, ILab
         [.. (await store.FindClassesAsync(dataset.ClassIds, ct)).OrderBy(c => c.Name, StringComparer.CurrentCulture)];
 
     /// <summary>
-    /// Deletes the dataset with its photos and boxes; files and the labeling project go after the
-    /// database commit.
+    /// Deletes the dataset with its photos and boxes. Files and the labeling project go right after, in the
+    /// background (<see cref="Leftovers"/>).
     /// </summary>
     public async Task DeleteDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var dataset = await OwnDatasetAsync(caller, id, ct);
-        var images = await store.ImagesOfAsync(dataset.Id, ct);
+        var now = clock.GetUtcNow();
         if (dataset is { Kind: DatasetKind.Personal, Status: DatasetStatus.Ready })
         {
-            events.PersonalItemRemoved(dataset, clock.GetUtcNow());
+            events.PersonalItemRemoved(dataset, now);
+        }
+
+        store.AddRange((await store.ImagesOfAsync(dataset.Id, ct)).SelectMany(i => i.Leftovers(now)));
+        store.AddRange([Leftover.File(DatasetManifest.KeyFor(dataset.Id), now)]);
+        if (dataset.LabelingProjectId is { } project)
+        {
+            store.AddRange([Leftover.LabelingProject(project, now)]);
         }
 
         store.Remove(dataset);
         await store.SaveChangesAsync(ct);
-        foreach (var key in images.SelectMany(i => i.AllKeys))
-        {
-            await blobs.DeleteAsync(key, ct);
-        }
-
-        if (dataset.LabelingProjectId is { } project)
-        {
-            await labeling.DeleteProjectAsync(project, ct);
-        }
     }
 
     /// <summary>Personal item: check the photos, mark it ready and announce its reference photos.</summary>

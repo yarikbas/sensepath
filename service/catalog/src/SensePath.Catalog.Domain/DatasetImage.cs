@@ -20,6 +20,9 @@ public enum PhotoRejection
     Unreadable = 1,
     TooSmall = 2,
     TooLarge = 3,
+
+    /// <summary>media gave no answer for a day.</summary>
+    NotProcessed = 4,
 }
 
 /// <summary>What media reports about a cleaned photo.</summary>
@@ -101,6 +104,15 @@ public sealed class DatasetImage
 
     /// <summary>Every file that may exist for this photo (upload, clean copy, preview).</summary>
     public IReadOnlyList<string> AllKeys => [ObjectKey, $"{ObjectKey}.clean", $"{ObjectKey}.thumb"];
+
+    /// <summary>
+    /// Until then a file may appear again after it was deleted: the upload link works for a quarter of an hour, and an
+    /// upload that began just before its end takes a while.
+    /// </summary>
+    public DateTimeOffset UploadCanComeBackUntil => CreatedAt.AddHours(1);
+
+    /// <summary>Everything to delete from storage once the photo is gone.</summary>
+    public IEnumerable<Leftover> Leftovers(DateTimeOffset now) => AllKeys.Select(key => Leftover.File(key, now, UploadCanComeBackUntil));
 
     /// <summary>At most this many differing hash bits count as the same picture.</summary>
     public const int DuplicateDistance = 5;

@@ -317,6 +317,7 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         var project = ProjectOf(await StartAsync(s));
 
         (await s.Owner.DeleteAsync($"/datasets/{s.DatasetId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await factory.CleanLeftoversAsync();
 
         Tool.Projects.ShouldNotContainKey(project);
     }

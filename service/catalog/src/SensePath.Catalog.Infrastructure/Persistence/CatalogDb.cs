@@ -15,6 +15,8 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
 
     public DbSet<PhotoConsent> PhotoConsents => Set<PhotoConsent>();
 
+    public DbSet<Leftover> Leftovers => Set<Leftover>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ObjectClass>(c =>
@@ -52,7 +54,8 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             i.Property(x => x.ObjectKey).HasMaxLength(200);
             i.Property(x => x.ContentType).HasMaxLength(50);
             i.Property(x => x.FileName).HasMaxLength(DatasetImage.MaxFileNameLength);
-            i.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // Finished twice at once, or cleaned and given up at once: only the first is saved.
+            i.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             i.Property(x => x.CleanKey).HasMaxLength(220);
             i.Property(x => x.ThumbnailKey).HasMaxLength(220);
             i.Property(x => x.Rejection).HasConversion<string>().HasMaxLength(20);
@@ -67,6 +70,15 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             c.ToTable("photo_consents");
             c.HasKey(x => x.UserId);
             c.Property(x => x.UserId).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<Leftover>(l =>
+        {
+            l.ToTable("leftovers");
+            l.HasKey(x => x.Id);
+            l.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            l.Property(x => x.Target).HasMaxLength(Leftover.MaxTargetLength);
+            l.HasIndex(x => x.NextTryAt);
         });
 
         modelBuilder.AddOutbox();

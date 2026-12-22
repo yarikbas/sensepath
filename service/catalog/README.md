@@ -47,6 +47,16 @@ approve → Ready + DatasetReady (outbox → catalog.dataset-events) for trainin
 If Label Studio fails, the answer is `502 LabelingUnavailable` and nothing changes (a half-made project is deleted).
 Deleting a dataset deletes its project too.
 
+## Files of deleted things
+
+Deleting a photo or a dataset writes its files, the manifest and the labeling project to the `leftovers` table in the
+same transaction. A background job deletes them within a minute and tries again every 10 minutes while storage or
+Label Studio is down. An upload link works for 15 minutes, also after the photo was cleaned or deleted, so the
+original is deleted once more an hour after the photo was started.
+
+An upload that was not cleaned within a day goes: if nobody finished it, without a trace; if media never answered, the
+photo is `Rejected` with `NotProcessed`.
+
 ### Cleaning results from media
 
 ```
@@ -57,7 +67,7 @@ media ──ImageProcessed / ImageRejected──► Kafka media.image-events ─
   blurred) and the 256 px preview (`<key>.thumb`). The perceptual hash is compared with the dataset's other photos;
   a distance of 5 bits or less marks the photo as a duplicate of the earliest look-alike (`duplicateOf`), shown to the
   person but not deleted.
-- `ImageRejected`: status `Rejected` with a reason (`Unreadable`, `TooSmall`, `TooLarge`); nothing is downloadable.
+- `ImageRejected`: status `Rejected` with a reason (`Unreadable`, `TooSmall`, `TooLarge`, or catalog's own `NotProcessed`); nothing is downloadable.
 - A result for a photo that was deleted meanwhile removes the clean copy and the preview, so no file is orphaned.
 - Results only move a photo out of `Uploaded`, so a replayed or late event changes nothing.
 

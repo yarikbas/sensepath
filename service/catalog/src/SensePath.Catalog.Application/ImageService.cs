@@ -89,26 +89,28 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
 
         var image = await OwnImageAsync(caller, datasetId, imageId, ct);
         store.Remove(image);
+        store.AddRange(image.Leftovers(clock.GetUtcNow()));
         await store.SaveChangesAsync(ct);
-        await DeleteFilesAsync(image.AllKeys, ct);
     }
 
     /// <summary>
     /// media cleaned the photo. Runs inside the inbox transaction (no SaveChanges here). A result for
-    /// a photo deleted in the meantime removes the files media wrote after the deletion.
+    /// a photo that was deleted or given up in the meantime removes the files media wrote afterwards.
     /// </summary>
     public async Task ApplyProcessedAsync(Guid datasetId, Guid imageId, ProcessedPhoto result, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(result);
+        var now = clock.GetUtcNow();
         var image = await store.FindImageAsync(datasetId, imageId, ct);
-        if (image is null)
+        if (image is null or { Status: ImageStatus.Rejected })
         {
-            await DeleteFilesAsync([result.CleanKey, result.ThumbnailKey], ct);
+            store.AddRange([Leftover.File(result.CleanKey, now), Leftover.File(result.ThumbnailKey, now)]);
             return;
         }
 
-        if (image.MarkProcessed(result, clock.GetUtcNow()))
+        if (image.MarkProcessed(result, now))
         {
+            ForgetUpload(image);
             image.FindOriginal(await store.ImagesOfAsync(datasetId, ct));
         }
     }
@@ -116,16 +118,15 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
     public async Task ApplyRejectedAsync(Guid datasetId, Guid imageId, PhotoRejection reason, CancellationToken ct)
     {
         var image = await store.FindImageAsync(datasetId, imageId, ct);
-        image?.MarkRejected(reason, clock.GetUtcNow());
-    }
-
-    private async Task DeleteFilesAsync(IEnumerable<string> keys, CancellationToken ct)
-    {
-        foreach (var key in keys)
+        if (image is not null && image.MarkRejected(reason, clock.GetUtcNow()))
         {
-            await blobs.DeleteAsync(key, ct);
+            ForgetUpload(image);
         }
     }
+
+    /// <summary>media deletes the upload itself, but the upload link still works and could bring the file back.</summary>
+    private void ForgetUpload(DatasetImage image) =>
+        store.AddRange([Leftover.File(image.ObjectKey, image.UploadCanComeBackUntil)]);
 
     private async Task<DatasetImage> OwnImageAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)
     {
