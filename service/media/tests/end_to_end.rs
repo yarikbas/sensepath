@@ -79,6 +79,8 @@ fn upload(image: &str, key: &str) -> ImageUploaded {
 #[tokio::test]
 async fn cleans_uploaded_photos_and_announces_the_results() {
     let kafka = Kafka::default()
+        // The default GraalVM image crashes (segfault) or hangs at start on some CI machines.
+        .with_jvm_image()
         .with_tag("4.0.0")
         .start()
         .await
