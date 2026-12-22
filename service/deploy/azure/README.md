@@ -47,8 +47,8 @@ Running it again is safe and renews the key for the backups, which is valid for 
 ## Save the keys
 
 After the first run put these secrets into a password manager. They are not in the backups on purpose:
-whoever steals a copy of the data must not get the keys too. Without `packager-signing` paired wearables refuse
-packages from a new cluster; without the `labelstudio-*` ones labeling does not work after a restore.
+whoever steals a copy of the data must not get the keys too. Without `packager-signing` wearables refuse
+packages from a new cluster until they are paired again; without the `labelstudio-*` ones labeling does not work after a restore.
 
 ```bash
 kubectl -n sensepath get secret packager-signing labelstudio-admin labelstudio-api labelstudio-storage -o yaml
