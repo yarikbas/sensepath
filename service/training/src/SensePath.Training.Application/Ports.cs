@@ -50,6 +50,12 @@ public interface ITrainingStore
 
     Task<IReadOnlyList<TrainingJob>> RunningJobsOnAsync(Guid computerId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Running jobs whose worker or connected computer gave no sign since <paramref name="quietSince"/>, and jobs
+    /// that wait for a worker since before <paramref name="waitingSince"/>.
+    /// </summary>
+    Task<IReadOnlyList<TrainingJob>> QuietJobsAsync(DateTimeOffset quietSince, DateTimeOffset waitingSince, CancellationToken cancellationToken);
+
     void Add(TrainingPreference preference);
 
     void Add(TrainingComputer computer);

@@ -3,8 +3,9 @@
 //!
 //! The offset is committed only after all of that, so a crash means the event comes again
 //! (at-least-once). The pipeline gives the same output for the same input and the result keeps
-//! the same event id, so catalog's inbox drops the repeat. A failing photo is retried in place,
-//! which keeps the order of events for one dataset.
+//! the same event id, so catalog's inbox drops the repeat. While storage or Kafka is down a photo is
+//! retried in place, which keeps the order of events for one dataset; a photo that cannot be cleaned
+//! is rejected at once.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -56,8 +57,6 @@ pub struct Worker<S, D> {
 
 #[derive(Debug, thiserror::Error)]
 enum StepError {
-    #[error(transparent)]
-    Process(#[from] crate::pipeline::ProcessError),
     #[error(transparent)]
     Storage(#[from] crate::pipeline::StorageError),
     #[error("publishing the result failed: {0}")]

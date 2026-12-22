@@ -36,8 +36,12 @@
 
   @if (j.status === 'Failed') {
     <p role="alert" class="error">
-      {{ 'training.failed' | transloco }}
-      @if (j.error) {
+      @if (failureKey(); as key) {
+        {{ key | transloco }}
+      } @else {
+        {{ 'training.failed' | transloco }}
+      }
+      @if (j.error && !failureKey()) {
         {{ 'training.failedReason' | transloco: { error: j.error } }}
       }
     </p>

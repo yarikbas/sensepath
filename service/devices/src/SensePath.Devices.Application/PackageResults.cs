@@ -5,6 +5,8 @@ namespace SensePath.Devices.Application;
 /// <summary>Applies what other services announce: published models (training) and built packages (packager).</summary>
 public sealed class PackageResults(IDevicesStore store, TimeProvider clock)
 {
+    private static readonly TimeSpan AnswerLimit = TimeSpan.FromDays(1);
+
     public async Task ModelPublishedAsync(PublishedModel model, CancellationToken ct)
     {
         store.Upsert(model);
@@ -62,6 +64,18 @@ public sealed class PackageResults(IDevicesStore store, TimeProvider clock)
     {
         var package = await store.FindPackageAsync(packageId, ct);
         package?.Fail(reason, clock.GetUtcNow());
+        await store.SaveAsync(ct);
+    }
+
+    /// <summary>Nobody should wait for ever for a package whose request or answer got lost.</summary>
+    public async Task GiveUpAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var package in await store.UnansweredPackagesAsync(now - AnswerLimit, ct))
+        {
+            package.Fail("The packager gave no answer for a day.", now);
+        }
+
         await store.SaveAsync(ct);
     }
 }

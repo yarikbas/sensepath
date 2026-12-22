@@ -55,6 +55,9 @@ public sealed class TrainingJob
 
     public DateTimeOffset? StartedAt { get; private set; }
 
+    /// <summary>The start or the latest finished epoch, also a repeated one: it shows that the job gets on.</summary>
+    public DateTimeOffset? LastSignAt { get; private set; }
+
     public DateTimeOffset? FinishedAt { get; private set; }
 
     public IReadOnlyList<EpochPoint> History => _history;
@@ -96,6 +99,8 @@ public sealed class TrainingJob
             return false;
         }
 
+        Sign(now);
+
         Status = JobStatus.Running;
         Worker = worker;
         StartedAt = now;
@@ -118,6 +123,7 @@ public sealed class TrainingJob
             Start(Worker ?? "unknown", now);
         }
 
+        Sign(now);
         if (Status != JobStatus.Running || epoch <= Epoch || epoch < 1)
         {
             return false;
@@ -169,5 +175,13 @@ public sealed class TrainingJob
 
         Status = JobStatus.Cancelled;
         FinishedAt = now;
+    }
+
+    private void Sign(DateTimeOffset now)
+    {
+        if (LastSignAt is null || LastSignAt < now)
+        {
+            LastSignAt = now;
+        }
     }
 }

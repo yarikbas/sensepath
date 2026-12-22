@@ -66,6 +66,17 @@ public interface ICatalogStore
     /// <summary>Records the consent at once; one given earlier keeps its date.</summary>
     Task AddPhotoConsentAsync(PhotoConsent consent, CancellationToken cancellationToken);
 
+    /// <summary>Photos of every owner that were started or uploaded before <paramref name="before"/> and are still not cleaned.</summary>
+    Task<IReadOnlyList<DatasetImage>> UncleanedImagesAsync(DateTimeOffset before, CancellationToken cancellationToken);
+
+    /// <summary>Leftovers to delete now, longest waiting first.</summary>
+    Task<IReadOnlyList<Leftover>> DueLeftoversAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Saves at once when to delete it again; <c>null</c> takes it off the list.</summary>
+    Task SetNextTryAsync(Leftover leftover, DateTimeOffset? nextTryAt, CancellationToken cancellationToken);
+
+    void AddRange(IEnumerable<Leftover> leftovers);
+
     void Add(DatasetImage image);
 
     void Remove(DatasetImage image);

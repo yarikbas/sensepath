@@ -129,16 +129,19 @@ def request(job_id: str, epochs: int) -> TrainingRequested:
     )
 
 
-@pytest.fixture
-def worker(kafka, storage, tmp_path):
+def start_worker(kafka, storage, tmp_path) -> tuple[KafkaWorker, CancelWatcher]:
     cancels = CancelWatcher(kafka, "ml-worker")
     cancels.start()
-    assert cancels.wait_until_ready(30)
 
     def make_runner(reporter, is_cancelled):
         return JobRunner(storage, FakeTrainer(0.3), None, reporter, "training-artifacts", "it-worker", tmp_path, is_cancelled)
 
-    w = KafkaWorker(kafka, "ml-worker", make_runner, cancels)
+    return KafkaWorker(kafka, "ml-worker", make_runner, cancels), cancels
+
+
+@pytest.fixture
+def worker(kafka, storage, tmp_path):
+    w, cancels = start_worker(kafka, storage, tmp_path)
     stop = threading.Event()
     thread = threading.Thread(target=w.run_forever, args=(stop,), daemon=True)
     thread.start()
@@ -163,6 +166,23 @@ def test_takes_a_job_trains_uploads_and_reports(kafka, storage, worker):
     assert done.onnx_key == "jobs/job-ok/model.onnx"
     assert storage.get("training-artifacts", "jobs/job-ok/model.onnx").startswith(b"not a real model")
     assert b"uah-500" in storage.get("training-artifacts", "jobs/job-ok/labels.json")
+
+
+def test_job_cancelled_while_no_worker_ran_is_dropped(kafka, storage, tmp_path):
+    publish(kafka, "job-late", request("job-late", 2))
+    publish(kafka, "job-late", TrainingCancelled(job_id="job-late"))
+
+    w, cancels = start_worker(kafka, storage, tmp_path)
+    try:
+        deadline = time.time() + 60
+        outcome = None
+        while outcome is None and time.time() < deadline:
+            outcome = w.run_once()
+    finally:
+        w.close()
+        cancels.stop()
+
+    assert outcome == "cancelled"
 
 
 def test_missing_dataset_is_reported_as_failed(kafka, worker):

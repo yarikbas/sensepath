@@ -41,6 +41,7 @@ public static class DependencyInjection
             .Handle<TrainingProgress, WorkerEventsHandler>()
             .Handle<TrainingSucceeded, WorkerEventsHandler>()
             .Handle<TrainingFailed, WorkerEventsHandler>();
+        services.AddPeriodicJob<QuietJobs>(TimeSpan.FromMinutes(10), (jobs, ct) => jobs.FailAsync(ct));
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

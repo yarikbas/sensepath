@@ -22,9 +22,10 @@ media:  delete the upload (it still has GPS and faces), then commit the Kafka of
 - Processing is deterministic and a retry reuses `<key>.clean` when the upload is already gone, so doing it twice gives
   the same result.
 - The result's event id is a UUID v5 of the upload's event id, so catalog's inbox drops a repeated result.
-- A failing photo is retried in place (`Media__RetryDelaySeconds`, default 5), keeping the order within a dataset.
-  An event that cannot be decoded at all is logged and skipped.
-- If face detection fails the photo is not kept: an error means "could not look", never "no faces".
+- While storage or Kafka is down, a photo is retried in place (`Media__RetryDelaySeconds`, default 5), keeping the
+  order within a dataset. An event that cannot be decoded at all is logged and skipped.
+- If face detection or anything else in the cleaning fails, the photo is rejected (`Unreadable`), not kept and not tried
+  again: an error means "could not look", never "no faces", and one odd photo must not hold up everyone else's.
 
 ## Layout
 

@@ -12,6 +12,14 @@ const KNOWN = new Set([
   'InvalidComputerName',
 ]);
 
+/** Reasons the service itself gives for a failed job; other reasons are the worker's own words. */
+const JOB_FAILURES = new Set(['NoSignOfLife', 'NobodyTookIt', 'ComputerDisconnected']);
+
+/** i18n key that explains why a job failed, or null when there are only the worker's own words. */
+export function jobFailureKey(reason: string | null): string | null {
+  return reason !== null && JOB_FAILURES.has(reason) ? `jobFailures.${reason}` : null;
+}
+
 /** i18n key of the message to show for a failed training call. */
 export function trainingErrorKey(error: unknown): string {
   const common = commonErrorKey(error);

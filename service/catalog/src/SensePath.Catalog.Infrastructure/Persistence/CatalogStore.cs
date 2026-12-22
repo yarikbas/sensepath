@@ -88,6 +88,24 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
         db.Set<Annotation>().AddRange(annotations);
     }
 
+    public async Task<IReadOnlyList<DatasetImage>> UncleanedImagesAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
+        await db.Set<DatasetImage>()
+            .Where(i => (i.Status == ImageStatus.AwaitingUpload && i.CreatedAt < before) || (i.Status == ImageStatus.Uploaded && i.UploadedAt < before))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Leftover>> DueLeftoversAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
+        await db.Leftovers.AsNoTracking().Where(l => l.NextTryAt <= now).OrderBy(l => l.NextTryAt).Take(limit).ToListAsync(cancellationToken);
+
+    public Task SetNextTryAsync(Leftover leftover, DateTimeOffset? nextTryAt, CancellationToken cancellationToken)
+    {
+        var row = db.Leftovers.Where(l => l.Id == leftover.Id);
+        return nextTryAt is { } at
+            ? row.ExecuteUpdateAsync(l => l.SetProperty(x => x.NextTryAt, at), cancellationToken)
+            : row.ExecuteDeleteAsync(cancellationToken);
+    }
+
+    public void AddRange(IEnumerable<Leftover> leftovers) => db.Leftovers.AddRange(leftovers);
+
     public void Add(DatasetImage image) => db.Set<DatasetImage>().Add(image);
 
     public void Remove(DatasetImage image) => db.Set<DatasetImage>().Remove(image);

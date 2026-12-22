@@ -12,7 +12,7 @@ public sealed class KafkaInboxTests(Containers containers)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Consumer_handles_each_event_once_and_retries_a_failed_one()
+    public async Task Consumer_handles_each_event_once_retries_a_failed_one_and_passes_over_garbage()
     {
         var topic = $"test-{Guid.NewGuid():N}";
         var newDb = await containers.NewDatabaseAsync();
@@ -40,6 +40,8 @@ public sealed class KafkaInboxTests(Containers containers)
         async Task Publish(string eventId, string email) => await publisher.PublishAsync(
             new OutgoingMessage(topic, "user-1", InboxTests.Envelope(eventId, new UserRegistered { UserId = "user-1", Email = email }), new Dictionary<string, string>()),
             Ct);
+        await publisher.PublishAsync(new OutgoingMessage(topic, "user-1", null!, new Dictionary<string, string>()), Ct); // nothing in it
+        await publisher.PublishAsync(new OutgoingMessage(topic, "user-1", [255, 255], new Dictionary<string, string>()), Ct); // not an event
         await Publish("e-1", "a@example.com");
         await Publish("e-1", "a@example.com"); // redelivery after a relay crash
         await Publish("e-2", "b@example.com"); // fails once, then succeeds
@@ -52,6 +54,7 @@ public sealed class KafkaInboxTests(Containers containers)
         notes.ShouldBe(["a@example.com", "b@example.com"], ignoreOrder: true);
         await using var db = newDb();
         (await db.Set<Note>().CountAsync(Ct)).ShouldBe(2);
+        (await db.Set<DeadLetter>().CountAsync(Ct)).ShouldBe(1);
         failuresLeft.ShouldBeLessThan(0);
     }
 

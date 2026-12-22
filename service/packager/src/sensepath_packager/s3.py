@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import BinaryIO
+
 import boto3
 from botocore.config import Config as BotoConfig
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
+
+from .builder import StorageError
+
+_PIECE = 1 << 20
 
 
 class S3Storage:
@@ -18,16 +25,21 @@ class S3Storage:
             config=BotoConfig(s3={"addressing_style": "path"}, retries={"max_attempts": 5, "mode": "standard"}),
         )
 
-    def get(self, bucket: str, key: str) -> bytes:
+    def read(self, bucket: str, key: str) -> Iterator[bytes]:
         try:
-            return self._client.get_object(Bucket=bucket, Key=key)["Body"].read()
+            yield from self._client.get_object(Bucket=bucket, Key=key)["Body"].iter_chunks(_PIECE)
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") in ("NoSuchKey", "404", "NoSuchBucket"):
                 raise FileNotFoundError(f"{bucket}/{key}") from error
-            raise
+            raise StorageError(str(error)) from error
+        except BotoCoreError as error:
+            raise StorageError(str(error)) from error
 
-    def put(self, bucket: str, key: str, data: bytes, content_type: str) -> None:
-        self._client.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
+    def put(self, bucket: str, key: str, data: bytes | BinaryIO, content_type: str) -> None:
+        try:
+            self._client.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
+        except (BotoCoreError, ClientError) as error:
+            raise StorageError(str(error)) from error
 
     def ensure_bucket(self, bucket: str) -> None:
         try:

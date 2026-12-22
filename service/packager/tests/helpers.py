@@ -1,6 +1,8 @@
 """Shared test data: a package request like devices sends and an in-memory storage."""
 
 import json
+from collections.abc import Iterator
+from typing import BinaryIO
 
 from sensepath_packager.package import PackageRequest
 
@@ -34,12 +36,14 @@ class MemoryStorage:
         }
         self.content_types: dict[tuple[str, str], str] = {}
 
-    def get(self, bucket: str, key: str) -> bytes:
+    def read(self, bucket: str, key: str) -> Iterator[bytes]:
         try:
-            return self.objects[(bucket, key)]
+            data = self.objects[(bucket, key)]
         except KeyError:
             raise FileNotFoundError(f"{bucket}/{key}") from None
+        for start in range(0, len(data), 5):
+            yield data[start : start + 5]
 
-    def put(self, bucket: str, key: str, data: bytes, content_type: str) -> None:
-        self.objects[(bucket, key)] = data
+    def put(self, bucket: str, key: str, data: bytes | BinaryIO, content_type: str) -> None:
+        self.objects[(bucket, key)] = data if isinstance(data, bytes) else data.read()
         self.content_types[(bucket, key)] = content_type

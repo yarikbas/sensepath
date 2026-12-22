@@ -102,7 +102,7 @@ export interface UploadTicket {
  */
 export type ImageStatus = 'AwaitingUpload' | 'Uploaded' | 'Processed' | 'Rejected';
 
-export type PhotoRejection = 'Unreadable' | 'TooSmall' | 'TooLarge';
+export type PhotoRejection = 'Unreadable' | 'TooSmall' | 'TooLarge' | 'NotProcessed';
 
 export interface ImageItem {
   id: string;

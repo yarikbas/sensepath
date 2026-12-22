@@ -50,6 +50,9 @@ public interface IDevicesStore
 
     Task<DevicePackage?> FindPackageAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Packages of every owner requested before <paramref name="before"/> without a result.</summary>
+    Task<IReadOnlyList<DevicePackage>> UnansweredPackagesAsync(DateTimeOffset before, CancellationToken cancellationToken);
+
     Task<DevicePackage?> LatestReadyPackageAsync(Guid ownerId, CancellationToken cancellationToken);
 
     void Add(DevicePackage package);

@@ -31,6 +31,8 @@ TrainingSucceeded ──► model version N+1 (unpublished) ──admin publishe
   A computer gets one job at a time and only the photos of that job; after a crash it gets the same job again.
 - Worker reports are handled through the inbox and are safe to repeat: duplicates are dropped by event id, and
   news about a job that already ended (cancelled, failed, succeeded) changes nothing.
+- A job ends by itself (`Failed`) when no epoch was finished for a day and its computer did not ask for work either
+  (`NoSignOfLife`), or when nobody took it for a week (`NobodyTookIt`). The dataset can then be trained again.
 - The worker reads the dataset manifest that catalog writes on approval (`exports/<dataset>/manifest.json`) and
   uploads `model.onnx` (and `model.blob` for OAK) under the job's `artifact_prefix`.
 

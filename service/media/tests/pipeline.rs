@@ -230,7 +230,29 @@ async fn nothing_to_do_when_the_photo_was_deleted_meanwhile() {
 #[tokio::test]
 async fn never_keeps_a_photo_when_faces_could_not_be_checked() {
     let store = MemoryStore::with(KEY, fixture("astronaut.jpg"), "image/jpeg");
-    let result = processor(&store, Err(())).process(&uploaded()).await;
-    assert!(result.is_err());
+    let outcome = processor(&store, Err(())).process(&uploaded()).await;
+
+    // Trying the same photo again would end the same way and hold up everyone else's photos.
+    let Ok(Outcome::Rejected(rejected)) = outcome else {
+        panic!()
+    };
+    assert_eq!(rejected.reason(), RejectionReason::Unreadable);
     assert_eq!(store.keys(), [KEY], "no clean copy without a face check");
+}
+
+#[tokio::test]
+async fn rejects_a_photo_that_breaks_the_program() {
+    struct Panics;
+    impl FaceDetector for Panics {
+        fn detect(&self, _: &RgbImage) -> Result<Vec<Rect>, DetectError> {
+            panic!("a bug that only this photo finds")
+        }
+    }
+    let store = MemoryStore::with(KEY, fixture("astronaut.jpg"), "image/jpeg");
+
+    let outcome = Processor::new(store, Arc::new(Panics), Limits::default())
+        .process(&uploaded())
+        .await;
+
+    assert!(matches!(outcome, Ok(Outcome::Rejected(_))));
 }

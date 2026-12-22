@@ -228,6 +228,7 @@ public sealed class ImagesApiTests(CatalogApiFactory factory)
         (await user.DeleteAsync($"/datasets/{dataset.Id}/images/{upload.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await user.GetFromJsonAsync<ImageResponse[]>($"/datasets/{dataset.Id}/images", Ct))!.ShouldBeEmpty();
+        await factory.CleanLeftoversAsync();
         using var browser = new HttpClient();
         (await browser.GetAsync(downloadUrl, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }

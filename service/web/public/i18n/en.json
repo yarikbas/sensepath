@@ -244,6 +244,7 @@
     "rejection": {
       "Unreadable": "The image could not be read",
       "TooSmall": "The image is too small (under 32 pixels)",
+      "NotProcessed": "The photo could not be processed within a day, so it was deleted. Upload it again",
       "TooLarge": "The image is too large (over 50 megapixels)"
     },
     "checkFaces": "Look through the processed photos: small faces may still be visible. Delete such photos."
@@ -360,6 +361,11 @@
     "shareNamed": "Allow everyone: {{name}}, version {{version}}",
     "unshareNamed": "Keep it to myself: {{name}}, version {{version}}",
     "sharingHint": "You can always use your own published model. If you allow everyone, other people can put it on their devices and see the names of its classes, but not your photos. You can take this back, but packages already built keep working."
+  },
+  "jobFailures": {
+    "NoSignOfLife": "Training stopped: the computer has been silent for more than a day. Check that it is on and its program is running, then start the training again.",
+    "NobodyTookIt": "Training stopped: no computer took it for a week. Check that the program on the computer is running, then start the training again.",
+    "ComputerDisconnected": "Training stopped because the computer was disconnected. Connect it again or choose another place to train."
   },
   "trainingErrors": {
     "NoComputer": "You chose to train on your own computer, but none is connected yet. Connect it in the settings.",

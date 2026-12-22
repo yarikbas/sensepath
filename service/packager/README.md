@@ -34,6 +34,10 @@ The private key comes from `Signing__PrivateKey` (PEM). Locally Helm makes one E
 
 * Model file missing or config not a JSON object: `PackageFailed` with the reason (the request itself is wrong).
 * Storage or Kafka down: the request is not committed and is tried again after 5 seconds.
+* Anything else that breaks the build: `PackageFailed` too, so one odd request does not hold up the others.
+
+The zip is put together on disk in small pieces, so its size does not depend on the memory limit; the files
+in one package may take up to 1 GB.
 
 ## Layout
 

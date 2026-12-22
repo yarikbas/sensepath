@@ -117,6 +117,13 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         return user;
     }
 
+    /// <summary>What the background job does every minute.</summary>
+    public async Task CleanLeftoversAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<Leftovers>().CleanAsync(CancellationToken.None);
+    }
+
     private sealed class StaticDocument(string address, string json) : IDocumentRetriever
     {
         public Task<string> GetDocumentAsync(string address1, CancellationToken cancel) =>

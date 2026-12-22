@@ -133,7 +133,7 @@ def test_a_request_becomes_a_signed_zip_in_storage(kafka, storage, worker):
     built = PackageBuilt()
     assert env.payload.Unpack(built)
     assert env.traceparent == TRACEPARENT
-    data = storage.get(built.bucket, built.key)
+    data = b"".join(storage.read(built.bucket, built.key))
     assert len(data) == built.size_bytes
     manifest = verify_package(data, {SIGNER.key_id: SIGNER.public_key_b64})
     assert manifest["packageId"] == package_id

@@ -102,7 +102,7 @@ internal static class TrainingEndpoints
         j.ProgressFraction,
         j.Place.ToString(),
         j.Worker,
-        j.Place == TrainingPlace.OwnComputer || user.IsInRole("admin") ? j.Error : null,
+        j.Place == TrainingPlace.OwnComputer || user.IsInRole("admin") || FailureCodes.Contains(j.Error) ? j.Error : null,
         j.Metrics is null ? null : ToResponse(j.Metrics),
         j.ModelId,
         [.. j.History.Select(p => new EpochResponse(p.Epoch, p.Loss, p.Map50))],

@@ -57,6 +57,23 @@ public sealed class TrainingJobTests
     }
 
     [Fact]
+    public void Every_finished_epoch_is_a_sign_of_life_but_starting_over_again_and_again_is_not()
+    {
+        var job = Running();
+        job.LastSignAt.ShouldBe(Now.AddMinutes(1));
+        job.Progress(1, 50, 2.5, 0.10, Now.AddMinutes(20));
+        job.LastSignAt.ShouldBe(Now.AddMinutes(20));
+
+        job.Start("local-gtx1050", Now.AddHours(2)).ShouldBeFalse();
+        job.LastSignAt.ShouldBe(Now.AddMinutes(20)); // a job that crashes its worker each time must end some day
+        job.Progress(1, 50, 2.5, 0.10, Now.AddHours(3)).ShouldBeFalse();
+        job.LastSignAt.ShouldBe(Now.AddHours(3));
+
+        job.Progress(2, 50, 2.5, 0.10, Now.AddHours(1)); // came late
+        job.LastSignAt.ShouldBe(Now.AddHours(3));
+    }
+
+    [Fact]
     public void Success_creates_the_next_model_version()
     {
         var job = Running();

@@ -22,12 +22,17 @@ public sealed class InboxOptions
 
     /// <summary>Pause before handling a failed event again.</summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How often an event may fail by itself before it is set aside in <c>dead_letters</c>. An outage of the
+    /// database or of a neighbour does not count: then the event waits.
+    /// </summary>
+    public int MaxAttempts { get; set; } = 5;
 }
 
 /// <summary>
-/// Kafka adapter that feeds <see cref="InboxProcessor{TDb}"/>. Offsets are committed only after an
-/// event was handled (or recognised as a duplicate), so a crash means redelivery, never loss.
-/// A failing event is retried in place, which keeps the order of events with the same key.
+/// Kafka adapter that feeds <see cref="EventDelivery{TDb}"/>. Offsets are committed only after an event
+/// was handled, recognised as a duplicate or set aside, so a crash means redelivery, never loss.
 /// </summary>
 public sealed partial class KafkaEventConsumer<TDb>(
     IServiceScopeFactory scopes,
@@ -66,6 +71,7 @@ public sealed partial class KafkaEventConsumer<TDb>(
             AutoOffsetReset = AutoOffsetReset.Earliest,
         }).Build();
         consumer.Subscribe(options.Topics);
+        var delivery = new EventDelivery<TDb>(scopes, registry, options, clock, logger);
 
         try
         {
@@ -82,7 +88,7 @@ public sealed partial class KafkaEventConsumer<TDb>(
                     continue;
                 }
 
-                await HandleUntilDoneAsync(result, options, stoppingToken);
+                await delivery.DeliverAsync(result.Topic, result.Message.Key, result.Message.Value ?? [], stoppingToken);
                 consumer.Commit(result);
             }
         }
@@ -94,35 +100,6 @@ public sealed partial class KafkaEventConsumer<TDb>(
             consumer.Close();
         }
     }
-
-    private async Task HandleUntilDoneAsync(ConsumeResult<string, byte[]> result, InboxOptions options, CancellationToken stoppingToken)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                await using var scope = scopes.CreateAsyncScope();
-                var processor = new InboxProcessor<TDb>(
-                    scope.ServiceProvider.GetRequiredService<TDb>(), scope.ServiceProvider, registry, options.Consumer, clock);
-                var outcome = await processor.ProcessAsync(result.Message.Value, stoppingToken);
-                LogProcessed(logger, result.Topic, result.Partition.Value, result.Offset.Value, outcome);
-                return;
-            }
-#pragma warning disable CA1031 // Any handler or database failure is logged and retried.
-            catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
-            {
-                LogHandleFailed(logger, ex, result.Topic, result.Partition.Value, result.Offset.Value, attempt);
-                await Task.Delay(options.RetryDelay, clock, stoppingToken);
-            }
-        }
-    }
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "{Topic}[{Partition}]@{Offset}: {Outcome}")]
-    private static partial void LogProcessed(ILogger logger, string topic, int partition, long offset, InboxResult outcome);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Handling {Topic}[{Partition}]@{Offset} failed (attempt {Attempt}); retrying")]
-    private static partial void LogHandleFailed(ILogger logger, Exception exception, string topic, int partition, long offset, int attempt);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Kafka consume error: {Reason}")]
     private static partial void LogConsumeFailed(ILogger logger, Exception exception, string reason);

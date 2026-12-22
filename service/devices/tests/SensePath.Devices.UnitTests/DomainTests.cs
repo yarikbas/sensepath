@@ -135,16 +135,29 @@ public sealed class PackageTests
     }
 
     [Fact]
-    public void Failed_package_keeps_the_reason_and_ignores_late_results()
+    public void Failed_package_keeps_the_reason()
     {
         var package = Requested();
 
         package.Fail("model file missing", Now);
-        package.Built("b", "k", 1, "x", Now);
 
         package.Status.ShouldBe(PackageStatus.Failed);
         package.Error.ShouldBe("model file missing");
         package.Key.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Package_given_up_too_early_becomes_ready_when_it_is_built_after_all()
+    {
+        var package = Requested();
+        package.Fail("no answer", Now);
+
+        package.Built("b", "k", 1, "x", Now.AddDays(2));
+        package.Fail("came late", Now.AddDays(3));
+
+        package.Status.ShouldBe(PackageStatus.Ready);
+        package.Error.ShouldBeNull();
+        package.Key.ShouldBe("k");
     }
 }
 

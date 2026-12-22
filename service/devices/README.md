@@ -27,4 +27,5 @@ packager ──PackageBuilt | PackageFailed (packager.package-events)──► d
 wearable ──GET /device/package, file, report──► delivery log
 ```
 
+A package without an answer for a day is `Failed`; if the packager finishes it later after all, it becomes `Ready`.
 Package files are streamed through the service (not signed links), so only the owner and their paired devices get them.

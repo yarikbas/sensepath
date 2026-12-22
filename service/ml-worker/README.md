@@ -19,7 +19,8 @@ Outside the cluster the same worker talks only to the site ("Connected computer"
 4. Export ONNX, try to compile an OAK `.blob`, upload both plus `labels.json`, send `TrainingSucceeded`
    with mAP@0.5, mAP@0.5:0.95, precision and recall. Any error becomes `TrainingFailed` with the reason.
 
-A cancel stops the job after the current epoch; nothing is uploaded.
+A cancel stops the job after the current epoch; nothing is uploaded. A job that was cancelled while no worker
+ran is dropped without starting. The training service cancels a job itself when the worker is silent for a day.
 
 ## Layout
 

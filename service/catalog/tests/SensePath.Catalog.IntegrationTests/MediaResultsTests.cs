@@ -174,6 +174,7 @@ public sealed class MediaResultsTests(CatalogApiFactory factory)
         await MediaProcessedAsync(datasetId, imageId);
 
         (await user.DeleteAsync($"/datasets/{datasetId}/images/{imageId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await factory.CleanLeftoversAsync();
 
         var blobs = factory.Services.GetRequiredService<IBlobStorage>();
         foreach (var suffix in new[] { "", ".clean", ".thumb" })
@@ -190,6 +191,7 @@ public sealed class MediaResultsTests(CatalogApiFactory factory)
 
         // media was already working on it and stores the clean copy afterwards.
         (await MediaProcessedAsync(datasetId, imageId)).ShouldBe(InboxResult.Handled);
+        await factory.CleanLeftoversAsync();
 
         var blobs = factory.Services.GetRequiredService<IBlobStorage>();
         (await blobs.GetInfoAsync($"datasets/{datasetId}/{imageId}.clean", Ct)).ShouldBeNull();

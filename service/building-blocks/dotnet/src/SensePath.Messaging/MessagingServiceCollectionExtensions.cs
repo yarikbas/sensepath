@@ -20,6 +20,7 @@ public static class MessagingServiceCollectionExtensions
         services.AddScoped<IEventOutbox>(sp => new EventOutbox(sp.GetRequiredService<TDb>(), sp.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IMessagePublisher, KafkaMessagePublisher>();
         services.AddHostedService<OutboxRelayService<TDb>>();
+        services.AddMessageCleanup<TDb>();
         return services;
     }
 
@@ -36,8 +37,14 @@ public static class MessagingServiceCollectionExtensions
         var registry = new EventHandlerRegistry();
         services.AddSingleton(registry);
         services.AddHostedService<KafkaEventConsumer<TDb>>();
+        services.AddMessageCleanup<TDb>();
         return new EventInboxBuilder(services, registry);
     }
+
+    /// <summary>A service with an outbox and an inbox asks for it twice; it runs once.</summary>
+    private static void AddMessageCleanup<TDb>(this IServiceCollection services)
+        where TDb : DbContext =>
+        services.AddPeriodicJob<MessageCleanup<TDb>>(MessageCleanup<TDb>.Interval, (cleanup, ct) => cleanup.CleanAsync(ct));
 }
 
 public sealed class EventInboxBuilder(IServiceCollection services, EventHandlerRegistry registry)

@@ -25,7 +25,8 @@ public sealed class OutboxOptions
 /// <summary>
 /// Moves committed events from <c>outbox_messages</c> to the broker. Rows are locked with
 /// <c>FOR UPDATE SKIP LOCKED</c>, so several replicas can relay at once without double publishing.
-/// A failure stops the batch, so later events never overtake an earlier one.
+/// A failure stops the batch, so later events never overtake an earlier one. Only an event the broker
+/// refuses for good is set aside, because it would hold back everything after it.
 /// </summary>
 public sealed partial class OutboxRelayWorker<TDb>(
     Func<TDb> createDb,
@@ -53,12 +54,19 @@ public sealed partial class OutboxRelayWorker<TDb>(
                 message.PublishedAt = clock.GetUtcNow();
                 published++;
             }
+            catch (MessageRefusedException ex)
+            {
+                var letter = DeadLetter.Create(DeadLetterStage.Sending, message.Topic, message.Key, message.Payload, ex, clock.GetUtcNow());
+                db.Add(letter);
+                db.Remove(message);
+                LogRefused(logger, ex, letter.EventType, message.Topic, letter.Id);
+            }
 #pragma warning disable CA1031 // Any broker failure is recorded and retried on the next poll.
             catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
             {
                 message.Attempts++;
-                message.LastError = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
+                message.LastError = DeadLetter.Shorten(ex.Message);
                 LogPublishFailed(logger, ex, message.Id, message.Topic, message.Attempts);
                 break;
             }
@@ -102,6 +110,9 @@ public sealed partial class OutboxRelayWorker<TDb>(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing outbox message {MessageId} to {Topic} failed (attempt {Attempt})")]
     private static partial void LogPublishFailed(ILogger logger, Exception exception, Guid messageId, string topic, int attempt);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{EventType} for {Topic} was refused by the broker and set aside in dead_letters as {LetterId}")]
+    private static partial void LogRefused(ILogger logger, Exception exception, string eventType, string topic, Guid letterId);
 }
 
 /// <summary>Hosts <see cref="OutboxRelayWorker{TDb}"/>: relays while there is work, otherwise sleeps for <c>PollInterval</c>.</summary>
