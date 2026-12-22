@@ -43,6 +43,16 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
         }
     }
 
+    /// <summary>An empty database of its own, for tests of the start.</summary>
+    public async Task<string> CreateDatabaseAsync(CancellationToken cancellationToken)
+    {
+        var name = "identity_" + Guid.NewGuid().ToString("N");
+        await using var source = NpgsqlDataSource.Create(_postgres.GetConnectionString());
+        await using var database = source.CreateCommand($"CREATE DATABASE {name}");
+        await database.ExecuteNonQueryAsync(cancellationToken);
+        return new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name }.ConnectionString;
+    }
+
     /// <summary>An empty database owned by the role "identity", as in the cluster; the tests' own role has another name.</summary>
     public async Task<string> CreateDatabaseLikeInTheClusterAsync(CancellationToken cancellationToken)
     {
