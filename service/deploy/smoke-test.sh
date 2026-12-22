@@ -2,7 +2,7 @@
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
 # -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo
-# -> everything comes back from a backup.
+# -> everything comes back from a backup -> a deleted account leaves nothing behind.
 # Needs: curl, jq, kubectl, helm.
 set -euo pipefail
 
@@ -237,5 +237,27 @@ sign_in() {
 retry 60 sign_in
 ticket_is_back() { curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id)' >/dev/null; }
 retry 60 ticket_is_back
+
+echo "13. A deleted account leaves nothing behind"
+item_photo_path=$(curl -sf "$WEB/api/catalog/datasets/$item_id/images" -H "Authorization: Bearer $access" | jq -r '.[0].downloadUrl' | sed -E 's#^https?://[^/]+##; s#[?].*##')
+[[ $(storage "$main_key" "$item_photo_path") == 200 ]] || { echo "the item's photo is not in storage" >&2; exit 1; }
+delete_account() { # delete_account <password> -> HTTP status
+  curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/users/me/delete" -H "Authorization: Bearer $access" \
+    -H 'Content-Type: application/json' -d "$(jq -n --arg p "$1" '{password:$p}')"
+}
+[[ $(delete_account wrong) == 400 ]] || { echo "an open session was enough to delete the account" >&2; exit 1; }
+[[ $(delete_account "$PASSWORD") == 204 ]] || { echo "could not delete the account" >&2; exit 1; }
+# Every table of every service, except sent events (gone after a week) and paid payments (kept for the books).
+traces_of_user() {
+  for db in identity catalog training devices billing support; do
+    { kubectl -n "$NAMESPACE" exec postgres-0 -- pg_dump -U postgres --data-only \
+      --exclude-table='*.outbox_messages' --exclude-table='*.payments' "$db" || echo "cannot look for $user_id"; } \
+      | { grep -e "$user_id" -e "$EMAIL" || true; } | sed "s/^/$db: /"
+  done
+}
+nothing_left() { [[ -z $(traces_of_user) ]]; }
+retry 60 nothing_left || { traces_of_user >&2; exit 1; }
+photos_are_gone() { [[ $(storage "$main_key" "$photo_path") == 404 && $(storage "$main_key" "$item_photo_path") == 404 ]]; }
+retry 180 photos_are_gone
 
 echo "Smoke test passed."
