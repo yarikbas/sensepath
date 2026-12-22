@@ -7,13 +7,8 @@
   }}</a>
 </p>
 
-<div role="status" class="status">
-  @if (status(); as s) {
-    {{ s.key | transloco: s.params }}
-  }
-</div>
-@if (error(); as e) {
-  <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+@if (loadError(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
 @if (settings(); as s) {
@@ -128,7 +123,7 @@
                 [checked]="s.activeClasses.includes(c)"
                 (change)="toggleClass(c, $any($event.target).checked)"
               />
-              {{ c }}
+              {{ classNames().of(c) }}
             </label>
           }
         </div>
@@ -162,10 +157,21 @@
       </div>
     </fieldset>
 
-    <button mat-flat-button type="submit" class="save" [disabled]="busy()">
-      {{ 'common.save' | transloco }}
-    </button>
+    <!-- Next to the button: at the top of this long page nobody would see the answer. -->
+    <div class="save-row">
+      <button mat-flat-button type="submit" class="save" [disabled]="busy()" disabledInteractive>
+        {{ 'common.save' | transloco }}
+      </button>
+      <p role="status" class="status">
+        @if (status(); as s) {
+          {{ s.key | transloco: s.params }}
+        }
+      </p>
+      @if (error(); as e) {
+        <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+      }
+    </div>
   </form>
-} @else if (!error()) {
+} @else if (!loadError()) {
   <p>{{ 'common.loading' | transloco }}</p>
 }

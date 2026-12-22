@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { DevicePackage, PublishedModel, isWaiting } from '../../core/devices/devices.models';
@@ -83,10 +84,12 @@ export class PackagesPage implements OnInit {
   private readonly pollMs = inject(PACKAGES_POLL_MS);
   private readonly saveFile = inject(SAVE_FILE);
   private readonly i18n = inject(TranslocoService);
+  private readonly classNames = inject(ClassNames);
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
   protected readonly models = signal<PublishedModel[] | null>(null);
+  protected readonly names = signal(new ClassNameList());
   protected readonly packages = signal<DevicePackage[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
@@ -101,7 +104,12 @@ export class PackagesPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [models, packages] = await Promise.all([this.api.models(), this.api.packages()]);
+      const [models, packages, names] = await Promise.all([
+        this.api.models(),
+        this.api.packages(),
+        this.classNames.load(),
+      ]);
+      this.names.set(names);
       this.models.set(models);
       this.show(packages);
     } catch (e) {
@@ -135,7 +143,7 @@ export class PackagesPage implements OnInit {
   }
 
   private fileName(p: DevicePackage): string {
-    const slug = [...p.modelName.toLocaleLowerCase()]
+    const slug = [...this.names().ofModel(p.modelName).toLocaleLowerCase()]
       .map((ch) => TRANSLIT[ch] ?? ch)
       .join('')
       .replace(/[^a-z0-9]+/g, '-')
@@ -165,6 +173,10 @@ export class PackagesPage implements OnInit {
   }
 
   private async run(id: string, action: () => Promise<void>): Promise<void> {
+    // The buttons keep the keyboard focus while they are switched off, so they still get clicks.
+    if (this.busy() !== null) {
+      return;
+    }
     this.busy.set(id);
     this.error.set(null);
     try {

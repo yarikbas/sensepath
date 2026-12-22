@@ -11,6 +11,7 @@ import {
 } from '../../core/admin/admin.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Role } from '../../core/auth/auth.models';
+import { Confirm } from '../../core/ui/confirm';
 import { isNetworkError } from '../form-utils';
 
 /** Users and their roles: support can look, an admin can change roles and block people (`/admin/users`). */
@@ -23,6 +24,7 @@ import { isNetworkError } from '../form-utils';
 export class AdminUsersPage implements OnInit {
   private readonly api = inject(AdminApi);
   private readonly auth = inject(AuthService);
+  private readonly confirm = inject(Confirm);
 
   protected readonly rolesOffered = rolesOffered;
   protected readonly canEdit = this.auth.hasAnyRole(['admin']);
@@ -82,6 +84,17 @@ export class AdminUsersPage implements OnInit {
   }
 
   protected async setBlocked(user: AdminUser, blocked: boolean): Promise<void> {
+    const sure =
+      !blocked ||
+      (await this.confirm.ask({
+        title: 'admin.confirmBlock',
+        text: 'admin.confirmBlockText',
+        action: 'admin.block',
+        params: { name: user.displayName },
+      }));
+    if (!sure) {
+      return;
+    }
     this.error.set(null);
     this.message.set(null);
     try {

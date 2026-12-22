@@ -52,6 +52,9 @@ public sealed class Dataset
     /// <summary>Why the admin sent the dataset back to labeling; cleared on approval.</summary>
     public string? ReviewNote { get; private set; }
 
+    /// <summary>An admin sent the dataset back, and the owner has not submitted it again yet.</summary>
+    public bool IsReturned => Status == DatasetStatus.Labeling && ReviewNote is not null;
+
     public IReadOnlyList<Guid> ClassIds => [.. _classes.Select(c => c.ClassId)];
 
     public static Dataset Create(Guid ownerId, string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now, DatasetKind kind = DatasetKind.Training)

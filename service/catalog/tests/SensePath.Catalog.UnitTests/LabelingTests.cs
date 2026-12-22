@@ -63,7 +63,9 @@ public sealed class LabelingTests
 
         dataset.Status.ShouldBe(DatasetStatus.Labeling);
         dataset.ReviewNote.ShouldBe("Рамки надто широкі");
+        dataset.IsReturned.ShouldBeTrue();
         dataset.SubmitForReview(Now);
+        dataset.IsReturned.ShouldBeFalse();
         dataset.Approve(Now);
         dataset.ReviewNote.ShouldBeNull();
     }

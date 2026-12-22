@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AdminUsersPage } from './admin-users.page';
 import { AdminApi } from '../../core/admin/admin-api';
 import { AuthService } from '../../core/auth/auth.service';
+import { Confirm } from '../../core/ui/confirm';
 import { USERS } from '../../../testing/admin';
 import { translocoTesting } from '../../../testing/i18n';
 
@@ -10,8 +11,11 @@ describe('AdminUsersPage', () => {
   const api = { users: vi.fn(), setRoles: vi.fn(), setBlocked: vi.fn() };
   const auth = { hasAnyRole: vi.fn(), user: () => ({ id: 'u2' }) };
 
+  const confirm = { ask: vi.fn() };
+
   async function setup(admin = true, page = USERS) {
     Object.values(api).forEach((f) => f.mockReset());
+    confirm.ask.mockReset().mockResolvedValue(true);
     auth.hasAnyRole.mockReturnValue(admin);
     api.users.mockResolvedValue(page);
     await TestBed.configureTestingModule({
@@ -19,6 +23,7 @@ describe('AdminUsersPage', () => {
       providers: [
         { provide: AdminApi, useValue: api },
         { provide: AuthService, useValue: auth },
+        { provide: Confirm, useValue: confirm },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(AdminUsersPage);
@@ -111,8 +116,18 @@ describe('AdminUsersPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(api.setBlocked).toHaveBeenLastCalledWith('u1', false);
+    // Taking the block back needs no question.
+    expect(confirm.ask).toHaveBeenCalledTimes(1);
     expect(row.textContent).not.toContain('Заблоковано');
     expect(el.querySelector('[role=status]')?.textContent).toContain('Олена: доступ відновлено');
+  });
+
+  it('blocks nobody when the admin says no', async () => {
+    const { fixture, el } = await setup();
+    confirm.ask.mockResolvedValue(false);
+    el.querySelector<HTMLButtonElement>('button.block')!.click();
+    await fixture.whenStable();
+    expect(api.setBlocked).not.toHaveBeenCalled();
   });
 
   it('does not offer to block the own account', async () => {

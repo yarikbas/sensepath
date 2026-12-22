@@ -6,6 +6,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
 import { MAX_TEXT, SupportTicket } from '../../core/support/support.models';
+import { News } from '../../core/news/news.service';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
 /** One support conversation: messages, a reply and closing (`/support/:id`). */
@@ -17,6 +19,8 @@ import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 })
 export class TicketPage implements OnInit {
   private readonly api = inject(SupportApi);
+  private readonly news = inject(News);
+  private readonly focus = injectFocusAfterRender();
 
   readonly id = input.required<string>();
 
@@ -56,14 +60,23 @@ export class TicketPage implements OnInit {
   }
 
   protected async close(): Promise<void> {
-    await this.run(() => this.api.close(this.id()));
+    if (await this.run(() => this.api.close(this.id()))) {
+      this.focus('.status');
+    }
   }
 
   private async run(call: () => Promise<SupportTicket>): Promise<boolean> {
+    if (this.busy()) {
+      return false;
+    }
     this.error.set(null);
     this.busy.set(true);
     try {
-      this.ticket.set(await call());
+      const ticket = await call();
+      this.ticket.set(ticket);
+      if (this.isOwner()) {
+        this.news.read(ticket.id, ticket.updatedAt);
+      }
       return true;
     } catch (e) {
       this.error.set(supportErrorKey(e));

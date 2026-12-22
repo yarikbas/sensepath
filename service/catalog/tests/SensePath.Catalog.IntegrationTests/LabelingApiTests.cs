@@ -319,6 +319,8 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         var dataset = (await s.Owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{s.DatasetId}", Ct))!;
         dataset.Status.ShouldBe("Labeling");
         dataset.ReviewNote.ShouldBe("Рамка не охоплює ключі");
+        var listed = (await s.Owner.GetFromJsonAsync<DatasetPage>("/datasets?status=Labeling", Ct))!;
+        listed.Items.Single(d => d.Id == s.DatasetId).Returned.ShouldBeTrue();
     }
 
     [Fact]
