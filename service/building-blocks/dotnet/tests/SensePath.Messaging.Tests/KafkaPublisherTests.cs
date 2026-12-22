@@ -33,4 +33,13 @@ public sealed class KafkaPublisherTests(Containers containers)
         Encoding.UTF8.GetString(result.Message.Headers.GetLastBytes("event-type")).ShouldBe("x.v1.Y");
         Encoding.UTF8.GetString(result.Message.Headers.GetLastBytes("traceparent")).ShouldBe("00-abc-def-01");
     }
+
+    [Fact]
+    public async Task Message_kafka_will_never_take_is_told_apart_from_an_outage()
+    {
+        using var publisher = new KafkaMessagePublisher(Options.Create(new KafkaOptions { BootstrapServers = containers.Kafka.GetBootstrapAddress() }));
+        var tooLarge = new OutgoingMessage($"test-{Guid.NewGuid():N}", "user-1", new byte[2_000_000], new Dictionary<string, string>());
+
+        await Should.ThrowAsync<MessageRefusedException>(() => publisher.PublishAsync(tooLarge, Ct));
+    }
 }

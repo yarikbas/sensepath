@@ -71,6 +71,8 @@ public sealed class RecordingPublisher : IMessagePublisher
 
     public Func<OutgoingMessage, bool> FailWhen { get; set; } = _ => false;
 
+    public Func<OutgoingMessage, bool> RefuseWhen { get; set; } = _ => false;
+
     public TimeSpan Delay { get; set; }
 
     public async Task PublishAsync(OutgoingMessage message, CancellationToken cancellationToken)
@@ -83,6 +85,11 @@ public sealed class RecordingPublisher : IMessagePublisher
         if (FailWhen(message))
         {
             throw new InvalidOperationException("broker unavailable");
+        }
+
+        if (RefuseWhen(message))
+        {
+            throw new MessageRefusedException("too large");
         }
 
         Published.Enqueue(message);

@@ -4,7 +4,7 @@ namespace SensePath.Messaging;
 
 public static class OutboxModel
 {
-    /// <summary>Adds the <c>outbox_messages</c> table to a service's own database.</summary>
+    /// <summary>Adds the <c>outbox_messages</c> and <c>dead_letters</c> tables to a service's own database.</summary>
     public static ModelBuilder AddOutbox(this ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -19,6 +19,7 @@ public static class OutboxModel
             // The relay only reads unpublished rows, oldest first.
             message.HasIndex(m => m.OccurredAt).HasFilter("\"PublishedAt\" IS NULL");
         });
+        modelBuilder.AddDeadLetters();
         return modelBuilder;
     }
 }

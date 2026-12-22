@@ -4,7 +4,7 @@ namespace SensePath.Messaging;
 
 public static class InboxModel
 {
-    /// <summary>Adds the <c>inbox_messages</c> table to a service's own database.</summary>
+    /// <summary>Adds the <c>inbox_messages</c> and <c>dead_letters</c> tables to a service's own database.</summary>
     public static ModelBuilder AddInbox(this ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -16,6 +16,7 @@ public static class InboxModel
             message.Property(m => m.EventId).HasMaxLength(100);
             message.Property(m => m.EventType).HasMaxLength(200).IsRequired();
         });
+        modelBuilder.AddDeadLetters();
         return modelBuilder;
     }
 }

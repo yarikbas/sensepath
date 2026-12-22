@@ -40,10 +40,17 @@ public sealed class KafkaMessagePublisher : IMessagePublisher, IDisposable
             headers.Add(name, Encoding.UTF8.GetBytes(value));
         }
 
-        await _producer.ProduceAsync(
-            message.Topic,
-            new Message<string, byte[]> { Key = message.Key, Value = message.Value, Headers = headers },
-            cancellationToken);
+        try
+        {
+            await _producer.ProduceAsync(
+                message.Topic,
+                new Message<string, byte[]> { Key = message.Key, Value = message.Value, Headers = headers },
+                cancellationToken);
+        }
+        catch (ProduceException<string, byte[]> e) when (e.Error.Code is ErrorCode.MsgSizeTooLarge or ErrorCode.RecordListTooLarge or ErrorCode.InvalidMsg or ErrorCode.InvalidRecord)
+        {
+            throw new MessageRefusedException(e.Error.Reason, e);
+        }
     }
 
     public void Dispose()
