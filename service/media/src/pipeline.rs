@@ -16,6 +16,7 @@ use std::time::SystemTime;
 use bytes::Bytes;
 use sensepath_contracts::catalog::v1::ImageUploaded;
 use sensepath_contracts::media::v1::{ImageProcessed, ImageRejected, RejectionReason};
+use tracing::error;
 
 use crate::faces::{DetectError, FaceDetector};
 use crate::photo::{Limits, Photo, Rejection};
@@ -49,14 +50,29 @@ pub enum Outcome {
     Gone,
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum ProcessError {
-    #[error(transparent)]
-    Storage(#[from] StorageError),
-    #[error(transparent)]
-    Faces(#[from] DetectError),
-    #[error("encoding the clean copy failed: {0}")]
-    Encode(String),
+/// Why a file is not kept. Both are final: the same file would end the same way again.
+enum Unusable {
+    Rejected(Rejection),
+    /// The cleaning itself failed (no face check, no encoded copy, a bug this photo found).
+    Failed(String),
+}
+
+impl From<Rejection> for Unusable {
+    fn from(rejection: Rejection) -> Self {
+        Self::Rejected(rejection)
+    }
+}
+
+impl From<DetectError> for Unusable {
+    fn from(error: DetectError) -> Self {
+        Self::Failed(error.to_string())
+    }
+}
+
+impl From<image::ImageError> for Unusable {
+    fn from(error: image::ImageError) -> Self {
+        Self::Failed(format!("encoding the clean copy failed: {error}"))
+    }
 }
 
 pub fn clean_key(upload_key: &str) -> String {
@@ -89,7 +105,8 @@ impl<S: BlobStore, D: FaceDetector> Processor<S, D> {
         }
     }
 
-    pub async fn process(&self, event: &ImageUploaded) -> Result<Outcome, ProcessError> {
+    /// An error means the storage is down: try again later.
+    pub async fn process(&self, event: &ImageUploaded) -> Result<Outcome, StorageError> {
         let upload = &event.object_key;
         let source = match self.store.get(upload).await? {
             Some(bytes) => bytes,
@@ -104,11 +121,19 @@ impl<S: BlobStore, D: FaceDetector> Processor<S, D> {
         let (faces, limits) = (self.faces.clone(), self.limits);
         let cleaned = tokio::task::spawn_blocking(move || clean(&source, &limits, faces.as_ref()))
             .await
-            .map_err(|e| ProcessError::Encode(e.to_string()))??;
+            .unwrap_or_else(|panicked| Err(Unusable::Failed(panicked.to_string())));
 
         let cleaned = match cleaned {
             Ok(c) => c,
-            Err(rejection) => return Ok(Outcome::Rejected(self.rejected(event, rejection))),
+            Err(Unusable::Rejected(rejection)) => {
+                return Ok(Outcome::Rejected(self.rejected(event, rejection)));
+            }
+            Err(Unusable::Failed(reason)) => {
+                error!(image_id = %event.image_id, %reason, "photo could not be cleaned; rejecting it");
+                return Ok(Outcome::Rejected(
+                    self.rejected(event, Rejection::Unreadable),
+                ));
+            }
         };
 
         let content_type = cleaned.photo.content_type();
@@ -162,28 +187,18 @@ impl<S: BlobStore, D: FaceDetector> Processor<S, D> {
     }
 }
 
-/// Outer error: try again later. Inner error: the file will never be a usable photo.
-fn clean(
-    source: &[u8],
-    limits: &Limits,
-    faces: &dyn FaceDetector,
-) -> Result<Result<Cleaned, Rejection>, ProcessError> {
-    let mut photo = match Photo::decode(source, limits) {
-        Ok(p) => p,
-        Err(rejection) => return Ok(Err(rejection)),
-    };
+fn clean(source: &[u8], limits: &Limits, faces: &dyn FaceDetector) -> Result<Cleaned, Unusable> {
+    let mut photo = Photo::decode(source, limits)?;
     let found = faces.detect(photo.image())?;
     photo.obscure(&found);
-    let encode =
-        |r: image::ImageResult<Vec<u8>>| r.map_err(|e| ProcessError::Encode(e.to_string()));
-    let file = encode(photo.encode())?;
-    let thumbnail = encode(photo.thumbnail(THUMBNAIL_SIDE))?;
-    Ok(Ok(Cleaned {
+    let file = photo.encode()?;
+    let thumbnail = photo.thumbnail(THUMBNAIL_SIDE)?;
+    Ok(Cleaned {
         photo,
         file,
         thumbnail,
         faces: found.len(),
-    }))
+    })
 }
 
 fn now() -> prost_types::Timestamp {
