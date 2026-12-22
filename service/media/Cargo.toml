@@ -2,7 +2,7 @@
 name = "sensepath-media"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Cleans uploaded photos: upright rotation, no metadata, blurred faces, thumbnail, perceptual hash."
 publish = false
 
