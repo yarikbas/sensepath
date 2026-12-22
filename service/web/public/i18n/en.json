@@ -382,7 +382,7 @@
     "recall": "Recall",
     "format": "Format",
     "blob": "ONNX and OAK .blob",
-    "onnxOnly": "ONNX only (the device compiles it)",
+    "onnxOnly": "ONNX only (for a webcam, not for OAK-D)",
     "state": "State",
     "published": "Published",
     "notPublished": "Not published",
@@ -601,7 +601,7 @@
     "downloadNamed": "Download zip of package {{name}}, version {{version}}",
     "none": "No packages yet.",
     "starter": "Ready-made SensePath model · v{{version}}",
-    "starterHint": "Trained on the ready-made dataset of household things. You can put it on a device right away, with the default settings or your own."
+    "starterHint": "Trained on the ready-made dataset of household objects. You can build a package with it right away, with the default settings or your own."
   },
   "packageStatus": {
     "Requested": "Building",
