@@ -68,3 +68,12 @@ message PersonalItemRemoved {
   string owner_id = 2;
   google.protobuf.Timestamp removed_at = 3;
 }
+
+// Topic: catalog.dataset-events
+// The owner deleted a dataset (or a personal item) for good. Whoever copied something from it or made
+// something of it (a model, a package with photos inside) deletes that too.
+message DatasetDeleted {
+  string dataset_id = 1;
+  string owner_id = 2;
+  google.protobuf.Timestamp deleted_at = 3;
+}
