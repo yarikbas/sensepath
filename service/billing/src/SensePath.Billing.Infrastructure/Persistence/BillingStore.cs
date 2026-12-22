@@ -70,6 +70,15 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
 
     public void Add(Contribution contribution) => db.Contributions.Add(contribution);
 
+    public async Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.Accounts.Where(a => a.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Contributions.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Payments
+            .Where(p => p.PayerId == userId && (p.Status == PaymentStatus.Pending || p.Status == PaymentStatus.Failed))
+            .ExecuteDeleteAsync(cancellationToken);
+    }
+
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         await db.SaveChangesAsync(cancellationToken);

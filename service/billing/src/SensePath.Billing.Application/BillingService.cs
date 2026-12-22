@@ -27,6 +27,16 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         await store.SaveAsync(ct);
     }
 
+    /// <summary>
+    /// The account with its email, the discount and unfinished checkouts go. Paid money stays in the books: an amount
+    /// and a date with an id that belongs to nobody any more.
+    /// </summary>
+    public async Task UserDeletedAsync(Guid userId, CancellationToken ct)
+    {
+        await store.LockAccountsAsync([userId], ct);
+        await store.DeleteUserAsync(userId, ct);
+    }
+
     public async Task<CheckoutResult> SubscribeAsync(Caller caller, int months, bool useCredits, string? beneficiaryEmail, CancellationToken ct)
     {
         var prices = await store.SettingsAsync(ct);

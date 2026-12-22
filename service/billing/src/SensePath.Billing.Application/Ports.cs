@@ -42,6 +42,9 @@ public interface IBillingStore
 
     void Add(Contribution contribution);
 
+    /// <summary>Deletes the account, the contributions and the payments without money of the user.</summary>
+    Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+
     Task SaveAsync(CancellationToken cancellationToken);
 
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
