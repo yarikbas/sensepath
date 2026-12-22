@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using SensePath.Identity.Api.Endpoints;
 using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Infrastructure.Users;
@@ -40,6 +41,24 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
 
             await Task.Delay(100);
         }
+    }
+
+    /// <summary>An empty database owned by the role "identity", as in the cluster; the tests' own role has another name.</summary>
+    public async Task<string> CreateDatabaseLikeInTheClusterAsync(CancellationToken cancellationToken)
+    {
+        var name = "identity_" + Guid.NewGuid().ToString("N");
+        await using var source = NpgsqlDataSource.Create(_postgres.GetConnectionString());
+        await using (var role = source.CreateCommand("CREATE ROLE identity LOGIN PASSWORD 'identity'"))
+        {
+            await role.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var database = source.CreateCommand($"CREATE DATABASE {name} OWNER identity"))
+        {
+            await database.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Username = "identity", Password = "identity", Database = name }.ConnectionString;
     }
 
     public override async ValueTask DisposeAsync()
