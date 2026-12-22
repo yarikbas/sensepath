@@ -61,10 +61,11 @@ internal static class GatewaySetup
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             // Nobody may take the whole service: per person, or per client IP before sign-in, so people
-            // who share one address (a classroom, a mobile network) do not share a limit.
+            // who share one address (a classroom, a mobile network) do not share a limit. A training computer that
+            // downloads thousands of photos has its own limit, or the people at its address could not sign in; it waits and goes on.
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    context.User.FindFirst("sub") is { } person ? $"user:{person.Value}" : $"ip:{ClientAddress(context)}",
+                    GeneralLimitKey(context),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = generalPermitLimit, Window = generalWindow, QueueLimit = 0 }));
             // Brute-force protection for login/registration: per client IP.
             options.AddPolicy(AuthRateLimitPolicy, context =>
@@ -73,6 +74,11 @@ internal static class GatewaySetup
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = window, QueueLimit = 0 }));
         });
     }
+
+    private static string GeneralLimitKey(HttpContext context) =>
+        context.User.FindFirst("sub") is { } person ? $"user:{person.Value}"
+        : context.Request.Path.StartsWithSegments("/api/training/computer") ? $"computer:{ClientAddress(context)}"
+        : $"ip:{ClientAddress(context)}";
 
     private static string ClientAddress(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 

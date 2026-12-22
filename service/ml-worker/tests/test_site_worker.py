@@ -24,7 +24,8 @@ class FakeSite:
         self.files: dict[str, bytes] = {}
         self.active = True
         self.asked_state = threading.Event()
-        self.broken = 0  # how many requests answer 503 first
+        self.broken = 0  # how many requests are answered with an error first
+        self.error = 503
         site = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -53,7 +54,7 @@ class FakeSite:
             return 401, b""
         if self.broken > 0:
             self.broken -= 1
-            return 503, b""
+            return self.error, b""
         match method, path:
             case "POST", "/jobs/next":
                 return (200, json.dumps(self.job).encode()) if self.job else (204, b"")
@@ -122,7 +123,9 @@ def test_a_failed_training_tells_the_reason(site, tmp_path):
     assert site.reports == [("failed", {"reason": "RuntimeError: no memory"})]
 
 
-def test_a_short_outage_does_not_ruin_the_training(site, tmp_path):
+@pytest.mark.parametrize("error", [503, 429])
+def test_a_short_outage_or_a_request_limit_does_not_ruin_the_training(site, tmp_path, error):
+    site.error = error
     site.broken = 3
 
     assert worker(site, tmp_path).run_once() == "succeeded"

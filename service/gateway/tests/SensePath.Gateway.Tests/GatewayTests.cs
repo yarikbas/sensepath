@@ -295,6 +295,20 @@ public sealed class GeneralRateLimitTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_training_computer_that_downloads_photos_leaves_the_people_at_its_address_their_own_limit()
+    {
+        var client = _factory.CreateClient();
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 4; i++)
+        {
+            statuses.Add((await client.GetAsync("/api/training/computer/jobs/1/photo", Ct)).StatusCode);
+        }
+
+        statuses[^1].ShouldBe(HttpStatusCode.TooManyRequests);
+        (await client.PostAsJsonAsync("/api/identity/auth/refresh", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Health_checks_are_never_limited()
     {
         var client = _factory.CreateClient();
