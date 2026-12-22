@@ -18,7 +18,7 @@ public sealed class AdminStatsTests(BillingApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
-        counters.Keys.ShouldBe(["accounts", "paying", "onTrial", "devicesSold", "revenueCents", "creditsEarnedCents"], ignoreOrder: true);
+        counters.Keys.ShouldBe(["accounts", "paying", "onTrial", "devicesSold", "revenueCents", "refundedCents", "creditsEarnedCents"], ignoreOrder: true);
         stats.Daily["revenueCents"].Count.ShouldBe(StatsResponse.Days);
         stats.Daily["revenueCents"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
 

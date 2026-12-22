@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Extensions.Options;
 using SensePath.Billing.Application;
 using SensePath.Billing.Domain;
@@ -18,7 +17,7 @@ internal sealed class FakePaymentProvider(IOptions<PaymentOptions> options) : IP
         new Dictionary<string, string>
         {
             ["order_id"] = payment.Id.ToString(),
-            ["amount"] = (payment.AmountCents / 100m).ToString("0.00", CultureInfo.InvariantCulture),
+            ["amount"] = Money.Write(payment.AmountCents),
             ["currency"] = payment.Currency,
             ["description"] = description,
         });
@@ -32,9 +31,14 @@ internal sealed class FakePaymentProvider(IOptions<PaymentOptions> options) : IP
 
         return status switch
         {
-            "success" => new PaymentNotice(id, true, null),
-            "failure" => new PaymentNotice(id, false, "declined in the test payment page"),
+            "success" => new PaymentNotice(id, PaymentResult.Succeeded, null, Charged(form)),
+            "failure" => new PaymentNotice(id, PaymentResult.Failed, "declined in the test payment page", null),
+            "reversed" => new PaymentNotice(id, PaymentResult.Refunded, null, null),
             _ => null,
         };
     }
+
+    /// <summary>The test page does not send the amount back; tests of the amount check do.</summary>
+    private static Charge? Charged(IReadOnlyDictionary<string, string> form) =>
+        form.TryGetValue("amount", out var amount) ? Money.Read(amount, form.GetValueOrDefault("currency")) : null;
 }

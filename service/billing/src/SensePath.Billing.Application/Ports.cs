@@ -11,13 +11,25 @@ public interface IBillingStore
     /// <summary>The settings row, created with the defaults on first use.</summary>
     Task<BillingSettings> SettingsAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whoever changes money first locks the accounts it belongs to, until <see cref="SaveAsync"/>. A second request
+    /// or a payment notice waits its turn and then reads the new balance. Call it before reading the accounts or payments.
+    /// </summary>
+    Task LockAccountsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+
     Task<Account?> FindAccountAsync(Guid userId, CancellationToken cancellationToken);
 
-    Task<Account?> FindAccountByEmailAsync(string email, CancellationToken cancellationToken);
+    Task<Guid?> FindUserIdByEmailAsync(string email, CancellationToken cancellationToken);
 
     void Add(Account account);
 
+    /// <summary>Who pays and for whom (never changes, so it is safe to read before the lock); null when there is no such payment.</summary>
+    Task<(Guid PayerId, Guid BeneficiaryId)?> FindPartiesAsync(Guid paymentId, CancellationToken cancellationToken);
+
     Task<Payment?> FindPaymentAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The payer's checkouts started before <paramref name="startedBefore"/> that still have no result.</summary>
+    Task<IReadOnlyList<Payment>> UnpaidAsync(Guid payerId, DateTimeOffset startedBefore, CancellationToken cancellationToken);
 
     /// <summary>Payments the user made or that were made for them, newest first.</summary>
     Task<IReadOnlyList<Payment>> PaymentsAsync(Guid userId, CancellationToken cancellationToken);
@@ -39,8 +51,19 @@ public interface IBillingStore
 /// <summary>Where the browser goes to pay: a form posted to the provider's page.</summary>
 public sealed record CheckoutForm(string Url, IReadOnlyDictionary<string, string> Fields);
 
-/// <summary>What the provider told us about a payment. <c>Succeeded</c> is null while it is still processing.</summary>
-public sealed record PaymentNotice(Guid PaymentId, bool? Succeeded, string? Reason);
+public enum PaymentResult
+{
+    Processing,
+    Succeeded,
+    Failed,
+    Refunded,
+}
+
+/// <summary>What the payer was really charged.</summary>
+public sealed record Charge(long Cents, string Currency);
+
+/// <summary>What the provider told us about a payment. <c>Charged</c> is null only when the provider does not report it.</summary>
+public sealed record PaymentNotice(Guid PaymentId, PaymentResult Result, string? Reason, Charge? Charged);
 
 /// <summary>A payment provider (LiqPay sandbox, or a fake one for local runs and tests).</summary>
 public interface IPaymentProvider

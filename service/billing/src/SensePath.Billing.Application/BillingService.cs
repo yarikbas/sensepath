@@ -12,7 +12,9 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
     public async Task<AccountView> AccountAsync(Caller caller, CancellationToken ct)
     {
         var prices = await store.SettingsAsync(ct);
+        await store.LockAccountsAsync([caller.UserId], ct);
         var account = await AccountOfAsync(caller.UserId, string.Empty, prices, ct);
+        await CloseAbandonedAsync(account, ct);
         await store.SaveAsync(ct);
         return new AccountView(account, account.StatusAt(clock.GetUtcNow()), prices);
     }
@@ -28,13 +30,17 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
     public async Task<CheckoutResult> SubscribeAsync(Caller caller, int months, bool useCredits, string? beneficiaryEmail, CancellationToken ct)
     {
         var prices = await store.SettingsAsync(ct);
-        var payer = await AccountOfAsync(caller.UserId, string.Empty, prices, ct);
-        var beneficiary = payer;
+        var beneficiaryId = caller.UserId;
         if (!string.IsNullOrWhiteSpace(beneficiaryEmail))
         {
-            beneficiary = await store.FindAccountByEmailAsync(beneficiaryEmail.Trim().ToLowerInvariant(), ct)
+            beneficiaryId = await store.FindUserIdByEmailAsync(beneficiaryEmail.Trim().ToLowerInvariant(), ct)
                 ?? throw new DomainException("BeneficiaryNotFound", "No SensePath user has this email.");
         }
+
+        await store.LockAccountsAsync([caller.UserId, beneficiaryId], ct);
+        var payer = await AccountOfAsync(caller.UserId, string.Empty, prices, ct);
+        var beneficiary = beneficiaryId == caller.UserId ? payer : await AccountOfAsync(beneficiaryId, string.Empty, prices, ct);
+        await CloseAbandonedAsync(payer, ct);
 
         var credits = useCredits ? payer.TakeCredits(Payment.MaxCredits(Math.Clamp(months, 0, Payment.MaxMonths), prices)) : 0;
         Payment payment;
@@ -62,34 +68,49 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
     public async Task<bool> NoticeAsync(IReadOnlyDictionary<string, string> form, CancellationToken ct)
     {
         var notice = provider.Read(form);
-        if (notice?.Succeeded is not { } succeeded)
+        if (notice is null || notice.Result == PaymentResult.Processing)
         {
             return notice is not null;
         }
 
-        var payment = await store.FindPaymentAsync(notice.PaymentId, ct);
-        if (payment is null)
+        if (await store.FindPartiesAsync(notice.PaymentId, ct) is not { } parties)
         {
             return false;
         }
 
-        if (succeeded)
+        await store.LockAccountsAsync([parties.PayerId, parties.BeneficiaryId], ct);
+        var payment = await store.FindPaymentAsync(notice.PaymentId, ct) ?? throw new NotFoundException("Payment not found.");
+        if (notice.Result == PaymentResult.Refunded)
+        {
+            payment.Refund(clock.GetUtcNow());
+        }
+        else if (notice.Result == PaymentResult.Failed)
+        {
+            await FailedAsync(payment, notice.Reason ?? "declined", ct);
+        }
+        else if (notice.Charged is { } charged && charged != new Charge(payment.AmountCents, payment.Currency))
+        {
+            await FailedAsync(payment, $"charged {charged.Cents} cents {charged.Currency} instead of {payment.AmountCents} {payment.Currency}", ct);
+        }
+        else
         {
             await SucceededAsync(payment, ct);
-        }
-        else if (payment.Fail(notice.Reason ?? "declined", clock.GetUtcNow()))
-        {
-            (await store.FindAccountAsync(payment.PayerId, ct))?.ReturnCredits(payment.CreditCents);
         }
 
         await store.SaveAsync(ct);
         return true;
     }
 
-    /// <summary>catalog.dataset-events DatasetReady: the uploader and the reviewer earn 1 cent per unit, once per dataset.</summary>
+    /// <summary>catalog.dataset-events DatasetReady: the uploader and the reviewer, two different people, earn 1 cent per unit, once per dataset.</summary>
     public async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid? reviewerId, int verifiedBoxes, DateTimeOffset at, CancellationToken ct)
     {
+        if (reviewerId == ownerId)
+        {
+            return; // nobody checked the labels but their author
+        }
+
         var prices = await store.SettingsAsync(ct);
+        await store.LockAccountsAsync(reviewerId is { } r ? [ownerId, r] : [ownerId], ct);
         await EarnAsync(datasetId, ownerId, ContributionKind.LabeledPhotos, labeledPhotos, at, prices, ct);
         if (reviewerId is { } reviewer)
         {
@@ -161,15 +182,39 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
 
     private async Task SucceededAsync(Payment payment, CancellationToken ct)
     {
+        var discountWasReturned = payment.Status == PaymentStatus.Failed;
         if (!payment.Succeed(clock.GetUtcNow()))
         {
             return;
+        }
+
+        if (discountWasReturned)
+        {
+            // If it is spent already, the person keeps it: they paid, so the subscription must not be refused.
+            (await store.FindAccountAsync(payment.PayerId, ct))?.TakeCredits(payment.CreditCents);
         }
 
         var beneficiary = await store.FindAccountAsync(payment.BeneficiaryId, ct);
         if (beneficiary is not null)
         {
             Apply(payment, beneficiary);
+        }
+    }
+
+    private async Task FailedAsync(Payment payment, string reason, CancellationToken ct)
+    {
+        if (payment.Fail(reason, clock.GetUtcNow()))
+        {
+            (await store.FindAccountAsync(payment.PayerId, ct))?.ReturnCredits(payment.CreditCents);
+        }
+    }
+
+    /// <summary>Closes checkouts nobody paid for a day, so their discount can be used again. The payer's account must be locked.</summary>
+    private async Task CloseAbandonedAsync(Account payer, CancellationToken ct)
+    {
+        foreach (var payment in await store.UnpaidAsync(payer.UserId, clock.GetUtcNow() - Payment.PayWithin, ct))
+        {
+            await FailedAsync(payment, "not paid within a day", ct);
         }
     }
 

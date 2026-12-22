@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using SensePath.Billing.Application;
 using SensePath.Billing.Domain;
 
@@ -7,6 +8,8 @@ namespace SensePath.Billing.Infrastructure.Persistence;
 internal sealed class BillingStore(BillingDb db) : IBillingStore
 {
     private const int MaxRows = 200;
+
+    private IDbContextTransaction? _ownTransaction;
 
     public async Task<BillingSettings> SettingsAsync(CancellationToken cancellationToken)
     {
@@ -20,16 +23,38 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
         return settings;
     }
 
+    public async Task LockAccountsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        // The inbox already runs event handlers in its own transaction; only web requests start one here.
+        if (db.Database.CurrentTransaction is null)
+        {
+            _ownTransaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        }
+
+        // Always in the same order, so two people who pay for each other never wait for each other forever.
+        var ids = userIds.Distinct().ToArray();
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM accounts WHERE "UserId" = ANY({ids}) ORDER BY "UserId" FOR UPDATE""", cancellationToken);
+    }
+
     public Task<Account?> FindAccountAsync(Guid userId, CancellationToken cancellationToken) =>
         db.Accounts.SingleOrDefaultAsync(a => a.UserId == userId, cancellationToken);
 
-    public Task<Account?> FindAccountByEmailAsync(string email, CancellationToken cancellationToken) =>
-        db.Accounts.FirstOrDefaultAsync(a => a.Email == email, cancellationToken);
+    public Task<Guid?> FindUserIdByEmailAsync(string email, CancellationToken cancellationToken) =>
+        db.Accounts.Where(a => a.Email == email).Select(a => (Guid?)a.UserId).FirstOrDefaultAsync(cancellationToken);
 
     public void Add(Account account) => db.Accounts.Add(account);
 
+    public async Task<(Guid PayerId, Guid BeneficiaryId)?> FindPartiesAsync(Guid paymentId, CancellationToken cancellationToken)
+    {
+        var parties = await db.Payments.Where(p => p.Id == paymentId).Select(p => new { p.PayerId, p.BeneficiaryId }).SingleOrDefaultAsync(cancellationToken);
+        return parties is null ? null : (parties.PayerId, parties.BeneficiaryId);
+    }
+
     public Task<Payment?> FindPaymentAsync(Guid id, CancellationToken cancellationToken) =>
         db.Payments.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Payment>> UnpaidAsync(Guid payerId, DateTimeOffset startedBefore, CancellationToken cancellationToken) =>
+        await db.Payments.Where(p => p.PayerId == payerId && p.CreatedAt < startedBefore && p.Status == PaymentStatus.Pending).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Payment>> PaymentsAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.Payments.Where(p => p.PayerId == userId || p.BeneficiaryId == userId)
@@ -45,7 +70,16 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
 
     public void Add(Contribution contribution) => db.Contributions.Add(contribution);
 
-    public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+    public async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        await db.SaveChangesAsync(cancellationToken);
+        if (_ownTransaction is not null)
+        {
+            await _ownTransaction.CommitAsync(cancellationToken);
+            await _ownTransaction.DisposeAsync();
+            _ownTransaction = null;
+        }
+    }
 
     public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
     {
@@ -58,6 +92,7 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
             ["onTrial"] = await db.Accounts.CountAsync(a => a.TrialEndsAt > now && (a.PaidUntil == null || a.PaidUntil <= now), cancellationToken),
             ["devicesSold"] = await db.Accounts.CountAsync(a => a.OwnsDevice, cancellationToken),
             ["revenueCents"] = await paid.SumAsync(p => p.AmountCents, cancellationToken),
+            ["refundedCents"] = await db.Payments.Where(p => p.Status == PaymentStatus.Refunded).SumAsync(p => p.AmountCents, cancellationToken),
             ["creditsEarnedCents"] = await db.Contributions.SumAsync(c => c.CreditCents, cancellationToken),
         };
         var revenue = await paid.Where(p => p.CompletedAt >= since).Select(p => new { At = p.CompletedAt!.Value, p.AmountCents }).ToListAsync(cancellationToken);

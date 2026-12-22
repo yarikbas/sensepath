@@ -11,6 +11,7 @@ public enum PaymentStatus
     Pending,
     Succeeded,
     Failed,
+    Refunded,
 }
 
 /// <summary>
@@ -21,6 +22,9 @@ public sealed class Payment
 {
     public const int MaxMonths = 12;
     public const int MaxReasonLength = 300;
+
+    /// <summary>After this an unpaid checkout counts as abandoned and its discount goes back to the payer.</summary>
+    public static readonly TimeSpan PayWithin = TimeSpan.FromDays(1);
 
     private Payment()
     {
@@ -84,15 +88,19 @@ public sealed class Payment
         return New(payerId, payerId, PaymentKind.Device, 0, prices.DeviceCents, 0, prices.Currency, now);
     }
 
-    /// <summary>Returns false when the payment already has a result (providers resend callbacks).</summary>
+    /// <summary>
+    /// Returns false when the payment was already paid (providers resend callbacks). A failed or abandoned one may
+    /// still succeed: the person tries a second card on the same bank page.
+    /// </summary>
     public bool Succeed(DateTimeOffset now)
     {
-        if (Status != PaymentStatus.Pending)
+        if (Status is not (PaymentStatus.Pending or PaymentStatus.Failed))
         {
             return false;
         }
 
         Status = PaymentStatus.Succeeded;
+        FailureReason = null;
         CompletedAt = now;
         return true;
     }
@@ -106,6 +114,19 @@ public sealed class Payment
 
         Status = PaymentStatus.Failed;
         FailureReason = reason.Length > MaxReasonLength ? reason[..MaxReasonLength] : reason;
+        CompletedAt = now;
+        return true;
+    }
+
+    /// <summary>The bank gave the money back. What the payment bought stays; an admin sees the refund and decides.</summary>
+    public bool Refund(DateTimeOffset now)
+    {
+        if (Status != PaymentStatus.Succeeded)
+        {
+            return false;
+        }
+
+        Status = PaymentStatus.Refunded;
         CompletedAt = now;
         return true;
     }
