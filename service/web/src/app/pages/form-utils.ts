@@ -14,6 +14,16 @@ export function isNetworkError(error: unknown): boolean {
   return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500);
 }
 
+/** Message for failures that every section explains alike, or null. */
+export function commonErrorKey(error: unknown): string | null {
+  if (isNetworkError(error)) {
+    return 'common.networkError';
+  }
+  const code =
+    error instanceof HttpErrorResponse ? (error.error as { code?: unknown } | null)?.code : null;
+  return code === 'Conflict' ? 'common.conflict' : null;
+}
+
 /** Message for failures that say nothing about what the person typed, or null. */
 export function serviceErrorKey(error: unknown): string | null {
   if (error instanceof HttpErrorResponse && error.status === 429) {

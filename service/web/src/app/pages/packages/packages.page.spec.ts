@@ -98,4 +98,11 @@ describe('PackagesPage', () => {
     expect(el.querySelector('table.packages')!.textContent).toContain('Model file not found');
     expect(el.querySelector('button.download')).toBeNull();
   });
+
+  it('gives plain advice when there is no technical reason to show', async () => {
+    const { fixture, el } = await setup([{ ...PACKAGE, status: 'Failed', error: null }]);
+    fixture.destroy();
+
+    expect(el.querySelector('table.packages')!.textContent).toContain('Спробуйте зібрати ще раз.');
+  });
 });

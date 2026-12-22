@@ -90,6 +90,14 @@ describe('JobPage', () => {
     expect(el.querySelector('[role=alert]')!.textContent).toContain('CUDA out of memory');
   });
 
+  it('gives plain advice when there is no technical reason to show', async () => {
+    const { el } = await setup({ ...JOB, status: 'Failed', error: null });
+
+    const alert = el.querySelector('[role=alert]')!.textContent!;
+    expect(alert).toContain('Навчання не вдалося. Спробуйте ще раз.');
+    expect(alert).not.toContain('Причина');
+  });
+
   it('says to start the program when the job waits for the own computer', async () => {
     const waiting: TrainingJob = { ...JOB, status: 'Queued', worker: null, place: 'OwnComputer' };
     const { fixture, el } = await setup(waiting);

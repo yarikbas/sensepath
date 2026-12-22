@@ -66,8 +66,10 @@
               <td>
                 {{ 'packageStatus.' + p.status | transloco }}
                 · {{ p.readyAt ?? p.requestedAt | localDate }}
-                @if (p.error) {
-                  <br /><span class="error">{{ p.error }}</span>
+                @if (p.status === 'Failed') {
+                  <br /><span class="error">{{
+                    p.error ?? ('packages.failedHint' | transloco)
+                  }}</span>
                 }
               </td>
               <td>

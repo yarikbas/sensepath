@@ -35,7 +35,12 @@
   }
 
   @if (j.status === 'Failed') {
-    <p role="alert" class="error">{{ 'training.failed' | transloco: { error: j.error } }}</p>
+    <p role="alert" class="error">
+      {{ 'training.failed' | transloco }}
+      @if (j.error) {
+        {{ 'training.failedReason' | transloco: { error: j.error } }}
+      }
+    </p>
   }
 
   @if (j.metrics; as m) {
