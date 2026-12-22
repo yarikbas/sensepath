@@ -2,14 +2,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { commonErrorKey } from '../../pages/form-utils';
 
 /** Codes from the billing service's problem details (`code` extension) that have their own text. */
-const KNOWN = new Set(['BeneficiaryNotFound', 'InvalidMonths', 'TooManyCredits']);
+const KNOWN = new Set([
+  'BeneficiaryNotFound',
+  'InvalidMonths',
+  'TooManyCredits',
+  'PaymentProviderUnavailable',
+]);
 
 /** i18n key of the message to show for a failed billing call. */
 export function billingErrorKey(error: unknown): string {
-  const common = commonErrorKey(error);
-  if (common) {
-    return common;
-  }
   if (error instanceof HttpErrorResponse) {
     if (error.status === 429) {
       return 'billingErrors.TooManyAttempts';
@@ -19,7 +20,7 @@ export function billingErrorKey(error: unknown): string {
       return `billingErrors.${code}`;
     }
   }
-  return 'billingErrors.Unknown';
+  return commonErrorKey(error) ?? 'billingErrors.Unknown';
 }
 
 /** True when another service refused an action because the trial or subscription ended (HTTP 402). */

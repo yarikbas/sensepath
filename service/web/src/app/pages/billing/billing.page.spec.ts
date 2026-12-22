@@ -1,10 +1,11 @@
+import { DOCUMENT } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { BillingPage, OPEN_CHECKOUT } from './billing.page';
 import { BillingApi } from '../../core/billing/billing-api';
-import { formatMoney } from '../../core/billing/billing.models';
+import { Payment, PaymentStatus, Prices, formatMoney } from '../../core/billing/billing.models';
 import { ACCOUNT, PAYMENT } from '../../../testing/billing';
 import { translocoTesting } from '../../../testing/i18n';
 
@@ -17,11 +18,18 @@ describe('BillingPage', () => {
     contributions: vi.fn(),
     subscribe: vi.fn(),
     buyDevice: vi.fn(),
+    confirmPayment: vi.fn(),
   };
   const openCheckout = vi.fn();
 
-  async function setup(account = ACCOUNT, query: Record<string, string> = {}, payment = PAYMENT) {
+  async function setup(
+    account = ACCOUNT,
+    query: Record<string, string> = {},
+    payment = PAYMENT,
+    confirm: () => Promise<Payment> = () => Promise.reject(new Error('nothing to confirm')),
+  ) {
     Object.values(api).forEach((f) => f.mockReset());
+    api.confirmPayment.mockImplementation(confirm);
     openCheckout.mockReset();
     api.account.mockResolvedValue(account);
     api.payments.mockResolvedValue([payment]);
@@ -46,10 +54,10 @@ describe('BillingPage', () => {
         },
       ],
     }).compileComponents();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const fixture = TestBed.createComponent(BillingPage);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    return { fixture, el: fixture.nativeElement as HTMLElement };
+    await settle(fixture);
+    return { fixture, navigate, el: fixture.nativeElement as HTMLElement };
   }
 
   async function settle(fixture: { whenStable(): Promise<unknown>; detectChanges(): void }) {
@@ -158,5 +166,83 @@ describe('BillingPage', () => {
   it('reports the result after returning from the payment page', async () => {
     const { el } = await setup(ACCOUNT, { paid: 'failure' });
     expect(el.querySelector('[role="status"]')?.textContent).toContain('не пройшла');
+  });
+
+  it.each<[PaymentStatus, string]>([
+    ['succeeded', 'Оплата пройшла'],
+    ['failed', 'не пройшла'],
+    ['pending', 'ще обробляє'],
+  ])('asks for the result when the payer comes back: %s', async (status, text) => {
+    const { el, navigate } = await setup(ACCOUNT, { session_id: 'cs_test_1' }, PAYMENT, () =>
+      Promise.resolve({ ...PAYMENT, status }),
+    );
+
+    expect(api.confirmPayment).toHaveBeenCalledExactlyOnceWith('cs_test_1');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain(text);
+    expect(api.confirmPayment.mock.invocationCallOrder[0]).toBeLessThan(
+      api.account.mock.invocationCallOrder[0],
+    );
+    // While Stripe is still working, the address keeps the reference: reloading asks again.
+    expect(navigate.mock.calls).toEqual(
+      status === 'pending' ? [] : [[[], { queryParams: {}, replaceUrl: true }]],
+    );
+  });
+
+  it('keeps the address when the provider does not answer, so reloading asks again', async () => {
+    const { el, navigate } = await setup(ACCOUNT, { session_id: 'cs_test_1' }, PAYMENT, () =>
+      Promise.reject(
+        new HttpErrorResponse({ status: 503, error: { code: 'PaymentProviderUnavailable' } }),
+      ),
+    );
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Оновіть сторінку');
+    expect(el.querySelector('.status')?.textContent).toContain('Пробний період до');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says that nothing was charged when the payer turned back', async () => {
+    const { el } = await setup(ACCOUNT, { paid: 'cancelled' });
+
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('не завершено');
+    expect(api.confirmPayment).not.toHaveBeenCalled();
+  });
+
+  it('tells which card to type only when Stripe is in test mode', async () => {
+    const prices: Prices = { ...ACCOUNT.prices, provider: 'Stripe', minimumCents: 50 };
+    const stripe = await setup({ ...ACCOUNT, prices });
+    expect(stripe.el.querySelector('.test-mode')?.textContent).toContain('4242 4242 4242 4242');
+
+    TestBed.resetTestingModule();
+    const fake = await setup();
+    expect(fake.el.querySelector('.test-mode')).toBeNull();
+  });
+});
+
+describe('OPEN_CHECKOUT', () => {
+  const assign = vi.fn();
+  const navigate = vi.fn();
+
+  function open(url: string, fields: Record<string, string>) {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DOCUMENT, useValue: { location: { assign } } },
+        { provide: Router, useValue: { navigate } },
+      ],
+    });
+    TestBed.inject(OPEN_CHECKOUT)({ url, fields });
+  }
+
+  it('follows a link when the provider needs no form', () => {
+    open('https://checkout.stripe.com/c/pay/cs_test_1#open', {});
+
+    expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_test_1#open');
+  });
+
+  it('opens our own test page without leaving the site', () => {
+    open('/billing/test-payment', { order_id: 'pay9' });
+
+    expect(navigate).toHaveBeenCalledWith(['/billing/test-payment'], {
+      queryParams: { order_id: 'pay9' },
+    });
   });
 });

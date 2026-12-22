@@ -57,6 +57,13 @@ select.clash {
   color: var(--mat-sys-error, #b3261e);
 }
 
-.save {
-  align-self: flex-start;
+.save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+
+  p {
+    margin: 0;
+  }
 }

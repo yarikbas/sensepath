@@ -14,7 +14,9 @@ internal sealed class FakePaymentProvider(IOptions<PaymentOptions> options) : IP
 
     public bool PayerReports => true;
 
-    public CheckoutForm Checkout(Payment payment, string description) => new(
+    public long MinimumCents => 0;
+
+    public Task<CheckoutForm> CheckoutAsync(Payment payment, string description, CancellationToken cancellationToken) => Task.FromResult(new CheckoutForm(
         options.Value.FakeCheckoutUrl,
         new Dictionary<string, string>
         {
@@ -22,10 +24,13 @@ internal sealed class FakePaymentProvider(IOptions<PaymentOptions> options) : IP
             ["amount"] = Money.Write(payment.AmountCents),
             ["currency"] = payment.Currency,
             ["description"] = description,
-        });
+        }));
 
-    public PaymentNotice? Read(IReadOnlyDictionary<string, string> form)
+    public Task<PaymentNotice?> FindAsync(string reference, CancellationToken cancellationToken) => Task.FromResult<PaymentNotice?>(null);
+
+    public PaymentNotice? Read(ProviderCallback callback)
     {
+        var form = callback.Form;
         if (!form.TryGetValue("order_id", out var order) || !Guid.TryParse(order, out var id) || !form.TryGetValue("status", out var status))
         {
             return null;

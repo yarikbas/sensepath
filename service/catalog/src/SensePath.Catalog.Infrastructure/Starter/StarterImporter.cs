@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Catalog.Infrastructure.Storage;
+using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure.Starter;
 

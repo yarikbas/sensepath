@@ -18,6 +18,10 @@
   gap: 16px;
 }
 
+.start-row mat-form-field {
+  flex: 0 1 26rem;
+}
+
 .jobs > li {
   margin-bottom: 8px;
 }

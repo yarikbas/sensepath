@@ -26,13 +26,18 @@ public static class DependencyInjection
         {
             services.AddSingleton<IPaymentProvider, LiqPayProvider>();
         }
+        else if (string.Equals(provider, "Stripe", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddHttpClient(StripeProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+            services.AddSingleton<IPaymentProvider, StripeProvider>();
+        }
         else if (string.Equals(provider, "Fake", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IPaymentProvider, FakePaymentProvider>();
         }
         else
         {
-            throw new InvalidOperationException($"Unknown Payments:Provider '{provider}' (use Fake or LiqPay).");
+            throw new InvalidOperationException($"Unknown Payments:Provider '{provider}' (use Fake, Stripe or LiqPay).");
         }
 
         services.AddScoped<IBillingStore, BillingStore>();

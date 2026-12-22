@@ -21,7 +21,9 @@
     "billing": "Subscription",
     "support": "Support",
     "supportQueue": "Tickets",
-    "admin": "Administration"
+    "admin": "Administration",
+    "answersCount": "new answers: {{count}}",
+    "returnedCount": "sent back for changes: {{count}}"
   },
   "pages": {
     "home": "Home page",
@@ -56,6 +58,9 @@
     "title": "Welcome to SensePath",
     "guest": "SensePath helps blind people teach a wearable device to recognise their own things. Log in or sign up to start.",
     "user": "Welcome, {{name}}! Your datasets, model training and device settings are in the site menu.",
+    "answers": "Support has answered: {{subject}}",
+    "returned": "A dataset was sent back for changes: {{name}}",
+    "newsTitle": "Waiting for you",
     "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer."
   },
   "auth": {
@@ -160,6 +165,7 @@
     "notFound": "Not found or no access.",
     "save": "Save",
     "cancel": "Cancel",
+    "cannotUndo": "This cannot be undone.",
     "loading": "Loading…"
   },
   "paginator": {
@@ -175,7 +181,8 @@
     "Draft": "Draft",
     "Labeling": "Labeling",
     "InReview": "In review",
-    "Ready": "Ready"
+    "Ready": "Ready",
+    "Returned": "Sent back for changes"
   },
   "datasets": {
     "title": "My datasets",
@@ -241,6 +248,8 @@
   "dataset": {
     "edit": "Edit",
     "delete": "Delete dataset",
+    "confirmDeleteTitle": "Delete the dataset?",
+    "confirmDeletePersonalTitle": "Delete the personal item?",
     "confirmDelete": "Delete “{{name}}” with all its photos, trainings and models? Packages already built with these models keep working. This cannot be undone.",
     "confirmDeletePersonal": "Delete “{{name}}” with all its photos and the built packages that contain them? The device keeps working with what it has until you build a new package. This cannot be undone.",
     "confirm": "Yes, delete",
@@ -260,6 +269,7 @@
     "uploadFailed": "Could not upload “{{name}}”: {{reason}}",
     "photoAlt": "Photo {{name}}",
     "deletePhoto": "Delete photo {{name}}",
+    "confirmDeletePhoto": "Delete photo {{name}}?",
     "photoDeleted": "Photo deleted",
     "back": "Back to datasets",
     "processing": "Processing: removing metadata and blurring faces…",
@@ -288,6 +298,8 @@
     "title": "Labeling",
     "intro": "During labeling people draw a box around every object on every photo. Photos cannot be changed afterwards.",
     "start": "Start labeling",
+    "confirmTitle": "Start labeling “{{name}}”?",
+    "confirmText": "After that you cannot add or delete photos, or change the name or classes.",
     "starting": "Creating the labeling project…",
     "open": "Open labeling in Label Studio",
     "opensNewTab": "(opens in a new tab)",
@@ -554,6 +566,9 @@
     "actions": "Actions",
     "revoke": "Disconnect",
     "revokeNamed": "Disconnect device {{name}}",
+    "confirmRevoke": "Disconnect {{name}}?",
+    "confirmRevokeText": "It will get no new packages. To bring it back you will have to pair it again with a new code.",
+    "revokedNow": "{{name}} is disconnected.",
     "none": "No devices yet. Get a code above to pair the first one.",
     "logTitle": "What devices downloaded",
     "when": "When",
@@ -618,6 +633,7 @@
     "BeneficiaryNotFound": "No SensePath user has this email",
     "InvalidMonths": "You can pay for 1 to 12 months",
     "TooManyCredits": "The discount cannot be more than the price",
+    "PaymentProviderUnavailable": "The payment service does not answer right now. Reload the page or try again in a few minutes.",
     "Unknown": "That did not work. Please try again."
   },
   "billing": {
@@ -667,8 +683,11 @@
     "paidWithCredits": "Paid with your discount; no money was charged.",
     "returned": {
       "success": "Payment went through. Thank you!",
-      "failure": "The payment did not go through. No money was charged and the discount was returned."
-    }
+      "failure": "The payment did not go through. No money was charged and the discount was returned.",
+      "cancelled": "The payment was not finished and no money was charged. If you used your discount, it comes back within a day.",
+      "processing": "Stripe is still processing the payment. Reload the page in a minute."
+    },
+    "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card."
   },
   "testPayment": {
     "title": "Test payment",
@@ -803,6 +822,8 @@
     "actions": "Actions",
     "block": "Block",
     "blockOf": "Block: {{name}}",
+    "confirmBlock": "Block {{name}}?",
+    "confirmBlockText": "This person will not be able to log in until you unblock them.",
     "unblock": "Unblock",
     "unblockOf": "Unblock: {{name}}",
     "blocked": "Blocked",

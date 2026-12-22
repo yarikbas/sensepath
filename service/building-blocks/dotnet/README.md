@@ -30,6 +30,7 @@ relay (every second) ──► SELECT … FOR UPDATE SKIP LOCKED ──► Kafka
 builder.AddOutbox();
 // DI
 services.AddEventOutbox<MyDb>(configuration);   // sections "Outbox" and "Kafka"
+services.AddSingleton<MigrationState>();        // the relay starts when your migrator calls MarkCompleted()
 // in a use case, inside the same transaction as the change
 outbox.Add("catalog.dataset-events", dataset.Id.ToString(), new DatasetReady { ... });
 await db.SaveChangesAsync(ct);

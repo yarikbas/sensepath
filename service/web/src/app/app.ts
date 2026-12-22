@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from './core/auth/auth.service';
+import { News } from './core/news/news.service';
 import { VoiceControlService } from './core/voice/voice-control.service';
 
 @Component({
@@ -27,6 +28,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
 })
 export class App {
   protected readonly auth = inject(AuthService);
+  protected readonly news = inject(News);
   protected readonly voice = inject(VoiceControlService);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);

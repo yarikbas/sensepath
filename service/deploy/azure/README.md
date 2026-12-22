@@ -138,4 +138,4 @@ public site with the test mailbox, the pretend trainer, a public Label Studio, m
 - Managed PostgreSQL, Event Hubs (Kafka) and Blob Storage for live data: the adapters allow it, but the
   in-cluster versions cost nothing extra on the student credit.
 - Key Vault for secrets: the chart's generated Kubernetes secrets are used, as on kind.
-- Payments are a test: no money is taken (decision of 2026-12-22).
+- Payments are a test: no money is taken (decision of 2026-12-22). `service/deploy/stripe.sh` shows them on Stripe's page in test mode ([billing](../../billing/README.md#stripe-in-test-mode)).

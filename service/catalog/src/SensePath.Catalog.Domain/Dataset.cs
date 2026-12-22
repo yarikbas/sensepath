@@ -55,6 +55,9 @@ public sealed class Dataset
     /// <summary>The ready-made dataset (<see cref="StarterLibrary"/>).</summary>
     public bool IsStarter => OwnerId == StarterLibrary.OwnerId;
 
+    /// <summary>An admin sent the dataset back, and the owner has not submitted it again yet.</summary>
+    public bool IsReturned => Status == DatasetStatus.Labeling && ReviewNote is not null;
+
     public IReadOnlyList<Guid> ClassIds => [.. _classes.Select(c => c.ClassId)];
 
     public static Dataset Create(Guid ownerId, string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now, DatasetKind kind = DatasetKind.Training)

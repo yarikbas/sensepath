@@ -60,11 +60,20 @@ public sealed class PaymentTests
         payment.Status.ShouldBe(PaymentStatus.Pending);
     }
 
+    [Theory]
+    [InlineData(120, 0, 120)] // no minimum: everything
+    [InlineData(900, 0, 500)] // never more than the price
+    [InlineData(120, 50, 120)] // 380 is left to pay
+    [InlineData(480, 50, 450)] // 20 would be left, and nobody charges a card for 20 cents
+    [InlineData(500, 50, 500)] // nothing is left to pay
+    [InlineData(480, 600, 0)] // the provider would refuse this price anyway
+    public void Credits_leave_nothing_to_pay_or_enough_for_the_provider(long balance, long minimumCharge, long credits) =>
+        Payment.CreditsToUse(months: 1, Prices, balance, minimumCharge).ShouldBe(credits);
+
     [Fact]
     public void Credits_cover_at_most_the_whole_price()
     {
         var payer = Guid.NewGuid();
-        Payment.MaxCredits(months: 1, Prices).ShouldBe(Prices.MonthlyCents);
         var free = Payment.Subscription(payer, payer, 1, Prices, creditCents: Prices.MonthlyCents, T0);
 
         free.AmountCents.ShouldBe(0);

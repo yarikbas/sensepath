@@ -117,6 +117,17 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task Before_labeling_starts_there_is_nothing_to_find()
+    {
+        var s = await DatasetWithPhotosAsync();
+
+        var response = await s.Owner.GetAsync($"/datasets/{s.DatasetId}/labeling", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("NotLabeling", customMessage: "a missing dataset says NotFound");
+    }
+
+    [Fact]
     public async Task Labeling_waits_until_every_photo_is_cleaned()
     {
         var s = await DatasetWithPhotosAsync(oneStillProcessing: true);
@@ -326,6 +337,8 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         var dataset = (await s.Owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{s.DatasetId}", Ct))!;
         dataset.Status.ShouldBe("Labeling");
         dataset.ReviewNote.ShouldBe("Рамка не охоплює ключі");
+        var listed = (await s.Owner.GetFromJsonAsync<DatasetPage>("/datasets?status=Labeling", Ct))!;
+        listed.Items.Single(d => d.Id == s.DatasetId).Returned.ShouldBeTrue();
     }
 
     [Fact]

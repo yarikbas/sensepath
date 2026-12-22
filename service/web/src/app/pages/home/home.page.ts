@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { News } from '../../core/news/news.service';
 
 @Component({
   selector: 'app-home-page',
@@ -11,6 +12,27 @@ import { AuthService } from '../../core/auth/auth.service';
     <h1>{{ 'home.title' | transloco }}</h1>
     @if (auth.user(); as user) {
       <p>{{ 'home.user' | transloco: { name: user.displayName } }}</p>
+      @if (news.answers().length + news.returned().length > 0) {
+        <section class="news" aria-labelledby="news-title">
+          <h2 id="news-title">{{ 'home.newsTitle' | transloco }}</h2>
+          <ul>
+            @for (t of news.answers(); track t.id) {
+              <li>
+                <a [routerLink]="['/support', t.id]">{{
+                  'home.answers' | transloco: { subject: t.subject }
+                }}</a>
+              </li>
+            }
+            @for (d of news.returned(); track d.id) {
+              <li>
+                <a [routerLink]="['/datasets', d.id]">{{
+                  'home.returned' | transloco: { name: d.name }
+                }}</a>
+              </li>
+            }
+          </ul>
+        </section>
+      }
     } @else {
       <p>{{ 'home.guest' | transloco }}</p>
       <p class="actions">
@@ -30,4 +52,5 @@ import { AuthService } from '../../core/auth/auth.service';
 })
 export class HomePage {
   protected readonly auth = inject(AuthService);
+  protected readonly news = inject(News);
 }

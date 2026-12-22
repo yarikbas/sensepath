@@ -48,12 +48,18 @@ builder.Services.AddOpenTelemetry()
     .WithLogging()
     .UseOtlpExporter();
 
+builder.Services.ReadLinkKeysAfterMigrations();
 var app = builder.Build();
 
 var signingKeys = app.Services.GetRequiredService<SigningKeys>();
 if (signingKeys.IsEphemeral && !app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
 {
     throw new InvalidOperationException("Jwt:SigningKeyPem must be configured outside Development.");
+}
+
+if (string.IsNullOrEmpty(app.Configuration[DataProtectionSetup.CertificateSetting]) && !app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException($"{DataProtectionSetup.CertificateSetting} must be configured outside Development.");
 }
 
 app.UseExceptionHandler();

@@ -2,16 +2,12 @@ import {
   Component,
   DOCUMENT,
   DestroyRef,
-  ElementRef,
   InjectionToken,
-  Injector,
   OnInit,
-  afterNextRender,
   computed,
   inject,
   input,
   signal,
-  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -30,6 +26,9 @@ import {
 } from '../../core/catalog/catalog.models';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { News } from '../../core/news/news.service';
+import { Confirm } from '../../core/ui/confirm';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 
 /** How often the list is refreshed while photos are being cleaned. */
 export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
@@ -61,8 +60,9 @@ export class DatasetPage implements OnInit {
   private readonly i18n = inject(TranslocoService);
   private readonly pollMs = inject(IMAGE_POLL_MS);
   private readonly siteHost = inject(SITE_HOST);
-  private readonly injector = inject(Injector);
-  private readonly uploadButton = viewChild('uploadButton', { read: ElementRef<HTMLElement> });
+  private readonly confirm = inject(Confirm);
+  private readonly news = inject(News);
+  private readonly focus = injectFocusAfterRender();
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
@@ -83,7 +83,6 @@ export class DatasetPage implements OnInit {
   protected readonly hasCleanPhotos = computed(() =>
     this.images().some((i) => i.status === 'Processed'),
   );
-  protected readonly confirmingDelete = signal(false);
   protected readonly labeling = signal<LabelingState | null>(null);
   protected readonly labelingBusy = signal(false);
   protected readonly labelingError = signal<Message | null>(null);
@@ -128,9 +127,7 @@ export class DatasetPage implements OnInit {
       this.consentAt.set(await this.api.givePhotoConsent());
       this.status.set({ key: 'consent.saved' });
       // The pressed button is gone: continue from the one that took its place.
-      afterNextRender(() => this.uploadButton()?.nativeElement.focus(), {
-        injector: this.injector,
-      });
+      this.focus('.add-photos');
     } catch (e) {
       this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
     } finally {
@@ -180,8 +177,21 @@ export class DatasetPage implements OnInit {
   }
 
   protected async deletePhoto(image: ImageItem): Promise<void> {
+    const sure = await this.confirm.ask({
+      title: 'dataset.confirmDeletePhoto',
+      text: 'common.cannotUndo',
+      action: 'dataset.confirm',
+      params: { name: this.photoName(image) },
+    });
+    if (!sure) {
+      return;
+    }
     try {
       await this.api.deleteImage(this.id(), image.id);
+      const all = this.images();
+      const index = all.findIndex((i) => i.id === image.id);
+      const neighbour = all[index + 1] ?? all[index - 1];
+      this.focus(neighbour ? `[data-photo="${neighbour.id}"] .delete-photo` : '.photos-title');
       this.images.update((all) => all.filter((i) => i.id !== image.id));
       this.status.set({ key: 'dataset.photoDeleted' });
     } catch (e) {
@@ -190,21 +200,42 @@ export class DatasetPage implements OnInit {
   }
 
   protected async deleteDataset(): Promise<void> {
+    const sure = await this.confirm.ask({
+      title: this.personal() ? 'dataset.confirmDeletePersonalTitle' : 'dataset.confirmDeleteTitle',
+      text: this.personal() ? 'dataset.confirmDeletePersonal' : 'dataset.confirmDelete',
+      action: 'dataset.confirm',
+      params: { name: this.dataset()?.name },
+    });
+    if (!sure) {
+      return;
+    }
     try {
       await this.api.deleteDataset(this.id());
       await this.router.navigate(['/datasets']);
     } catch (e) {
-      this.confirmingDelete.set(false);
       this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
     }
   }
 
   protected async startLabeling(): Promise<void> {
+    if (this.labelingBusy()) {
+      return;
+    }
+    const sure = await this.confirm.ask({
+      title: 'labeling.confirmTitle',
+      text: 'labeling.confirmText',
+      action: 'labeling.start',
+      params: { name: this.dataset()?.name },
+    });
+    if (!sure) {
+      return;
+    }
     this.labelingError.set(null);
     this.labelingBusy.set(true);
     try {
       this.labeling.set(await this.api.startLabeling(this.id()));
       this.dataset.update((d) => (d ? { ...d, status: 'Labeling' } : d));
+      this.focus('#labeling-title');
     } catch (e) {
       this.labelingError.set({ key: catalogErrorKey(e) });
     } finally {
@@ -222,10 +253,14 @@ export class DatasetPage implements OnInit {
   }
 
   private async changePersonal(call: () => Promise<Dataset>): Promise<void> {
+    if (this.labelingBusy()) {
+      return;
+    }
     this.labelingError.set(null);
     this.labelingBusy.set(true);
     try {
       this.dataset.set(await call());
+      this.focus('#personal-title');
     } catch (e) {
       this.labelingError.set({ key: catalogErrorKey(e) });
     } finally {
@@ -234,11 +269,16 @@ export class DatasetPage implements OnInit {
   }
 
   protected async submitLabeling(): Promise<void> {
+    if (this.labelingBusy()) {
+      return;
+    }
     this.labelingError.set(null);
     this.labelingBusy.set(true);
     try {
       await this.api.submitLabeling(this.id());
       this.dataset.update((d) => (d ? { ...d, status: 'InReview', reviewNote: null } : d));
+      this.focus('#labeling-title');
+      void this.news.refresh();
     } catch (e) {
       const body = e instanceof HttpErrorResponse ? e.error : null;
       if (body?.code === 'LabelingIncomplete') {

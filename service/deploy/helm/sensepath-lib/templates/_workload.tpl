@@ -19,6 +19,7 @@ Deployment + ClusterIP Service for one SensePath service.
 The Service is named after the chart (identity, gateway, web), so services find each other
 by the same short DNS name in every environment.
 Values used: image.{repository,tag,pullPolicy} (global.imageTag wins over tag), replicas, port, env (map), envFromSecrets (list),
+envFromOptionalSecrets (list; the service starts without them, and env wins over both),
 probes.{liveness,readiness}, resources, otel.endpoint, grpcPort (optional second port for gRPC over HTTP/2).
 */}}
 {{- define "sensepath-lib.workload" -}}
@@ -73,11 +74,16 @@ spec:
             - name: {{ $name }}
               value: {{ $value | quote }}
             {{- end }}
-          {{- with .Values.envFromSecrets }}
+          {{- if or .Values.envFromSecrets .Values.envFromOptionalSecrets }}
           envFrom:
-            {{- range . }}
+            {{- range .Values.envFromSecrets }}
             - secretRef:
                 name: {{ . }}
+            {{- end }}
+            {{- range .Values.envFromOptionalSecrets }}
+            - secretRef:
+                name: {{ . }}
+                optional: true
             {{- end }}
           {{- end }}
           {{- with .Values.probes }}

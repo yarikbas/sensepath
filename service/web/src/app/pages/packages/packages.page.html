@@ -16,7 +16,7 @@
               <h3>{{ 'packages.starter' | transloco: { version: m.version } }}</h3>
               <p class="starter-hint">{{ 'packages.starterHint' | transloco }}</p>
             } @else {
-              <h3>{{ m.name }} · v{{ m.version }}</h3>
+              <h3>{{ names().ofModel(m.name) }} · v{{ m.version }}</h3>
             }
             <p>
               {{
@@ -30,8 +30,10 @@
               type="button"
               class="build"
               [disabled]="busy() !== null"
+              disabledInteractive
               [attr.aria-label]="
-                'packages.buildNamed' | transloco: { name: m.name, version: m.version }
+                'packages.buildNamed'
+                  | transloco: { name: names().ofModel(m.name), version: m.version }
               "
               (click)="build(m)"
             >
@@ -66,7 +68,7 @@
         <tbody>
           @for (p of packages(); track p.id) {
             <tr>
-              <th scope="row">{{ p.modelName }} · v{{ p.modelVersion }}</th>
+              <th scope="row">{{ names().ofModel(p.modelName) }} · v{{ p.modelVersion }}</th>
               <td>{{ 'packages.configVersion' | transloco: { version: p.configVersion } }}</td>
               <td>
                 {{ 'packageStatus.' + p.status | transloco }}
@@ -92,9 +94,10 @@
                     type="button"
                     class="download"
                     [disabled]="busy() !== null"
+                    disabledInteractive
                     [attr.aria-label]="
                       'packages.downloadNamed'
-                        | transloco: { name: p.modelName, version: p.modelVersion }
+                        | transloco: { name: names().ofModel(p.modelName), version: p.modelVersion }
                     "
                     (click)="download(p)"
                   >

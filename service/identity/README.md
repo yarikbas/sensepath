@@ -70,4 +70,4 @@ dotnet run --project src/SensePath.Identity.Api   # needs PostgreSQL, see appset
 dotnet ef migrations add <Name> -p src/SensePath.Identity.Infrastructure -s src/SensePath.Identity.Api -o Persistence/Migrations
 ```
 
-Configuration: `ConnectionStrings__IdentityDb`, `Jwt__SigningKeyPem` (required outside Development), `Jwt__Issuer`, `Jwt__Audience`, `Auth__SetPasswordUrl`, `Email__*` (see above), `OTEL_EXPORTER_OTLP_ENDPOINT`.
+Configuration: `ConnectionStrings__IdentityDb`, `Jwt__SigningKeyPem` (required outside Development), `DataProtection__CertificatePem` and `DataProtection__KeyPem` (required outside Development: they encrypt the keys of the links in letters, which are kept in the database), `Jwt__Issuer`, `Jwt__Audience`, `Auth__SetPasswordUrl`, `Email__*` (see above), `OTEL_EXPORTER_OTLP_ENDPOINT`.

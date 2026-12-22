@@ -19,7 +19,7 @@ ingress:
 identity:
   image: { repository: ghcr.io/yarikbas/sensepath-identity, pullPolicy: Always }
   # identity-email: Email__Username, Email__FromAddress and Email__Password, typed by the person who runs up.sh.
-  envFromSecrets: [identity-db, identity-jwt, identity-email]
+  envFromSecrets: [identity-db, identity-jwt, identity-data-protection, identity-email]
   env:
     Email__SmtpHost: smtp.gmail.com
     Email__SmtpPort: "587"

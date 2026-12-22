@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { PACKAGES_POLL_MS, PackagesPage, SAVE_FILE } from './packages.page';
+import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { DevicePackage } from '../../core/devices/devices.models';
 import { PACKAGE, PUBLISHED } from '../../../testing/devices';
@@ -33,6 +34,10 @@ describe('PackagesPage', () => {
       imports: [PackagesPage, translocoTesting()],
       providers: [
         { provide: DevicesApi, useValue: api },
+        {
+          provide: CatalogApi,
+          useValue: { listClasses: async () => [{ id: 'c1', key: 'keys', name: 'Ключі' }] },
+        },
         { provide: PACKAGES_POLL_MS, useValue: 10 },
         { provide: SAVE_FILE, useValue: saveFile },
       ],
@@ -100,6 +105,38 @@ describe('PackagesPage', () => {
 
     expect(api.packageFile).toHaveBeenCalledWith('p1');
     expect(saveFile).toHaveBeenCalledWith(zip, 'sensepath-hroshi-v3-p1.zip');
+  });
+
+  it('shows names of classes instead of their keys, and the version once', async () => {
+    const { fixture, el } = await setup([
+      { ...PACKAGE, modelName: 'keys, my-mug (v1)', modelVersion: 1 },
+    ]);
+    fixture.destroy();
+    const name = el.querySelector('table.packages tbody th')!.textContent!.trim();
+    expect(name).toBe('Ключі, my-mug · v1');
+  });
+
+  it('keeps the keyboard focus on the download button', async () => {
+    const { fixture, el } = await setup([PACKAGE]);
+    document.body.append(el);
+    let answer: (b: Blob) => void = () => undefined;
+    api.packageFile.mockReturnValue(new Promise((r) => (answer = r)));
+    const button = el.querySelector<HTMLButtonElement>('button.download')!;
+
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    // A really disabled button would lose the focus in a browser.
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    answer(new Blob(['zip']));
+    await fixture.whenStable();
+
+    expect(api.packageFile).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button);
+    fixture.destroy();
+    el.remove();
   });
 
   it('shows why a package failed', async () => {

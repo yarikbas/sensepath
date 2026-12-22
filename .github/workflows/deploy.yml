@@ -53,11 +53,13 @@ jobs:
       - name: Scripts are readable for bash and PowerShell
         shell: pwsh
         run: |
-          bash -n service/deploy/azure/up.sh
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          $errors = $null
-          [Management.Automation.Language.Parser]::ParseFile("$PWD/service/deploy/azure/up.ps1", [ref]$null, [ref]$errors) | Out-Null
-          if ($errors) { $errors; exit 1 }
+          foreach ($script in 'service/deploy/azure/up', 'service/deploy/stripe') {
+            bash -n "$script.sh"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            $errors = $null
+            [Management.Automation.Language.Parser]::ParseFile("$PWD/$script.ps1", [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors; exit 1 }
+          }
 
   smoke:
     runs-on: ubuntu-latest

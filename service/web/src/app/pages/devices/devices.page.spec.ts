@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { DevicesPage } from './devices.page';
 import { DevicesApi } from '../../core/devices/devices-api';
+import { Confirm } from '../../core/ui/confirm';
 import { DEVICE } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('DevicesPage', () => {
   const api = { devices: vi.fn(), deliveries: vi.fn(), pairingCode: vi.fn(), revoke: vi.fn() };
+  const confirm = { ask: vi.fn() };
 
   async function setup() {
     api.devices
@@ -24,9 +26,13 @@ describe('DevicesPage', () => {
       .mockReset()
       .mockResolvedValue({ code: '482913', expiresAt: '2026-12-10T10:10:00Z' });
     api.revoke.mockReset().mockResolvedValue(undefined);
+    confirm.ask.mockReset().mockResolvedValue(true);
     await TestBed.configureTestingModule({
       imports: [DevicesPage, translocoTesting()],
-      providers: [{ provide: DevicesApi, useValue: api }],
+      providers: [
+        { provide: DevicesApi, useValue: api },
+        { provide: Confirm, useValue: confirm },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(DevicesPage);
     await fixture.whenStable();
@@ -58,16 +64,29 @@ describe('DevicesPage', () => {
     expect(el.querySelector('[role=status]')!.textContent).toContain('Код для пристрою');
   });
 
-  it('disconnects a device', async () => {
+  it('disconnects a device after a question and keeps the place on the page', async () => {
     const { fixture, el } = await setup();
+    document.body.append(el);
     api.devices.mockResolvedValue([{ ...DEVICE, revoked: true }]);
 
     el.querySelector<HTMLButtonElement>('button.revoke')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
+    expect(confirm.ask.mock.calls[0][0].params).toEqual({ name: 'Окуляри' });
     expect(api.revoke).toHaveBeenCalledWith('dev1');
+    expect(el.querySelector('.revoked-now')!.textContent).toContain('Окуляри від’єднано');
+    expect(document.activeElement).toBe(el.querySelector('#list-heading'));
+    el.remove();
     expect(el.querySelector('table.devices tbody tr')!.textContent).toContain('Від’єднано');
+  });
+
+  it('leaves the device alone when the person says no', async () => {
+    const { fixture, el } = await setup();
+    confirm.ask.mockResolvedValue(false);
+    el.querySelector<HTMLButtonElement>('button.revoke')!.click();
+    await fixture.whenStable();
+    expect(api.revoke).not.toHaveBeenCalled();
   });
 
   it('explains what to do when nothing is paired yet', async () => {

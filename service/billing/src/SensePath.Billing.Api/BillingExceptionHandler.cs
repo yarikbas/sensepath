@@ -16,6 +16,7 @@ internal sealed class BillingExceptionHandler(IProblemDetailsService problems) :
             DomainException e => (Conflicts.Contains(e.Code) ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, e.Code),
             NotFoundException => (StatusCodes.Status404NotFound, "NotFound"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
+            PaymentProviderException => (StatusCodes.Status503ServiceUnavailable, "PaymentProviderUnavailable"),
             _ => (0, string.Empty),
         };
         if (status == 0)

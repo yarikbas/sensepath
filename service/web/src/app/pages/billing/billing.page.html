@@ -21,6 +21,10 @@
     </p>
   </section>
 
+  @if (a.prices.provider === 'Stripe') {
+    <p class="test-mode">{{ 'billing.testMode' | transloco }}</p>
+  }
+
   <section aria-labelledby="pay-heading">
     <h2 id="pay-heading">{{ 'billing.payTitle' | transloco }}</h2>
     <p>{{ 'billing.payIntro' | transloco: { price: money(a.prices.monthlyCents) } }}</p>

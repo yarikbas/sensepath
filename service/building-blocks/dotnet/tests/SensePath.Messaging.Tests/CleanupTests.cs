@@ -73,6 +73,7 @@ public sealed class CleanupTests(Containers containers)
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Outbox:Enabled"] = "false", ["Inbox:Enabled"] = "false" });
         builder.Services.AddSingleton(clock);
+        builder.Services.AddSingleton<MigrationState>();
         builder.Services.AddScoped(_ => newDb());
         builder.Services.AddEventOutbox<TestDb>(builder.Configuration);
         builder.Services.AddEventInbox<TestDb>(builder.Configuration);

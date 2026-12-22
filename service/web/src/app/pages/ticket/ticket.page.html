@@ -8,7 +8,7 @@
 
 @if (ticket(); as t) {
   <h1>{{ t.subject }}</h1>
-  <p class="status">{{ 'support.status.' + t.status | transloco }}</p>
+  <p class="status" tabindex="-1">{{ 'support.status.' + t.status | transloco }}</p>
 
   <ol class="messages" [attr.aria-label]="'support.conversation' | transloco">
     @for (m of t.messages; track m.id) {
@@ -44,14 +44,21 @@
           <p id="reopen-hint" class="hint">{{ 'support.reopenHint' | transloco }}</p>
         }
       </div>
-      <button mat-flat-button type="submit" [disabled]="busy()">
+      <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
         {{ 'support.send' | transloco }}
       </button>
     </form>
   }
 
   @if (t.status !== 'closed') {
-    <button mat-stroked-button type="button" class="close" [disabled]="busy()" (click)="close()">
+    <button
+      mat-stroked-button
+      type="button"
+      class="close"
+      [disabled]="busy()"
+      disabledInteractive
+      (click)="close()"
+    >
       {{ 'support.close' | transloco }}
     </button>
   }

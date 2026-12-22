@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { SettingsPage } from './settings.page';
+import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
 import { CONFIG, PUBLISHED, SETTINGS } from '../../../testing/devices';
@@ -9,6 +10,7 @@ import { translocoTesting } from '../../../testing/i18n';
 
 describe('SettingsPage', () => {
   const api = { config: vi.fn(), saveConfig: vi.fn(), models: vi.fn() };
+  const catalog = { listClasses: vi.fn() };
   let handler: PageVoiceHandler | null;
   const removed = vi.fn();
   const voice = {
@@ -24,7 +26,15 @@ describe('SettingsPage', () => {
     api.config.mockReset().mockResolvedValue(CONFIG);
     api.models
       .mockReset()
-      .mockResolvedValue([PUBLISHED, { ...PUBLISHED, id: 'm2', labels: ['keys', 'uah-100'] }]);
+      .mockResolvedValue([
+        PUBLISHED,
+        { ...PUBLISHED, id: 'm2', labels: ['keys', 'uah-100', 'uah-20'] },
+      ]);
+    catalog.listClasses.mockReset().mockResolvedValue([
+      { id: 'c1', key: 'keys', name: 'Ключі', library: true },
+      { id: 'c2', key: 'uah-100', name: '100 гривень', library: true },
+      { id: 'c3', key: 'uah-20', name: '20 гривень', library: true },
+    ]);
     api.saveConfig
       .mockReset()
       .mockImplementation(async (settings) => ({ ...CONFIG, version: 2, settings }));
@@ -33,6 +43,7 @@ describe('SettingsPage', () => {
       providers: [
         provideRouter([]),
         { provide: DevicesApi, useValue: api },
+        { provide: CatalogApi, useValue: catalog },
         { provide: VoiceControlService, useValue: voice },
       ],
     }).compileComponents();
@@ -60,11 +71,17 @@ describe('SettingsPage', () => {
     ).toBe(true);
   });
 
-  it('offers every class of the published models once, sorted', async () => {
+  it('offers every class of the published models once by its name, small numbers first', async () => {
     const { el } = await setup();
 
     const boxes = [...el.querySelectorAll<HTMLInputElement>('input[name=activeClass]')];
-    expect(boxes.map((b) => b.value)).toEqual(['keys', 'uah-100', 'uah-500']);
+    expect(boxes.map((b) => b.value)).toEqual(['uah-20', 'uah-100', 'keys', 'uah-500']);
+    expect(boxes.map((b) => b.parentElement!.textContent!.trim())).toEqual([
+      '20 гривень',
+      '100 гривень',
+      'Ключі',
+      'uah-500',
+    ]);
     expect(boxes.every((b) => !b.checked)).toBe(true);
   });
 
@@ -118,6 +135,27 @@ describe('SettingsPage', () => {
     fixture.detectChanges();
 
     expect(el.querySelector('[role=alert]')!.textContent).toContain('Гучність');
+  });
+
+  it('answers next to the save button, not at the top of a long page', async () => {
+    const { fixture, el } = await setup();
+    const save = el.querySelector<HTMLButtonElement>('button.save')!;
+
+    save.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(save.parentElement!.querySelector('[role=status]')!.textContent).toContain('Збережено');
+
+    choose(el, 'select[name=joystick-repeat]', 'up');
+    save.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(save.parentElement!.querySelector('[role=alert]')!.textContent).toContain('рух');
+
+    // The complaint goes away with the mistake.
+    choose(el, 'select[name=joystick-repeat]', 'hold-right');
+    fixture.detectChanges();
+    expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
   it('changes and saves settings by voice', async () => {

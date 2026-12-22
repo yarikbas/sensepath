@@ -14,9 +14,15 @@
       {{ 'nav.home' | transloco }}
     </a>
     @if (auth.isAuthenticated()) {
-      <a mat-button routerLink="/datasets" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.datasets' | transloco
-      }}</a>
+      <a mat-button routerLink="/datasets" routerLinkActive="active" ariaCurrentWhenActive="page">
+        {{ 'nav.datasets' | transloco }}
+        @if (news.returned().length; as count) {
+          <span class="count" aria-hidden="true">{{ count }}</span>
+          <span class="cdk-visually-hidden"
+            >({{ 'nav.returnedCount' | transloco: { count } }})</span
+          >
+        }
+      </a>
       <a mat-button routerLink="/training" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.training' | transloco
       }}</a>
@@ -35,9 +41,13 @@
       <a mat-button routerLink="/billing" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.billing' | transloco
       }}</a>
-      <a mat-button routerLink="/support" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.support' | transloco
-      }}</a>
+      <a mat-button routerLink="/support" routerLinkActive="active" ariaCurrentWhenActive="page">
+        {{ 'nav.support' | transloco }}
+        @if (news.answers().length; as count) {
+          <span class="count" aria-hidden="true">{{ count }}</span>
+          <span class="cdk-visually-hidden">({{ 'nav.answersCount' | transloco: { count } }})</span>
+        }
+      </a>
       @if (auth.hasAnyRole(['support', 'admin'])) {
         <a
           mat-button

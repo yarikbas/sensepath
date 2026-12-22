@@ -308,6 +308,10 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         (await GuessAsync(curious, "b@example.com")).ShouldBe(HttpStatusCode.BadRequest);
         (await GuessAsync(curious, "c@example.com")).ShouldBe(HttpStatusCode.TooManyRequests);
         (await GuessAsync(factory.CreateClientFor(), "a@example.com")).ShouldBe(HttpStatusCode.BadRequest);
+
+        using var buyer = strict.CreateClient();
+        buyer.DefaultRequestHeaders.Authorization = curious.DefaultRequestHeaders.Authorization;
+        (await buyer.PostAsync("/device", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests, "every checkout is a page at the provider");
     }
 
     [Fact]

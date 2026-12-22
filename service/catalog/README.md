@@ -7,7 +7,7 @@ Object classes ("keys", "500 UAH") and datasets (a user's collection of photos f
 | `GET /classes` | Library classes (each has ready photos) plus the caller's own, ordered by name |
 | `POST /classes` `{key, name}` | Personal class |
 | `DELETE /classes/{id}` | Only if no dataset uses it (`409 ClassInUse`) |
-| `GET /datasets?search=&status=&sort=&page=&pageSize=` | Caller's datasets. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
+| `GET /datasets?search=&status=&sort=&page=&pageSize=` | Caller's datasets; `returned` marks one an admin sent back. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
 | `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
 | `GET /starter`, `GET /starter/photos` | The ready-made dataset: classes with photo counts and previews; every photo with its author and licence |
 | `POST /starter/copy` `{name, classIds}` | The caller's own `Ready` dataset with the ready photos and boxes of these classes |

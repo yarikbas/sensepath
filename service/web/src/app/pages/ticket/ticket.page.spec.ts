@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { TicketPage } from './ticket.page';
+import { News } from '../../core/news/news.service';
 import { SupportApi } from '../../core/support/support-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { TICKET } from '../../../testing/support';
@@ -10,10 +11,12 @@ import { translocoTesting } from '../../../testing/i18n';
 
 describe('TicketPage', () => {
   const api = { get: vi.fn(), reply: vi.fn(), close: vi.fn() };
+  const news = { read: vi.fn() };
   const auth = { hasAnyRole: vi.fn() };
 
   async function setup(ticket: SupportTicket | HttpErrorResponse = TICKET, staff = false) {
     Object.values(api).forEach((f) => f.mockReset());
+    news.read.mockReset();
     auth.hasAnyRole.mockReturnValue(staff);
     if (ticket instanceof HttpErrorResponse) {
       api.get.mockRejectedValue(ticket);
@@ -26,6 +29,7 @@ describe('TicketPage', () => {
         provideRouter([]),
         { provide: SupportApi, useValue: api },
         { provide: AuthService, useValue: auth },
+        { provide: News, useValue: news },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(TicketPage);
@@ -101,6 +105,28 @@ describe('TicketPage', () => {
     TestBed.resetTestingModule();
     ({ el } = await setup(TICKET, true));
     expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/support-queue');
+  });
+
+  it('counts the answer as read by the owner, not by staff', async () => {
+    await setup();
+    expect(news.read).toHaveBeenCalledWith('t1', TICKET.updatedAt);
+
+    TestBed.resetTestingModule();
+    const [first, ...rest] = TICKET.messages;
+    await setup({ ...TICKET, messages: [{ ...first, mine: false }, ...rest] }, true);
+    expect(news.read).not.toHaveBeenCalled();
+  });
+
+  it('continues from the state of the ticket after closing it', async () => {
+    const { fixture, el } = await setup();
+    document.body.append(el);
+    api.close.mockResolvedValue({ ...TICKET, status: 'closed' });
+    el.querySelector<HTMLButtonElement>('button.close')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('button.close')).toBeNull();
+    expect(document.activeElement?.textContent).toContain('Закрито');
+    el.remove();
   });
 
   it('says when the ticket does not exist', async () => {

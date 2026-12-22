@@ -20,7 +20,8 @@ public sealed record DatasetResponse(
     string? ReviewNote = null,
     string Kind = "training");
 
-public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, string Kind = "training");
+/// <summary><paramref name="Returned"/>: an admin sent the dataset back to labeling with a note.</summary>
+public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, string Kind = "training", bool Returned = false);
 
 public sealed record DatasetPage(IReadOnlyList<DatasetSummary> Items, int Total, int Page, int PageSize);
 
@@ -79,7 +80,7 @@ internal static class DatasetEndpoints
             }
 
             var result = await catalog.ListDatasetsAsync(user.ToCaller(), new DatasetQuery(search, statusFilter, order, pageNumber, size), ct);
-            var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, KindName(d.Kind))).ToList();
+            var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, KindName(d.Kind), d.IsReturned)).ToList();
             return Results.Ok(new DatasetPage(items, result.Total, pageNumber, size));
         });
 

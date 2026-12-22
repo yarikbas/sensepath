@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { App } from './app';
 import { AuthService } from './core/auth/auth.service';
+import { News } from './core/news/news.service';
 import { VoiceControlService } from './core/voice/voice-control.service';
 import { translocoTesting } from '../testing/i18n';
 
@@ -14,6 +15,7 @@ describe('App shell', () => {
     hasAnyRole: (roles: string[]) => roles.some((r) => auth.roles().includes(r)),
     logout: vi.fn(async () => undefined),
   };
+  const news = { answers: signal<unknown[]>([]), returned: signal<unknown[]>([]) };
   const voice = {
     active: signal(false),
     notice: signal(false),
@@ -28,6 +30,7 @@ describe('App shell', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: auth },
+        { provide: News, useValue: news },
         { provide: VoiceControlService, useValue: voice },
       ],
     }).compileComponents();
@@ -74,6 +77,22 @@ describe('App shell', () => {
     expect(el.querySelector('nav a[href="/billing"]')?.textContent).toContain('Підписка');
     expect(nav).not.toContain('Перевірка');
     expect(el.textContent).toContain('Вийти');
+  });
+
+  it('counts in the menu what waits for the person', async () => {
+    auth.isAuthenticated.set(true);
+    const { fixture, el } = await render();
+    expect(el.querySelector('nav .count')).toBeNull();
+
+    news.answers.set([{}, {}]);
+    news.returned.set([{}]);
+    fixture.detectChanges();
+    expect(el.querySelector('nav a[href="/support"]')?.textContent).toContain(
+      '(нових відповідей: 2)',
+    );
+    expect(el.querySelector('nav a[href="/datasets"]')?.textContent).toContain(
+      '(повернуто на доопрацювання: 1)',
+    );
   });
 
   it('shows the review queue to admins only', async () => {

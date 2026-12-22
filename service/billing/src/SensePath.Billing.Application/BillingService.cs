@@ -52,7 +52,9 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         var beneficiary = beneficiaryId == caller.UserId ? payer : await AccountOfAsync(beneficiaryId, string.Empty, prices, ct);
         await CloseAbandonedAsync(payer, ct);
 
-        var credits = useCredits ? payer.TakeCredits(Payment.MaxCredits(Math.Clamp(months, 0, Payment.MaxMonths), prices)) : 0;
+        var credits = useCredits
+            ? payer.TakeCredits(Payment.CreditsToUse(Math.Clamp(months, 0, Payment.MaxMonths), prices, payer.CreditCents, provider.MinimumCents))
+            : 0;
         Payment payment;
         try
         {
@@ -78,9 +80,9 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
     /// The provider's callback. Unknown, forged or repeated notices change nothing. A provider proves itself with a
     /// signature and has no <paramref name="sender"/>; without a provider only the payer may report the result.
     /// </summary>
-    public async Task<bool> NoticeAsync(Caller? sender, IReadOnlyDictionary<string, string> form, CancellationToken ct)
+    public async Task<bool> NoticeAsync(Caller? sender, ProviderCallback callback, CancellationToken ct)
     {
-        var notice = provider.Read(form);
+        var notice = provider.Read(callback);
         if (notice is null || notice.Result == PaymentResult.Processing)
         {
             return notice is not null;
@@ -96,9 +98,36 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
             return false;
         }
 
+        await RecordAsync(notice, parties, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// The payer is back from the provider's page: ask the provider at once instead of waiting for its callback, which
+    /// never reaches a computer at home. The answer comes from the provider, so it does not matter who asks; other
+    /// people still learn nothing about the payment.
+    /// </summary>
+    public async Task<Payment> ConfirmAsync(Caller caller, string reference, CancellationToken ct)
+    {
+        if (await provider.FindAsync(reference, ct) is not { } notice
+            || await store.FindPartiesAsync(notice.PaymentId, ct) is not { } parties
+            || parties.PayerId != caller.UserId)
+        {
+            throw new NotFoundException("Payment not found.");
+        }
+
+        return await RecordAsync(notice, parties, ct);
+    }
+
+    private async Task<Payment> RecordAsync(PaymentNotice notice, (Guid PayerId, Guid BeneficiaryId) parties, CancellationToken ct)
+    {
         await store.LockAccountsAsync([parties.PayerId, parties.BeneficiaryId], ct);
         var payment = await store.FindPaymentAsync(notice.PaymentId, ct) ?? throw new NotFoundException("Payment not found.");
-        if (notice.Result == PaymentResult.Refunded)
+        if (notice.Result == PaymentResult.Processing)
+        {
+            // Not paid yet: nothing to record.
+        }
+        else if (notice.Result == PaymentResult.Refunded)
         {
             payment.Refund(clock.GetUtcNow());
         }
@@ -116,7 +145,7 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         }
 
         await store.SaveAsync(ct);
-        return true;
+        return payment;
     }
 
     /// <summary>catalog.dataset-events DatasetReady: the uploader and the reviewer, two different people, earn 1 cent per unit, once per dataset.</summary>
@@ -195,7 +224,18 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         }
 
         await store.SaveAsync(ct);
-        return new CheckoutResult(payment, provider.Checkout(payment, description));
+        try
+        {
+            return new CheckoutResult(payment, await provider.CheckoutAsync(payment, description, ct));
+        }
+        catch (PaymentProviderException)
+        {
+            // Nobody saw a page to pay on, so the discount need not wait a day.
+            await store.LockAccountsAsync([payment.PayerId], ct);
+            await FailedAsync(payment, "the payment page did not open", ct);
+            await store.SaveAsync(ct);
+            throw;
+        }
     }
 
     private async Task SucceededAsync(Payment payment, CancellationToken ct)
