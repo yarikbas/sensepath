@@ -100,7 +100,6 @@ internal static class UserEndpoints
                     ["confirmed"] = stats.Confirmed,
                     ["admins"] = stats.ByRole.GetValueOrDefault(Roles.Admin),
                     ["support"] = stats.ByRole.GetValueOrDefault(Roles.Support),
-                    ["annotators"] = stats.ByRole.GetValueOrDefault(Roles.Annotator),
                 };
                 return new StatsResponse(counters, new Dictionary<string, IReadOnlyList<DayValue>>
                 {
