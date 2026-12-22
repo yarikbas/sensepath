@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using SensePath.Devices.Application;
-using SensePath.ServiceDefaults;
 using SensePath.Devices.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Devices.Api.Endpoints;
 

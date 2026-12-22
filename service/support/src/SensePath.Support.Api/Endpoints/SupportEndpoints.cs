@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
-using SensePath.Support.Application;
 using SensePath.ServiceDefaults;
+using SensePath.Support.Application;
 using SensePath.Support.Domain;
 
 namespace SensePath.Support.Api.Endpoints;

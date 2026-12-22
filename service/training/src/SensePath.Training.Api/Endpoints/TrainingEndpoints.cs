@@ -1,7 +1,7 @@
 using System.Security.Claims;
+using SensePath.ServiceDefaults;
 using SensePath.Training.Application;
 using SensePath.Training.Domain;
-using SensePath.ServiceDefaults;
 
 namespace SensePath.Training.Api.Endpoints;
 

@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using System.Text.Json;
 using SensePath.Billing.Application;
-using SensePath.ServiceDefaults;
 using SensePath.Billing.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.Api.Endpoints;
 
