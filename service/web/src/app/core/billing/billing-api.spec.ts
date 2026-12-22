@@ -34,6 +34,15 @@ describe('BillingApi', () => {
     expect((await started).payment.id).toBe('pay1');
   });
 
+  it('asks for the result of a checkout the payer has come back from', async () => {
+    const paid = api.confirmPayment('cs_test_1');
+    const req = http.expectOne('/api/billing/payments/confirm');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ reference: 'cs_test_1' });
+    req.flush(PAYMENT);
+    expect((await paid).status).toBe('succeeded');
+  });
+
   it('reports a test payment as a form, like a provider callback', async () => {
     const done = api.reportTestPayment('pay9', 'success');
     const req = http.expectOne('/api/billing/payments/callback');
@@ -55,6 +64,19 @@ describe('billing helpers', () => {
     expect(subscriptionCost(3, ACCOUNT.prices, 120, false).amount).toBe(1500);
   });
 
+  it('leaves nothing to pay or enough for the provider', () => {
+    const prices = { ...ACCOUNT.prices, minimumCents: 50 };
+
+    expect(subscriptionCost(1, prices, 120, true).amount).toBe(380);
+    expect(subscriptionCost(1, prices, 480, true)).toEqual({
+      price: 500,
+      credits: 450,
+      amount: 50,
+    });
+    expect(subscriptionCost(1, prices, 500, true).amount).toBe(0);
+    expect(subscriptionCost(1, { ...prices, minimumCents: 600 }, 480, true).credits).toBe(0);
+  });
+
   it('formats money in the page language', () => {
     expect(formatMoney(1380, 'USD', 'en')).toMatch(/^USD\s13\.80$/);
   });
@@ -65,6 +87,9 @@ describe('billing helpers', () => {
     expect(billingErrorKey(problem(429, 'x'))).toBe('billingErrors.TooManyAttempts');
     expect(billingErrorKey(problem(400, 'BeneficiaryNotFound'))).toBe(
       'billingErrors.BeneficiaryNotFound',
+    );
+    expect(billingErrorKey(problem(503, 'PaymentProviderUnavailable'))).toBe(
+      'billingErrors.PaymentProviderUnavailable',
     );
     expect(billingErrorKey(problem(422))).toBe('billingErrors.Unknown');
     expect(isSubscriptionRequired(problem(402, 'SubscriptionRequired'))).toBe(true);

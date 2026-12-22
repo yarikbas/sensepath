@@ -8,7 +8,14 @@ export const ACCOUNT: BillingAccount = {
   activeUntil: '2027-01-09T12:00:00Z',
   creditCents: 120,
   ownsDevice: false,
-  prices: { deviceCents: 15000, monthlyCents: 500, trialDays: 30, currency: 'USD' },
+  prices: {
+    deviceCents: 15000,
+    monthlyCents: 500,
+    trialDays: 30,
+    currency: 'USD',
+    minimumCents: 0,
+    provider: 'Fake',
+  },
 };
 
 export const PAYMENT: Payment = {

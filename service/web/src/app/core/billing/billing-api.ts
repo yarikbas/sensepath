@@ -36,6 +36,13 @@ export class BillingApi {
     return firstValueFrom(this.http.get<Payment[]>(`${BILLING_API}/payments`));
   }
 
+  /** The payer is back from the provider's page: `reference` is what the provider calls the checkout. */
+  confirmPayment(reference: string): Promise<Payment> {
+    return firstValueFrom(
+      this.http.post<Payment>(`${BILLING_API}/payments/confirm`, { reference }),
+    );
+  }
+
   contributions(): Promise<Contribution[]> {
     return firstValueFrom(this.http.get<Contribution[]>(`${BILLING_API}/contributions`));
   }
