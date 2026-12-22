@@ -2,8 +2,8 @@
 
 ```
 token                device token (owner-only file)
-device.json          device id
-keys/<key id>.pem    trusted package signing keys
+device.json          device id and whose device it is
+keys/<key id>.pem    trusted package signing keys, taken once when the device was paired
 packages/<id>/       unpacked packages: the current one and the one before it (to roll back)
 current.json         which package the runtime uses
 history.json         install order (to know which old package to remove)
@@ -23,16 +23,25 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .package import InvalidPackageError, VerifiedPackage, load_trusted_keys, verify_package
+from .package import InvalidPackageError, OlderPackageError, VerifiedPackage, load_trusted_keys, verify_package
 
 KEEP_PACKAGES = 2
 
 
 @dataclass(frozen=True)
+class Pairing:
+    device_id: str
+    owner_id: str
+    token: str
+
+
+@dataclass(frozen=True)
 class InstalledPackage:
     package_id: str
+    owner_id: str
     model_version: int
     config_version: int
+    created_at: datetime
     installed_at: str
 
 
@@ -45,19 +54,19 @@ class AgentStore:
 
     # ---- pairing ----
 
-    def save_pairing(self, device_id: str, token: str) -> None:
+    def save_pairing(self, device_id: str, owner_id: str, token: str) -> None:
         token_file = self.root / "token"
         fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(token)
         os.chmod(token_file, 0o600)
-        self._write_json("device.json", {"deviceId": device_id})
+        self._write_json("device.json", {"deviceId": device_id, "ownerId": owner_id})
 
-    def pairing(self) -> tuple[str, str] | None:
+    def pairing(self) -> Pairing | None:
         token_file, device = self.root / "token", self._read_json("device.json")
-        if device is None or not token_file.exists():
+        if device is None or "ownerId" not in device or not token_file.exists():
             return None
-        return device["deviceId"], token_file.read_text(encoding="utf-8")
+        return Pairing(device["deviceId"], device["ownerId"], token_file.read_text(encoding="utf-8"))
 
     # ---- trusted keys ----
 
@@ -80,27 +89,55 @@ class AgentStore:
 
     def current(self) -> InstalledPackage | None:
         data = self._read_json("current.json")
-        if data is None:
+        if data is None or "createdAt" not in data:  # written by an agent that did not keep it yet
             return None
-        return InstalledPackage(data["packageId"], data["modelVersion"], data["configVersion"], data["installedAt"])
+        return InstalledPackage(
+            data["packageId"],
+            data["ownerId"],
+            data["modelVersion"],
+            data["configVersion"],
+            datetime.fromisoformat(data["createdAt"]),
+            data["installedAt"],
+        )
 
-    def install(self, data: bytes) -> InstalledPackage:
+    def install(self, data: bytes, allow_older: bool = False) -> InstalledPackage:
         """Verifies, unpacks and switches to the package; raises InvalidPackageError and changes nothing if it is bad."""
         verified = verify_package(data, load_trusted_keys(self.trusted_keys()))
         if not _safe_name(verified.package_id):
             raise InvalidPackageError(f"bad package id {verified.package_id!r}")
+        pairing = self.pairing()
+        if pairing is None or verified.owner_id != pairing.owner_id:
+            raise InvalidPackageError("the package was made for another account")
+        current = self.current()
+        if (
+            current is not None
+            and current.owner_id == verified.owner_id
+            and verified.created_at < current.created_at
+            and not allow_older
+        ):
+            raise OlderPackageError(
+                f"it was made on {verified.created_at:%Y-%m-%d %H:%M}, the installed one is newer "
+                f"({current.created_at:%Y-%m-%d %H:%M}); to go back, use `sensepath-agent import FILE --older`"
+            )
         target = self.package_dir(verified.package_id)
         if not target.exists():
             self._unpack(verified, target)
         installed = InstalledPackage(
-            verified.package_id, verified.model_version, verified.config_version, datetime.now(UTC).isoformat()
+            verified.package_id,
+            verified.owner_id,
+            verified.model_version,
+            verified.config_version,
+            verified.created_at,
+            datetime.now(UTC).isoformat(),
         )
         self._write_json(
             "current.json",
             {
                 "packageId": installed.package_id,
+                "ownerId": installed.owner_id,
                 "modelVersion": installed.model_version,
                 "configVersion": installed.config_version,
+                "createdAt": installed.created_at.isoformat(),
                 "installedAt": installed.installed_at,
                 "path": str(target),
             },

@@ -8,6 +8,8 @@ from typing import Protocol
 
 import httpx
 
+from .store import Pairing
+
 
 @dataclass(frozen=True)
 class RemotePackage:
@@ -22,7 +24,7 @@ class ServiceError(Exception):
 
 
 class ServiceApi(Protocol):
-    def pair(self, code: str, name: str) -> tuple[str, str]: ...
+    def pair(self, code: str, name: str) -> Pairing: ...
 
     def with_token(self, token: str) -> ServiceApi: ...
 
@@ -49,9 +51,9 @@ class HttpServiceApi:
     def with_token(self, token: str) -> HttpServiceApi:
         return HttpServiceApi(self._base_url, token, self._transport, self._timeout)
 
-    def pair(self, code: str, name: str) -> tuple[str, str]:
+    def pair(self, code: str, name: str) -> Pairing:
         body = self._call("POST", "/device/pair", json={"code": code, "name": name}).json()
-        return body["deviceId"], body["token"]
+        return Pairing(body["deviceId"], body["ownerId"], body["token"])
 
     def signing_keys(self) -> dict[str, str]:
         return {k["keyId"]: k["pem"] for k in self._call("GET", "/device/signing-keys").json()}

@@ -46,6 +46,21 @@ def test_import_refuses_an_unsigned_zip(tmp_path, capsys):
     assert "refused" in capsys.readouterr().out
 
 
+def test_going_back_to_an_older_package_takes_a_flag(tmp_path, capsys):
+    api = FakeApi()
+    api.keys = {KEY.key_id: KEY.pem}
+    run(tmp_path, api, "pair", "123456")
+    new, old = tmp_path / "new.zip", tmp_path / "old.zip"
+    new.write_bytes(package(KEY, "new", created_at="2026-12-20T10:00:00Z"))
+    old.write_bytes(package(KEY, "old", created_at="2026-12-10T10:00:00Z"))
+    run(tmp_path, api, "import", str(new))
+
+    assert run(tmp_path, api, "import", str(old)) == 1
+    assert "--older" in capsys.readouterr().out
+
+    assert run(tmp_path, api, "import", str(old), "--older") == 0
+
+
 def test_watching_survives_any_error(tmp_path, monkeypatch):
     api = FakeApi()
     run(tmp_path, api, "pair", "123456")

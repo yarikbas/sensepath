@@ -15,6 +15,7 @@ import logging
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import PurePosixPath
 
 from cryptography.exceptions import InvalidSignature
@@ -32,9 +33,16 @@ class InvalidPackageError(Exception):
     """The package is damaged, changed after signing, or signed by a key this device does not trust."""
 
 
+class OlderPackageError(InvalidPackageError):
+    """The package is genuine but older than the installed one."""
+
+
 @dataclass(frozen=True)
 class VerifiedPackage:
     package_id: str
+    owner_id: str
+    #: When the owner asked for the package.
+    created_at: datetime
     model_id: str
     model_version: int
     labels: tuple[str, ...]
@@ -82,7 +90,7 @@ def verify_package(data: bytes, trusted: Mapping[str, Ed25519PublicKey]) -> Veri
     key_id = str(manifest.get("keyId"))
     key = trusted.get(key_id)
     if key is None:
-        raise InvalidPackageError(f"signed by an unknown key {key_id!r}")
+        raise InvalidPackageError(f"signed by an unknown key {key_id!r}; if SensePath has a new key, pair the device again")
     try:
         key.verify(signature, files[MANIFEST])
     except InvalidSignature as error:
@@ -100,9 +108,16 @@ def verify_package(data: bytes, trusted: Mapping[str, Ed25519PublicKey]) -> Veri
     if extra:
         raise InvalidPackageError(f"unlisted files in package: {', '.join(sorted(extra))}")
 
+    try:
+        created_at = datetime.fromisoformat(manifest["createdAt"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise InvalidPackageError("the manifest does not say when the package was made") from error
+
     model = manifest.get("model", {})
     return VerifiedPackage(
         package_id=str(manifest["packageId"]),
+        owner_id=str(manifest.get("ownerId")),
+        created_at=created_at,
         model_id=str(model.get("id", "")),
         model_version=int(model.get("version", 0)),
         labels=tuple(model.get("labels", [])),

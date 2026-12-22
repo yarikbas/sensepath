@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from sensepath_agent.api import HttpServiceApi, RemotePackage, ServiceError
+from sensepath_agent.store import Pairing
 
 
 def api_with(handler, token: str | None = "t1") -> HttpServiceApi:
@@ -15,9 +16,9 @@ def test_pairs_without_a_token():
         assert request.url.path == "/api/devices/device/pair"
         assert "authorization" not in request.headers
         assert json.loads(request.content) == {"code": "123456", "name": "Окуляри"}
-        return httpx.Response(200, json={"deviceId": "dev1", "token": "tok"})
+        return httpx.Response(200, json={"deviceId": "dev1", "ownerId": "o1", "token": "tok"})
 
-    assert api_with(handler, token=None).pair("123456", "Окуляри") == ("dev1", "tok")
+    assert api_with(handler, token=None).pair("123456", "Окуляри") == Pairing("dev1", "o1", "tok")
 
 
 def test_a_wrong_code_is_a_clear_error():
