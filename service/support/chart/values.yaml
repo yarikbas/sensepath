@@ -13,7 +13,7 @@ probes:
 resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 256Mi }
-# support-db: ConnectionStrings__SupportDb (umbrella chart locally, Key Vault in Azure).
+# support-db: ConnectionStrings__SupportDb (from the umbrella chart).
 envFromSecrets:
   - support-db
 env:

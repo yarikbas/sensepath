@@ -1,0 +1,38 @@
+# The public entry on AKS: Traefik (chart 43.x) with one public address and one name.
+# service/deploy/azure/up.sh adds the name as an annotation of the Service.
+
+service:
+  spec:
+    type: LoadBalancer
+    # Keeps the visitor's address. With the default the gateway would see one address for everybody, and a
+    # few wrong passwords of one person would lock the sign-in for all.
+    externalTrafficPolicy: Local
+
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik
+
+ports:
+  web:
+    http:
+      redirections:
+        # Everything on port 80 goes to HTTPS. The lowest priority lets the short-lived page of
+        # Let's Encrypt (/.well-known/acme-challenge/...) answer first.
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+          priority: 1
+
+providers:
+  # We use only ordinary Ingress objects.
+  kubernetesCRD:
+    enabled: false
+
+global:
+  checkNewVersion: false
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 192Mi }

@@ -3,6 +3,8 @@
 global:
   # Secrets with registry credentials for private images (ghcr.io), e.g. [ghcr]. None on kind.
   imagePullSecrets: []
+  # One image version for every service (the commit); empty = each service's own image.tag.
+  imageTag: ""
   # Every service sends traces, metrics and logs here (OTLP gRPC).
   otelEndpoint: http://lgtm:4317
 
@@ -84,12 +86,23 @@ web:
 # Public HTTPS entry (off on kind, where web is a NodePort).
 ingress:
   enabled: false
-  className: nginx
+  className: traefik
   host: ""
   clusterIssuer: ""
-  maxBodySize: 20m
+  annotations: {}
 
-# ---- Local infrastructure (in-cluster). Turn off a block when a managed service replaces it. ----
+# Nightly copy of the databases and files to storage outside the cluster (off on kind).
+backup:
+  enabled: false
+  image: rclone/rclone:1.76.1
+  schedule: "0 1 * * *" # UTC
+  # Container or bucket (and folder) in the target storage.
+  path: backups
+  buckets: [catalog-images, training-artifacts, device-packages]
+  # Set only to put a copy back, see service/deploy/azure/README.md.
+  restoreFrom: ""
+
+# ---- Infrastructure in the cluster. Turn off a block when a managed service replaces it. ----
 
 postgres:
   enabled: true
@@ -104,10 +117,6 @@ postgres:
     - billing
     - support
     - labelstudio
-
-valkey:
-  enabled: true
-  image: valkey/valkey:9.2-alpine
 
 kafka:
   enabled: true

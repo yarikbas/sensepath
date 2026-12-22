@@ -18,7 +18,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 Deployment + ClusterIP Service for one SensePath service.
 The Service is named after the chart (identity, gateway, web), so services find each other
 by the same short DNS name in every environment.
-Values used: image.{repository,tag,pullPolicy}, replicas, port, env (map), envFromSecrets (list),
+Values used: image.{repository,tag,pullPolicy} (global.imageTag wins over tag), replicas, port, env (map), envFromSecrets (list),
 probes.{liveness,readiness}, resources, otel.endpoint, grpcPort (optional second port for gRPC over HTTP/2).
 */}}
 {{- define "sensepath-lib.workload" -}}
@@ -52,7 +52,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: {{ .Chart.Name }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          image: "{{ .Values.image.repository }}:{{ (.Values.global).imageTag | default .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
           ports:
             - name: http

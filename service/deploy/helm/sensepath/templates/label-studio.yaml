@@ -3,7 +3,9 @@
 Label Studio (Apache-2.0): people draw boxes on dataset photos here; catalog creates the projects
 and copies the finished labels back (ILabelingTool). Data lives in its own PostgreSQL database.
 The admin password and catalog's API token are generated once and kept (lookup), like the
-database passwords. Sign in at http://localhost:8090 as admin@sensepath.local with:
+database passwords. It is never public: photos of all users are inside, and it has no HTTPS of its own.
+On kind it is a NodePort; in the cloud the team opens it through "kubectl port-forward" on the same address.
+Sign in at http://localhost:8090 as admin@sensepath.local with:
   kubectl get secret labelstudio-admin -o jsonpath='{.data.password}' | base64 -d
 */ -}}
 {{- $admin := lookup "v1" "Secret" .Release.Namespace "labelstudio-admin" -}}
@@ -41,16 +43,11 @@ apiVersion: v1
 kind: Service
 metadata:
   name: label-studio
-  {{- with .Values.labelStudio.serviceAnnotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
 spec:
-  # NodePort on kind; LoadBalancer with its own public name in Azure (labelStudio.serviceType).
-  type: {{ .Values.labelStudio.serviceType | default (ternary "NodePort" "ClusterIP" (not (empty .Values.labelStudio.nodePort))) }}
+  type: {{ if .Values.labelStudio.nodePort }}NodePort{{ else }}ClusterIP{{ end }}
   selector: { app: label-studio }
   ports:
-    - { name: http, port: 8080{{ if and .Values.labelStudio.nodePort (not .Values.labelStudio.serviceType) }}, nodePort: {{ .Values.labelStudio.nodePort }}{{ end }} }
+    - { name: http, port: 8080{{ with .Values.labelStudio.nodePort }}, nodePort: {{ . }}{{ end }} }
 ---
 apiVersion: apps/v1
 kind: Deployment

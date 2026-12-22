@@ -1,0 +1,23 @@
+{{- /*
+A public site must not run on stand-ins. Each of them "works": letters vanish in the test mailbox, the
+pretend trainer hands out placeholder models. So the chart refuses to install instead (tested by
+service/deploy/azure/check.sh).
+*/ -}}
+{{- if .Values.ingress.enabled }}
+{{- $email := .Values.identity.env }}
+{{- if or .Values.mailpit.enabled (contains "mailpit" $email.Email__SmtpHost) (eq (lower $email.Email__Security) "none") }}
+{{- fail "Public site: letters would not reach people. Turn mailpit off and set identity.env.Email__SmtpHost and Email__Security to a real mail server." }}
+{{- end }}
+{{- if index .Values "ml-worker" "enabled" }}
+{{- fail "Public site: ml-worker in the cluster is a pretend trainer and makes placeholder models. Set ml-worker.enabled=false and connect a computer." }}
+{{- end }}
+{{- if .Values.labelStudio.nodePort }}
+{{- fail "Public site: Label Studio shows the photos of all users. Set labelStudio.nodePort=null and open it with kubectl port-forward." }}
+{{- end }}
+{{- if not (.Values.global).imageTag }}
+{{- fail "Public site: set global.imageTag to one commit, so all services come from the same version." }}
+{{- end }}
+{{- if not .Values.backup.enabled }}
+{{- fail "Public site: set backup.enabled=true. Everything is on one disk of one server." }}
+{{- end }}
+{{- end }}
