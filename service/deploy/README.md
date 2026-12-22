@@ -48,6 +48,16 @@ service/deploy/smoke-test.sh
 
 This registers a user through the web origin, reads the letter from Mailpit, sets a password through its link, reads the profile, uploads and labels a photo, tries the other services, checks that their traces reached Tempo, and puts data back from a backup. The backup step restarts every service. CI runs the same script (`.github/workflows/deploy.yml`).
 
+### Pay with Stripe's test cards (optional)
+
+Payments use SensePath's own test page. To see them on Stripe's page, still without money:
+
+```powershell
+.\service\deploy\stripe.ps1        # asks for a Stripe test key; "stripe.ps1 off" turns it off
+```
+
+Where to get a key: [billing](../billing/README.md#stripe-in-test-mode).
+
 ### Stop / remove
 
 ```bash
