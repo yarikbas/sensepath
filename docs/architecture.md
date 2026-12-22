@@ -106,7 +106,7 @@ OpenTelemetry SDKs in every service → OTel Collector → Prometheus (metrics),
 - **Kubernetes everywhere.** Local: `kind` cluster + Helm charts + Tilt for fast rebuilds. Cloud: **AKS** (Azure for Students), images in GitHub Container Registry.
 - Managed Azure services are used where the student subscription covers them (Blob Storage, possibly PostgreSQL Flexible Server free tier); otherwise the same component runs in-cluster. Swapping is configuration only, thanks to adapters.
 - One Helm umbrella chart `service/deploy/helm/sensepath` (local infrastructure inside it, ADR-0008); each service has its own chart in `service/<name>/chart` built on the `sensepath-lib` library chart; values per environment (`local` = defaults, `azure`).
-- The web pod (nginx) serves the PWA and proxies `/api` to the gateway, so the browser talks to one origin.
+- The web pod (nginx) serves the PWA and proxies `/api` to the gateway, so the browser talks to one origin. It also sends the security headers: a Content-Security-Policy that allows only our own scripts, fonts and pictures, no framing by other sites, HTTPS only. Fonts and icons are part of the build, so the site asks no other company for them and opens without a network.
 
 ## 11. Engineering conventions
 

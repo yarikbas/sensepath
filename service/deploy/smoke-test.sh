@@ -25,6 +25,11 @@ kubectl -n "$NAMESPACE" rollout status deployment --timeout=5m
 echo "1. Web app answers"
 retry 120 curl -sf -o /dev/null "$WEB/"
 
+headers=$(curl -sfI "$WEB/")
+for header in content-security-policy strict-transport-security x-content-type-options referrer-policy; do
+  grep -qi "^$header:" <<<"$headers" || { echo "the web app does not send $header" >&2; exit 1; }
+done
+
 echo "2. Register $EMAIL"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/register" \
   -H 'Content-Type: application/json' \
@@ -145,7 +150,9 @@ echo "10f. billing: a new user is on trial; a test payment for a month extends t
 on_trial() { [[ $(curl -sf "$WEB/api/billing/account" -H "Authorization: Bearer $access" | jq -r .status) == trial ]]; }
 retry 30 on_trial
 order=$(curl -sf -X POST "$WEB/api/billing/subscription" "${auth[@]}" -d '{"months":1,"useCredits":false}' | jq -r .checkout.fields.order_id)
-curl -sf -X POST "$WEB/api/billing/payments/callback" --data-urlencode "order_id=$order" --data-urlencode status=success -o /dev/null
+pay() { curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/billing/payments/callback" "$@" --data-urlencode "order_id=$order" --data-urlencode status=success; }
+[[ $(pay) == 401 ]] || { echo "a stranger could confirm a test payment" >&2; exit 1; }
+[[ $(pay -H "Authorization: Bearer $access") == 200 ]] || { echo "the payer could not confirm a test payment" >&2; exit 1; }
 [[ $(curl -sf "$WEB/api/billing/account" -H "Authorization: Bearer $access" | jq -r '.paidUntil != null') == true ]] \
   || { echo "test payment did not extend the subscription" >&2; exit 1; }
 # devices asks billing over gRPC before saving settings; it lets the change through if billing is unreachable, so check its log.
