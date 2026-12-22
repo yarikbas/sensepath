@@ -31,4 +31,9 @@ export class AdminApi {
   async setRoles(id: string, roles: Role[]): Promise<void> {
     await firstValueFrom(this.http.put(`${ADMIN_USERS_API}/${id}/roles`, { roles }));
   }
+
+  async setBlocked(id: string, blocked: boolean): Promise<void> {
+    const url = `${ADMIN_USERS_API}/${id}/block`;
+    await firstValueFrom(blocked ? this.http.put(url, null) : this.http.delete(url));
+  }
 }

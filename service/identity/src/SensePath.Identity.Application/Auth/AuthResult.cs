@@ -18,6 +18,8 @@ public enum AuthError
     PasswordRejected,
     AccountNotFound,
     OwnAdminRole,
+    AccountBlocked,
+    OwnAccount,
 }
 
 public sealed record AuthResult(TokenPair? Tokens, AuthError Error, IReadOnlyList<string> Details)

@@ -22,6 +22,9 @@ interface Recognition {
 }
 type RecognitionCtor = new () => Recognition;
 
+/** Pauses after the first and the second failure in a row; the third one ends listening. */
+const RETRY_AFTER_MS = [1000, 2000];
+
 /** Adapter: browser Web Speech API recognition (Chrome, Edge, Safari). */
 export class WebSpeechInput implements SpeechInput {
   private readonly ctor: RecognitionCtor | undefined;
@@ -45,11 +48,15 @@ export class WebSpeechInput implements SpeechInput {
         return;
       }
       let active = true;
+      let failure: string | null = null;
+      let failures = 0;
+      let retry: ReturnType<typeof setTimeout> | undefined;
       const rec = new this.ctor();
       rec.lang = lang;
       rec.continuous = true;
       rec.interimResults = false;
       rec.onresult = (e) => {
+        failures = 0;
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const result = e.results[i];
           if (result.isFinal) {
@@ -61,17 +68,34 @@ export class WebSpeechInput implements SpeechInput {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           active = false;
           subscriber.error(e.error);
+        } else if (e.error !== 'no-speech') {
+          failure = e.error;
         }
       };
       // Browsers stop after a pause; keep listening while someone is subscribed.
       rec.onend = () => {
-        if (active) {
-          rec.start();
+        if (!active) {
+          return;
         }
+        if (failure === null) {
+          failures = 0;
+          rec.start();
+          return;
+        }
+        // No network, or another tab took the microphone: starting again at once would go round and round.
+        const pause = RETRY_AFTER_MS[failures++];
+        if (pause === undefined) {
+          active = false;
+          subscriber.error(failure);
+          return;
+        }
+        failure = null;
+        retry = setTimeout(() => rec.start(), pause);
       };
       rec.start();
       return () => {
         active = false;
+        clearTimeout(retry);
         rec.stop();
       };
     });
@@ -83,7 +107,13 @@ interface Synth {
   speak(u: unknown): void;
   cancel(): void;
 }
-type UtteranceCtor = new (text: string) => { lang: string; rate: number };
+interface Utterance {
+  lang: string;
+  rate: number;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+}
+type UtteranceCtor = new (text: string) => Utterance;
 
 /** Adapter: browser speechSynthesis. Uses whatever voices the OS provides. */
 export class WebSpeechOutput implements SpeechOutput {
@@ -100,14 +130,18 @@ export class WebSpeechOutput implements SpeechOutput {
     return this.synth !== undefined && this.utterance !== undefined;
   }
 
-  speak(text: string, lang: string): void {
-    if (!this.synth || !this.utterance) {
-      return;
+  speak(text: string, lang: string): Promise<void> {
+    const { synth, utterance } = this;
+    if (!synth || !utterance) {
+      return Promise.resolve();
     }
-    this.synth.cancel();
-    const u = new this.utterance(text);
+    synth.cancel();
+    const u = new utterance(text);
     u.lang = lang;
-    this.synth.speak(u);
+    return new Promise((resolve) => {
+      u.onend = u.onerror = () => resolve();
+      synth.speak(u);
+    });
   }
 
   cancel(): void {

@@ -85,7 +85,7 @@
 <section aria-labelledby="history-heading">
   <h2 id="history-heading">{{ 'billing.historyTitle' | transloco }}</h2>
   @if (payments().length > 0) {
-    <div class="scroll">
+    <div class="scroll" tabindex="0" role="group" aria-labelledby="history-heading">
       <table class="payments">
         <thead>
           <tr>

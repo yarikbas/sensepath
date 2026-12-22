@@ -19,7 +19,9 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 - Every navigation updates the tab title and is announced.
 - Form errors: focus moves to the first invalid field; server errors use `role="alert"`.
 - Charts are decoration (`aria-hidden`): the same numbers are always in a table next to them.
-- Voice control: button or **Alt+V**; say «допомога» for the command list. Phrases live in `voice.commands` of the language file, so a new language needs no code.
+- Voice control: button or **Alt+V**; say «допомога» for the command list. Moving between pages, reading a page and every device setting work by voice; forms do not, and the home page says so. Phrases live in `voice.commands` of the language file, so a new language needs no code.
+- The browser recognises speech, and Chrome sends the sound to Google. The first press only says so (`voice.notice`); the second one turns the microphone on. After a failure recognition waits 1 and 2 seconds before it starts again, and the third failure in a row turns voice control off with an explanation.
+- Reading aloud ends with **Escape**, the «Зупинити читання» button or a lone «стоп». Longer phrases heard meanwhile are ignored: they are most likely the site's own voice.
 - A page can understand its own phrases: it registers a handler with `VoiceControlService.setPageHandler` and removes it when it closes. The settings page (`/settings`) uses this, so every setting can be changed and saved by voice (`settingsVoice.commands`).
 - Numbers a screen reader must read digit by digit (the pairing code) get an `aria-label` with spaces between digits.
 

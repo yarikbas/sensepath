@@ -54,8 +54,8 @@
   "home": {
     "title": "Welcome to SensePath",
     "guest": "SensePath helps blind people teach a wearable device to recognise their own things. Log in or sign up to start.",
-    "user": "Welcome, {{name}}! Your datasets, model training and device settings will appear here soon.",
-    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands."
+    "user": "Welcome, {{name}}! Your datasets, model training and device settings are in the site menu.",
+    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer."
   },
   "auth": {
     "email": "Email",
@@ -65,6 +65,7 @@
     "submitRegister": "Sign up",
     "noAccount": "No account yet? Sign up",
     "haveAccount": "Already have an account? Log in",
+    "blocked": "An administrator of the site has blocked this account. If this is a mistake, contact them.",
     "invalidCredentials": "Wrong email or password. After 5 failed attempts sign-in is closed for 15 minutes. A new password from a letter opens it at once.",
     "registrationFailed": "Could not sign up: {{details}}",
     "networkError": "The service is temporarily unavailable. Try again later.",
@@ -109,8 +110,8 @@
   },
   "roles": {
     "user": "User",
-    "helper": "Helper",
-    "annotator": "Annotator",
+    "helper": "Helper (no functions yet)",
+    "annotator": "Annotator (no functions yet)",
     "admin": "Administrator",
     "support": "Support"
   },
@@ -123,10 +124,16 @@
     "stop": "Turn off voice control",
     "listening": "Listening",
     "stopped": "Voice control is off",
+    "notice": "Your browser recognises speech, not SensePath. Chrome sends the sound from the microphone to Google servers, other browsers may send it to their makers. To turn the microphone on, press Alt+V or the button again.",
+    "noticeTitle": "Who hears your voice",
+    "agree": "Turn on the microphone",
+    "refuse": "Keep it off",
+    "stopReading": "Stop reading",
+    "failed": "Voice control is off: there is no access to the microphone or to the internet. Allow the microphone for this site, check the connection and turn voice control on again.",
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, billing, support, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
+    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, billing, support, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save. To interrupt the reading, press Escape.",
     "commands": {
       "home": ["home", "go home"],
       "profile": ["profile", "my profile"],
@@ -569,7 +576,7 @@
     "megabytes": "{{size}} MB",
     "actions": "Actions",
     "download": "Download zip",
-    "downloadNamed": "Download package {{name}}, version {{version}}",
+    "downloadNamed": "Download zip of package {{name}}, version {{version}}",
     "none": "No packages yet."
   },
   "packageStatus": {
@@ -717,8 +724,7 @@
         "users": "All users",
         "confirmed": "Confirmed email",
         "admins": "Admins",
-        "support": "Support",
-        "annotators": "Annotators"
+        "support": "Support"
       },
       "catalog": {
         "datasets": "Datasets",
@@ -783,8 +789,17 @@
     "user": "User",
     "roles": "Roles",
     "rolesOf": "Roles: {{name}}",
-    "rolesSaved": "Roles saved.",
+    "rolesSaved": "Roles saved. The person sees the change after reloading the page. A role that was taken away stops working within 15 minutes.",
     "rolesFailed": "Could not save the roles.",
+    "actions": "Actions",
+    "block": "Block",
+    "blockOf": "Block: {{name}}",
+    "unblock": "Unblock",
+    "unblockOf": "Unblock: {{name}}",
+    "blocked": "Blocked",
+    "blockedNow": "{{name}}: access is blocked. An open session ends within 15 minutes.",
+    "unblockedNow": "{{name}}: access is restored.",
+    "blockFailed": "Could not change the access.",
     "pages": "Pages",
     "prev": "Previous",
     "next": "Next",

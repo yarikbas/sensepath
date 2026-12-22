@@ -46,6 +46,27 @@ nav .active {
   border-radius: 50%;
 }
 
+.voice-notice {
+  box-sizing: border-box;
+  width: calc(100% - 2rem);
+  max-width: 60rem;
+  margin: 1rem auto 0;
+  padding: 0 1rem 1rem;
+  border: 2px solid var(--mat-sys-primary);
+  border-radius: 12px;
+
+  h2 {
+    font-size: 1.25rem;
+  }
+}
+
+.stop-reading {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 10;
+}
+
 main {
   max-width: 60rem;
   margin: 0 auto;

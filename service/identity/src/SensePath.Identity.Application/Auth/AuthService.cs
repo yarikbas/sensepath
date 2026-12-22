@@ -58,10 +58,13 @@ public sealed partial class AuthService(
 
     public async Task<AuthResult> LoginAsync(string email, string password, CancellationToken cancellationToken)
     {
-        var account = await users.FindByCredentialsAsync(email, password, cancellationToken);
-        return account is { EmailConfirmed: true }
-            ? await IssueNewFamilyAsync(account, cancellationToken)
-            : AuthResult.Failure(AuthError.InvalidCredentials);
+        return await users.FindByCredentialsAsync(email, password, cancellationToken) switch
+        {
+            // Said only to somebody who knows the password, so nobody can probe for blocked addresses.
+            { Blocked: true } => AuthResult.Failure(AuthError.AccountBlocked),
+            { EmailConfirmed: true } account => await IssueNewFamilyAsync(account, cancellationToken),
+            _ => AuthResult.Failure(AuthError.InvalidCredentials),
+        };
     }
 
     /// <summary>
@@ -70,6 +73,11 @@ public sealed partial class AuthService(
     /// </summary>
     public async Task<AuthResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken)
     {
+        if (await users.FindByIdAsync(userId, cancellationToken) is { Blocked: true })
+        {
+            return AuthResult.Failure(AuthError.InvalidLink);
+        }
+
         var result = await users.SetPasswordAsync(userId, token, password, cancellationToken);
         if (!result.Succeeded)
         {
@@ -113,7 +121,7 @@ public sealed partial class AuthService(
         }
 
         var account = await users.FindByIdAsync(current.UserId, cancellationToken);
-        if (account is null)
+        if (account is not { Blocked: false })
         {
             await refreshTokens.RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
             return AuthResult.Failure(AuthError.InvalidRefreshToken);
@@ -170,8 +178,38 @@ public sealed partial class AuthService(
         return AuthError.None;
     }
 
+    /// <summary>
+    /// Keeps a person out: no sign-in, no letters, and every session ends once its access token expires. The own
+    /// account is refused, so the site is never left without an admin. Nothing is deleted, and
+    /// <see cref="UnblockAsync"/> takes it back.
+    /// </summary>
+    public async Task<AuthError> BlockAsync(Guid callerId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (callerId == userId)
+        {
+            return AuthError.OwnAccount;
+        }
+
+        var now = clock.GetUtcNow();
+        if (!await users.SetBlockedAsync(userId, now, cancellationToken))
+        {
+            return AuthError.AccountNotFound;
+        }
+
+        await refreshTokens.RevokeAllAsync(userId, now, cancellationToken);
+        return AuthError.None;
+    }
+
+    public async Task<AuthError> UnblockAsync(Guid userId, CancellationToken cancellationToken) =>
+        await users.SetBlockedAsync(userId, null, cancellationToken) ? AuthError.None : AuthError.AccountNotFound;
+
     private async Task SendLinkAsync(UserAccount account, CancellationToken cancellationToken)
     {
+        if (account.Blocked)
+        {
+            return;
+        }
+
         if (!letterQuota.TryTake(account.Id))
         {
             LogTooManyLetters(logger, account.Id);

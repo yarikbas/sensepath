@@ -5,7 +5,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
-import { VoiceCommandMatcher } from './voice-command-matcher';
+import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
 export type VoiceCommandId =
   | 'home'
@@ -40,6 +40,11 @@ const PAGES: Partial<Record<VoiceCommandId, string>> = {
   register: '/register',
 };
 
+const NOTICE_KEY = 'sensepath.voiceNotice';
+
+/** A text this long takes long enough to read that a person may want to stop it. */
+const LONG_TEXT = 100;
+
 /**
  * Lets the open page understand its own phrases (e.g. "гучність 60" on the settings page).
  * Returns the text to say, or null when the phrase is not for this page.
@@ -61,10 +66,17 @@ export class VoiceControlService {
   private readonly document = inject(DOCUMENT);
 
   private readonly isActive = signal(false);
+  private readonly isNotice = signal(false);
+  private readonly isReading = signal(false);
+  private phrase = 0;
   private subscription: Subscription | null = null;
   private pageHandler: PageVoiceHandler | null = null;
 
   readonly active = this.isActive.asReadonly();
+  /** The person is being told who recognises speech; the microphone is still off. */
+  readonly notice = this.isNotice.asReadonly();
+  /** A long text is being read aloud and can be stopped with {@link silence}. */
+  readonly reading = this.isReading.asReadonly();
 
   /** Called by a page when it opens; call the returned function when it closes. */
   setPageHandler(handler: PageVoiceHandler): () => void {
@@ -76,12 +88,26 @@ export class VoiceControlService {
     };
   }
 
+  /** The first time ever it only explains where the sound goes; the second press is the agreement. */
   toggle(): void {
     if (this.isActive()) {
       this.stop();
+    } else if (this.input.supported && !this.isNotice() && !this.noticeSeen()) {
+      this.isNotice.set(true);
+      this.say(this.t('voice.notice'));
     } else {
+      if (this.isNotice()) {
+        this.rememberNotice();
+      }
       this.start();
     }
+  }
+
+  /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
+  silence(): void {
+    this.isNotice.set(false);
+    this.isReading.set(false);
+    this.output.cancel();
   }
 
   start(): void {
@@ -92,10 +118,14 @@ export class VoiceControlService {
       this.say(this.t('voice.unsupported'));
       return;
     }
+    this.isNotice.set(false);
     this.isActive.set(true);
     this.subscription = this.input.listen(this.lang()).subscribe({
       next: (text) => this.handle(text),
-      error: () => this.stop(),
+      error: () => {
+        this.isActive.set(false);
+        this.say(this.t('voice.failed'));
+      },
     });
     this.say(this.t('voice.listening'));
   }
@@ -110,15 +140,19 @@ export class VoiceControlService {
   }
 
   private handle(transcript: string): void {
+    const phrases = this.i18n.translateObject('voice.commands') as Record<VoiceCommandId, string[]>;
     if (this.output.isSpeaking()) {
-      return; // most likely our own voice coming back through the microphone
+      // Most likely our own voice coming back through the microphone. Only a lone "стоп" gets through.
+      if (phrases.stop.includes(normalizeTranscript(transcript))) {
+        this.silence();
+      }
+      return;
     }
     const answer = this.pageHandler?.(transcript) ?? null;
     if (answer !== null) {
       this.say(answer);
       return;
     }
-    const phrases = this.i18n.translateObject('voice.commands') as Record<VoiceCommandId, string[]>;
     const command = new VoiceCommandMatcher<VoiceCommandId>(phrases).match(transcript);
     const page = command ? PAGES[command] : undefined;
 
@@ -132,7 +166,7 @@ export class VoiceControlService {
         this.say(this.t('voice.help'));
         break;
       case 'readPage':
-        this.say(this.mainText());
+        this.readPage();
         break;
       case 'logout':
         void this.auth.logout().then(() => this.router.navigateByUrl('/'));
@@ -146,14 +180,49 @@ export class VoiceControlService {
     }
   }
 
-  private mainText(): string {
+  /** Not announced as well when the browser can speak: the screen reader reads the page by itself. */
+  private readPage(): void {
     const main = this.document.getElementById('main-content');
-    return (main?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const text = (main?.innerText ?? main?.textContent ?? '')
+      .trim()
+      .replace(/([^\s.,:;!?…])\s*\n\s*/g, '$1. ')
+      .replace(/\s+/g, ' ');
+    if (this.output.supported) {
+      this.speak(text);
+    } else {
+      this.say(text);
+    }
   }
 
   private say(text: string): void {
     void this.announcer.announce(text);
-    this.output.speak(text, this.lang());
+    this.speak(text);
+  }
+
+  private speak(text: string): void {
+    const phrase = ++this.phrase;
+    this.isReading.set(this.output.supported && text.length > LONG_TEXT);
+    void this.output.speak(text, this.lang()).then(() => {
+      if (phrase === this.phrase) {
+        this.isReading.set(false);
+      }
+    });
+  }
+
+  private noticeSeen(): boolean {
+    try {
+      return localStorage.getItem(NOTICE_KEY) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  private rememberNotice(): void {
+    try {
+      localStorage.setItem(NOTICE_KEY, 'seen');
+    } catch {
+      // Storage may be blocked (private mode); the notice then comes again after a reload.
+    }
   }
 
   private t(key: string, params?: Record<string, unknown>): string {

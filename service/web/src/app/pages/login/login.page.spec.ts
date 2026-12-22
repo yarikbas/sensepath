@@ -75,6 +75,17 @@ describe('LoginPage', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
   });
 
+  it('tells a blocked person that the password is right but the access is closed', async () => {
+    const { fixture, el } = await setup();
+    auth.login.mockRejectedValue(new HttpErrorResponse({ status: 403 }));
+    fill(el, 'email', 'olena@example.com');
+    fill(el, 'password', 'Secret123');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('заблокував адміністратор');
+  });
+
   it('shows an alert for wrong credentials', async () => {
     const { fixture, el } = await setup();
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 401 }));

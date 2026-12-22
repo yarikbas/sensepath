@@ -73,6 +73,7 @@
   <button
     mat-icon-button
     type="button"
+    #voiceButton
     class="voice-toggle"
     [class.listening]="voice.active()"
     [attr.aria-pressed]="voice.active()"
@@ -99,6 +100,30 @@
     <button mat-button type="button" (click)="logout()">{{ 'app.logout' | transloco }}</button>
   }
 </mat-toolbar>
+
+@if (voice.notice()) {
+  <section class="voice-panel voice-notice" aria-labelledby="voice-notice-title">
+    <h2 id="voice-notice-title">{{ 'voice.noticeTitle' | transloco }}</h2>
+    <p>{{ 'voice.notice' | transloco }}</p>
+    <button mat-flat-button type="button" class="agree" (click)="agree()">
+      {{ 'voice.agree' | transloco }}
+    </button>
+    <button mat-button type="button" class="refuse" (click)="silence()">
+      {{ 'voice.refuse' | transloco }}
+    </button>
+  </section>
+}
+@if (voice.reading() && !voice.notice()) {
+  <button
+    mat-flat-button
+    type="button"
+    class="voice-panel stop-reading"
+    aria-keyshortcuts="Escape"
+    (click)="silence()"
+  >
+    {{ 'voice.stopReading' | transloco }}
+  </button>
+}
 
 <main id="main-content" tabindex="-1">
   <router-outlet />

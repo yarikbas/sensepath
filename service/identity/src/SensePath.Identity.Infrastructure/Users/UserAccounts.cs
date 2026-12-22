@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Application.Abstractions;
 
 namespace SensePath.Identity.Infrastructure.Users;
@@ -93,6 +94,11 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
             : AccountResult.Failure([.. result.Errors.Select(e => e.Code).Where(c => c.StartsWith("Password", StringComparison.Ordinal))]);
     }
 
+    public async Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken) =>
+        // One statement: saving the whole user would fail when the person signs in at the same moment.
+        await userManager.Users.Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(update => update.SetProperty(u => u.BlockedAt, since), cancellationToken) == 1;
+
     public async Task DeleteAsync(Guid userId, CancellationToken cancellationToken)
     {
         if (await userManager.FindByIdAsync(userId.ToString()) is { } user && await userManager.DeleteAsync(user) is { Succeeded: false } result)
@@ -122,5 +128,6 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
             user.DisplayName,
             user.PreferredLanguage,
             [.. await userManager.GetRolesAsync(user)],
-            user.EmailConfirmed);
+            user.EmailConfirmed,
+            user.BlockedAt is not null);
 }

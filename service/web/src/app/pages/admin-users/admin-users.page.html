@@ -2,7 +2,7 @@
 
 <p role="status">
   @if (message(); as m) {
-    {{ m | transloco }}
+    {{ m.key | transloco: { name: m.name } }}
   }
 </p>
 @if (error(); as e) {
@@ -26,7 +26,7 @@
           <th scope="col">{{ 'admin.roles' | transloco }}</th>
           @if (canEdit) {
             <th scope="col">
-              <span class="cdk-visually-hidden">{{ 'common.save' | transloco }}</span>
+              <span class="cdk-visually-hidden">{{ 'admin.actions' | transloco }}</span>
             </th>
           }
         </tr>
@@ -37,13 +37,16 @@
             <td>
               {{ u.displayName }}<br />
               <small>{{ u.email }}</small>
+              @if (u.blocked) {
+                <br /><strong class="error">{{ 'admin.blocked' | transloco }}</strong>
+              }
             </td>
             <td>
               <fieldset class="roles">
                 <legend class="cdk-visually-hidden">
                   {{ 'admin.rolesOf' | transloco: { name: u.displayName } }}
                 </legend>
-                @for (role of roles; track role) {
+                @for (role of rolesOffered(u); track role) {
                   <label>
                     <input
                       type="checkbox"
@@ -62,6 +65,20 @@
                 <button mat-flat-button type="button" class="save" (click)="save(u)">
                   {{ 'common.save' | transloco }}
                 </button>
+                @if (u.id !== me) {
+                  <button
+                    mat-button
+                    type="button"
+                    class="block"
+                    [attr.aria-label]="
+                      (u.blocked ? 'admin.unblockOf' : 'admin.blockOf')
+                        | transloco: { name: u.displayName }
+                    "
+                    (click)="setBlocked(u, !u.blocked)"
+                  >
+                    {{ (u.blocked ? 'admin.unblock' : 'admin.block') | transloco }}
+                  </button>
+                }
               </td>
             }
           </tr>

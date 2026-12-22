@@ -2,12 +2,18 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AdminApi } from '../../core/admin/admin-api';
-import { ALL_ROLES, AdminUser, USERS_PAGE_SIZE, UserPage } from '../../core/admin/admin.models';
+import {
+  ALL_ROLES,
+  AdminUser,
+  USERS_PAGE_SIZE,
+  UserPage,
+  rolesOffered,
+} from '../../core/admin/admin.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Role } from '../../core/auth/auth.models';
 import { isNetworkError } from '../form-utils';
 
-/** Users and their roles: support can look, an admin can change roles (`/admin/users`). */
+/** Users and their roles: support can look, an admin can change roles and block people (`/admin/users`). */
 @Component({
   selector: 'app-admin-users-page',
   imports: [MatButtonModule, TranslocoPipe],
@@ -18,7 +24,7 @@ export class AdminUsersPage implements OnInit {
   private readonly api = inject(AdminApi);
   private readonly auth = inject(AuthService);
 
-  protected readonly roles = ALL_ROLES;
+  protected readonly rolesOffered = rolesOffered;
   protected readonly canEdit = this.auth.hasAnyRole(['admin']);
   protected readonly me = this.auth.user()?.id;
   protected readonly search = signal('');
@@ -27,7 +33,7 @@ export class AdminUsersPage implements OnInit {
   /** Roles being edited, by user id. */
   protected readonly edits = signal<Record<string, Role[]>>({});
   protected readonly error = signal<string | null>(null);
-  protected readonly message = signal<string | null>(null);
+  protected readonly message = signal<{ key: string; name?: string } | null>(null);
   protected readonly pages = computed(() =>
     Math.max(1, Math.ceil((this.result()?.total ?? 0) / USERS_PAGE_SIZE)),
   );
@@ -68,13 +74,30 @@ export class AdminUsersPage implements OnInit {
     const roles = this.rolesOf(user);
     try {
       await this.api.setRoles(user.id, roles);
-      this.result.update((r) =>
-        r ? { ...r, items: r.items.map((u) => (u.id === user.id ? { ...u, roles } : u)) } : r,
-      );
-      this.message.set('admin.rolesSaved');
+      this.show({ ...user, roles });
+      this.message.set({ key: 'admin.rolesSaved' });
     } catch (e) {
       this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.rolesFailed');
     }
+  }
+
+  protected async setBlocked(user: AdminUser, blocked: boolean): Promise<void> {
+    this.error.set(null);
+    this.message.set(null);
+    try {
+      await this.api.setBlocked(user.id, blocked);
+      this.show({ ...user, blocked });
+      const key = blocked ? 'admin.blockedNow' : 'admin.unblockedNow';
+      this.message.set({ key, name: user.displayName });
+    } catch (e) {
+      this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.blockFailed');
+    }
+  }
+
+  private show(changed: AdminUser): void {
+    this.result.update((r) =>
+      r ? { ...r, items: r.items.map((u) => (u.id === changed.id ? changed : u)) } : r,
+    );
   }
 
   private async load(): Promise<void> {

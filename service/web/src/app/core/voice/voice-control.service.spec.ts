@@ -22,10 +22,17 @@ class FakeOutput implements SpeechOutput {
   supported = true;
   said: string[] = [];
   speaking = false;
+  cancelled = 0;
+  finish: () => void = () => undefined;
   speak(text: string) {
     this.said.push(text);
+    return new Promise<void>((resolve) => (this.finish = resolve));
   }
-  cancel() {}
+  cancel() {
+    this.cancelled++;
+    this.speaking = false;
+    this.finish();
+  }
   isSpeaking() {
     return this.speaking;
   }
@@ -44,6 +51,7 @@ describe('VoiceControlService', () => {
     output = new FakeOutput();
     announced = [];
     auth.logout.mockClear();
+    localStorage.setItem('sensepath.voiceNotice', 'seen');
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
       providers: [
@@ -62,12 +70,51 @@ describe('VoiceControlService', () => {
     vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
   });
 
+  function pageWith(text: string): HTMLElement {
+    const main = TestBed.inject(DOCUMENT).createElement('main');
+    main.id = 'main-content';
+    main.textContent = text;
+    TestBed.inject(DOCUMENT).body.appendChild(main);
+    return main;
+  }
+
   it('starts listening in Ukrainian and says so', () => {
     voice.start();
     expect(voice.active()).toBe(true);
     expect(input.lang).toBe('uk-UA');
     expect(output.said).toEqual(['Слухаю']);
     expect(announced).toEqual(['Слухаю']);
+  });
+
+  it('says who recognises speech before the microphone is on for the first time', () => {
+    localStorage.removeItem('sensepath.voiceNotice');
+    voice.toggle();
+    expect(voice.notice()).toBe(true);
+    expect(voice.active()).toBe(false);
+    expect(input.lang).toBe('');
+    expect(output.said.at(-1)).toContain('Google');
+    expect(announced.at(-1)).toContain('Google');
+
+    voice.toggle();
+    expect(voice.notice()).toBe(false);
+    expect(voice.active()).toBe(true);
+
+    voice.toggle();
+    voice.toggle();
+    expect(voice.notice()).toBe(false);
+    expect(voice.active()).toBe(true);
+  });
+
+  it('keeps the microphone off when the person does not agree, and asks again next time', () => {
+    localStorage.removeItem('sensepath.voiceNotice');
+    voice.toggle();
+    voice.silence();
+    expect(voice.notice()).toBe(false);
+    expect(output.cancelled).toBe(1);
+
+    voice.toggle();
+    expect(voice.notice()).toBe(true);
+    expect(voice.active()).toBe(false);
   });
 
   it('explains when the browser cannot recognise speech', () => {
@@ -107,13 +154,73 @@ describe('VoiceControlService', () => {
   });
 
   it('reads the main content of the page', () => {
-    const main = TestBed.inject(DOCUMENT).createElement('main');
-    main.id = 'main-content';
-    main.textContent = '  Вітаємо   в SensePath ';
-    TestBed.inject(DOCUMENT).body.appendChild(main);
+    const main = pageWith('  Вітаємо   в SensePath ');
     voice.start();
     input.heard.next('прочитай сторінку');
     expect(output.said.at(-1)).toBe('Вітаємо в SensePath');
+    main.remove();
+  });
+
+  it('makes a pause between a heading and the text below it', () => {
+    const main = pageWith('');
+    // jsdom has no layout and so no innerText.
+    Object.defineProperty(main, 'innerText', { value: 'Моделі\n\nУсього:\t2\nГотово.\nДалі' });
+    voice.start();
+    input.heard.next('прочитай сторінку');
+    expect(output.said.at(-1)).toBe('Моделі. Усього: 2. Готово. Далі');
+    main.remove();
+  });
+
+  it('reads a page aloud only once: the screen reader can read it by itself', () => {
+    const main = pageWith('Вітаємо в SensePath');
+    voice.start();
+    announced.length = 0;
+    input.heard.next('прочитай сторінку');
+    expect(announced).toEqual([]);
+
+    output.supported = false;
+    input.heard.next('прочитай сторінку');
+    expect(announced).toEqual(['Вітаємо в SensePath']);
+    main.remove();
+  });
+
+  it('offers to stop a long reading until it ends', async () => {
+    const main = pageWith('Довга сторінка. '.repeat(20));
+    voice.start();
+    expect(voice.reading()).toBe(false);
+    input.heard.next('прочитай сторінку');
+    expect(voice.reading()).toBe(true);
+    output.finish();
+    await Promise.resolve();
+    expect(voice.reading()).toBe(false);
+    main.remove();
+  });
+
+  it('stops reading on "стоп" and goes on listening', async () => {
+    const main = pageWith('Довга сторінка. '.repeat(20));
+    voice.start();
+    input.heard.next('прочитай сторінку');
+    output.speaking = true;
+
+    input.heard.next('кнопка стоп і довгий текст самої сторінки');
+    expect(output.cancelled).toBe(0);
+
+    input.heard.next('Стоп.');
+    await Promise.resolve();
+    expect(output.cancelled).toBe(1);
+    expect(voice.reading()).toBe(false);
+    expect(voice.active()).toBe(true);
+    main.remove();
+  });
+
+  it('does not take the end of an older phrase for the end of a newer one', async () => {
+    const main = pageWith('Довга сторінка. '.repeat(20));
+    voice.start();
+    const finishOlder = output.finish;
+    input.heard.next('прочитай сторінку');
+    finishOlder();
+    await Promise.resolve();
+    expect(voice.reading()).toBe(true);
     main.remove();
   });
 
@@ -190,9 +297,11 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toBe('new');
   });
 
-  it('turns itself off when microphone access is denied', () => {
+  it('turns itself off and says why when there is no microphone or no network', () => {
     voice.start();
     input.heard.error('not-allowed');
     expect(voice.active()).toBe(false);
+    expect(output.said.at(-1)).toContain('мікрофон');
+    expect(output.said.at(-1)).toContain('інтернет');
   });
 });

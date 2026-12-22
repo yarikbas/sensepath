@@ -30,7 +30,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager) : 
         foreach (var user in users)
         {
             var roles = await userManager.GetRolesAsync(user);
-            items.Add(new UserAccount(user.Id, user.Email!, user.DisplayName, user.PreferredLanguage, [.. roles], user.EmailConfirmed));
+            items.Add(new UserAccount(user.Id, user.Email!, user.DisplayName, user.PreferredLanguage, [.. roles], user.EmailConfirmed, user.BlockedAt is not null));
         }
 
         return new UserPage(items, total, page, pageSize);

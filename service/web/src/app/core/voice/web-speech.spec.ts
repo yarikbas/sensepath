@@ -27,6 +27,7 @@ class FakeRecognition {
 
 describe('WebSpeechInput', () => {
   beforeEach(() => (FakeRecognition.instances = []));
+  afterEach(() => vi.useRealTimers());
 
   it('is unsupported when the browser has no SpeechRecognition', () => {
     expect(new WebSpeechInput({}).supported).toBe(false);
@@ -46,10 +47,67 @@ describe('WebSpeechInput', () => {
     expect(rec.stopped).toBe(1);
   });
 
-  it('restarts after the browser stops on silence, but not after unsubscribe', () => {
+  it('waits longer and longer after a failure and gives up after the third in a row', () => {
+    vi.useFakeTimers();
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
+    let error: unknown;
+    input.listen('uk-UA').subscribe({ error: (e) => (error = e) });
+    const rec = FakeRecognition.instances[0];
+    const fail = () => {
+      rec.onerror?.({ error: 'network' });
+      rec.onend?.();
+    };
+
+    fail();
+    expect(rec.started).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(rec.started).toBe(2);
+    fail();
+    vi.advanceTimersByTime(1000);
+    expect(rec.started).toBe(2);
+    vi.advanceTimersByTime(1000);
+    expect(rec.started).toBe(3);
+    expect(error).toBeUndefined();
+
+    fail();
+    expect(error).toBe('network');
+    vi.advanceTimersByTime(60_000);
+    expect(rec.started).toBe(3);
+  });
+
+  it('counts failures anew once it has heard something', () => {
+    vi.useFakeTimers();
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
+    let error: unknown;
+    input.listen('uk-UA').subscribe({ error: (e) => (error = e) });
+    const rec = FakeRecognition.instances[0];
+    for (let i = 0; i < 5; i++) {
+      rec.onerror?.({ error: 'network' });
+      rec.onend?.();
+      vi.advanceTimersByTime(1000);
+      rec.say('головна');
+    }
+    expect(error).toBeUndefined();
+    expect(rec.started).toBe(6);
+  });
+
+  it('does not come back on after it was turned off during the wait', () => {
+    vi.useFakeTimers();
     const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
     const sub = input.listen('uk-UA').subscribe();
     const rec = FakeRecognition.instances[0];
+    rec.onerror?.({ error: 'network' });
+    rec.onend?.();
+    sub.unsubscribe();
+    vi.advanceTimersByTime(60_000);
+    expect(rec.started).toBe(1);
+  });
+
+  it('restarts at once after the browser stops on silence, but not after unsubscribe', () => {
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
+    const sub = input.listen('uk-UA').subscribe();
+    const rec = FakeRecognition.instances[0];
+    rec.onerror?.({ error: 'no-speech' });
     rec.onend?.();
     expect(rec.started).toBe(2);
     sub.unsubscribe();
@@ -90,9 +148,26 @@ describe('WebSpeechOutput', () => {
     expect(output.isSpeaking()).toBe(false);
   });
 
-  it('is a silent no-op without speechSynthesis', () => {
+  it('tells when a phrase has ended, been cancelled or failed', async () => {
+    const spoken: { onend?: () => void; onerror?: () => void }[] = [];
+    const output = new WebSpeechOutput({
+      speechSynthesis: {
+        speaking: true,
+        cancel: () => undefined,
+        speak: (u: never) => spoken.push(u),
+      },
+      SpeechSynthesisUtterance: class {},
+    });
+    const read = output.speak('один', 'uk-UA');
+    const cancelled = output.speak('два', 'uk-UA');
+    spoken[0].onend?.();
+    spoken[1].onerror?.();
+    await expect(Promise.all([read, cancelled])).resolves.toBeDefined();
+  });
+
+  it('is a silent no-op without speechSynthesis', async () => {
     const output = new WebSpeechOutput({});
     expect(output.supported).toBe(false);
-    expect(() => output.speak('x', 'uk-UA')).not.toThrow();
+    await expect(output.speak('x', 'uk-UA')).resolves.toBeUndefined();
   });
 });

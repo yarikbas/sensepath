@@ -7,7 +7,7 @@ import { USERS } from '../../../testing/admin';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('AdminUsersPage', () => {
-  const api = { users: vi.fn(), setRoles: vi.fn() };
+  const api = { users: vi.fn(), setRoles: vi.fn(), setBlocked: vi.fn() };
   const auth = { hasAnyRole: vi.fn(), user: () => ({ id: 'u2' }) };
 
   async function setup(admin = true, page = USERS) {
@@ -57,7 +57,7 @@ describe('AdminUsersPage', () => {
     const { fixture, el } = await setup();
     api.setRoles.mockResolvedValue(undefined);
     const row = el.querySelectorAll('tbody tr')[0];
-    const box = row.querySelector<HTMLInputElement>('input[value=annotator]')!;
+    const box = row.querySelector<HTMLInputElement>('input[value=support]')!;
     box.checked = true;
     box.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -65,8 +65,70 @@ describe('AdminUsersPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(api.setRoles).toHaveBeenCalledWith('u1', ['user', 'annotator']);
+    expect(api.setRoles).toHaveBeenCalledWith('u1', ['user', 'support']);
     expect(el.querySelector('[role=status]')?.textContent).toContain('Ролі збережено');
+  });
+
+  it('offers only roles that do something, and shows another one only to take it away', async () => {
+    const [first, second] = USERS.items;
+    const { fixture, el } = await setup(true, {
+      ...USERS,
+      items: [first, { ...second, roles: ['annotator'] }],
+    });
+    api.setRoles.mockResolvedValue(undefined);
+    const rows = el.querySelectorAll('tbody tr');
+    const values = (row: Element) =>
+      [...row.querySelectorAll<HTMLInputElement>('input')].map((box) => box.value);
+    expect(values(rows[0])).toEqual(['user', 'support', 'admin']);
+    expect(values(rows[1])).toEqual(['user', 'annotator', 'support', 'admin']);
+
+    const box = rows[1].querySelector<HTMLInputElement>('input[value=annotator]')!;
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
+    rows[1].querySelector<HTMLButtonElement>('button.save')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.setRoles).toHaveBeenCalledWith('u2', []);
+    expect(values(rows[1])).toEqual(['user', 'support', 'admin']);
+  });
+
+  it('blocks a person and takes the block back', async () => {
+    const { fixture, el } = await setup();
+    api.setBlocked.mockResolvedValue(undefined);
+    const row = el.querySelectorAll('tbody tr')[0];
+    const button = () => row.querySelector<HTMLButtonElement>('button.block')!;
+    expect(button().getAttribute('aria-label')).toBe('Заблокувати: Олена');
+    expect(row.textContent).not.toContain('Заблоковано');
+
+    button().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.setBlocked).toHaveBeenLastCalledWith('u1', true);
+    expect(row.textContent).toContain('Заблоковано');
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Олена: доступ заблоковано');
+
+    button().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.setBlocked).toHaveBeenLastCalledWith('u1', false);
+    expect(row.textContent).not.toContain('Заблоковано');
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Олена: доступ відновлено');
+  });
+
+  it('does not offer to block the own account', async () => {
+    const { el } = await setup();
+    const rows = el.querySelectorAll('tbody tr');
+    expect(rows[0].querySelector('button.block')).not.toBeNull();
+    expect(rows[1].querySelector('button.block')).toBeNull();
+  });
+
+  it('says when the block did not work', async () => {
+    const { fixture, el } = await setup();
+    api.setBlocked.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    el.querySelector<HTMLButtonElement>('button.block')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Не вдалося змінити доступ');
   });
 
   it('shows an error when saving fails', async () => {
@@ -81,6 +143,7 @@ describe('AdminUsersPage', () => {
   it('shows roles read-only to support', async () => {
     const { el } = await setup(false);
     expect(el.querySelector('button.save')).toBeNull();
+    expect(el.querySelector('button.block')).toBeNull();
     expect(el.querySelector<HTMLInputElement>('input[value=admin]')!.disabled).toBe(true);
   });
 

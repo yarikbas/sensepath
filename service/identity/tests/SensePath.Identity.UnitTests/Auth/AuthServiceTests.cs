@@ -328,4 +328,75 @@ public class AuthServiceTests
         _events.Deleted.ShouldBe([Alice.Id]);
         _unitOfWork.Log.ShouldBe(["begin", "save", "commit"]);
     }
+
+    private static readonly UserAccount Mallory = new(Guid.NewGuid(), "mallory@example.com", "Mallory", "uk", [Roles.User], EmailConfirmed: true, Blocked: true);
+
+    [Fact]
+    public async Task Blocking_an_account_ends_its_sessions_and_unblocking_starts_none()
+    {
+        _users.FindByCredentialsAsync("alice@example.com", "pw", Arg.Any<CancellationToken>()).Returns(Alice);
+        _users.SetBlockedAsync(Alice.Id, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(true);
+        await _sut.LoginAsync("alice@example.com", "pw", CancellationToken.None);
+
+        (await _sut.BlockAsync(Bob.Id, Alice.Id, CancellationToken.None)).ShouldBe(AuthError.None);
+
+        await _users.Received(1).SetBlockedAsync(Alice.Id, _clock.GetUtcNow(), Arg.Any<CancellationToken>());
+        _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
+
+        (await _sut.UnblockAsync(Alice.Id, CancellationToken.None)).ShouldBe(AuthError.None);
+
+        await _users.Received(1).SetBlockedAsync(Alice.Id, null, Arg.Any<CancellationToken>());
+        _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Admin_cannot_block_the_own_account_so_the_site_always_has_an_admin()
+    {
+        (await _sut.BlockAsync(Alice.Id, Alice.Id, CancellationToken.None)).ShouldBe(AuthError.OwnAccount);
+
+        await _users.DidNotReceive().SetBlockedAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Blocking_an_unknown_account_is_reported()
+    {
+        (await _sut.BlockAsync(Alice.Id, Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);
+        (await _sut.UnblockAsync(Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);
+    }
+
+    [Fact]
+    public async Task Blocked_person_is_told_so_only_after_the_right_password()
+    {
+        _users.FindByCredentialsAsync(Mallory.Email, "pw", Arg.Any<CancellationToken>()).Returns(Mallory);
+
+        (await _sut.LoginAsync(Mallory.Email, "pw", CancellationToken.None)).Error.ShouldBe(AuthError.AccountBlocked);
+        (await _sut.LoginAsync(Mallory.Email, "wrong", CancellationToken.None)).Error.ShouldBe(AuthError.InvalidCredentials);
+        _refreshTokens.Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Blocked_person_cannot_get_back_in_through_a_letter()
+    {
+        _users.FindByIdAsync(Mallory.Id, Arg.Any<CancellationToken>()).Returns(Mallory);
+        _users.FindByEmailAsync(Mallory.Email, Arg.Any<CancellationToken>()).Returns(Mallory);
+
+        await _sut.SendLinkAsync(Mallory.Email, CancellationToken.None);
+        var result = await _sut.SetPasswordAsync(Mallory.Id, "sent-before-the-block", "Password123", CancellationToken.None);
+
+        _email.Sent.ShouldBeEmpty();
+        result.Error.ShouldBe(AuthError.InvalidLink);
+        await _users.DidNotReceive().SetPasswordAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Session_that_slipped_through_the_block_ends_at_the_next_refresh()
+    {
+        _users.FindByCredentialsAsync("alice@example.com", "pw", Arg.Any<CancellationToken>()).Returns(Alice);
+        var login = await _sut.LoginAsync("alice@example.com", "pw", CancellationToken.None);
+        _users.FindByIdAsync(Alice.Id, Arg.Any<CancellationToken>()).Returns(Alice with { Blocked = true });
+
+        (await _sut.RefreshAsync(login.Tokens!.RefreshToken, CancellationToken.None)).Error.ShouldBe(AuthError.InvalidRefreshToken);
+
+        _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
+    }
 }

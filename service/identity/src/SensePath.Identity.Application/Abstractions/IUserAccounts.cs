@@ -6,7 +6,8 @@ public sealed record UserAccount(
     string DisplayName,
     string PreferredLanguage,
     IReadOnlyList<string> Roles,
-    bool EmailConfirmed);
+    bool EmailConfirmed,
+    bool Blocked = false);
 
 public sealed record NewUser(string Email, string DisplayName, string PreferredLanguage);
 
@@ -40,6 +41,9 @@ public interface IUserAccounts
     /// Fails with the codes of the broken password rules, or with no codes when the token is invalid, used or expired.
     /// </summary>
     Task<AccountResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken);
+
+    /// <summary>Blocks the account from <paramref name="since"/>, or unblocks it when null. False when there is no such account.</summary>
+    Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken);
 
     /// <summary>Deletes the account with its roles and sessions.</summary>
     Task DeleteAsync(Guid userId, CancellationToken cancellationToken);

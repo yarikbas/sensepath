@@ -9,13 +9,14 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 | POST | `/auth/register` | — | `{email, displayName, preferredLanguage?}`: create an account without a password (role `user`) and email a link → `202`; an address that is already taken gets the same answer and its owner a letter |
 | POST | `/auth/set-password` | — | `{userId, token, password}` from the link → tokens (the person is signed in, older sessions end); broken rules → `400 errors.password`; invalid/used/expired link → `400 errors.link` |
 | POST | `/auth/send-link` | — | `{email}` → `202` always; a letter only if the account exists (new account, forgotten password, lockout), at most 3 an hour |
-| POST | `/auth/login` | — | Email + password → tokens (lockout for 15 minutes after 5 failures); anything else → `401` |
+| POST | `/auth/login` | — | Email + password → tokens (lockout for 15 minutes after 5 failures); the right password of a blocked account → `403`; anything else → `401` |
 | POST | `/auth/refresh` | — | Rotate refresh token; reuse of an old token revokes the whole session |
 | POST | `/auth/logout` | — | Revoke the session of a refresh token |
 | GET | `/users/me` | bearer | Current user profile and roles |
 | POST | `/users/me/delete` | bearer | `{password}`: delete the account for good → `204`; wrong password → `400 errors.password` (counts towards the lockout); an admin → `400 errors.roles`: hand the role over first |
-| GET | `/admin/users?search=&page=&pageSize=` | admin, support | Paged user list |
+| GET | `/admin/users?search=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |
+| PUT, DELETE | `/admin/users/{id}/block` | admin | Block an account, take the block back → `204`; the own account → `400 errors.user` |
 | GET | `/.well-known/jwks.json` | — | Public signing key for other services |
 | GET | `/health/live`, `/health/ready` | — | Probes |
 | GET | `/openapi/v1.json` | — | OpenAPI document |
@@ -39,6 +40,10 @@ docker run -d --name mailpit -p 1025:1025 -p 8025:8025 axllent/mailpit:v1.27   #
 In the cloud, point `Email__SmtpHost`/`Email__SmtpPort`/`Email__Security`/`Email__Username`/`Email__Password` at any SMTP relay (e.g. Azure Communication Services Email); no code changes. If sending fails, the error is logged and the person can ask for the letter again.
 
 Tokens: RS256 JWT access token (15 min) with `sub`, `email`, `name`, `lang`, `role` claims; opaque refresh token (30 days, stored as SHA-256 hash, rotated on every use).
+
+## Blocked accounts
+
+A blocked person cannot sign in, set a new password or get letters. Refresh tokens are revoked, so an open session ends when its access token expires (15 minutes at most). Nothing is deleted, and a wearable keeps working with the package it has: a blind person may depend on it. The block is a field of its own (`BlockedAt`), because a new password lifts the lockout of ASP.NET Core Identity.
 
 ## Events
 
