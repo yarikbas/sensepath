@@ -24,4 +24,16 @@ describe('catalogErrorKey', () => {
     expect(catalogErrorKey(problem(400, 'SomethingNew'))).toBe('catalogErrors.Unknown');
     expect(catalogErrorKey(new Error('boom'))).toBe('catalogErrors.Unknown');
   });
+
+  it('knows the labeling refusals', () => {
+    for (const code of [
+      'NoClasses',
+      'NoPhotos',
+      'PhotosProcessing',
+      'WrongStatus',
+      'InvalidNote',
+    ]) {
+      expect(catalogErrorKey(problem(400, code))).toBe(`catalogErrors.${code}`);
+    }
+  });
 });

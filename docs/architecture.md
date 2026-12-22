@@ -27,26 +27,26 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 | Service | Language | Owns (own PostgreSQL DB unless noted) | Responsibility |
 |---|---|---|---|
 | `gateway` | C# (.NET 10, YARP) | — | Single public entry. JWT validation, routing, rate limiting, CORS, aggregated OpenAPI. |
-| `identity` | C# (ASP.NET Core Identity) | users, roles, refresh tokens, helper links, device credentials | Registration, login, JWT (RS256) + JWKS, refresh tokens, roles, device pairing codes. |
+| `identity` | C# (ASP.NET Core Identity) | users, roles, refresh tokens, helper links, device credentials | Registration, login, JWT (RS256) + JWKS, refresh tokens, roles. (Device pairing moved to `devices`: a wearable is not a user and gets its own token.) |
 | `catalog` | C# | object classes, datasets, images (metadata), annotations, personal objects | Class library, dataset builder (pick ready-made / compose / import / export), personal items with reference photos, labeling tasks via `ILabelingTool` (Label Studio adapter), label review. |
 | `media` | **Rust** | — (stateless; files in blob storage; no outbox: results are deterministic, published before the offset commit, with event ids derived from the upload event) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
 | `training` | C# | training jobs, runs, metrics, model registry | Queue of training jobs, scheduling to compute providers via `IComputeProvider`, status tracking, model versions and publishing. |
-| `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, computes embeddings for personal items, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Runs anywhere: the user's PC (GTX 1050), cloud GPU, Kaggle/Colab. |
-| `devices` | C# | device configs (versioned), devices, packages (metadata), delivery log | Config profiles (language, voice, volume, speech rate, joystick mapping, active classes), device registry, package requests and delivery. |
-| `packager` | Python | — | Builds the device package (detector as OAK `.blob` **and** ONNX, personal-item embeddings, labels, config, manifest) and signs it (Ed25519). |
-| `support` | C# | tickets, messages | Support tickets between users and support/admin. |
-| `billing` | C# | plans, subscriptions, trials, payments, contribution credits | One-time device purchase, monthly subscription (create/change/download configurations), free trial, sponsored subscriptions (a foundation pays for other users), contributor discounts (1 cent per uploaded labelled photo, 1 cent per verified annotation, transferable to someone else's subscription), payments through `IPaymentProvider` (LiqPay/WayForPay sandbox first). Other services ask `billing` for entitlements via gRPC. |
+| `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Runs anywhere: the user's PC (GTX 1050), cloud GPU, Kaggle/Colab. Detector: YOLOX-Tiny 416×416. In the local cluster it runs a fake trainer (no GPU) so the whole path can be smoke-tested. |
+| `devices` | C# | device configs (versioned), devices, packages (metadata), delivery log | Config profiles (language, voice, volume, speech rate, joystick mapping, active classes), device registry with 6-digit pairing and device tokens, package requests and delivery. |
+| `packager` | Python | — | Builds the device package (detector as OAK `.blob` **and** ONNX, personal-item reference photos, labels, config, manifest) and signs it (Ed25519). Consumes `devices.package-requested`, writes `device-packages/packages/<id>.zip`, answers on `packager.package-events`. The signature covers `manifest.json`, which holds a SHA-256 of every other file. |
+| `support` | C# | tickets, messages | Support tickets between users and support/admin. A ticket is open (waiting for support), answered (waiting for the user) or closed; the owner's reply reopens it. Staff (role `support` or `admin`) see the queue and counts by status. No events yet. |
+| `billing` | C# | plans, subscriptions, trials, payments, contribution credits | One-time device purchase, monthly subscription (create/change/download configurations), free trial, sponsored subscriptions (a foundation pays for other users), contributor discounts (1 cent per uploaded labelled photo, 1 cent per verified annotation, transferable to someone else's subscription), payments through `IPaymentProvider` (LiqPay/WayForPay sandbox first). Other services ask `billing` for entitlements via gRPC (`EntitlementsService/Check`, port 8081). Prices in US cents; trial 30 days by default. |
 | `web` | TypeScript, Angular 22 + Angular Material | — | Responsive site + installable PWA for phones (TalkBack/VoiceOver). Ukrainian UI via i18n (more languages later). **For blind users the whole site is fully voice-controlled** (navigation, forms, actions, spoken feedback) through `ISpeechInput`/`ISpeechOutput` (Web Speech API adapters first). |
 
 Contributions: uploads and verified annotations emit Kafka events that `billing` turns into contribution credits.
 
-Statistics for the admin dashboard: each service exposes its own read endpoints; `gateway` composes them (no shared database).
+Statistics for the admin dashboard: each service answers `GET /admin/stats` (role `admin`) with `{ counters: {name: number}, daily: {name: [{day, value}] x 30} }` from its own database; `gateway` asks all of them in parallel with the admin's token on `GET /api/admin/stats` and lists any that did not answer within 5 s as `unavailable` (no shared database).
 
 ## 4. Communication
 
 - **Browser → gateway:** REST/JSON over HTTPS, OpenAPI documented.
 - **Service → service (queries/commands that need an answer):** **gRPC** (HTTP/2, Protobuf) — faster and strictly typed.
-- **Events (something happened):** **Kafka**. Example topics: `media.image-processed`, `catalog.dataset-ready`, `training.job-requested`, `training.job-finished`, `devices.package-requested`, `packager.package-built`.
+- **Events (something happened):** **Kafka**. Example topics: `media.image-processed`, `catalog.dataset-ready`, `training.job-requests`, `training.worker-events`, `training.model-events`, `devices.package-requested`, `packager.package-built`.
 - **Reliability:** transactional **outbox** in each producing service (event written in the same DB transaction, relayed to Kafka), **idempotent consumers** (processed-message table), retries with dead-letter topics.
 - **Contracts:** all Protobuf files (gRPC + event payloads) live in `service/contracts/`, generated for C#, Python and Rust; `buf breaking` in CI prevents breaking changes.
 - **Big files** (images, models, packages) never go through Kafka/gRPC — only blob references; clients up/download via short-lived pre-signed URLs.
@@ -54,8 +54,8 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 ## 5. Key flows
 
 1. **Upload photo:** web → gateway → catalog (creates record, returns pre-signed URL) → browser uploads to blob → `media` processes → `media.image-processed` → catalog marks image ready.
-2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `catalog.dataset-ready` → user requests training → `training` queues job → `ml-worker` trains → `training.job-finished` with metrics → model version in registry.
-3. **Personal item:** user takes 10–20 photos of "my keys" → `ml-worker` computes embeddings (no retraining) → stored as reference for the class "keys".
+2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `DatasetReady` on `catalog.dataset-events` → user requests training → `training` queues job (`TrainingRequested`) → `ml-worker` trains and reports progress → `TrainingSucceeded` with metrics → model version in registry → admin publishes (`ModelPublished`).
+3. **Personal item:** user makes a dataset of kind "personal" with one class ("keys") and at least 3 photos of "my keys" → media cleans them → "Item ready" emits `PersonalItemReady` on `catalog.dataset-events` → devices adds the owner's items of the model's classes to every package request → packager puts the photos in the package → the device turns them into reference vectors at start (no retraining, no server-side model).
 4. **Package:** user picks model + config → `devices` requests → `packager` builds and signs → device downloads.
 5. **Device delivery:** (a) online — `device-agent` paired with a 6-digit code polls the API and downloads new packages; (b) offline — user downloads the `.zip` from the site, copies it to the device by cable/USB, agent imports it. Both verify the signature.
 
@@ -64,13 +64,13 @@ Statistics for the admin dashboard: each service exposes its own read endpoints;
 | Concern | Interface | First adapter | Note |
 |---|---|---|---|
 | Detector | `IDetectorTrainer` | YOLOX-nano/tiny (Apache-2.0), exported ONNX → `.blob` | Ultralytics YOLOv8/11 is AGPL-3.0 — unsuitable for a future commercial product without a licence. |
-| Personal items | `IEmbedder` | small image-embedding model on device CPU (ONNX Runtime) | Cosine similarity to reference embeddings. |
+| Personal items | `Embedder` port (`device/runtime`) | smoothed colour histogram now; a small CNN through ONNX Runtime later | Cosine similarity of the detected crop to the item's reference photos (threshold 0.75); one item names at most one object per frame. |
 | OCR | — (ready model) | PaddleOCR (Apache-2.0) on device | Not trained by the service. |
 | Starter classes | — | Common household objects + **UAH banknotes** (own photos) | Banknote recognition is a top need for blind users. |
 | Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
 | Compute | `IComputeProvider` | Local worker (GTX 1050) | Later: Azure GPU VM, RunPod, Kaggle. |
-| Labeling | `ILabelingTool` | Label Studio (Apache-2.0) via API | Users/projects created by `catalog`. |
+| Labeling | `ILabelingTool` | Label Studio (Apache-2.0) via API | One project per dataset, created by `catalog`; photos streamed by Label Studio from our S3 storage; labels copied back on submit. Annotator accounts are made by an admin in Label Studio for now (no single sign-on in the open-source edition). |
 | Face blurring | `FaceDetector` (Rust trait in `media`) | YuNet (OpenCV Zoo, MIT, 230 KB ONNX) run by `tract` (pure Rust) | No native ONNX runtime in the container. Faces are pixelated in coarse blocks, which cannot be undone. |
 
 ## 7. Data & storage

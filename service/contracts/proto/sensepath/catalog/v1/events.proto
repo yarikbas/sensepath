@@ -18,3 +18,53 @@ message ImageUploaded {
   int64 size_bytes = 6;
   google.protobuf.Timestamp uploaded_at = 7;
 }
+
+// Topic: catalog.dataset-events (keyed by dataset id)
+// An admin approved the labels of a dataset; it can now be used for training.
+message DatasetReady {
+  string dataset_id = 1;
+  string owner_id = 2;
+  string name = 3;
+  // The classes the model will learn, in label order.
+  repeated DatasetClass classes = 4;
+  // Labelled photos (cleaned copies) and boxes in the dataset.
+  int32 image_count = 5;
+  int32 annotation_count = 6;
+  google.protobuf.Timestamp approved_at = 7;
+  // Key (in the catalog images bucket) of the JSON manifest a trainer reads: classes, photos, boxes.
+  string manifest_key = 8;
+  string bucket = 9;
+  // The admin who verified the labels (earns contributor credit per verified box).
+  string approved_by = 10;
+  // Photos with at least one box (the owner earns contributor credit per labelled photo).
+  int32 labeled_image_count = 11;
+}
+
+message DatasetClass {
+  string class_id = 1;
+  // Model label, e.g. "uah-500".
+  string key = 2;
+  // Name the device speaks, e.g. "500 гривень".
+  string name = 3;
+}
+
+// A personal item ("мої ключі") has enough cleaned photos for the device to tell it apart from
+// other objects of its class. Sent again when photos change; the newest event wins.
+message PersonalItemReady {
+  string item_id = 1;
+  string owner_id = 2;
+  // What the device says, e.g. "мої ключі".
+  string name = 3;
+  // The detector class it belongs to, e.g. "keys".
+  string class_key = 4;
+  string bucket = 5;
+  // Cleaned reference photos (keys in the bucket).
+  repeated string photo_keys = 6;
+  google.protobuf.Timestamp ready_at = 7;
+}
+
+message PersonalItemRemoved {
+  string item_id = 1;
+  string owner_id = 2;
+  google.protobuf.Timestamp removed_at = 3;
+}

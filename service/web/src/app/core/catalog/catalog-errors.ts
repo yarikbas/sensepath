@@ -11,6 +11,14 @@ const KNOWN = new Set([
   'FileTooLarge',
   'EmptyFile',
   'UploadMissing',
+  'NoClasses',
+  'NoPhotos',
+  'PhotosProcessing',
+  'WrongStatus',
+  'InvalidNote',
+  'UnknownLabel',
+  'TooFewPhotos',
+  'PersonalItemNeedsOneClass',
 ]);
 
 /** i18n key of the message to show for a failed catalog call. */

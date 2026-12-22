@@ -1,0 +1,29 @@
+image:
+  repository: ghcr.io/yarikbas/sensepath-billing
+  tag: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+# REST on 8080 (through the gateway), gRPC on 8081 (other services ask for entitlements).
+grpcPort: 8081
+service:
+  type: ClusterIP
+otel:
+  endpoint: ""
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }
+# billing-db: ConnectionStrings__BillingDb (umbrella chart locally, Key Vault in Azure).
+# For LiqPay add a secret with Payments__LiqPayPublicKey / Payments__LiqPayPrivateKey and set Payments__Provider.
+envFromSecrets:
+  - billing-db
+env:
+  Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
+  Kafka__BootstrapServers: kafka:9092
+  Kafka__ClientId: billing
+  # Local cluster: the web app's test page reports the result. Never "Fake" in production.
+  Payments__Provider: Fake
+  Payments__ResultUrl: http://localhost:8080/billing
+  Payments__CallbackUrl: http://localhost:8080/api/billing/payments/callback

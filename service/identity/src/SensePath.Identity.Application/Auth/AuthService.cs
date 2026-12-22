@@ -32,7 +32,8 @@ public sealed partial class AuthService(
         RegistrationResult registration;
         await using (var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken))
         {
-            registration = await users.RegisterAsync(newUser, Roles.User, cancellationToken);
+            var role = _options.AdminEmails.Contains(newUser.Email.Trim(), StringComparer.OrdinalIgnoreCase) ? Roles.Admin : Roles.User;
+            registration = await users.RegisterAsync(newUser, role, cancellationToken);
             if (!registration.Succeeded)
             {
                 return registration;

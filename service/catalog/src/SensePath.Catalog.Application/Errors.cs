@@ -8,3 +8,14 @@ public sealed class ForbiddenException(string message) : Exception(message);
 
 /// <summary>Who is calling: the user id from the access token and whether they are an admin.</summary>
 public sealed record Caller(Guid UserId, bool IsAdmin);
+
+/// <summary>The labeling tool failed or could not be reached; the action can be tried again.</summary>
+public sealed class LabelingUnavailableException(string message) : Exception(message);
+
+/// <summary>Some photos are not labelled yet: <paramref name="done"/> of <paramref name="total"/>.</summary>
+public sealed class LabelingIncompleteException(int done, int total) : Exception($"{done} of {total} photos are labelled.")
+{
+    public int Done { get; } = done;
+
+    public int Total { get; } = total;
+}

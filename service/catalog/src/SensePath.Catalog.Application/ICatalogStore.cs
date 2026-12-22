@@ -19,6 +19,9 @@ public sealed record DatasetQuery(string? Search, DatasetStatus? Status, Dataset
 
 public sealed record Page<T>(IReadOnlyList<T> Items, int Total);
 
+/// <summary>Numbers for the admin dashboard: named counters and timestamped values since a moment (the API sums them per day).</summary>
+public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, IReadOnlyDictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>> Events);
+
 /// <summary>Port to the catalog's own database (EF Core adapter in Infrastructure).</summary>
 public interface ICatalogStore
 {
@@ -46,6 +49,14 @@ public interface ICatalogStore
     /// <summary>All photos of a dataset (any status), oldest first.</summary>
     Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    /// <summary>Datasets of every owner waiting for an admin, oldest change first.</summary>
+    Task<IReadOnlyList<Dataset>> DatasetsInReviewAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Annotation>> AnnotationsOfAsync(Guid datasetId, CancellationToken cancellationToken);
+
+    /// <summary>Replaces all boxes of a dataset with <paramref name="annotations"/>.</summary>
+    Task ReplaceAnnotationsAsync(Guid datasetId, IReadOnlyList<Annotation> annotations, CancellationToken cancellationToken);
+
     void Add(DatasetImage image);
 
     void Remove(DatasetImage image);
@@ -59,4 +70,7 @@ public interface ICatalogStore
     void Remove(Dataset dataset);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
+    Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }

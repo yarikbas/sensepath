@@ -20,10 +20,25 @@ public interface IBlobStorage
 
     /// <summary>Deleting a missing object is not an error.</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Stores a small object the service writes itself (e.g. a dataset manifest); replaces any old one.</summary>
+    Task PutAsync(string key, byte[] content, string contentType, CancellationToken cancellationToken);
 }
 
 /// <summary>Port for the events catalog publishes (outbox adapter in Infrastructure).</summary>
 public interface ICatalogEvents
 {
     void ImageUploaded(Domain.DatasetImage image);
+
+    /// <summary>The admin approved the labels; training may use the dataset.</summary>
+    /// <param name="labeledImageCount">Photos with at least one box.</param>
+    /// <param name="approvedBy">The admin who verified the labels.</param>
+    void DatasetReady(
+        Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int labeledImageCount, int annotationCount, string manifestKey, Guid approvedBy, DateTimeOffset approvedAt);
+
+    /// <summary>A personal item is ready; devices use its cleaned photos as references.</summary>
+    void PersonalItemReady(Domain.Dataset item, Domain.ObjectClass itemClass, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt);
+
+    /// <summary>A personal item was reopened or deleted; devices stop using it.</summary>
+    void PersonalItemRemoved(Domain.Dataset item, DateTimeOffset removedAt);
 }

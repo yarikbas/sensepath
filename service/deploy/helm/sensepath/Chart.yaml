@@ -11,14 +11,31 @@ dependencies:
   - name: catalog
     version: 0.1.0
     repository: file://../../../catalog/chart
+  - name: training
+    version: 0.1.0
+    repository: file://../../../training/chart
+  - name: devices
+    version: 0.1.0
+    repository: file://../../../devices/chart
+  - name: billing
+    version: 0.1.0
+    repository: file://../../../billing/chart
+  - name: support
+    version: 0.1.0
+    repository: file://../../../support/chart
   - name: gateway
     version: 0.1.0
     repository: file://../../../gateway/chart
   - name: web
     version: 0.1.0
     repository: file://../../../web/chart
+  - name: ml-worker
+    version: 0.1.0
+    repository: file://../../../ml-worker/chart
+  - name: packager
+    version: 0.1.0
+    repository: file://../../../packager/chart
   - name: media
     version: 0.1.0
     repository: file://../../../media/chart
-    # Off until catalog reads media's results (next step of M2); then the photo flow is complete.
     condition: media.enabled

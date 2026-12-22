@@ -4,7 +4,8 @@ using SensePath.Catalog.Domain;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
-public sealed record SaveDatasetRequest(string Name, string? Description, IReadOnlyCollection<Guid>? ClassIds);
+/// <summary><paramref name="Kind"/>: "training" (default) or "personal"; fixed at creation.</summary>
+public sealed record SaveDatasetRequest(string Name, string? Description, IReadOnlyCollection<Guid>? ClassIds, string? Kind = null);
 
 public sealed record DatasetClassResponse(Guid Id, string Key, string Name);
 
@@ -15,9 +16,11 @@ public sealed record DatasetResponse(
     string Status,
     IReadOnlyList<DatasetClassResponse> Classes,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? ReviewNote = null,
+    string Kind = "training");
 
-public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt);
+public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, string Kind = "training");
 
 public sealed record DatasetPage(IReadOnlyList<DatasetSummary> Items, int Total, int Page, int PageSize);
 
@@ -76,7 +79,7 @@ internal static class DatasetEndpoints
             }
 
             var result = await catalog.ListDatasetsAsync(user.ToCaller(), new DatasetQuery(search, statusFilter, order, pageNumber, size), ct);
-            var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt)).ToList();
+            var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, KindName(d.Kind))).ToList();
             return Results.Ok(new DatasetPage(items, result.Total, pageNumber, size));
         });
 
@@ -85,7 +88,7 @@ internal static class DatasetEndpoints
 
         datasets.MapPost("/", async (SaveDatasetRequest request, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
         {
-            var created = await catalog.CreateDatasetAsync(user.ToCaller(), request.Name, request.Description, request.ClassIds ?? [], ct);
+            var created = await catalog.CreateDatasetAsync(user.ToCaller(), request.Name, request.Description, request.ClassIds ?? [], ct, ParseKind(request.Kind));
             return Results.Created($"/datasets/{created.Id}", await ToResponseAsync(created, catalog, ct));
         });
 
@@ -95,6 +98,12 @@ internal static class DatasetEndpoints
             return Results.Ok(await ToResponseAsync(updated, catalog, ct));
         });
 
+        datasets.MapPost("/{id:guid}/personal/ready", async (Guid id, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
+            await ToResponseAsync(await catalog.MarkPersonalReadyAsync(user.ToCaller(), id, ct), catalog, ct));
+
+        datasets.MapPost("/{id:guid}/personal/reopen", async (Guid id, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
+            await ToResponseAsync(await catalog.ReopenPersonalAsync(user.ToCaller(), id, ct), catalog, ct));
+
         datasets.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
         {
             await catalog.DeleteDatasetAsync(user.ToCaller(), id, ct);
@@ -102,9 +111,18 @@ internal static class DatasetEndpoints
         });
     }
 
-    private static async Task<DatasetResponse> ToResponseAsync(Dataset dataset, CatalogService catalog, CancellationToken ct)
+    internal static async Task<DatasetResponse> ToResponseAsync(Dataset dataset, CatalogService catalog, CancellationToken ct)
     {
         var chosen = (await catalog.ClassesOfAsync(dataset, ct)).Select(c => new DatasetClassResponse(c.Id, c.Key, c.Name)).ToList();
-        return new DatasetResponse(dataset.Id, dataset.Name, dataset.Description, dataset.Status.ToString(), chosen, dataset.CreatedAt, dataset.UpdatedAt);
+        return new DatasetResponse(dataset.Id, dataset.Name, dataset.Description, dataset.Status.ToString(), chosen, dataset.CreatedAt, dataset.UpdatedAt, dataset.ReviewNote, KindName(dataset.Kind));
     }
+
+    private static string KindName(DatasetKind kind) => kind == DatasetKind.Personal ? "personal" : "training";
+
+    private static DatasetKind ParseKind(string? kind) => kind?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "training" => DatasetKind.Training,
+        "personal" => DatasetKind.Personal,
+        _ => throw new DomainException("InvalidKind", "Kind must be 'training' or 'personal'."),
+    };
 }

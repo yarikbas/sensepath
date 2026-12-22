@@ -32,10 +32,14 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             d.Property(x => x.Name).HasMaxLength(Dataset.MaxNameLength).UseCollation(UkrainianCollation);
             d.Property(x => x.Description).HasMaxLength(Dataset.MaxDescriptionLength);
             d.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            d.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DatasetKind.Training);
             d.Ignore(x => x.ClassIds);
             d.HasMany(x => x.Classes).WithOne().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             d.Navigation(x => x.Classes).HasField("_classes").UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
+            d.Property(x => x.LabelingProjectId).HasMaxLength(50);
+            d.Property(x => x.ReviewNote).HasMaxLength(Dataset.MaxReviewNoteLength);
             d.HasIndex(x => new { x.OwnerId, x.UpdatedAt });
+            d.HasIndex(x => new { x.Status, x.UpdatedAt });
         });
 
         modelBuilder.Entity<DatasetImage>(i =>
@@ -46,11 +50,27 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             i.Property(x => x.ContentType).HasMaxLength(50);
             i.Property(x => x.FileName).HasMaxLength(DatasetImage.MaxFileNameLength);
             i.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            i.Property(x => x.CleanKey).HasMaxLength(220);
+            i.Property(x => x.ThumbnailKey).HasMaxLength(220);
+            i.Property(x => x.Rejection).HasConversion<string>().HasMaxLength(20);
+            // PostgreSQL has no unsigned 64-bit type: keep the same bits in a bigint.
+            i.Property(x => x.PerceptualHash).HasConversion(h => h.HasValue ? (long?)unchecked((long)h.Value) : null, v => v.HasValue ? (ulong?)unchecked((ulong)v.Value) : null);
             i.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             i.HasIndex(x => new { x.DatasetId, x.CreatedAt });
         });
 
         modelBuilder.AddOutbox();
+        modelBuilder.AddInbox();
+
+        modelBuilder.Entity<Annotation>(a =>
+        {
+            a.ToTable("annotations");
+            a.HasKey(x => x.Id);
+            a.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
+            a.HasOne<DatasetImage>().WithMany().HasForeignKey(x => x.ImageId).OnDelete(DeleteBehavior.Cascade);
+            a.HasOne<ObjectClass>().WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.Restrict);
+            a.HasIndex(x => new { x.DatasetId, x.ImageId });
+        });
 
         modelBuilder.Entity<DatasetClass>(dc =>
         {

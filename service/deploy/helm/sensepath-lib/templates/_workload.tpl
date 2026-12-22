@@ -19,7 +19,7 @@ Deployment + ClusterIP Service for one SensePath service.
 The Service is named after the chart (identity, gateway, web), so services find each other
 by the same short DNS name in every environment.
 Values used: image.{repository,tag,pullPolicy}, replicas, port, env (map), envFromSecrets (list),
-probes.{liveness,readiness}, resources, otel.endpoint.
+probes.{liveness,readiness}, resources, otel.endpoint, grpcPort (optional second port for gRPC over HTTP/2).
 */}}
 {{- define "sensepath-lib.workload" -}}
 apiVersion: apps/v1
@@ -42,6 +42,12 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- with (.Values.global).imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
       containers:
@@ -51,6 +57,10 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.port | default 8080 }}
+            {{- if .Values.grpcPort }}
+            - name: grpc
+              containerPort: {{ .Values.grpcPort }}
+            {{- end }}
           env:
             {{- $otel := (.Values.otel).endpoint | default (.Values.global).otelEndpoint }}
             {{- if $otel }}
@@ -72,6 +82,14 @@ spec:
           {{- end }}
           {{- with .Values.probes }}
           {{- if .liveness }}
+          # On a busy node a process can take minutes to start listening; until it does, the startup
+          # probe holds the liveness probe back, so the pod is not restarted mid-start (or mid-migration).
+          startupProbe:
+            httpGet:
+              path: {{ .liveness }}
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
           livenessProbe:
             httpGet:
               path: {{ .liveness }}
@@ -113,4 +131,9 @@ spec:
       {{- if and (eq ((.Values.service).type | default "ClusterIP") "NodePort") (.Values.service).nodePort }}
       nodePort: {{ .Values.service.nodePort }}
       {{- end }}
+    {{- if .Values.grpcPort }}
+    - name: grpc
+      port: {{ .Values.grpcPort }}
+      targetPort: grpc
+    {{- end }}
 {{- end }}

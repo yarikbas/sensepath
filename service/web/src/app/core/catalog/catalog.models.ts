@@ -9,6 +9,12 @@ export const DATASET_STATUSES: readonly DatasetStatus[] = [
   'Ready',
 ];
 
+/** A training dataset (labeled, trains a model) or a personal item (photos of one own thing). */
+export type DatasetKind = 'training' | 'personal';
+
+/** A personal item needs at least this many photos (the catalog checks it too). */
+export const MIN_PERSONAL_PHOTOS = 3;
+
 /** `-` in front means descending. */
 export type DatasetSort =
   'name' | '-name' | 'updatedAt' | '-updatedAt' | 'createdAt' | '-createdAt';
@@ -27,6 +33,7 @@ export interface DatasetSummary {
   status: DatasetStatus;
   classCount: number;
   updatedAt: string;
+  kind?: DatasetKind;
 }
 
 export interface DatasetPage {
@@ -50,12 +57,18 @@ export interface Dataset {
   classes: DatasetClass[];
   createdAt: string;
   updatedAt: string;
+  /** Why an admin sent the dataset back to labeling. */
+  reviewNote?: string | null;
+  /** Missing means training (older responses). */
+  kind?: DatasetKind;
 }
 
 export interface SaveDataset {
   name: string;
   description: string | null;
   classIds: string[];
+  /** Only when creating; the kind cannot change later. */
+  kind?: DatasetKind;
 }
 
 export interface ObjectClass {
@@ -79,14 +92,56 @@ export interface UploadTicket {
   maxSizeBytes: number;
 }
 
+/**
+ * `Uploaded`: the file is in storage and waits for the media service to clean it.
+ * `Processed`: metadata stripped, faces blurred, preview made. `Rejected`: media could not use it.
+ */
+export type ImageStatus = 'AwaitingUpload' | 'Uploaded' | 'Processed' | 'Rejected';
+
+export type PhotoRejection = 'Unreadable' | 'TooSmall' | 'TooLarge';
+
 export interface ImageItem {
   id: string;
   fileName: string | null;
   contentType: string;
   sizeBytes: number | null;
-  status: 'AwaitingUpload' | 'Uploaded';
+  status: ImageStatus;
+  /** Signed link to the cleaned copy once processed; null when rejected. */
   downloadUrl: string | null;
+  /** Signed link to the 256 px preview; only once processed. */
+  thumbnailUrl: string | null;
+  width: number | null;
+  height: number | null;
+  facesBlurred: number | null;
+  /** An earlier photo of the same dataset that looks almost the same. */
+  duplicateOf: string | null;
+  rejection: PhotoRejection | null;
   createdAt: string;
+}
+
+/** Where to label (Label Studio project) and how many photos are done. */
+export interface LabelingState {
+  url: string;
+  done: number;
+  total: number;
+}
+
+/** A box in fractions of the photo (0..1 from the top-left corner). */
+export interface Box {
+  classId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AnnotatedImage {
+  id: string;
+  fileName: string | null;
+  downloadUrl: string | null;
+  width: number | null;
+  height: number | null;
+  boxes: Box[];
 }
 
 /** Same limits as the catalog domain (`DatasetImage`), checked early to spare a round trip. */

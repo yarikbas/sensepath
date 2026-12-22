@@ -1,0 +1,24 @@
+image:
+  repository: ghcr.io/yarikbas/sensepath-packager
+  tag: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+service:
+  type: ClusterIP
+otel:
+  endpoint: ""
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+resources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { memory: 512Mi }
+# storage-credentials: Storage__AccessKey/SecretKey; packager-signing: Signing__PrivateKey (Ed25519, PEM).
+# Both come from the umbrella chart locally and from Key Vault in Azure.
+envFromSecrets:
+  - storage-credentials
+  - packager-signing
+env:
+  Kafka__BootstrapServers: kafka:9092
+  Storage__ServiceUrl: http://seaweedfs:8333
+  Packaging__Bucket: device-packages

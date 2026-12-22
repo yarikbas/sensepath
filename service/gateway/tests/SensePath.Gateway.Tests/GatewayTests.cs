@@ -61,6 +61,44 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
     }
 
     [Fact]
+    public async Task Wearable_routes_pass_without_a_user_token_but_other_device_routes_need_one()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Device some-device-token");
+
+        var device = await client.GetAsync("/api/devices/device/package", Ct);
+        var settings = await client.GetAsync("/api/devices/config", Ct);
+
+        device.StatusCode.ShouldBe(HttpStatusCode.OK);
+        factory.Identity.Requests.ShouldContain(r => r.Path == "/device/package" && r.Authorization == "Device some-device-token");
+        settings.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Billing_prices_and_the_payment_callback_are_public_but_accounts_need_a_token()
+    {
+        var client = factory.CreateClient();
+
+        var prices = await client.GetAsync("/api/billing/prices", Ct);
+        var callback = await client.PostAsync("/api/billing/payments/callback", new FormUrlEncodedContent(new Dictionary<string, string> { ["data"] = "x" }), Ct);
+        var account = await client.GetAsync("/api/billing/account", Ct);
+
+        prices.StatusCode.ShouldBe(HttpStatusCode.OK);
+        callback.StatusCode.ShouldBe(HttpStatusCode.OK);
+        factory.Identity.Requests.ShouldContain(r => r.Path == "/payments/callback");
+        account.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Support_needs_a_token_and_forwards_without_the_prefix()
+    {
+        var anonymous = await factory.CreateClient().GetAsync("/api/support/tickets", Ct);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        factory.Identity.Requests.ShouldNotContain(r => r.Path == "/tickets");
+    }
+
+    [Fact]
     public async Task Unknown_routes_return_not_found()
     {
         var response = await factory.CreateClient().GetAsync("/api/nope", Ct);

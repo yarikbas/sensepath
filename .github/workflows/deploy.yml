@@ -2,7 +2,8 @@ name: local-cluster
 
 # Brings the whole service up on a kind cluster and runs the end-to-end smoke test:
 # register through the web origin, confirm via the letter in Mailpit, read the profile,
-# and find gateway + identity traces in Tempo.
+# upload a photo that media cleans, and find the services' traces in Tempo; then the browser
+# end-to-end tests (service/e2e) drive the web app like a user.
 on:
   pull_request:
     paths:
@@ -10,12 +11,27 @@ on:
       - "service/*/chart/**"
       - "service/identity/src/**"
       - "service/catalog/src/**"
+      - "service/training/src/**"
+      - "service/devices/src/**"
+      - "service/billing/src/**"
+      - "service/support/src/**"
+      - "service/media/src/**"
+      - "service/media/models/**"
+      - "service/media/Cargo.*"
+      - "service/ml-worker/src/**"
+      - "service/ml-worker/pyproject.toml"
+      - "service/ml-worker/uv.lock"
+      - "service/packager/src/**"
+      - "service/packager/pyproject.toml"
+      - "service/packager/uv.lock"
+      - "service/building-blocks/python/contracts/**"
       - "service/building-blocks/dotnet/src/**"
       - "service/contracts/proto/**"
       - "service/gateway/src/**"
       - "service/web/src/**"
       - "service/web/nginx.conf.template"
       - "service/*/Dockerfile"
+      - "service/e2e/**"
       - ".github/workflows/deploy.yml"
   push:
     branches: [main]
@@ -24,8 +40,17 @@ on:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Building nine images takes 14-20 minutes and `helm --wait` may take up to 10 more, so 30 minutes
+    # cancelled slow runs before helm could report which pod was stuck. Leave room for that and for
+    # the diagnostics below.
+    timeout-minutes: 50
     steps:
+      # Five images (one a Rust build) plus their copies inside kind do not fit the runner's free
+      # disk; drop preinstalled toolchains this job never uses (Android, .NET, Haskell, ...).
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false # kind-action keeps its binaries there
+          large-packages: false
       - uses: actions/checkout@v4
       - uses: helm/kind-action@v1
         with:
@@ -36,8 +61,27 @@ jobs:
         run: service/deploy/up.sh
       - name: Smoke test
         run: service/deploy/smoke-test.sh
-      - name: Diagnostics
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: service/e2e/package-lock.json
+      - name: Browser end-to-end tests
+        working-directory: service/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run typecheck
+          npm test
+      - uses: actions/upload-artifact@v4
         if: failure()
+        with:
+          name: playwright-report
+          path: service/e2e/playwright-report
+          retention-days: 7
+      - name: Diagnostics
+        # Also on cancel (job timeout), so a hang still leaves pod states and logs behind.
+        if: failure() || cancelled()
         run: |
           kubectl -n sensepath get pods -o wide
           kubectl -n sensepath get events --sort-by=.lastTimestamp | tail -n 60

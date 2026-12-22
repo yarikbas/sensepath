@@ -87,6 +87,12 @@ describe('CatalogApi', () => {
       sizeBytes: 3,
       status: 'Uploaded',
       downloadUrl: null,
+      thumbnailUrl: null,
+      width: null,
+      height: null,
+      facesBlurred: null,
+      duplicateOf: null,
+      rejection: null,
       createdAt: '2030-01-01T00:00:00Z',
     };
 
@@ -120,5 +126,47 @@ describe('CatalogApi', () => {
     expect(del.request.method).toBe('DELETE');
     del.flush(null);
     await deleted;
+  });
+
+  it('drives labeling and review', async () => {
+    const started = api.startLabeling('d1');
+    const start = http.expectOne('/api/catalog/datasets/d1/labeling');
+    expect(start.request.method).toBe('POST');
+    start.flush({ url: 'http://localhost:8090/projects/3/data', done: 0, total: 2 });
+    expect((await started).total).toBe(2);
+
+    const progress = api.getLabeling('d1');
+    http.expectOne({ method: 'GET', url: '/api/catalog/datasets/d1/labeling' }).flush({
+      url: 'u',
+      done: 1,
+      total: 2,
+    });
+    expect((await progress).done).toBe(1);
+
+    const submitted = api.submitLabeling('d1');
+    const submit = http.expectOne('/api/catalog/datasets/d1/labeling/submit');
+    expect(submit.request.method).toBe('POST');
+    submit.flush(null);
+    await submitted;
+
+    const queue = api.reviewQueue();
+    http.expectOne('/api/catalog/review').flush([]);
+    expect(await queue).toEqual([]);
+
+    const boxes = api.annotations('d1');
+    http.expectOne('/api/catalog/datasets/d1/annotations').flush([]);
+    expect(await boxes).toEqual([]);
+
+    const approved = api.approve('d1');
+    const approve = http.expectOne('/api/catalog/datasets/d1/review/approve');
+    expect(approve.request.method).toBe('POST');
+    approve.flush({ id: 'd1', status: 'Ready' });
+    expect((await approved).status).toBe('Ready');
+
+    const rejected = api.reject('d1', 'Рамки завеликі');
+    const reject = http.expectOne('/api/catalog/datasets/d1/review/reject');
+    expect(reject.request.body).toEqual({ note: 'Рамки завеликі' });
+    reject.flush({ id: 'd1', status: 'Labeling' });
+    await rejected;
   });
 });

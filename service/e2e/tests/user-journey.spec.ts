@@ -1,0 +1,79 @@
+import { expect, test } from '@playwright/test';
+import { confirmationLink } from './mailpit';
+
+/**
+ * One new user goes through the main flows in the browser, in order: register, confirm the email
+ * from the letter, create a dataset, pay for a month with the test payment page, ask support.
+ */
+test.describe.configure({ mode: 'serial' });
+
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+const password = 'E2e-Passw0rd';
+
+test.describe('a new user', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  let storage: Awaited<ReturnType<import('@playwright/test').BrowserContext['storageState']>>;
+
+  // Refresh tokens rotate and a reused one signs the user out everywhere (theft detection),
+  // so every test continues from the tokens the previous test ended with.
+  const signedIn = async (browser: import('@playwright/test').Browser) =>
+    (await browser.newContext({ storageState: storage })).newPage();
+  const keepTokens = async (page: import('@playwright/test').Page) => {
+    storage = await page.context().storageState();
+  };
+
+  test('registers and confirms the email from the letter', async ({ page }) => {
+    await page.goto('/register');
+    await page.getByLabel("Ім'я").fill('Тест E2E');
+    await page.getByLabel('Електронна пошта').fill(email);
+    await page.getByLabel('Пароль', { exact: true }).fill(password);
+    await page.getByRole('checkbox', { name: /не є медичним виробом/ }).check();
+    await page.getByRole('button', { name: 'Зареєструватися' }).click();
+    await expect(page.getByRole('status').filter({ hasText: email })).toBeVisible();
+
+    const { userId, token } = await confirmationLink(email);
+    await page.goto(`/confirm-email?userId=${userId}&token=${token}`);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('link', { name: 'Профіль' })).toBeVisible();
+    storage = await page.context().storageState();
+  });
+
+  test('creates a dataset', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/datasets/new');
+    await page.getByLabel('Назва', { exact: true }).fill('E2E: мої речі');
+    await page.getByRole('button', { name: 'Зберегти' }).click();
+    await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: мої речі');
+    await keepTokens(page);
+  });
+
+  test('is on a trial and pays for a month on the test payment page', async ({ browser }) => {
+    const page = await signedIn(browser);
+    // billing opens the account when the UserRegistered event arrives, a moment after registration.
+    await expect(async () => {
+      await page.goto('/billing');
+      await expect(page.locator('.status')).toContainText('Пробний період', { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await page.locator('button.pay').click();
+    await expect(page.getByRole('heading', { name: 'Тестова оплата' })).toBeVisible();
+    await page.getByRole('button', { name: 'Оплатити успішно' }).click();
+    await expect(page).toHaveURL(/\/billing\?paid=success/);
+    await expect(page.getByRole('status').filter({ hasText: 'Оплата пройшла' })).toBeVisible();
+    await expect(page.locator('table.payments tbody tr').first()).toContainText('Оплачено');
+    await keepTokens(page);
+  });
+
+  test('asks support and sees the conversation', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/support');
+    await page.getByLabel('Тема').fill('Пристрій мовчить');
+    await page.getByLabel('Що сталося').fill('Після оновлення не говорить.');
+    await page.getByRole('button', { name: 'Надіслати' }).click();
+    await expect(page).toHaveURL(/\/support\/[0-9a-f-]{36}$/);
+    await expect(page.locator('.status')).toHaveText('Чекає на підтримку');
+    await expect(page.locator('ol.messages li')).toContainText('Після оновлення не говорить.');
+    await page.getByRole('button', { name: 'Закрити звернення' }).click();
+    await expect(page.locator('.status')).toHaveText('Закрито');
+  });
+});

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\SensePath.Training.Domain\SensePath.Training.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,55 @@
+<h1>{{ 'pages.support' | transloco }}</h1>
+<p>{{ 'support.intro' | transloco }}</p>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+<section aria-labelledby="new-heading">
+  <h2 id="new-heading">{{ 'support.newTitle' | transloco }}</h2>
+  <form (submit)="submit($event)" novalidate>
+    <div class="field">
+      <label for="subject">{{ 'support.subject' | transloco }}</label>
+      <input
+        id="subject"
+        type="text"
+        autocomplete="off"
+        [maxLength]="maxSubject"
+        [value]="subject()"
+        (input)="setSubject($event)"
+      />
+    </div>
+    <div class="field">
+      <label for="text">{{ 'support.text' | transloco }}</label>
+      <textarea
+        id="text"
+        rows="5"
+        [maxLength]="maxText"
+        [value]="text()"
+        (input)="setText($event)"
+      ></textarea>
+    </div>
+    <button mat-flat-button type="submit" [disabled]="busy()">
+      {{ 'support.send' | transloco }}
+    </button>
+  </form>
+</section>
+
+<section aria-labelledby="mine-heading">
+  <h2 id="mine-heading">{{ 'support.mineTitle' | transloco }}</h2>
+  @if (tickets(); as list) {
+    @if (list.length === 0) {
+      <p class="empty">{{ 'support.empty' | transloco }}</p>
+    } @else {
+      <ul class="tickets">
+        @for (t of list; track t.id) {
+          <li>
+            <a [routerLink]="['/support', t.id]">{{ t.subject }}</a>
+            <span class="state"> · {{ 'support.status.' + t.status | transloco }}</span>
+            <span class="updated"> · {{ t.updatedAt | localDate }}</span>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

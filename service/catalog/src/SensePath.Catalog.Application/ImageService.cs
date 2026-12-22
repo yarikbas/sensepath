@@ -4,7 +4,7 @@ namespace SensePath.Catalog.Application;
 
 public sealed record StartedUpload(DatasetImage Image, Uri UploadUrl, DateTimeOffset ExpiresAt);
 
-public sealed record ImageWithLink(DatasetImage Image, Uri DownloadUrl);
+public sealed record ImageWithLink(DatasetImage Image, Uri? DownloadUrl, Uri? ThumbnailUrl);
 
 /// <summary>
 /// Photo upload in two steps: (1) catalog records the photo and returns a signed upload link;
@@ -56,8 +56,11 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         await catalog.GetDatasetAsync(caller, datasetId, ct);
         var images = await store.ImagesOfAsync(datasetId, ct);
         return [.. images
-            .Where(i => i.Status == ImageStatus.Uploaded)
-            .Select(i => new ImageWithLink(i, blobs.CreateDownloadUrl(i.ObjectKey, DownloadLinkLifetime)))];
+            .Where(i => i.Status != ImageStatus.AwaitingUpload)
+            .Select(i => new ImageWithLink(
+                i,
+                i.StoredKey is { } key ? blobs.CreateDownloadUrl(key, DownloadLinkLifetime) : null,
+                i.ThumbnailKey is { } thumb ? blobs.CreateDownloadUrl(thumb, DownloadLinkLifetime) : null))];
     }
 
     public async Task DeleteAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)
@@ -71,7 +74,41 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         var image = await OwnImageAsync(caller, datasetId, imageId, ct);
         store.Remove(image);
         await store.SaveChangesAsync(ct);
-        await blobs.DeleteAsync(image.ObjectKey, ct);
+        await DeleteFilesAsync(image.AllKeys, ct);
+    }
+
+    /// <summary>
+    /// media cleaned the photo. Runs inside the inbox transaction (no SaveChanges here). A result for
+    /// a photo deleted in the meantime removes the files media wrote after the deletion.
+    /// </summary>
+    public async Task ApplyProcessedAsync(Guid datasetId, Guid imageId, ProcessedPhoto result, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var image = await store.FindImageAsync(datasetId, imageId, ct);
+        if (image is null)
+        {
+            await DeleteFilesAsync([result.CleanKey, result.ThumbnailKey], ct);
+            return;
+        }
+
+        if (image.MarkProcessed(result, clock.GetUtcNow()))
+        {
+            image.FindOriginal(await store.ImagesOfAsync(datasetId, ct));
+        }
+    }
+
+    public async Task ApplyRejectedAsync(Guid datasetId, Guid imageId, PhotoRejection reason, CancellationToken ct)
+    {
+        var image = await store.FindImageAsync(datasetId, imageId, ct);
+        image?.MarkRejected(reason, clock.GetUtcNow());
+    }
+
+    private async Task DeleteFilesAsync(IEnumerable<string> keys, CancellationToken ct)
+    {
+        foreach (var key in keys)
+        {
+            await blobs.DeleteAsync(key, ct);
+        }
     }
 
     private async Task<DatasetImage> OwnImageAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)

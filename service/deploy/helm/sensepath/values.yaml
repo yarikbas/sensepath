@@ -1,6 +1,8 @@
-# Defaults are for the local kind cluster. values-azure.yaml (M5) switches infra to managed services.
+# Defaults are for the local kind cluster. values-azure.yaml adds the public HTTPS entry and cloud addresses.
 
 global:
+  # Secrets with registry credentials for private images (ghcr.io), e.g. [ghcr]. None on kind.
+  imagePullSecrets: []
   # Every service sends traces, metrics and logs here (OTLP gRPC).
   otelEndpoint: http://lgtm:4317
 
@@ -23,12 +25,44 @@ catalog:
   env:
     # Signed photo links point at the web origin; its nginx forwards /catalog-images/ to SeaweedFS.
     Storage__PublicUrl: http://localhost:8080
+    LabelStudio__Url: http://label-studio:8080
+    LabelStudio__PublicUrl: http://localhost:8090
+    LabelStudio__StorageUrl: http://seaweedfs:8333
+
+training:
+  image:
+    repository: sensepath-training
+    tag: dev
 
 media:
-  # Switched on together with catalog's handling of media.image-events.
-  enabled: false
+  enabled: true
   image:
     repository: sensepath-media
+    tag: dev
+
+devices:
+  image:
+    repository: sensepath-devices
+    tag: dev
+
+billing:
+  image:
+    repository: sensepath-billing
+    tag: dev
+
+support:
+  image:
+    repository: sensepath-support
+    tag: dev
+
+ml-worker:
+  image:
+    repository: sensepath-ml-worker
+    tag: dev
+
+packager:
+  image:
+    repository: sensepath-packager
     tag: dev
 
 gateway:
@@ -45,6 +79,14 @@ web:
     type: NodePort
     nodePort: 30080
 
+# Public HTTPS entry (off on kind, where web is a NodePort).
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  clusterIssuer: ""
+  maxBodySize: 20m
+
 # ---- Local infrastructure (in-cluster). Turn off a block when a managed service replaces it. ----
 
 postgres:
@@ -55,6 +97,11 @@ postgres:
   databases:
     - identity
     - catalog
+    - training
+    - devices
+    - billing
+    - support
+    - labelstudio
 
 valkey:
   enabled: true
@@ -75,6 +122,14 @@ mailpit:
   image: axllent/mailpit:v1.34
   # Web UI with all letters: http://localhost:8025
   nodePort: 30025
+
+labelStudio:
+  enabled: true
+  image: heartexlabs/label-studio:1.23.2 # same version as catalog's adapter tests (LabelStudioTool.Image)
+  # Labeling UI: http://localhost:8090
+  nodePort: 30090
+  publicUrl: http://localhost:8090
+  adminEmail: admin@sensepath.local
 
 observability:
   enabled: true

@@ -1,0 +1,155 @@
+namespace SensePath.Training.Domain;
+
+/// <summary>Loss and validation mAP@0.5 after one epoch, for the progress chart.</summary>
+public sealed record EpochPoint(int Epoch, double Loss, double Map50);
+
+/// <summary>
+/// One request to train a detector on a dataset. A worker reports start, per-epoch progress and the
+/// result; reports that arrive after the job ended (cancelled, repeated, out of order) are ignored,
+/// so the worker's events can be delivered more than once.
+/// </summary>
+public sealed class TrainingJob
+{
+    public const int MaxEpochs = 300;
+    public const int MaxErrorLength = 1000;
+
+    private readonly List<EpochPoint> _history = [];
+
+    private TrainingJob()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid DatasetId { get; private set; }
+
+    public Guid OwnerId { get; private set; }
+
+    public string DatasetName { get; private set; } = string.Empty;
+
+    public IReadOnlyList<string> Labels { get; private set; } = [];
+
+    public JobStatus Status { get; private set; }
+
+    public int Epochs { get; private set; }
+
+    public int Epoch { get; private set; }
+
+    public string? Worker { get; private set; }
+
+    public string? Error { get; private set; }
+
+    public ModelMetrics? Metrics { get; private set; }
+
+    public Guid? ModelId { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    public DateTimeOffset? StartedAt { get; private set; }
+
+    public DateTimeOffset? FinishedAt { get; private set; }
+
+    public IReadOnlyList<EpochPoint> History => _history;
+
+    public bool IsActive => Status is JobStatus.Queued or JobStatus.Running;
+
+    /// <summary>Where the worker uploads model files.</summary>
+    public string ArtifactPrefix => $"jobs/{Id}/";
+
+    public double ProgressFraction => Status == JobStatus.Succeeded ? 1 : Epochs == 0 ? 0 : (double)Epoch / Epochs;
+
+    public static TrainingJob Queue(TrainableDataset dataset, int epochs, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+        if (epochs is < 1 or > MaxEpochs)
+        {
+            throw new DomainException("InvalidEpochs", $"Epochs must be 1-{MaxEpochs}.");
+        }
+
+        return new TrainingJob
+        {
+            Id = Guid.CreateVersion7(now),
+            DatasetId = dataset.DatasetId,
+            OwnerId = dataset.OwnerId,
+            DatasetName = dataset.Name,
+            Labels = [.. dataset.Labels],
+            Epochs = epochs,
+            Status = JobStatus.Queued,
+            CreatedAt = now,
+        };
+    }
+
+    public bool Start(string worker, DateTimeOffset now)
+    {
+        if (Status != JobStatus.Queued)
+        {
+            return false;
+        }
+
+        Status = JobStatus.Running;
+        Worker = worker;
+        StartedAt = now;
+        return true;
+    }
+
+    public bool Progress(int epoch, int epochs, double loss, double map50, DateTimeOffset now)
+    {
+        // A worker may skip the "started" news (e.g. it was lost); progress implies it started.
+        if (Status == JobStatus.Queued)
+        {
+            Start(Worker ?? "unknown", now);
+        }
+
+        if (Status != JobStatus.Running || epoch <= Epoch || epoch < 1)
+        {
+            return false;
+        }
+
+        Epoch = epoch;
+        Epochs = Math.Max(epochs, epoch);
+        _history.Add(new EpochPoint(epoch, loss, map50));
+        return true;
+    }
+
+    /// <returns>The new model version, or <c>null</c> when the job already ended.</returns>
+    public ModelVersion? Succeed(ModelMetrics metrics, string onnxKey, string? blobKey, int version, DateTimeOffset now, string datasetName)
+    {
+        ArgumentNullException.ThrowIfNull(metrics);
+        if (!IsActive)
+        {
+            return null;
+        }
+
+        Metrics = metrics.Validate();
+        Status = JobStatus.Succeeded;
+        Epoch = Math.Max(Epoch, Epochs);
+        FinishedAt = now;
+        var model = ModelVersion.Create(this, version, metrics, onnxKey, blobKey, datasetName, now);
+        ModelId = model.Id;
+        return model;
+    }
+
+    public bool Fail(string reason, DateTimeOffset now)
+    {
+        if (!IsActive)
+        {
+            return false;
+        }
+
+        Status = JobStatus.Failed;
+        Error = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : reason.Trim()[..Math.Min(reason.Trim().Length, MaxErrorLength)];
+        FinishedAt = now;
+        return true;
+    }
+
+    public void Cancel(DateTimeOffset now)
+    {
+        if (!IsActive)
+        {
+            throw new DomainException("WrongStatus", "Only a queued or running job can be cancelled.");
+        }
+
+        Status = JobStatus.Cancelled;
+        FinishedAt = now;
+    }
+}

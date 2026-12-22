@@ -1,15 +1,18 @@
 using Google.Protobuf.WellKnownTypes;
+using Microsoft.Extensions.Options;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
+using SensePath.Catalog.Infrastructure.Storage;
 using SensePath.Contracts.Catalog.V1;
 using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure.Events;
 
 /// <summary>Writes catalog events to the outbox; they are published after the transaction commits.</summary>
-internal sealed class CatalogEvents(IEventOutbox outbox) : ICatalogEvents
+internal sealed class CatalogEvents(IEventOutbox outbox, IOptions<StorageOptions> storage) : ICatalogEvents
 {
     public const string ImageTopic = "catalog.image-events";
+    public const string DatasetTopic = "catalog.dataset-events";
 
     public void ImageUploaded(DatasetImage image)
     {
@@ -24,6 +27,57 @@ internal sealed class CatalogEvents(IEventOutbox outbox) : ICatalogEvents
             ContentType = image.ContentType,
             SizeBytes = image.SizeBytes ?? 0,
             UploadedAt = Timestamp.FromDateTimeOffset(image.UploadedAt ?? DateTimeOffset.UtcNow),
+        });
+    }
+
+    public void DatasetReady(
+        Dataset dataset, IReadOnlyList<ObjectClass> classes, int imageCount, int labeledImageCount, int annotationCount, string manifestKey, Guid approvedBy, DateTimeOffset approvedAt)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+        ArgumentNullException.ThrowIfNull(classes);
+        var ready = new DatasetReady
+        {
+            DatasetId = dataset.Id.ToString(),
+            OwnerId = dataset.OwnerId.ToString(),
+            Name = dataset.Name,
+            ImageCount = imageCount,
+            AnnotationCount = annotationCount,
+            ApprovedAt = Timestamp.FromDateTimeOffset(approvedAt),
+            ManifestKey = manifestKey,
+            Bucket = storage.Value.Bucket,
+            ApprovedBy = approvedBy.ToString(),
+            LabeledImageCount = labeledImageCount,
+        };
+        ready.Classes.AddRange(classes.Select(c => new Contracts.Catalog.V1.DatasetClass { ClassId = c.Id.ToString(), Key = c.Key, Name = c.Name }));
+        outbox.Add(DatasetTopic, dataset.Id.ToString(), ready);
+    }
+
+    public void PersonalItemReady(Dataset item, ObjectClass itemClass, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(itemClass);
+        ArgumentNullException.ThrowIfNull(photoKeys);
+        var ready = new PersonalItemReady
+        {
+            ItemId = item.Id.ToString(),
+            OwnerId = item.OwnerId.ToString(),
+            Name = item.Name,
+            ClassKey = itemClass.Key,
+            Bucket = storage.Value.Bucket,
+            ReadyAt = Timestamp.FromDateTimeOffset(readyAt),
+        };
+        ready.PhotoKeys.AddRange(photoKeys);
+        outbox.Add(DatasetTopic, item.Id.ToString(), ready);
+    }
+
+    public void PersonalItemRemoved(Dataset item, DateTimeOffset removedAt)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        outbox.Add(DatasetTopic, item.Id.ToString(), new PersonalItemRemoved
+        {
+            ItemId = item.Id.ToString(),
+            OwnerId = item.OwnerId.ToString(),
+            RemovedAt = Timestamp.FromDateTimeOffset(removedAt),
         });
     }
 }

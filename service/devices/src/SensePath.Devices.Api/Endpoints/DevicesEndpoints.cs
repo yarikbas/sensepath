@@ -1,0 +1,145 @@
+using System.Security.Claims;
+using SensePath.Devices.Application;
+using SensePath.Devices.Domain;
+
+namespace SensePath.Devices.Api.Endpoints;
+
+public sealed record ConfigResponse(int Version, DeviceSettings Settings, DateTimeOffset CreatedAt);
+
+public sealed record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt);
+
+public sealed record DeviceResponse(Guid Id, string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Revoked, Guid? InstalledPackageId);
+
+public sealed record ModelResponse(Guid Id, string Name, int Version, IReadOnlyList<string> Labels, double Map50, bool HasBlob, DateTimeOffset PublishedAt);
+
+public sealed record RequestPackage(Guid ModelId);
+
+public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos);
+
+public sealed record PackageResponse(
+    Guid Id,
+    Guid ModelId,
+    string ModelName,
+    int ModelVersion,
+    int ConfigVersion,
+    string Status,
+    long? SizeBytes,
+    string? Sha256,
+    string? Error,
+    DateTimeOffset RequestedAt,
+    DateTimeOffset? ReadyAt);
+
+public sealed record DeliveryResponse(Guid DeviceId, Guid PackageId, string Kind, string? Detail, DateTimeOffset At);
+
+public sealed record PairRequest(string Code, string Name);
+
+public sealed record PairResponse(Guid DeviceId, string Token);
+
+public sealed record DevicePackageResponse(PackageResponse Package, bool AlreadyInstalled);
+
+public sealed record SigningKeyResponse(string KeyId, string Pem);
+
+public sealed record ReportRequest(DeliveryKind Kind, string? Detail);
+
+internal static class DevicesEndpoints
+{
+    public const string PairingRateLimit = "pairing";
+
+    public static void MapDevicesEndpoints(this IEndpointRouteBuilder app)
+    {
+        var api = app.MapGroup("/").RequireAuthorization().WithTags("Devices");
+
+        api.MapGet("/config", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            ToResponse(await devices.ConfigAsync(user.ToCaller(), ct)));
+
+        api.MapPut("/config", async (DeviceSettings settings, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            ToResponse(await devices.SaveConfigAsync(user.ToCaller(), settings, ct)));
+
+        api.MapGet("/config/history", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            (await devices.ConfigHistoryAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
+
+        api.MapPost("/pairing-codes", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+        {
+            var code = await devices.CreatePairingCodeAsync(user.ToCaller(), ct);
+            return Results.Created((string?)null, new PairingCodeResponse(code.Code, code.ExpiresAt));
+        });
+
+        api.MapGet("/devices", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            (await devices.DevicesAsync(user.ToCaller(), ct))
+                .Select(d => new DeviceResponse(d.Id, d.Name, d.PairedAt, d.LastSeenAt, !d.IsActive, d.InstalledPackageId)).ToList());
+
+        api.MapDelete("/devices/{id:guid}", async (Guid id, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+        {
+            await devices.RevokeAsync(user.ToCaller(), id, ct);
+            return Results.NoContent();
+        });
+
+        api.MapGet("/models", async (DevicesService devices, CancellationToken ct) =>
+            (await devices.ModelsAsync(ct))
+                .Select(m => new ModelResponse(m.ModelId, m.DisplayName, m.Version, m.Labels, m.Map50, m.BlobKey is not null, m.PublishedAt)).ToList());
+
+        api.MapGet("/personal-items", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            (await devices.PersonalItemsAsync(user.ToCaller(), ct))
+                .Select(i => new PersonalItemResponse(i.ItemId, i.Name, i.ClassKey, i.PhotoKeys.Count)).ToList());
+
+        api.MapPost("/packages", async (RequestPackage request, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+        {
+            var package = await devices.RequestPackageAsync(user.ToCaller(), request.ModelId, ct);
+            return Results.Accepted($"/packages/{package.Id}", ToResponse(package));
+        });
+
+        api.MapGet("/packages", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            (await devices.PackagesAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
+
+        api.MapGet("/packages/{id:guid}/file", async (Guid id, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+        {
+            var (package, file) = await devices.DownloadAsync(user.ToCaller(), id, ct);
+            return Results.File(file, "application/zip", FileName(package));
+        });
+
+        api.MapGet("/deliveries", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            (await devices.DeliveriesAsync(user.ToCaller(), ct))
+                .Select(d => new DeliveryResponse(d.DeviceId, d.PackageId, d.Kind.ToString(), d.Detail, d.At)).ToList());
+
+        // ---- Called by the wearable ----
+        app.MapPost("/device/pair", async (PairRequest request, DevicesService devices, CancellationToken ct) =>
+            {
+                var pairing = await devices.PairAsync(request.Code, request.Name, ct);
+                return new PairResponse(pairing.Device.Id, pairing.Token);
+            })
+            .AllowAnonymous()
+            .RequireRateLimiting(PairingRateLimit)
+            .WithTags("Device");
+
+        var device = app.MapGroup("/device").AllowAnonymous().AddEndpointFilter<DeviceAuthFilter>().WithTags("Device");
+
+        device.MapGet("/package", async (HttpContext http, DevicesService devices, CancellationToken ct) =>
+        {
+            var latest = await devices.LatestForDeviceAsync(http.Device(), ct);
+            return latest is null ? Results.NoContent() : Results.Ok(new DevicePackageResponse(ToResponse(latest.Package), latest.AlreadyInstalled));
+        });
+
+        device.MapGet("/packages/{id:guid}/file", async (Guid id, HttpContext http, DevicesService devices, CancellationToken ct) =>
+        {
+            var (package, file) = await devices.DownloadForDeviceAsync(http.Device(), id, ct);
+            return Results.File(file, "application/zip", FileName(package));
+        });
+
+        // Keys the device trusts for package signatures; read again at every sync so a new key reaches devices before packages use it.
+        device.MapGet("/signing-keys", async (ISigningKeys keys, CancellationToken ct) =>
+            (await keys.ListAsync(ct)).Select(k => new SigningKeyResponse(k.KeyId, k.Pem)).ToList());
+
+        device.MapPost("/packages/{id:guid}/report", async (Guid id, ReportRequest report, HttpContext http, DevicesService devices, CancellationToken ct) =>
+        {
+            await devices.ReportAsync(http.Device(), id, report.Kind, report.Detail, ct);
+            return Results.NoContent();
+        });
+    }
+
+    private static string FileName(DevicePackage package) => $"sensepath-package-{package.Id:N}.zip";
+
+    private static ConfigResponse ToResponse(ConfigVersion c) => new(c.Version, c.Settings, c.CreatedAt);
+
+    private static PackageResponse ToResponse(DevicePackage p) => new(
+        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.Status.ToString(), p.SizeBytes, p.Sha256, p.Error, p.RequestedAt, p.ReadyAt);
+}

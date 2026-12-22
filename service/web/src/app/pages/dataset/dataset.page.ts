@@ -1,4 +1,13 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  InjectionToken,
+  OnInit,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -6,12 +15,20 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import {
+  MIN_PERSONAL_PHOTOS,
   Dataset,
   IMAGE_TYPES,
   ImageItem,
+  LabelingState,
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
+import { HttpErrorResponse } from '@angular/common/http';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+
+/** How often the list is refreshed while photos are being cleaned. */
+export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
+  factory: () => 3000,
+});
 
 interface Message {
   key: string;
@@ -29,6 +46,9 @@ export class DatasetPage implements OnInit {
   private readonly api = inject(CatalogApi);
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
+  private readonly pollMs = inject(IMAGE_POLL_MS);
+  private pollTimer: ReturnType<typeof setTimeout> | undefined;
+  private destroyed = false;
 
   readonly id = input.required<string>();
 
@@ -42,6 +62,18 @@ export class DatasetPage implements OnInit {
   protected readonly problems = signal<string[]>([]);
   protected readonly uploading = signal(false);
   protected readonly confirmingDelete = signal(false);
+  protected readonly labeling = signal<LabelingState | null>(null);
+  protected readonly labelingBusy = signal(false);
+  protected readonly labelingError = signal<Message | null>(null);
+  protected readonly minPersonalPhotos = MIN_PERSONAL_PHOTOS;
+  protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      clearTimeout(this.pollTimer);
+    });
+  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -50,7 +82,10 @@ export class DatasetPage implements OnInit {
         this.api.listImages(this.id()),
       ]);
       this.dataset.set(dataset);
-      this.images.set(images);
+      this.showImages(images);
+      if (dataset.status === 'Labeling') {
+        await this.refreshLabeling();
+      }
     } catch (e) {
       this.loadError.set(catalogErrorKey(e));
     }
@@ -93,7 +128,7 @@ export class DatasetPage implements OnInit {
     this.uploading.set(false);
     if (done > 0) {
       // Fresh list: it carries the signed download links of the new photos.
-      this.images.set(await this.api.listImages(this.id()));
+      this.showImages(await this.api.listImages(this.id()));
     }
   }
 
@@ -117,8 +152,102 @@ export class DatasetPage implements OnInit {
     }
   }
 
+  protected async startLabeling(): Promise<void> {
+    this.labelingError.set(null);
+    this.labelingBusy.set(true);
+    try {
+      this.labeling.set(await this.api.startLabeling(this.id()));
+      this.dataset.update((d) => (d ? { ...d, status: 'Labeling' } : d));
+    } catch (e) {
+      this.labelingError.set({ key: catalogErrorKey(e) });
+    } finally {
+      this.labelingBusy.set(false);
+    }
+  }
+
+  /** Copies the labels to catalog; while photos are left, says how many are done. */
+  protected async markPersonalReady(): Promise<void> {
+    await this.changePersonal(() => this.api.markPersonalReady(this.id()));
+  }
+
+  protected async reopenPersonal(): Promise<void> {
+    await this.changePersonal(() => this.api.reopenPersonal(this.id()));
+  }
+
+  private async changePersonal(call: () => Promise<Dataset>): Promise<void> {
+    this.labelingError.set(null);
+    this.labelingBusy.set(true);
+    try {
+      this.dataset.set(await call());
+    } catch (e) {
+      this.labelingError.set({ key: catalogErrorKey(e) });
+    } finally {
+      this.labelingBusy.set(false);
+    }
+  }
+
+  protected async submitLabeling(): Promise<void> {
+    this.labelingError.set(null);
+    this.labelingBusy.set(true);
+    try {
+      await this.api.submitLabeling(this.id());
+      this.dataset.update((d) => (d ? { ...d, status: 'InReview', reviewNote: null } : d));
+    } catch (e) {
+      const body = e instanceof HttpErrorResponse ? e.error : null;
+      if (body?.code === 'LabelingIncomplete') {
+        this.labelingError.set({
+          key: 'labeling.incomplete',
+          params: { done: body.done, total: body.total },
+        });
+        this.labeling.update((l) => (l ? { ...l, done: body.done, total: body.total } : l));
+      } else {
+        this.labelingError.set({ key: catalogErrorKey(e) });
+      }
+    } finally {
+      this.labelingBusy.set(false);
+    }
+  }
+
+  /** Progress is shown when available; the page works without it. */
+  private async refreshLabeling(): Promise<void> {
+    try {
+      this.labeling.set(await this.api.getLabeling(this.id()));
+    } catch {
+      this.labeling.set(null);
+    }
+  }
+
   protected photoName(image: ImageItem): string {
     return image.fileName ?? image.id;
+  }
+
+  protected originalName(image: ImageItem): string {
+    const original = this.images().find((i) => i.id === image.duplicateOf);
+    return original ? this.photoName(original) : (image.duplicateOf ?? '');
+  }
+
+  /**
+   * Cleaning takes a few seconds, so the list is fetched again until no photo is waiting.
+   * A failed refresh is not shown: the next one simply tries again.
+   */
+  private showImages(images: ImageItem[]): void {
+    this.images.set(images);
+    clearTimeout(this.pollTimer);
+    if (this.destroyed || !images.some((i) => i.status === 'Uploaded')) {
+      return;
+    }
+    this.pollTimer = setTimeout(async () => {
+      try {
+        const fresh = await this.api.listImages(this.id());
+        if (!this.destroyed) {
+          this.showImages(fresh);
+        }
+      } catch {
+        if (!this.destroyed) {
+          this.showImages(this.images());
+        }
+      }
+    }, this.pollMs);
   }
 
   private refusal(file: File): string | null {

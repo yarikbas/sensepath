@@ -5,11 +5,12 @@ kind: Service
 metadata:
   name: mailpit
 spec:
-  type: NodePort
+  # NodePort on kind (http://localhost:8025); ClusterIP elsewhere (kubectl port-forward svc/mailpit 8025).
+  type: {{ if .Values.mailpit.nodePort }}NodePort{{ else }}ClusterIP{{ end }}
   selector: { app: mailpit }
   ports:
     - { name: smtp, port: 1025 }
-    - { name: http, port: 8025, nodePort: {{ .Values.mailpit.nodePort }} }
+    - { name: http, port: 8025{{ with .Values.mailpit.nodePort }}, nodePort: {{ . }}{{ end }} }
 ---
 apiVersion: apps/v1
 kind: Deployment

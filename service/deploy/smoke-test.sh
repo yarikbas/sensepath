@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
-# register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> traces in Tempo.
+# register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> photo cleaned by media
+# -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo.
 # Needs: curl, jq, kubectl.
 set -euo pipefail
 
@@ -55,28 +56,115 @@ me=$(curl -sf "$WEB/api/identity/users/me" -H "Authorization: Bearer $access")
 
 echo "7. Create a class and a dataset in the catalog"
 auth=(-H "Authorization: Bearer $access" -H 'Content-Type: application/json')
-class_id=$(curl -sf -X POST "$WEB/api/catalog/classes" "${auth[@]}" -d '{"key":"keys","name":"Ключі"}' | jq -r .id)
+# "keys" is in the starter library already, so the smoke test makes its own class.
+class_id=$(curl -sf -X POST "$WEB/api/catalog/classes" "${auth[@]}" -d '{"key":"smoke-object","name":"Тестовий предмет"}' | jq -r .id)
 dataset_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
   -d "$(jq -n --arg c "$class_id" '{name:"Дім", classIds:[$c]}')" | jq -r .id)
 # Lower-case search must find "Дім"; the Cyrillic query has to be URL-encoded.
 listed=$(curl -sfG "$WEB/api/catalog/datasets" --data-urlencode "search=дім" -H "Authorization: Bearer $access" | jq -r '.items[0].id')
 [[ $listed == "$dataset_id" ]] || { echo "dataset not listed (created $dataset_id, listed $listed)" >&2; exit 1; }
 
-echo "8. Upload a photo with a signed link through the web origin and read it back"
-printf 'smoke-photo' > /tmp/smoke.png
-upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" -d '{"contentType":"image/png","fileName":"smoke.png"}')
+echo "8. Upload a photo with a signed link through the web origin; media cleans it"
+# 80x40 JPEG with EXIF "rotate 90°", camera "TestCam" and a GPS position (service/media/tests/fixtures/gps-rotated.jpg).
+base64 -d > /tmp/smoke.jpg <<<'/9j/4AAQSkZJRgABAQAAAQABAAD/4QCoRXhpZgAATU0AKgAAAAgAAwEPAAIAAAAIAAAAMgESAAMAAAABAAYAAIglAAQAAAABAAAAOgAAAABUZXN0Q2FtAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAABwAAMAAgAAAAJFAAAAAAQABQAAAAMAAACIAAAAAAAAADEAAAABAAAAMgAAAAEAAAAeAAAAAQAAABgAAAABAAAAAQAAAAEAAAAtAAAAAf/bAEMAAgEBAQEBAgEBAQICAgICBAMCAgICBQQEAwQGBQYGBgUGBgYHCQgGBwkHBgYICwgJCgoKCgoGCAsMCwoMCQoKCv/bAEMBAgICAgICBQMDBQoHBgcKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCv/AABEIACgAUAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APi+iiiv5TP9/AooooAK+Q6+vK+Q6/1U/Zl/81X/ANyP/u4f5r/tDP8Ammf+53/3UCiiiv8AVQ/zXCiiigD68ooor/lXP+lAKKKKACvkOvryvkOv9VP2Zf8AzVf/AHI/+7h/mv8AtDP+aZ/7nf8A3UCiiiv9VD/NcKKKKAPryiiiv+Vc/wClAKKKKACvkOiiv9VP2Zf/ADVf/cj/AO7h/mv+0M/5pn/ud/8AdQKKKK/1UP8ANcKKKKAP/9k='
+upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"smoke.jpg"}')
 image_id=$(jq -r .id <<<"$upload")
-curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/png' --data-binary @/tmp/smoke.png -o /dev/null
+curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @/tmp/smoke.jpg -o /dev/null
 curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/images/$image_id/complete" -H "Authorization: Bearer $access" -o /dev/null
-download=$(curl -sf "$WEB/api/catalog/datasets/$dataset_id/images" -H "Authorization: Bearer $access" | jq -r '.[0].downloadUrl')
-[[ $(curl -sf "$download") == smoke-photo ]] || { echo "downloaded photo differs" >&2; exit 1; }
+photo() { curl -sf "$WEB/api/catalog/datasets/$dataset_id/images" -H "Authorization: Bearer $access" | jq -c '.[0]'; }
+processed() { [[ $(photo | jq -r .status) == Processed ]]; }
+retry 120 processed
+p=$(photo)
+[[ $(jq -r '"\(.width)x\(.height)"' <<<"$p") == 40x80 ]] || { echo "photo was not turned upright: $p" >&2; exit 1; }
+curl -sf "$(jq -r .downloadUrl <<<"$p")" -o /tmp/clean.jpg
+! grep -q TestCam /tmp/clean.jpg || { echo "metadata survived cleaning" >&2; exit 1; }
+[[ $(curl -sf "$(jq -r .thumbnailUrl <<<"$p")" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "no JPEG preview" >&2; exit 1; }
 
-echo "9. Traces of gateway, identity and catalog reach Tempo"
+echo "9. Labeling starts: catalog creates a Label Studio project that can show the cleaned photo"
+labeling=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/labeling" -H "Authorization: Bearer $access")
+[[ $(jq -r '"\(.done)/\(.total)"' <<<"$labeling") == 0/1 ]] || { echo "unexpected labeling state: $labeling" >&2; exit 1; }
+project=$(jq -r .url <<<"$labeling" | sed -E 's#.*/projects/([0-9]+)/.*#\1#')
+kubectl -n "$NAMESPACE" port-forward svc/label-studio 18090:8080 >/dev/null 2>&1 &
+ls_pf=$!
+ls_token=$(kubectl -n "$NAMESPACE" get secret labelstudio-api -o jsonpath='{.data.LabelStudio__Token}' | base64 -d)
+ls_api() { curl -sf "http://localhost:18090$1" -H "Authorization: Token $ls_token"; }
+retry 30 ls_api /health >/dev/null
+task=$(ls_api "/api/tasks?project=$project" | jq -r '.tasks[0].id')
+# Label Studio prefixes its public address (LABEL_STUDIO_HOST); we reach it through the port-forward.
+link=$(ls_api "/api/tasks/$task" | jq -r .data.image | sed -E 's#^https?://[^/]+##')
+[[ $(ls_api "$link" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "Label Studio cannot read the photo" >&2; exit 1; }
+kill $ls_pf 2>/dev/null || true
+
+echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
+[[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
+
+echo "10a. devices: default settings, pair a wearable with a code, the wearable asks for a package"
+[[ $(curl -sf "$WEB/api/devices/config" -H "Authorization: Bearer $access" | jq -r .settings.language) == uk ]] || { echo "devices is not reachable" >&2; exit 1; }
+pair_code=$(curl -sf -X POST "$WEB/api/devices/pairing-codes" -H "Authorization: Bearer $access" | jq -r .code)
+device_token=$(curl -sf -X POST "$WEB/api/devices/device/pair" -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg c "$pair_code" '{code:$c, name:"smoke-wearable"}')" | jq -r .token)
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/devices/device/package" -H "Authorization: Device $device_token") == 204 ]] \
+  || { echo "paired device was not accepted" >&2; exit 1; }
+
+echo "10b. ml-worker is connected and waiting for training jobs"
+retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/ml-worker | grep -q 'waiting for jobs'"
+
+echo "10c. packager has its signing key and waits for package requests"
+retry 60 bash -c "kubectl -n \"$NAMESPACE\" logs deploy/packager | grep -q 'waiting for package requests'"
+
+echo "10d. the paired wearable gets the packager's public key from devices"
+has_signing_key() {
+  curl -sf "$WEB/api/devices/device/signing-keys" -H "Authorization: Device $device_token" \
+    | jq -e 'length > 0 and (.[0].pem | startswith("-----BEGIN PUBLIC KEY-----"))' >/dev/null
+}
+retry 60 has_signing_key
+
+echo "10e. A personal item with 3 photos becomes ready and devices learns about it"
+item_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
+  -d "$(jq -n --arg c "$class_id" '{name:"Мій предмет", classIds:[$c], kind:"personal"}')" | jq -r .id)
+for n in 1 2 3; do
+  upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"item.jpg"}')
+  curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @/tmp/smoke.jpg -o /dev/null
+  curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/images/$(jq -r .id <<<"$upload")/complete" -H "Authorization: Bearer $access" -o /dev/null
+done
+item_photos_processed() {
+  curl -sf "$WEB/api/catalog/datasets/$item_id/images" -H "Authorization: Bearer $access" | jq -e 'map(select(.status == "Processed")) | length == 3' >/dev/null
+}
+retry 120 item_photos_processed
+curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/personal/ready" -H "Authorization: Bearer $access" | jq -e '.status == "Ready"' >/dev/null \
+  || { echo "personal item did not become ready" >&2; exit 1; }
+devices_knows_item() {
+  curl -sf "$WEB/api/devices/personal-items" -H "Authorization: Bearer $access" | jq -e --arg id "$item_id" 'any(.[]; .id == $id and .photos == 3)' >/dev/null
+}
+retry 60 devices_knows_item
+
+echo "10f. billing: a new user is on trial; a test payment for a month extends the subscription"
+on_trial() { [[ $(curl -sf "$WEB/api/billing/account" -H "Authorization: Bearer $access" | jq -r .status) == trial ]]; }
+retry 30 on_trial
+order=$(curl -sf -X POST "$WEB/api/billing/subscription" "${auth[@]}" -d '{"months":1,"useCredits":false}' | jq -r .checkout.fields.order_id)
+curl -sf -X POST "$WEB/api/billing/payments/callback" --data-urlencode "order_id=$order" --data-urlencode status=success -o /dev/null
+[[ $(curl -sf "$WEB/api/billing/account" -H "Authorization: Bearer $access" | jq -r '.paidUntil != null') == true ]] \
+  || { echo "test payment did not extend the subscription" >&2; exit 1; }
+# devices asks billing over gRPC before saving settings; it lets the change through if billing is unreachable, so check its log.
+curl -sf -X PUT "$WEB/api/devices/config" "${auth[@]}" \
+  -d "$(curl -sf "$WEB/api/devices/config" -H "Authorization: Bearer $access" | jq -c '.settings | .volume = 70')" -o /dev/null
+! kubectl -n "$NAMESPACE" logs deploy/devices | grep -q 'billing is unreachable' || { echo "devices cannot reach billing over gRPC" >&2; exit 1; }
+
+echo "10g. support: a user opens a ticket and sees it in their list"
+ticket_id=$(curl -sf -X POST "$WEB/api/support/tickets" "${auth[@]}" -d '{"subject":"Smoke test","text":"Is anybody there?"}' | jq -r .id)
+curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id and .status == "open")' >/dev/null \
+  || { echo "the new ticket is not in the user's list" >&2; exit 1; }
+
+echo "10h. admin statistics are for admins only"
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/admin/stats" -H "Authorization: Bearer $access") == 403 ]] \
+  || { echo "a regular user could read admin statistics" >&2; exit 1; }
+
+echo "11. Traces of gateway, identity, catalog, media, training, devices, billing and support reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
 pf=$!
 trap 'kill $pf 2>/dev/null || true' EXIT
 has_traces() {
-  for svc in gateway identity catalog; do
+  for svc in gateway identity catalog media training devices billing support; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }

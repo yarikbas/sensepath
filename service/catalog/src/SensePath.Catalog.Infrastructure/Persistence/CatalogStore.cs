@@ -61,6 +61,19 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public async Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
         await db.Set<DatasetImage>().Where(i => i.DatasetId == datasetId).OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Dataset>> DatasetsInReviewAsync(CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.Status == DatasetStatus.InReview).OrderBy(d => d.UpdatedAt).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Annotation>> AnnotationsOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
+        await db.Set<Annotation>().Where(a => a.DatasetId == datasetId).OrderBy(a => a.Id).ToListAsync(cancellationToken);
+
+    /// <summary>Tracked changes only: the swap is saved together with the dataset in one transaction.</summary>
+    public async Task ReplaceAnnotationsAsync(Guid datasetId, IReadOnlyList<Annotation> annotations, CancellationToken cancellationToken)
+    {
+        db.Set<Annotation>().RemoveRange(await db.Set<Annotation>().Where(a => a.DatasetId == datasetId).ToListAsync(cancellationToken));
+        db.Set<Annotation>().AddRange(annotations);
+    }
+
     public void Add(DatasetImage image) => db.Set<DatasetImage>().Add(image);
 
     public void Remove(DatasetImage image) => db.Set<DatasetImage>().Remove(image);
@@ -77,4 +90,21 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
 
     private static string EscapeLike(string text) =>
         text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+
+    public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var counters = new Dictionary<string, long>(StringComparer.Ordinal)
+        {
+            ["datasets"] = await db.Datasets.CountAsync(cancellationToken),
+            ["readyDatasets"] = await db.Datasets.CountAsync(d => d.Status == DatasetStatus.Ready, cancellationToken),
+            ["images"] = await db.Set<DatasetImage>().CountAsync(i => i.Status == ImageStatus.Processed, cancellationToken),
+            ["annotations"] = await db.Set<Annotation>().CountAsync(cancellationToken),
+            ["classes"] = await db.Classes.CountAsync(cancellationToken),
+        };
+        var uploads = await db.Set<DatasetImage>().Where(i => i.UploadedAt >= since).Select(i => i.UploadedAt!.Value).ToListAsync(cancellationToken);
+        return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>
+        {
+            ["uploads"] = [.. uploads.Select(u => (u, 1L))],
+        });
+    }
 }

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: ml-worker
+description: "SensePath ml-worker (trains detectors from reviewed datasets; fake trainer in the local cluster)."
+type: application
+version: 0.1.0
+appVersion: "latest"
+dependencies:
+  - name: sensepath-lib
+    version: 0.1.0
+    repository: file://../../deploy/helm/sensepath-lib

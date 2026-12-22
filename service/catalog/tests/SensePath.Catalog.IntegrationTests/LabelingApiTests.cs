@@ -1,0 +1,248 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SensePath.Catalog.Api.Endpoints;
+using SensePath.Catalog.Application;
+using SensePath.Catalog.Domain;
+using SensePath.Catalog.Infrastructure.Persistence;
+using SensePath.Contracts.Catalog.V1;
+using SensePath.Contracts.Common.V1;
+using SensePath.Messaging;
+
+namespace SensePath.Catalog.IntegrationTests;
+
+public sealed class LabelingApiTests(CatalogApiFactory factory)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private FakeLabelingTool Tool => factory.Labeling;
+
+    private sealed record Setup(HttpClient Owner, Guid DatasetId, Guid KeysClassId, Guid[] Images);
+
+    /// <summary>A user's dataset with a personal class "keys" and two cleaned photos.</summary>
+    private async Task<Setup> DatasetWithPhotosAsync(int photos = 2, bool oneStillProcessing = false)
+    {
+        var owner = factory.CreateClientFor();
+        var key = $"keys-{Guid.NewGuid():N}"[..20];
+        var cls = (await (await owner.PostAsJsonAsync("/classes", new CreateClassRequest(key, "Ключі"), Ct)).Content.ReadFromJsonAsync<ClassResponse>(Ct))!;
+        var dataset = (await (await owner.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Дім", null, [cls.Id]), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+        var entity = await db.Datasets.SingleAsync(d => d.Id == dataset.Id, Ct);
+        var ids = new List<Guid>();
+        for (var i = 0; i < photos + (oneStillProcessing ? 1 : 0); i++)
+        {
+            var image = DatasetImage.Start(entity, "image/jpeg", $"{i}.jpg", DateTimeOffset.UtcNow);
+            image.MarkUploaded(100, DateTimeOffset.UtcNow);
+            if (i < photos)
+            {
+                image.MarkProcessed(new ProcessedPhoto($"{image.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{image.ObjectKey}.thumb", (ulong)i * 0xFFFF, 0), DateTimeOffset.UtcNow);
+                ids.Add(image.Id);
+            }
+
+            db.Add(image);
+        }
+
+        await db.SaveChangesAsync(Ct);
+        return new Setup(owner, dataset.Id, cls.Id, [.. ids]);
+    }
+
+    private static async Task<LabelingResponse> StartAsync(Setup s)
+    {
+        var response = await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling", null, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<LabelingResponse>(Ct))!;
+    }
+
+    private static string ProjectOf(LabelingResponse labeling) => labeling.Url.Segments[2].TrimEnd('/');
+
+    private async Task<Setup> InReviewAsync()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var project = ProjectOf(await StartAsync(s));
+        var key = Tool.Projects[project].Classes.Single().Key;
+        Tool.Label(project, s.Images[0], new LabelBox(key, 0.1, 0.2, 0.3, 0.4));
+        Tool.Label(project, s.Images[1]);
+        (await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling/submit", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return s;
+    }
+
+    private static async Task<string> CodeOf(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct)).GetProperty("code").GetString()!;
+
+    [Fact]
+    public async Task Starting_labeling_creates_a_project_with_the_classes_and_cleaned_photos()
+    {
+        var s = await DatasetWithPhotosAsync();
+
+        var labeling = await StartAsync(s);
+
+        labeling.Done.ShouldBe(0);
+        labeling.Total.ShouldBe(2);
+        var project = Tool.Projects[ProjectOf(labeling)];
+        project.Title.ShouldBe("Дім");
+        project.Classes.Single().Name.ShouldBe("Ключі");
+        project.Keys.Values.ShouldAllBe(k => k.EndsWith(".clean"));
+        var dataset = await s.Owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{s.DatasetId}", Ct);
+        dataset!.Status.ShouldBe("Labeling");
+        (await s.Owner.GetFromJsonAsync<LabelingResponse>($"/datasets/{s.DatasetId}/labeling", Ct))!.Url.ShouldBe(labeling.Url);
+    }
+
+    [Fact]
+    public async Task Labeling_waits_until_every_photo_is_cleaned()
+    {
+        var s = await DatasetWithPhotosAsync(oneStillProcessing: true);
+
+        var response = await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeOf(response)).ShouldBe("PhotosProcessing");
+    }
+
+    [Fact]
+    public async Task Failed_start_leaves_a_draft_and_no_project()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var before = Tool.Projects.Count;
+        Tool.FailAdding = true;
+        try
+        {
+            var response = await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling", null, Ct);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+            (await CodeOf(response)).ShouldBe("LabelingUnavailable");
+        }
+        finally
+        {
+            Tool.FailAdding = false;
+        }
+
+        Tool.Projects.Count.ShouldBe(before);
+        (await s.Owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{s.DatasetId}", Ct))!.Status.ShouldBe("Draft");
+    }
+
+    [Fact]
+    public async Task Submitting_before_every_photo_is_labelled_says_how_far_it_got()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var project = ProjectOf(await StartAsync(s));
+        Tool.Label(project, s.Images[0]);
+
+        var response = await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling/submit", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe("LabelingIncomplete");
+        problem.GetProperty("done").GetInt32().ShouldBe(1);
+        problem.GetProperty("total").GetInt32().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Submitted_labels_are_copied_and_wait_for_an_admin()
+    {
+        var s = await InReviewAsync();
+
+        (await s.Owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{s.DatasetId}", Ct))!.Status.ShouldBe("InReview");
+        var queue = await factory.CreateClientFor(roles: "admin").GetFromJsonAsync<DatasetSummary[]>("/review", Ct);
+        queue!.Select(d => d.Id).ShouldContain(s.DatasetId);
+        var images = (await s.Owner.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{s.DatasetId}/annotations", Ct))!;
+        images.Length.ShouldBe(2);
+        var box = images.Single(i => i.Id == s.Images[0]).Boxes.ShouldHaveSingleItem();
+        (box.ClassId, box.X, box.Y, box.Width, box.Height).ShouldBe((s.KeysClassId, 0.1, 0.2, 0.3, 0.4));
+        images.Single(i => i.Id == s.Images[1]).Boxes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Only_an_admin_sees_the_queue_and_decides()
+    {
+        var s = await InReviewAsync();
+
+        (await s.Owner.GetAsync("/review", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await s.Owner.PostAsync($"/datasets/{s.DatasetId}/review/approve", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Approval_makes_the_dataset_ready_and_announces_it()
+    {
+        var s = await InReviewAsync();
+        var adminId = Guid.NewGuid();
+        var admin = factory.CreateClientFor(adminId, "admin");
+
+        var response = await admin.PostAsync($"/datasets/{s.DatasetId}/review/approve", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!.Status.ShouldBe("Ready");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+        var row = await db.Set<OutboxMessage>().SingleAsync(m => m.Topic == "catalog.dataset-events" && m.Key == s.DatasetId.ToString(), Ct);
+        var ready = EventEnvelope.Parser.ParseFrom(row.Payload).Payload.Unpack<DatasetReady>();
+        ready.Name.ShouldBe("Дім");
+        ready.ImageCount.ShouldBe(2);
+        ready.AnnotationCount.ShouldBe(1);
+        ready.LabeledImageCount.ShouldBe(1);
+        ready.ApprovedBy.ShouldBe(adminId.ToString());
+        ready.Classes.ShouldHaveSingleItem().ClassId.ShouldBe(s.KeysClassId.ToString());
+        ready.Bucket.ShouldBe("catalog-images");
+        ready.ManifestKey.ShouldBe($"exports/{s.DatasetId}/manifest.json");
+    }
+
+    [Fact]
+    public async Task Approval_writes_the_manifest_a_trainer_reads()
+    {
+        var s = await InReviewAsync();
+
+        (await factory.CreateClientFor(roles: "admin").PostAsync($"/datasets/{s.DatasetId}/review/approve", null, Ct)).EnsureSuccessStatusCode();
+
+        var blobs = factory.Services.GetRequiredService<IBlobStorage>();
+        using var http = new HttpClient();
+        var manifest = await http.GetFromJsonAsync<System.Text.Json.JsonElement>(blobs.CreateDownloadUrl($"exports/{s.DatasetId}/manifest.json", TimeSpan.FromMinutes(1)), Ct);
+        manifest.GetProperty("datasetId").GetGuid().ShouldBe(s.DatasetId);
+        var cls = manifest.GetProperty("classes").EnumerateArray().ShouldHaveSingleItem();
+        cls.GetProperty("name").GetString().ShouldBe("Ключі");
+        var images = manifest.GetProperty("images").EnumerateArray().ToList();
+        images.Count.ShouldBe(2);
+        var first = images.Single(i => i.GetProperty("id").GetGuid() == s.Images[0]);
+        first.GetProperty("key").GetString().ShouldEndWith(".clean");
+        first.GetProperty("width").GetInt32().ShouldBe(640);
+        var box = first.GetProperty("boxes").EnumerateArray().ShouldHaveSingleItem();
+        box.GetProperty("label").GetString().ShouldBe(cls.GetProperty("key").GetString());
+        box.GetProperty("x").GetDouble().ShouldBe(0.1);
+    }
+
+    [Fact]
+    public async Task Rejection_sends_the_dataset_back_with_the_admin_note()
+    {
+        var s = await InReviewAsync();
+        var admin = factory.CreateClientFor(roles: "admin");
+
+        var response = await admin.PostAsJsonAsync($"/datasets/{s.DatasetId}/review/reject", new RejectRequest("Рамка не охоплює ключі"), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var dataset = (await s.Owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{s.DatasetId}", Ct))!;
+        dataset.Status.ShouldBe("Labeling");
+        dataset.ReviewNote.ShouldBe("Рамка не охоплює ключі");
+    }
+
+    [Fact]
+    public async Task Deleting_the_dataset_deletes_its_project()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var project = ProjectOf(await StartAsync(s));
+
+        (await s.Owner.DeleteAsync($"/datasets/{s.DatasetId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        Tool.Projects.ShouldNotContainKey(project);
+    }
+
+    [Fact]
+    public async Task Someone_else_cannot_start_labeling()
+    {
+        var s = await DatasetWithPhotosAsync();
+
+        var response = await factory.CreateClientFor().PostAsync($"/datasets/{s.DatasetId}/labeling", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+}

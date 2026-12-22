@@ -1,0 +1,48 @@
+.messages {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 48rem;
+
+  li {
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--mat-sys-outline-variant, #ddd);
+  }
+
+  li.staff {
+    background: var(--mat-sys-secondary-container, #e8f0fe);
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .text {
+    margin-top: 4px;
+    white-space: pre-wrap;
+  }
+}
+
+.field {
+  margin-block: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 48rem;
+}
+
+.hint {
+  font-size: 0.875rem;
+  opacity: 0.8;
+}
+
+.error {
+  color: var(--mat-sys-error, #b3261e);
+}
+
+.close {
+  margin-top: 12px;
+}

@@ -17,6 +17,44 @@
       <a mat-button routerLink="/datasets" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.datasets' | transloco
       }}</a>
+      <a mat-button routerLink="/training" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.training' | transloco
+      }}</a>
+      <a mat-button routerLink="/models" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.models' | transloco
+      }}</a>
+      <a mat-button routerLink="/settings" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.settings' | transloco
+      }}</a>
+      <a mat-button routerLink="/devices" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.devices' | transloco
+      }}</a>
+      <a mat-button routerLink="/packages" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.packages' | transloco
+      }}</a>
+      <a mat-button routerLink="/billing" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.billing' | transloco
+      }}</a>
+      <a mat-button routerLink="/support" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+        'nav.support' | transloco
+      }}</a>
+      @if (auth.hasAnyRole(['support', 'admin'])) {
+        <a
+          mat-button
+          routerLink="/support-queue"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.supportQueue' | transloco }}</a
+        >
+      }
+      @if (auth.hasAnyRole(['admin'])) {
+        <a mat-button routerLink="/admin" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+          'nav.admin' | transloco
+        }}</a>
+        <a mat-button routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+          'nav.review' | transloco
+        }}</a>
+      }
       <a mat-button routerLink="/profile" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.profile' | transloco
       }}</a>

@@ -1,0 +1,42 @@
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using SensePath.Devices.Api;
+using SensePath.Devices.Api.Endpoints;
+using SensePath.Devices.Infrastructure;
+using SensePath.ServiceDefaults;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.AddServiceDefaults("devices", "Npgsql");
+builder.Services.AddOpenApi();
+builder.Services.AddExceptionHandler<DevicesExceptionHandler>();
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
+builder.Services.AddDevicesInfrastructure(builder.Configuration);
+builder.Services.AddScoped<DeviceAuthFilter>();
+builder.Services.AddIdentityJwt(builder.Configuration);
+// A 6-digit code has a million values: limit guesses per client address.
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(DevicesEndpoints.PairingRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("Pairing:AttemptsPerMinute", 10), Window = TimeSpan.FromMinutes(1) }));
+});
+builder.Services.AddHealthChecks()
+    .AddNpgSql(sp => builder.Configuration.GetConnectionString("DevicesDb")!, name: "postgres", tags: [ServiceDefaultsExtensions.ReadyTag]);
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapOpenApi();
+app.MapDevicesEndpoints();
+app.MapStatsEndpoints();
+app.MapHealthEndpoints();
+
+await app.RunAsync();
+
+public partial class Program;

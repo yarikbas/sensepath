@@ -75,4 +75,52 @@ public sealed class DatasetTests
 
         Should.Throw<DomainException>(() => dataset.Update("Інше", null, [], Now)).Code.ShouldBe("DatasetLocked");
     }
+
+    [Fact]
+    public void A_personal_item_belongs_to_exactly_one_class()
+    {
+        var item = Dataset.Create(Owner, "Мої ключі", null, [Keys()], Now, DatasetKind.Personal);
+
+        item.Kind.ShouldBe(DatasetKind.Personal);
+        Should.Throw<DomainException>(() => Dataset.Create(Owner, "Мої ключі", null, [Keys(), Banknote()], Now, DatasetKind.Personal))
+            .Code.ShouldBe("PersonalItemNeedsOneClass");
+        Should.Throw<DomainException>(() => Dataset.Create(Owner, "Мої ключі", null, [], Now, DatasetKind.Personal))
+            .Code.ShouldBe("PersonalItemNeedsOneClass");
+    }
+
+    [Fact]
+    public void A_personal_item_is_not_labeled_but_marked_ready_with_enough_photos()
+    {
+        var item = Dataset.Create(Owner, "Мої ключі", null, [Keys()], Now, DatasetKind.Personal);
+
+        Should.Throw<DomainException>(() => item.EnsureCanStartLabeling(5, 0)).Code.ShouldBe("PersonalItem");
+        Should.Throw<DomainException>(() => item.MarkPersonalReady(Dataset.MinPersonalPhotos - 1, 0, Now)).Code.ShouldBe("TooFewPhotos");
+        Should.Throw<DomainException>(() => item.MarkPersonalReady(5, 1, Now)).Code.ShouldBe("PhotosProcessing");
+
+        item.MarkPersonalReady(Dataset.MinPersonalPhotos, 0, Now.AddMinutes(1));
+
+        item.Status.ShouldBe(DatasetStatus.Ready);
+        item.UpdatedAt.ShouldBe(Now.AddMinutes(1));
+    }
+
+    [Fact]
+    public void A_ready_personal_item_can_be_reopened_to_add_photos()
+    {
+        var item = Dataset.Create(Owner, "Мої ключі", null, [Keys()], Now, DatasetKind.Personal);
+        item.MarkPersonalReady(Dataset.MinPersonalPhotos, 0, Now);
+
+        item.ReopenPersonal(Now);
+
+        item.Status.ShouldBe(DatasetStatus.Draft);
+    }
+
+    [Fact]
+    public void A_training_dataset_cannot_be_marked_as_a_personal_item()
+    {
+        var dataset = Dataset.Create(Owner, "Дім", null, [Keys()], Now);
+
+        dataset.Kind.ShouldBe(DatasetKind.Training);
+        Should.Throw<DomainException>(() => dataset.MarkPersonalReady(10, 0, Now)).Code.ShouldBe("NotPersonalItem");
+        Should.Throw<DomainException>(() => dataset.ReopenPersonal(Now)).Code.ShouldBe("NotPersonalItem");
+    }
 }

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SensePath.Devices.Infrastructure\SensePath.Devices.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.ServiceDefaults\SensePath.ServiceDefaults.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SensePath.Devices.IntegrationTests" />
+  </ItemGroup>
+</Project>

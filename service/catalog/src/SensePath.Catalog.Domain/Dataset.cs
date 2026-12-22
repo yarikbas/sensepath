@@ -1,10 +1,26 @@
 namespace SensePath.Catalog.Domain;
 
+public enum DatasetKind
+{
+    /// <summary>Photos are labelled with boxes and a detector is trained on them.</summary>
+    Training = 0,
+
+    /// <summary>
+    /// "Мої ключі": photos of one particular object of one class. Not labelled or trained on; the
+    /// device compares what the detector found with these photos to tell "my keys" from any keys.
+    /// </summary>
+    Personal = 1,
+}
+
 /// <summary>A user's collection of labelled photos for a set of classes; the input for training a model.</summary>
 public sealed class Dataset
 {
     public const int MaxNameLength = 100;
     public const int MaxDescriptionLength = 1000;
+    public const int MaxReviewNoteLength = 1000;
+
+    /// <summary>Fewer reference photos match too few angles to tell one object from another.</summary>
+    public const int MinPersonalPhotos = 3;
 
     private readonly List<DatasetClass> _classes = [];
 
@@ -22,17 +38,25 @@ public sealed class Dataset
 
     public DatasetStatus Status { get; internal set; }
 
+    public DatasetKind Kind { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public IReadOnlyCollection<DatasetClass> Classes => _classes;
 
+    /// <summary>The project in the labeling tool, once labeling has started.</summary>
+    public string? LabelingProjectId { get; private set; }
+
+    /// <summary>Why the admin sent the dataset back to labeling; cleared on approval.</summary>
+    public string? ReviewNote { get; private set; }
+
     public IReadOnlyList<Guid> ClassIds => [.. _classes.Select(c => c.ClassId)];
 
-    public static Dataset Create(Guid ownerId, string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)
+    public static Dataset Create(Guid ownerId, string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now, DatasetKind kind = DatasetKind.Training)
     {
-        var dataset = new Dataset { Id = Guid.CreateVersion7(now), OwnerId = ownerId, Status = DatasetStatus.Draft, CreatedAt = now };
+        var dataset = new Dataset { Id = Guid.CreateVersion7(now), OwnerId = ownerId, Status = DatasetStatus.Draft, CreatedAt = now, Kind = kind };
         dataset.Apply(name, description, classes, now);
         return dataset;
     }
@@ -47,12 +71,110 @@ public sealed class Dataset
         Apply(name, description, classes, now);
     }
 
+    /// <summary>Checks before anything is created in the labeling tool.</summary>
+    public void EnsureCanStartLabeling(int photos, int processing)
+    {
+        if (Kind == DatasetKind.Personal)
+        {
+            throw new DomainException("PersonalItem", "A personal item is not labelled; mark it ready instead.");
+        }
+
+        if (Status != DatasetStatus.Draft)
+        {
+            throw new DomainException("DatasetLocked", "Labeling has already started.");
+        }
+
+        if (_classes.Count == 0)
+        {
+            throw new DomainException("NoClasses", "Choose at least one class before labeling.");
+        }
+
+        if (processing > 0)
+        {
+            throw new DomainException("PhotosProcessing", "Some photos are still being processed.");
+        }
+
+        if (photos == 0)
+        {
+            throw new DomainException("NoPhotos", "Add at least one photo before labeling.");
+        }
+    }
+
+    public void StartLabeling(string projectId, DateTimeOffset now)
+    {
+        Move(DatasetStatus.Draft, DatasetStatus.Labeling, now);
+        LabelingProjectId = projectId;
+    }
+
+    public void SubmitForReview(DateTimeOffset now) => Move(DatasetStatus.Labeling, DatasetStatus.InReview, now);
+
+    public void Approve(DateTimeOffset now)
+    {
+        Move(DatasetStatus.InReview, DatasetStatus.Ready, now);
+        ReviewNote = null;
+    }
+
+    public void Reject(string note, DateTimeOffset now)
+    {
+        var reason = Text.Required(note, MaxReviewNoteLength, "InvalidNote");
+        Move(DatasetStatus.InReview, DatasetStatus.Labeling, now);
+        ReviewNote = reason;
+    }
+
+    /// <summary>The personal item has enough cleaned photos; devices may use them as references.</summary>
+    public void MarkPersonalReady(int photos, int processing, DateTimeOffset now)
+    {
+        EnsurePersonal();
+        if (processing > 0)
+        {
+            throw new DomainException("PhotosProcessing", "Some photos are still being processed.");
+        }
+
+        if (photos < MinPersonalPhotos)
+        {
+            throw new DomainException("TooFewPhotos", $"Add at least {MinPersonalPhotos} photos of the item from different sides.");
+        }
+
+        Move(DatasetStatus.Draft, DatasetStatus.Ready, now);
+    }
+
+    /// <summary>Back to draft to add or remove photos; devices stop using the item until it is ready again.</summary>
+    public void ReopenPersonal(DateTimeOffset now)
+    {
+        EnsurePersonal();
+        Move(DatasetStatus.Ready, DatasetStatus.Draft, now);
+    }
+
+    private void EnsurePersonal()
+    {
+        if (Kind != DatasetKind.Personal)
+        {
+            throw new DomainException("NotPersonalItem", "This dataset is not a personal item.");
+        }
+    }
+
+    private void Move(DatasetStatus from, DatasetStatus to, DateTimeOffset now)
+    {
+        if (Status != from)
+        {
+            throw new DomainException("WrongStatus", $"The dataset is {Status}, not {from}.");
+        }
+
+        Status = to;
+        UpdatedAt = now;
+    }
+
     private void Apply(string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)
     {
         Name = Text.Required(name, MaxNameLength, "InvalidName");
         Description = Text.Optional(description, MaxDescriptionLength, "InvalidDescription");
 
         var chosen = classes.DistinctBy(c => c.Id).ToList();
+        if (Kind == DatasetKind.Personal && chosen.Count != 1)
+        {
+            throw new DomainException("PersonalItemNeedsOneClass", "A personal item belongs to exactly one class, e.g. keys.");
+        }
+
         if (chosen.Any(c => !c.IsVisibleTo(OwnerId)))
         {
             throw new DomainException("ClassNotFound", "One of the classes does not exist.");

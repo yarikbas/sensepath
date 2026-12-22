@@ -1,0 +1,23 @@
+image:
+  repository: ghcr.io/yarikbas/sensepath-training
+  tag: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+service:
+  type: ClusterIP
+otel:
+  endpoint: ""
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 256Mi }
+# training-db: ConnectionStrings__TrainingDb (umbrella chart locally, Key Vault in Azure).
+envFromSecrets:
+  - training-db
+env:
+  Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
+  Kafka__BootstrapServers: kafka:9092
+  Kafka__ClientId: training
+  Billing__GrpcUrl: http://billing:8081

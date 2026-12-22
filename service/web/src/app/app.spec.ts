@@ -10,6 +10,8 @@ describe('App shell', () => {
   const auth = {
     isAuthenticated: signal(false),
     user: signal(null),
+    roles: signal<string[]>([]),
+    hasAnyRole: (roles: string[]) => roles.some((r) => auth.roles().includes(r)),
     logout: vi.fn(async () => undefined),
   };
   const voice = { active: signal(false), toggle: vi.fn() };
@@ -30,6 +32,7 @@ describe('App shell', () => {
 
   beforeEach(() => {
     auth.isAuthenticated.set(false);
+    auth.roles.set([]);
     voice.toggle.mockClear();
   });
 
@@ -54,7 +57,21 @@ describe('App shell', () => {
     const { el } = await render();
     const nav = el.querySelector('nav')!.textContent!;
     expect(nav).toContain('Профіль');
+    expect(el.querySelector('nav a[href="/training"]')?.textContent).toContain('Навчання');
+    expect(el.querySelector('nav a[href="/models"]')?.textContent).toContain('Моделі');
+    expect(el.querySelector('nav a[href="/settings"]')?.textContent).toContain('Налаштування');
+    expect(el.querySelector('nav a[href="/devices"]')?.textContent).toContain('Пристрої');
+    expect(el.querySelector('nav a[href="/packages"]')?.textContent).toContain('Пакети');
+    expect(el.querySelector('nav a[href="/billing"]')?.textContent).toContain('Підписка');
+    expect(nav).not.toContain('Перевірка');
     expect(el.textContent).toContain('Вийти');
+  });
+
+  it('shows the review queue to admins only', async () => {
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['admin']);
+    const { el } = await render();
+    expect(el.querySelector('nav a[href="/review"]')?.textContent).toContain('Перевірка');
   });
 
   it('toggles voice control with the button and with Alt+V', async () => {

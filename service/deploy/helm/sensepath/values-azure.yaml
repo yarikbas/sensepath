@@ -1,0 +1,62 @@
+# AKS (Azure for Students): everything still runs in the cluster, like on kind, but images come
+# from ghcr.io, the site is public over HTTPS and nothing uses NodePorts.
+# service/deploy/azure/up.sh passes the two public names and the image tag:
+#   --set ingress.host=<name>.<region>.cloudapp.azure.com
+#   --set labelStudio.publicUrl=http://<name>-labels.<region>.cloudapp.azure.com:8080
+#   --set-string <service>.image.tag=<git sha or latest> (for every service)
+# and the addresses that depend on them (identity confirm link, catalog public URLs).
+
+global:
+  imagePullSecrets: [ghcr]
+
+ingress:
+  enabled: true
+  className: nginx
+  clusterIssuer: letsencrypt
+
+identity:
+  image: { repository: ghcr.io/yarikbas/sensepath-identity, tag: latest, pullPolicy: Always }
+catalog:
+  image: { repository: ghcr.io/yarikbas/sensepath-catalog, tag: latest, pullPolicy: Always }
+training:
+  image: { repository: ghcr.io/yarikbas/sensepath-training, tag: latest, pullPolicy: Always }
+media:
+  image: { repository: ghcr.io/yarikbas/sensepath-media, tag: latest, pullPolicy: Always }
+devices:
+  image: { repository: ghcr.io/yarikbas/sensepath-devices, tag: latest, pullPolicy: Always }
+billing:
+  image: { repository: ghcr.io/yarikbas/sensepath-billing, tag: latest, pullPolicy: Always }
+support:
+  image: { repository: ghcr.io/yarikbas/sensepath-support, tag: latest, pullPolicy: Always }
+ml-worker:
+  image: { repository: ghcr.io/yarikbas/sensepath-ml-worker, tag: latest, pullPolicy: Always }
+packager:
+  image: { repository: ghcr.io/yarikbas/sensepath-packager, tag: latest, pullPolicy: Always }
+gateway:
+  image: { repository: ghcr.io/yarikbas/sensepath-gateway, tag: latest, pullPolicy: Always }
+web:
+  image: { repository: ghcr.io/yarikbas/sensepath-web, tag: latest, pullPolicy: Always }
+  service:
+    type: ClusterIP
+    nodePort: null
+
+postgres:
+  storage: 8Gi
+kafka:
+  storage: 4Gi
+seaweedfs:
+  storage: 16Gi
+
+mailpit:
+  # Letters stay inside the cluster: kubectl -n sensepath port-forward svc/mailpit 8025.
+  # For real email set identity.env.Email__* to an SMTP server instead.
+  nodePort: null
+
+labelStudio:
+  nodePort: null
+  serviceType: LoadBalancer
+  serviceAnnotations: {}
+
+observability:
+  # Grafana: kubectl -n sensepath port-forward svc/lgtm 3000.
+  nodePort: null

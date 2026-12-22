@@ -1,0 +1,63 @@
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 600px;
+}
+
+progress {
+  width: 100%;
+  height: 16px;
+}
+
+.chart {
+  width: 100%;
+  max-width: 600px;
+  height: 200px;
+  border: 1px solid var(--mat-sys-outline-variant, #ccc);
+  border-radius: 4px;
+
+  polyline {
+    fill: none;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.loss {
+  stroke: var(--mat-sys-error, #b3261e);
+  background: var(--mat-sys-error, #b3261e);
+}
+
+.map {
+  stroke: var(--mat-sys-primary, #1f5fa8);
+  background: var(--mat-sys-primary, #1f5fa8);
+}
+
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 4px;
+  vertical-align: middle;
+  margin-left: 12px;
+}
+
+table {
+  border-collapse: collapse;
+  margin-top: 16px;
+
+  th,
+  td {
+    padding: 4px 12px;
+    text-align: right;
+    border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd);
+  }
+}
+
+.metrics {
+  font-size: 1.1rem;
+}
+
+.error {
+  color: var(--mat-sys-error, #b3261e);
+}

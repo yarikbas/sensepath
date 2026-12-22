@@ -11,7 +11,17 @@
     "profile": "Profile",
     "login": "Log in",
     "register": "Sign up",
-    "datasets": "Datasets"
+    "datasets": "Datasets",
+    "review": "Review",
+    "training": "Training",
+    "models": "Models",
+    "settings": "Settings",
+    "devices": "Devices",
+    "packages": "Packages",
+    "billing": "Subscription",
+    "support": "Support",
+    "supportQueue": "Tickets",
+    "admin": "Administration"
   },
   "pages": {
     "home": "Home page",
@@ -23,7 +33,22 @@
     "datasets": "Datasets",
     "datasetNew": "New dataset",
     "datasetEdit": "Edit dataset",
-    "dataset": "Dataset"
+    "dataset": "Dataset",
+    "review": "Label review",
+    "reviewQueue": "Review queue",
+    "training": "Model training",
+    "trainingJob": "Training run",
+    "models": "Models",
+    "settings": "Device settings",
+    "devices": "Devices",
+    "packages": "Packages",
+    "billing": "Subscription",
+    "testPayment": "Test payment",
+    "support": "Support",
+    "ticket": "Ticket",
+    "supportQueue": "User tickets",
+    "admin": "Administration",
+    "adminUsers": "Users and roles"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -81,7 +106,7 @@
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, datasets, log in, sign up, read page, log out, stop.",
+    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, billing, support, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "commands": {
       "home": ["home", "go home"],
       "profile": ["profile", "my profile"],
@@ -91,7 +116,14 @@
       "readPage": ["read page", "read"],
       "logout": ["log out", "logout"],
       "stop": ["stop", "voice off"],
-      "datasets": ["datasets", "my datasets"]
+      "datasets": ["datasets", "my datasets"],
+      "training": ["training", "train a model"],
+      "models": ["models", "my models"],
+      "settings": ["settings", "device settings"],
+      "devices": ["devices", "my devices", "pair a device"],
+      "packages": ["packages", "my packages"],
+      "billing": ["subscription", "billing", "payment"],
+      "support": ["support", "contact support", "write to support"]
     }
   },
   "common": {
@@ -146,7 +178,11 @@
     "addClass": "Add class",
     "classAdded": "Class “{{name}}” added and selected",
     "required": "Required",
-    "tooLong": "At most {{max}} characters"
+    "tooLong": "At most {{max}} characters",
+    "kind": "What is it?",
+    "kindTraining": "Photos to train a model",
+    "kindPersonal": "My own item (for example, my keys)",
+    "kindPersonalHint": "Choose one class, for example \"Keys\", and add at least 3 photos of the item from different sides. The device will say \"my keys\", not just \"keys\"."
   },
   "catalogErrors": {
     "ClassKeyTaken": "A class with this key already exists",
@@ -157,7 +193,15 @@
     "FileTooLarge": "the file is larger than 15 MB",
     "EmptyFile": "empty file",
     "UploadMissing": "the file did not reach the storage",
-    "Unknown": "The action failed. Please try again."
+    "Unknown": "The action failed. Please try again.",
+    "NoClasses": "Choose at least one class first.",
+    "NoPhotos": "Add at least one photo first.",
+    "PhotosProcessing": "Some photos are still being processed. Wait a few seconds and try again.",
+    "WrongStatus": "The dataset has changed meanwhile. Refresh the page.",
+    "InvalidNote": "Write what to fix (up to 1000 characters).",
+    "UnknownLabel": "The labels use a class the dataset does not have.",
+    "TooFewPhotos": "Add at least 3 photos of the item from different sides",
+    "PersonalItemNeedsOneClass": "A personal item has exactly one class, for example \"Keys\""
   },
   "dataset": {
     "edit": "Edit",
@@ -181,6 +225,459 @@
     "photoAlt": "Photo {{name}}",
     "deletePhoto": "Delete photo {{name}}",
     "photoDeleted": "Photo deleted",
-    "back": "Back to datasets"
+    "back": "Back to datasets",
+    "processing": "Processing: removing metadata and blurring faces…",
+    "facesBlurred": "Faces blurred: {{count}}",
+    "duplicateOf": "Looks like «{{name}}»",
+    "rejection": {
+      "Unreadable": "The image could not be read",
+      "TooSmall": "The image is too small (under 32 pixels)",
+      "TooLarge": "The image is too large (over 50 megapixels)"
+    }
+  },
+  "labeling": {
+    "title": "Labeling",
+    "intro": "During labeling people draw a box around every object on every photo. Photos cannot be changed afterwards.",
+    "start": "Start labeling",
+    "starting": "Creating the labeling project…",
+    "open": "Open labeling in Label Studio",
+    "opensNewTab": "(opens in a new tab)",
+    "progress": "Labelled {{done}} of {{total}}",
+    "submit": "Send for review",
+    "incomplete": "Only {{done}} of {{total}} photos are labelled. Label the rest and send again.",
+    "note": "An admin sent it back: {{note}}",
+    "inReview": "Labels sent. An admin will review them soon.",
+    "ready": "The dataset is reviewed and ready for training."
+  },
+  "review": {
+    "empty": "Nothing waits for review.",
+    "classes": "Classes: {{count}}",
+    "back": "Back to the review queue",
+    "photoAlt": "Photo {{name}}. Marked: {{labels}}",
+    "nothingMarked": "Nothing marked",
+    "approve": "Approve",
+    "reject": "Send back",
+    "note": "What to fix (the owner will see it)",
+    "noteRequired": "Write what to fix to send the dataset back.",
+    "summary": "Photos: {{photos}}, boxes: {{boxes}}"
+  },
+  "jobStatus": {
+    "Queued": "Queued",
+    "Running": "Training",
+    "Succeeded": "Done",
+    "Failed": "Failed",
+    "Cancelled": "Cancelled"
+  },
+  "training": {
+    "ready": "Ready for training",
+    "readyIntro": "Datasets an admin has reviewed. Each can train a model that recognises its classes.",
+    "none": "No reviewed datasets. Label a dataset and send it for review.",
+    "datasetSummary": "Photos: {{photos}}, boxes: {{boxes}}, classes: {{classes}}",
+    "epochs": "Epochs (passes over all photos)",
+    "epochsHint": "More epochs give a more accurate model but take longer. Usually 50–100.",
+    "epochsRange": "Epochs must be between 1 and {{max}}.",
+    "start": "Start training",
+    "jobs": "Training runs",
+    "noJobs": "Nothing has been trained yet.",
+    "jobLine": "{{status}} · epoch {{epoch}} of {{epochs}}",
+    "back": "Back to training",
+    "worker": "Running on: {{worker}}",
+    "waitingWorker": "Waiting for a free training machine.",
+    "progress": "Training progress",
+    "chartTitle": "How the model learned",
+    "chartHint": "Loss should fall and mAP rise. The same numbers are in the table below.",
+    "epoch": "Epoch",
+    "loss": "Loss",
+    "map50": "mAP@0.5",
+    "cancel": "Cancel training",
+    "failed": "Training failed: {{error}}",
+    "result": "Model quality on validation photos",
+    "openModels": "Go to models"
+  },
+  "metrics": {
+    "map50": "mAP@0.5: {{value}}%",
+    "map50To95": "mAP@0.5:0.95: {{value}}%",
+    "precision": "Precision: {{value}}%",
+    "recall": "Recall: {{value}}%",
+    "explain": "Precision: how much of what the model finds is right. Recall: how much of what is there the model finds."
+  },
+  "models": {
+    "intro": "Models appear after a successful training run. Devices only get published ones.",
+    "none": "No models yet. They appear after a successful training run.",
+    "dataset": "Dataset",
+    "version": "Version",
+    "precision": "Precision",
+    "recall": "Recall",
+    "format": "Format",
+    "blob": "ONNX and OAK .blob",
+    "onnxOnly": "ONNX only (the device compiles it)",
+    "state": "State",
+    "published": "Published",
+    "notPublished": "Not published",
+    "publish": "Publish for devices",
+    "unpublish": "Unpublish",
+    "actions": "Actions",
+    "caption": "Trained models"
+  },
+  "trainingErrors": {
+    "AlreadyTraining": "This dataset is already training. Wait for it to finish or cancel it.",
+    "InvalidEpochs": "Epochs must be between 1 and 300.",
+    "WrongStatus": "That is no longer possible: the state has changed. Reload the page.",
+    "Unknown": "Could not complete the action. Please try again.",
+    "SubscriptionRequired": "The trial or subscription has ended. To start a training, pay on the Subscription page."
+  },
+  "settings": {
+    "intro": "How the device speaks and how the joystick works. Changes reach the device with the next package.",
+    "voiceHint": "Everything can be changed by voice: turn on voice control and say, for example, \"volume 60\" or \"slower\", then \"save\".",
+    "version": "Version {{version}}",
+    "saved": "Saved. Version {{version}}. Build a new package so the device gets the changes.",
+    "speech": "Speech",
+    "language": "Device language",
+    "languages": {
+      "uk": "Ukrainian",
+      "en": "English"
+    },
+    "speechRate": "Speech rate",
+    "volume": "Volume",
+    "uncertainty": "How to tell certainty",
+    "uncertaintyFormats": {
+      "words": "in words (\"probably\", \"surely\")",
+      "percent": "in percent"
+    },
+    "threshold": "Certainty threshold",
+    "thresholdHint": "The device stays silent about less certain findings. A higher threshold means fewer mistakes but also fewer hints.",
+    "direction": "How to tell direction",
+    "directionFormats": {
+      "sides": "left, ahead, right",
+      "clock": "clock face (\"at two o'clock\")"
+    },
+    "classes": "What to name",
+    "classesHint": "Nothing selected means the device names every class of the model.",
+    "noClasses": "No published models yet, so there is nothing to choose from.",
+    "joystick": "Joystick",
+    "joystickHint": "Every action has its own joystick move.",
+    "joystickClash": "Two actions have the same joystick move. Choose a different one for each."
+  },
+  "settingsVoice": {
+    "saving": "Saving…",
+    "sayToSave": "Say \"save\" to keep it.",
+    "summary": "Language {{language}}, speed {{speechRate}}, volume {{volume}}%, threshold {{threshold}}%, certainty {{uncertainty}}, direction {{direction}}.",
+    "changed": {
+      "volume": "Volume: {{volume}}%.",
+      "speechRate": "Speed: {{speechRate}}.",
+      "confidenceThreshold": "Threshold: {{threshold}}%.",
+      "language": "Language: {{language}}.",
+      "uncertainty": "Certainty: {{uncertainty}}.",
+      "direction": "Direction: {{direction}}."
+    },
+    "commands": {
+      "volume": ["volume"],
+      "louder": ["louder"],
+      "quieter": ["quieter"],
+      "speed": ["speed"],
+      "faster": ["faster"],
+      "slower": ["slower"],
+      "threshold": ["threshold"],
+      "languageUk": ["ukrainian"],
+      "languageEn": ["english"],
+      "percent": ["in percent", "percent"],
+      "words": ["in words", "words"],
+      "clock": ["clock", "clock face"],
+      "sides": ["left right", "sides"],
+      "save": ["save"],
+      "read": ["read settings", "what are the settings"]
+    }
+  },
+  "joystick": {
+    "actions": {
+      "previousMode": "Previous mode",
+      "nextMode": "Next mode",
+      "scrollBack": "Back in list",
+      "scrollForward": "Forward in list",
+      "confirm": "Confirm",
+      "volumeUp": "Louder",
+      "volumeDown": "Quieter",
+      "cancel": "Cancel",
+      "repeat": "Repeat",
+      "pushToTalk": "Voice command",
+      "status": "Device status",
+      "powerOff": "Power off"
+    },
+    "gestures": {
+      "up": "up",
+      "down": "down",
+      "left": "left",
+      "right": "right",
+      "center": "press",
+      "hold-up": "hold up",
+      "hold-down": "hold down",
+      "hold-left": "hold left",
+      "hold-right": "hold right",
+      "hold-center": "hold pressed",
+      "double-center": "double press",
+      "long-center": "long press"
+    }
+  },
+  "devices": {
+    "intro": "Your wearables. A paired device downloads new packages by itself when it is online.",
+    "pairTitle": "Pair a new device",
+    "pairHelp": "Get a code and say it to the device or type it in the device app. The code works for 10 minutes, once.",
+    "pair": "Get a code",
+    "codeFor": "Code for the device:",
+    "codeExpires": "Valid until {{time}}.",
+    "listTitle": "Paired devices",
+    "name": "Device",
+    "pairedAt": "Paired",
+    "lastSeen": "Last seen",
+    "never": "not yet",
+    "state": "State",
+    "active": "Active",
+    "revoked": "Disconnected",
+    "actions": "Actions",
+    "revoke": "Disconnect",
+    "revokeNamed": "Disconnect device {{name}}",
+    "none": "No devices yet. Get a code above to pair the first one.",
+    "logTitle": "What devices downloaded",
+    "when": "When",
+    "event": "Event"
+  },
+  "deliveryKind": {
+    "Downloaded": "Downloaded",
+    "Installed": "Installed",
+    "Failed": "Install failed"
+  },
+  "packages": {
+    "intro": "A package holds the model and your settings, signed by SensePath. The device checks the signature before installing.",
+    "modelsTitle": "Published models",
+    "modelSummary": "Classes: {{classes}} · mAP@0.5: {{map}}%",
+    "build": "Build package",
+    "buildNamed": "Build a package with model {{name}}, version {{version}}",
+    "noModels": "No published models yet. After training an admin publishes a model and it appears here.",
+    "listTitle": "My packages",
+    "howToInstall": "A paired device downloads a ready package by itself. Without internet, download the zip and copy it to the device by cable or USB stick.",
+    "model": "Model",
+    "config": "Settings",
+    "configVersion": "version {{version}}",
+    "state": "State",
+    "size": "Size",
+    "megabytes": "{{size}} MB",
+    "actions": "Actions",
+    "download": "Download zip",
+    "downloadNamed": "Download package {{name}}, version {{version}}",
+    "none": "No packages yet."
+  },
+  "packageStatus": {
+    "Requested": "Building",
+    "Ready": "Ready",
+    "Failed": "Build failed"
+  },
+  "devicesErrors": {
+    "InvalidLanguage": "The device does not support this language yet.",
+    "InvalidVoice": "No voice selected.",
+    "InvalidSpeechRate": "Speech rate must be between 0.5 and 2.",
+    "InvalidVolume": "Volume must be between 0 and 100.",
+    "InvalidThreshold": "Threshold must be between 20% and 95%.",
+    "InvalidClasses": "Too many classes (up to 200).",
+    "InvalidJoystick": "Every joystick action needs its own move.",
+    "PackageNotReady": "The package is still being built. Try again in a minute.",
+    "Unknown": "Something went wrong. Please try again.",
+    "SubscriptionRequired": "The trial or subscription has ended. The device keeps its last package; to change settings or build a new package, pay on the Subscription page."
+  },
+  "personal": {
+    "title": "Personal item",
+    "intro": "Add at least {{min}} photos of the item from different sides and press \"Item ready\". No labeling needed.",
+    "markReady": "Item ready",
+    "ready": "Done. The device will recognise this item after the next package.",
+    "reopen": "Change photos"
+  },
+  "billingErrors": {
+    "BeneficiaryNotFound": "No SensePath user has this email",
+    "InvalidMonths": "You can pay for 1 to 12 months",
+    "TooManyCredits": "The discount cannot be more than the price",
+    "Unknown": "That did not work. Please try again."
+  },
+  "billing": {
+    "stateTitle": "Status",
+    "payTitle": "Pay for the subscription",
+    "deviceTitle": "Device",
+    "historyTitle": "Payment history",
+    "contributionsTitle": "What earned your discount",
+    "status": {
+      "trial": "Free trial until {{date}}.",
+      "active": "Subscription active until {{date}}.",
+      "expired": "The subscription ended on {{date}}. The device keeps working with its last package, but new settings, trainings and packages are not available."
+    },
+    "credits": "Your discount: {{amount}}.",
+    "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
+    "payIntro": "The subscription lets you change device settings, train models and build packages. A month costs {{price}}.",
+    "months": "How many months",
+    "monthsOption": "{{count}} mo.",
+    "useCredits": "Use the discount (up to {{amount}})",
+    "beneficiary": "Pay for someone else (optional)",
+    "beneficiaryHint": "The email they registered with in SensePath. Empty: pay for yourself.",
+    "pay": "Pay {{amount}}",
+    "deviceIntro": "The SensePath device is bought once: {{price}}.",
+    "deviceOwned": "Device bought.",
+    "buyDevice": "Buy the device",
+    "date": "Date",
+    "what": "What",
+    "amount": "Amount",
+    "result": "Result",
+    "kindDevice": "Device",
+    "kindSubscription": "Subscription, {{count}} mo.",
+    "forSomeone": "for someone else",
+    "bySponsor": "paid by a sponsor",
+    "discountUsed": "discount {{amount}}",
+    "paymentStatus": {
+      "pending": "Pending",
+      "succeeded": "Paid",
+      "failed": "Failed"
+    },
+    "noPayments": "No payments yet.",
+    "noContributions": "No discount yet. Label photos in your datasets: each photo gives 1 cent after review.",
+    "contribution": {
+      "labeledPhotos": "Labelled photos: {{count}}",
+      "verifiedBoxes": "Verified boxes: {{count}}"
+    },
+    "paidWithCredits": "Paid with your discount; no money was charged.",
+    "returned": {
+      "success": "Payment went through. Thank you!",
+      "failure": "The payment did not go through. No money was charged and the discount was returned."
+    }
+  },
+  "testPayment": {
+    "title": "Test payment",
+    "intro": "This test page stands in for the bank: no money moves. Choose how the payment ends.",
+    "succeed": "Pay successfully",
+    "decline": "Decline the payment"
+  },
+  "support": {
+    "intro": "Tell us what happened and we will answer here. The answer appears in your tickets.",
+    "newTitle": "New ticket",
+    "subject": "Subject",
+    "text": "What happened",
+    "send": "Send",
+    "required": "Write a subject and a message.",
+    "replyRequired": "Write a message.",
+    "mineTitle": "My tickets",
+    "empty": "No tickets yet.",
+    "status": {
+      "open": "Waiting for support",
+      "answered": "Answered",
+      "closed": "Closed"
+    },
+    "conversation": "Conversation",
+    "you": "You",
+    "staff": "Support",
+    "reply": "Your reply",
+    "reopenHint": "The ticket is closed. Your message opens it again.",
+    "close": "Close ticket",
+    "backToMine": "Back to my tickets",
+    "backToQueue": "Back to the queue",
+    "stats": "Waiting: {{open}}, answered: {{answered}}, closed: {{closed}}, total: {{total}}",
+    "filter": "Show",
+    "all": "All",
+    "queueEmpty": "Nothing here.",
+    "owner": "User",
+    "state": "State",
+    "updated": "Updated"
+  },
+  "supportErrors": {
+    "InvalidSubject": "The subject must be 1–150 characters.",
+    "InvalidText": "The message must be 1–4000 characters.",
+    "TicketClosed": "The ticket is closed; it can no longer be answered.",
+    "NotFound": "Ticket not found.",
+    "Unknown": "Something went wrong. Please try again."
+  },
+  "admin": {
+    "usersLink": "Users and roles",
+    "unavailable": "Did not answer: {{names}}. Their numbers appear when the services are back.",
+    "loadFailed": "Could not load the data.",
+    "chartLabel": "{{name}}: {{total}} in 30 days, most on {{day}}: {{best}}",
+    "chartEmpty": "{{name}}: nothing in 30 days",
+    "services": {
+      "identity": "Users",
+      "catalog": "Datasets",
+      "training": "Training",
+      "devices": "Devices",
+      "billing": "Billing",
+      "support": "Support"
+    },
+    "counters": {
+      "identity": {
+        "users": "All users",
+        "confirmed": "Confirmed email",
+        "admins": "Admins",
+        "support": "Support",
+        "annotators": "Annotators"
+      },
+      "catalog": {
+        "datasets": "Datasets",
+        "readyDatasets": "Ready datasets",
+        "images": "Photos",
+        "annotations": "Annotations",
+        "classes": "Classes"
+      },
+      "training": {
+        "jobs": "Training runs",
+        "succeededJobs": "Succeeded",
+        "failedJobs": "Failed",
+        "models": "Models",
+        "publishedModels": "Published models"
+      },
+      "devices": {
+        "devices": "Paired devices",
+        "packages": "Ready packages",
+        "failedPackages": "Failed packages",
+        "configs": "Users with settings",
+        "personalItems": "Personal items"
+      },
+      "billing": {
+        "accounts": "Accounts",
+        "paying": "Paid subscription",
+        "onTrial": "On trial",
+        "devicesSold": "Devices sold",
+        "revenueCents": "Revenue",
+        "creditsEarnedCents": "Discounts earned"
+      },
+      "support": {
+        "tickets": "All tickets",
+        "open": "Waiting for support",
+        "answered": "Answered",
+        "closed": "Closed"
+      }
+    },
+    "series": {
+      "identity": {
+        "registrations": "Registrations"
+      },
+      "catalog": {
+        "uploads": "Uploaded photos"
+      },
+      "training": {
+        "jobs": "Training runs"
+      },
+      "devices": {
+        "packages": "Package requests"
+      },
+      "billing": {
+        "revenueCents": "Revenue",
+        "creditsEarnedCents": "Contribution discounts"
+      },
+      "support": {
+        "tickets": "New tickets"
+      }
+    },
+    "search": "Search by email or name",
+    "find": "Find",
+    "user": "User",
+    "roles": "Roles",
+    "rolesOf": "Roles: {{name}}",
+    "rolesSaved": "Roles saved.",
+    "rolesFailed": "Could not save the roles.",
+    "pages": "Pages",
+    "prev": "Previous",
+    "next": "Next",
+    "pageOf": "Page {{page}} of {{pages}}"
   }
 }

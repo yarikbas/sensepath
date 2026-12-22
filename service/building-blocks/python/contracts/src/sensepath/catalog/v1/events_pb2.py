@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n!sensepath/catalog/v1/events.proto\x12\x14sensepath.catalog.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb6\x01\n\rImageUploaded\x12\x10\n\x08image_id\x18\x01 \x01(\t\x12\x12\n\ndataset_id\x18\x02 \x01(\t\x12\x10\n\x08owner_id\x18\x03 \x01(\t\x12\x12\n\nobject_key\x18\x04 \x01(\t\x12\x14\n\x0c\x63ontent_type\x18\x05 \x01(\t\x12\x12\n\nsize_bytes\x18\x06 \x01(\x03\x12/\n\x0buploaded_at\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.TimestampB!\xaa\x02\x1eSensePath.Contracts.Catalog.V1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n!sensepath/catalog/v1/events.proto\x12\x14sensepath.catalog.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb6\x01\n\rImageUploaded\x12\x10\n\x08image_id\x18\x01 \x01(\t\x12\x12\n\ndataset_id\x18\x02 \x01(\t\x12\x10\n\x08owner_id\x18\x03 \x01(\t\x12\x12\n\nobject_key\x18\x04 \x01(\t\x12\x14\n\x0c\x63ontent_type\x18\x05 \x01(\t\x12\x12\n\nsize_bytes\x18\x06 \x01(\x03\x12/\n\x0buploaded_at\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\xaf\x02\n\x0c\x44\x61tasetReady\x12\x12\n\ndataset_id\x18\x01 \x01(\t\x12\x10\n\x08owner_id\x18\x02 \x01(\t\x12\x0c\n\x04name\x18\x03 \x01(\t\x12\x33\n\x07\x63lasses\x18\x04 \x03(\x0b\x32\".sensepath.catalog.v1.DatasetClass\x12\x13\n\x0bimage_count\x18\x05 \x01(\x05\x12\x18\n\x10\x61nnotation_count\x18\x06 \x01(\x05\x12/\n\x0b\x61pproved_at\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x14\n\x0cmanifest_key\x18\x08 \x01(\t\x12\x0e\n\x06\x62ucket\x18\t \x01(\t\x12\x13\n\x0b\x61pproved_by\x18\n \x01(\t\x12\x1b\n\x13labeled_image_count\x18\x0b \x01(\x05\";\n\x0c\x44\x61tasetClass\x12\x10\n\x08\x63lass_id\x18\x01 \x01(\t\x12\x0b\n\x03key\x18\x02 \x01(\t\x12\x0c\n\x04name\x18\x03 \x01(\t\"\xa9\x01\n\x11PersonalItemReady\x12\x0f\n\x07item_id\x18\x01 \x01(\t\x12\x10\n\x08owner_id\x18\x02 \x01(\t\x12\x0c\n\x04name\x18\x03 \x01(\t\x12\x11\n\tclass_key\x18\x04 \x01(\t\x12\x0e\n\x06\x62ucket\x18\x05 \x01(\t\x12\x12\n\nphoto_keys\x18\x06 \x03(\t\x12,\n\x08ready_at\x18\x07 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"h\n\x13PersonalItemRemoved\x12\x0f\n\x07item_id\x18\x01 \x01(\t\x12\x10\n\x08owner_id\x18\x02 \x01(\t\x12.\n\nremoved_at\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.TimestampB!\xaa\x02\x1eSensePath.Contracts.Catalog.V1b\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -35,4 +35,12 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._serialized_options = b'\252\002\036SensePath.Contracts.Catalog.V1'
   _globals['_IMAGEUPLOADED']._serialized_start=93
   _globals['_IMAGEUPLOADED']._serialized_end=275
+  _globals['_DATASETREADY']._serialized_start=278
+  _globals['_DATASETREADY']._serialized_end=581
+  _globals['_DATASETCLASS']._serialized_start=583
+  _globals['_DATASETCLASS']._serialized_end=642
+  _globals['_PERSONALITEMREADY']._serialized_start=645
+  _globals['_PERSONALITEMREADY']._serialized_end=814
+  _globals['_PERSONALITEMREMOVED']._serialized_start=816
+  _globals['_PERSONALITEMREMOVED']._serialized_end=920
 # @@protoc_insertion_point(module_scope)

@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package sensepath.training.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Training.V1";
+
+// Topic: training.job-requests (keyed by job id). training -> ml-worker.
+// Train a detector on a reviewed dataset.
+message TrainingRequested {
+  string job_id = 1;
+  string dataset_id = 2;
+  string owner_id = 3;
+  // Bucket and key of the dataset manifest written by catalog (classes, photos, boxes).
+  string bucket = 4;
+  string manifest_key = 5;
+  // Class keys in label order (index = class id in the model).
+  repeated string labels = 6;
+  int32 epochs = 7;
+  google.protobuf.Timestamp requested_at = 8;
+  // Where the worker puts model files: "<artifact_prefix>model.onnx", "<artifact_prefix>model.blob".
+  string artifact_prefix = 9;
+}
+
+// Topic: training.job-requests. The owner or an admin stopped the job; a worker drops it.
+message TrainingCancelled {
+  string job_id = 1;
+  google.protobuf.Timestamp cancelled_at = 2;
+}
+
+// Topic: training.worker-events (keyed by job id). ml-worker -> training.
+message TrainingStarted {
+  string job_id = 1;
+  // Which worker took the job, e.g. "local-gtx1050".
+  string worker = 2;
+  google.protobuf.Timestamp started_at = 3;
+}
+
+// Topic: training.worker-events. Sent after every epoch.
+message TrainingProgress {
+  string job_id = 1;
+  int32 epoch = 2;
+  int32 epochs = 3;
+  double loss = 4;
+  // Validation mAP@0.5 after this epoch (0..1).
+  double map50 = 5;
+  google.protobuf.Timestamp reported_at = 6;
+}
+
+// Topic: training.worker-events.
+message TrainingSucceeded {
+  string job_id = 1;
+  ModelMetrics metrics = 2;
+  // Keys in the artifact bucket.
+  string onnx_key = 3;
+  // OAK (RVC2) blob; empty when the worker could not compile one.
+  string blob_key = 4;
+  google.protobuf.Timestamp finished_at = 5;
+}
+
+// Topic: training.worker-events.
+message TrainingFailed {
+  string job_id = 1;
+  string reason = 2;
+  google.protobuf.Timestamp failed_at = 3;
+}
+
+// Quality on the validation split, all 0..1.
+message ModelMetrics {
+  double map50 = 1;
+  double map50_95 = 2;
+  double precision = 3;
+  double recall = 4;
+}
+
+// Topic: training.model-events (keyed by model id). An admin made a model available for devices.
+message ModelPublished {
+  string model_id = 1;
+  string dataset_id = 2;
+  string owner_id = 3;
+  int32 version = 4;
+  repeated string labels = 5;
+  string onnx_key = 6;
+  string blob_key = 7;
+  ModelMetrics metrics = 8;
+  google.protobuf.Timestamp published_at = 9;
+}
+
+// Topic: training.model-events.
+message ModelUnpublished {
+  string model_id = 1;
+  google.protobuf.Timestamp unpublished_at = 2;
+}

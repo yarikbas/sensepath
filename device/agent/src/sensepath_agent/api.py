@@ -1,0 +1,83 @@
+"""The service side, as the device sees it (gateway route ``/api/devices/device/...``)."""
+
+from __future__ import annotations
+
+import contextlib
+from dataclasses import dataclass
+from typing import Protocol
+
+import httpx
+
+
+@dataclass(frozen=True)
+class RemotePackage:
+    package_id: str
+    sha256: str
+    size_bytes: int
+    already_installed: bool
+
+
+class ServiceError(Exception):
+    """The service refused or could not be reached."""
+
+
+class ServiceApi(Protocol):
+    def pair(self, code: str, name: str) -> tuple[str, str]: ...
+
+    def with_token(self, token: str) -> ServiceApi: ...
+
+    def signing_keys(self) -> dict[str, str]: ...
+
+    def latest(self) -> RemotePackage | None: ...
+
+    def download(self, package_id: str) -> bytes: ...
+
+    def report(self, package_id: str, kind: str, detail: str | None = None) -> None: ...
+
+
+class HttpServiceApi:
+    def __init__(
+        self, base_url: str, token: str | None = None, transport: httpx.BaseTransport | None = None, timeout: float = 30
+    ) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._token = token
+        self._transport = transport
+        self._timeout = timeout
+        headers = {"Authorization": f"Device {token}"} if token else {}
+        self._http = httpx.Client(base_url=self._base_url, headers=headers, transport=transport, timeout=timeout)
+
+    def with_token(self, token: str) -> HttpServiceApi:
+        return HttpServiceApi(self._base_url, token, self._transport, self._timeout)
+
+    def pair(self, code: str, name: str) -> tuple[str, str]:
+        body = self._call("POST", "/device/pair", json={"code": code, "name": name}).json()
+        return body["deviceId"], body["token"]
+
+    def signing_keys(self) -> dict[str, str]:
+        return {k["keyId"]: k["pem"] for k in self._call("GET", "/device/signing-keys").json()}
+
+    def latest(self) -> RemotePackage | None:
+        response = self._call("GET", "/device/package")
+        if response.status_code == 204:
+            return None
+        body = response.json()
+        p = body["package"]
+        return RemotePackage(p["id"], p.get("sha256") or "", int(p.get("sizeBytes") or 0), bool(body.get("alreadyInstalled")))
+
+    def download(self, package_id: str) -> bytes:
+        return self._call("GET", f"/device/packages/{package_id}/file").content
+
+    def report(self, package_id: str, kind: str, detail: str | None = None) -> None:
+        self._call("POST", f"/device/packages/{package_id}/report", json={"kind": kind, "detail": detail})
+
+    def _call(self, method: str, path: str, **kwargs) -> httpx.Response:
+        try:
+            response = self._http.request(method, path, **kwargs)
+        except httpx.HTTPError as error:
+            raise ServiceError(f"service unreachable: {error}") from error
+        if response.status_code >= 400:
+            code = ""
+            with contextlib.suppress(ValueError):
+                code = response.json().get("code", "")
+            raise ServiceError(f"{method} {path} -> {response.status_code} {code}".strip())
+        return response

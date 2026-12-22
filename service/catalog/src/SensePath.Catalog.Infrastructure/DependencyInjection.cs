@@ -4,8 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure.Events;
+using SensePath.Catalog.Infrastructure.Labeling;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Catalog.Infrastructure.Storage;
+using SensePath.Contracts.Media.V1;
 using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure;
@@ -21,8 +23,14 @@ public static class DependencyInjection
         services.AddScoped<ICatalogStore, CatalogStore>();
         services.AddScoped<CatalogService>();
         services.AddScoped<ImageService>();
+        services.AddScoped<LabelingService>();
+        services.Configure<LabelStudioOptions>(configuration.GetSection(LabelStudioOptions.SectionName));
+        services.AddHttpClient<ILabelingTool, LabelStudioTool>();
         services.AddScoped<ICatalogEvents, CatalogEvents>();
         services.AddEventOutbox<CatalogDb>(configuration);
+        services.AddEventInbox<CatalogDb>(configuration)
+            .Handle<ImageProcessed, MediaResultHandler>()
+            .Handle<ImageRejected, MediaResultHandler>();
 
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.AddSingleton<S3BlobStorage>();
