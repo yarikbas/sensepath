@@ -121,6 +121,22 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
             _files.TryGetValue($"{bucket}/{key}", out var content)
                 ? Task.FromResult<Stream>(new MemoryStream(content))
                 : throw new FileNotFoundException(key);
+
+        /// <summary>Storage does not answer.</summary>
+        public bool IsDown { get; set; }
+
+        public bool Contains(string bucket, string key) => _files.ContainsKey($"{bucket}/{key}");
+
+        public Task DeleteAsync(string bucket, string key, CancellationToken cancellationToken)
+        {
+            if (IsDown)
+            {
+                throw new HttpRequestException("Storage is down.");
+            }
+
+            _files.TryRemove($"{bucket}/{key}", out _);
+            return Task.CompletedTask;
+        }
     }
 
     public sealed class MemorySigningKeys : ISigningKeys

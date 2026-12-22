@@ -1,3 +1,4 @@
+using System.Net;
 using Amazon.Runtime;
 using Amazon.S3;
 using Microsoft.Extensions.Options;
@@ -18,7 +19,7 @@ public sealed class StorageOptions
     public string Region { get; set; } = "us-east-1";
 }
 
-/// <summary>S3 adapter for reading built packages (SeaweedFS locally). Files are streamed through the service, so only signed-in owners and their devices get them.</summary>
+/// <summary>S3 adapter for built packages (SeaweedFS locally). Files are streamed through the service, so only signed-in owners and their devices get them.</summary>
 public sealed class S3PackageFiles : IPackageFiles, IDisposable
 {
     private readonly AmazonS3Client _client;
@@ -42,6 +43,18 @@ public sealed class S3PackageFiles : IPackageFiles, IDisposable
     {
         var response = await _client.GetObjectAsync(bucket, key, cancellationToken);
         return response.ResponseStream;
+    }
+
+    public async Task DeleteAsync(string bucket, string key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _client.DeleteObjectAsync(bucket, key, cancellationToken);
+        }
+        catch (AmazonServiceException e) when (e.StatusCode is 0 or >= HttpStatusCode.InternalServerError)
+        {
+            throw new HttpRequestException("Storage does not answer.", e);
+        }
     }
 
     public void Dispose() => _client.Dispose();

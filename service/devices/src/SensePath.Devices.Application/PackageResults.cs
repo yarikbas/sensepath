@@ -2,8 +2,12 @@ using SensePath.Devices.Domain;
 
 namespace SensePath.Devices.Application;
 
-/// <summary>Applies what other services announce: published models (training) and built packages (packager).</summary>
-public sealed class PackageResults(IDevicesStore store, TimeProvider clock)
+/// <summary>
+/// Applies what other services announce: published models (training), built packages (packager), personal items
+/// (catalog) and deleted people (identity). Files are deleted before the rows that name them, so while storage is down
+/// nothing changes and the event is tried again.
+/// </summary>
+public sealed class PackageResults(IDevicesStore store, IPackageFiles files, TimeProvider clock)
 {
     private static readonly TimeSpan AnswerLimit = TimeSpan.FromDays(1);
 
@@ -53,10 +57,45 @@ public sealed class PackageResults(IDevicesStore store, TimeProvider clock)
         await store.SaveAsync(ct);
     }
 
+    /// <summary>
+    /// The item is gone for good, unlike <see cref="PersonalItemRemovedAsync"/>, which also happens when its owner
+    /// changes the photos. Packages with its photos go too.
+    /// </summary>
+    public async Task DatasetDeletedAsync(Guid datasetId, CancellationToken ct)
+    {
+        foreach (var package in await store.PackagesWithAsync(datasetId, ct))
+        {
+            await DeleteFileAsync(package, ct);
+            package.Remove();
+        }
+
+        if (await store.FindPersonalItemAsync(datasetId, ct) is { } item)
+        {
+            store.Remove(item);
+        }
+
+        await store.SaveAsync(ct);
+    }
+
+    public async Task UserDeletedAsync(Guid userId, CancellationToken ct)
+    {
+        foreach (var package in await store.PackagesWithFileAsync(userId, ct))
+        {
+            await DeleteFileAsync(package, ct);
+        }
+
+        await store.DeleteUserAsync(userId, ct);
+    }
+
     public async Task BuiltAsync(Guid packageId, string bucket, string key, long size, string sha256, CancellationToken ct)
     {
         var package = await store.FindPackageAsync(packageId, ct);
-        package?.Built(bucket, key, size, sha256, clock.GetUtcNow());
+        if (package is null || !package.Built(bucket, key, size, sha256, clock.GetUtcNow()))
+        {
+            // Its photos or its owner were deleted while the packager worked.
+            await files.DeleteAsync(bucket, key, ct);
+        }
+
         await store.SaveAsync(ct);
     }
 
@@ -78,4 +117,7 @@ public sealed class PackageResults(IDevicesStore store, TimeProvider clock)
 
         await store.SaveAsync(ct);
     }
+
+    private Task DeleteFileAsync(DevicePackage package, CancellationToken ct) =>
+        package is { Bucket: { } bucket, Key: { } key } ? files.DeleteAsync(bucket, key, ct) : Task.CompletedTask;
 }

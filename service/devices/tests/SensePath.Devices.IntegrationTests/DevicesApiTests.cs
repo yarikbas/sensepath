@@ -7,8 +7,10 @@ using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SensePath.Contracts.Catalog.V1;
 using SensePath.Contracts.Common.V1;
 using SensePath.Contracts.Devices.V1;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Packager.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Devices.Api.Endpoints;
@@ -305,7 +307,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     private async Task<Guid> PersonalItemReadyAsync(Guid ownerId, string name, string classKey, DateTimeOffset readyAt, Guid? itemId = null)
     {
         var id = itemId ?? Guid.NewGuid();
-        var ready = new SensePath.Contracts.Catalog.V1.PersonalItemReady
+        var ready = new PersonalItemReady
         {
             ItemId = id.ToString(),
             OwnerId = ownerId.ToString(),
@@ -330,7 +332,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         await PersonalItemReadyAsync(ownerId, "мій гаманець", "wallet", now);
         await PersonalItemReadyAsync(Guid.NewGuid(), "чужа чашка", "cup", now);
         var cup = await PersonalItemReadyAsync(ownerId, "моя чашка", "cup", now);
-        await DeliverAsync(new SensePath.Contracts.Catalog.V1.PersonalItemRemoved { ItemId = cup.ToString(), OwnerId = ownerId.ToString(), RemovedAt = Timestamp.FromDateTimeOffset(now) }, cup.ToString());
+        await DeliverAsync(new PersonalItemRemoved { ItemId = cup.ToString(), OwnerId = ownerId.ToString(), RemovedAt = Timestamp.FromDateTimeOffset(now) }, cup.ToString());
 
         // An older event that arrives late does not bring back an old name.
         await PersonalItemReadyAsync(ownerId, "старі ключі", "keys", now.AddMinutes(-5), keys);
@@ -366,5 +368,125 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         (await owner.GetAsync("/config", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private async Task<PackageResponse> BuiltPackageAsync(HttpClient owner, Guid modelId)
+    {
+        var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        await BuildAsync(package.Id);
+        return package;
+    }
+
+    /// <summary>What the packager does: puts the file into storage, then reports.</summary>
+    private Task<InboxResult> BuildAsync(Guid package)
+    {
+        factory.Files.Put("device-packages", $"packages/{package}.zip", [1, 2, 3]);
+        return DeliverAsync(new PackageBuilt { PackageId = package.ToString(), Bucket = "device-packages", Key = $"packages/{package}.zip", SizeBytes = 3, Sha256 = "abc", KeyId = "k1" }, package.ToString());
+    }
+
+    private bool HasFile(Guid package) => factory.Files.Contains("device-packages", $"packages/{package}.zip");
+
+    private Task<InboxResult> DeleteItemAsync(Guid item) =>
+        DeliverAsync(new DatasetDeleted { DatasetId = item.ToString(), OwnerId = Guid.NewGuid().ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, item.ToString());
+
+    [Fact]
+    public async Task Packages_with_photos_of_a_deleted_personal_item_are_deleted_too()
+    {
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var (device, _) = await PairAsync(owner);
+        var model = await PublishModelAsync("keys");
+        var before = await BuiltPackageAsync(owner, model);
+        var keys = await PersonalItemReadyAsync(ownerId, "мої ключі", "keys", DateTimeOffset.UtcNow);
+        var withPhotos = await BuiltPackageAsync(owner, model);
+        var beingBuilt = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
+
+        (await DeleteItemAsync(keys)).ShouldBe(InboxResult.Handled);
+        await BuildAsync(beingBuilt.Id); // the packager had the photos already
+
+        var listed = (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).ToDictionary(p => p.Id);
+        (listed[before.Id].Status, listed[withPhotos.Id].Status, listed[beingBuilt.Id].Status).ShouldBe(("Ready", "Removed", "Removed"));
+        (HasFile(before.Id), HasFile(withPhotos.Id), HasFile(beingBuilt.Id)).ShouldBe((true, false, false));
+        (await owner.GetAsync($"/packages/{withPhotos.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ReadAsync<List<PersonalItemResponse>>(await owner.GetAsync("/personal-items", Ct))).ShouldBeEmpty();
+
+        // The device does not go back to an older package: it keeps what it has until a new one is built.
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var fresh = await BuiltPackageAsync(owner, model);
+        (await ReadAsync<DevicePackageResponse>(await device.GetAsync("/device/package", Ct))).Package.Id.ShouldBe(fresh.Id);
+    }
+
+    [Fact]
+    public async Task Taking_an_item_back_to_change_its_photos_keeps_the_packages()
+    {
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var keys = await PersonalItemReadyAsync(ownerId, "мої ключі", "keys", DateTimeOffset.UtcNow.AddMinutes(-1));
+        var package = await BuiltPackageAsync(owner, await PublishModelAsync("keys"));
+
+        await DeliverAsync(new PersonalItemRemoved { ItemId = keys.ToString(), OwnerId = ownerId.ToString(), RemovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, keys.ToString());
+
+        (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).Single().Status.ShouldBe("Ready");
+        HasFile(package.Id).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Deleting_waits_while_storage_is_down()
+    {
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var keys = await PersonalItemReadyAsync(ownerId, "мої ключі", "keys", DateTimeOffset.UtcNow);
+        var package = await BuiltPackageAsync(owner, await PublishModelAsync("keys"));
+
+        factory.Files.IsDown = true;
+        try
+        {
+            await Should.ThrowAsync<HttpRequestException>(() => DeleteItemAsync(keys)); // an outage: the event waits
+        }
+        finally
+        {
+            factory.Files.IsDown = false;
+        }
+
+        (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).Single().Status.ShouldBe("Ready");
+        await DeleteItemAsync(keys);
+        HasFile(package.Id).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Deleted_account_leaves_no_devices_settings_packages_or_items()
+    {
+        var (userId, strangerId) = (Guid.NewGuid(), Guid.NewGuid());
+        var (user, stranger) = (factory.CreateClientFor(userId), factory.CreateClientFor(strangerId));
+        var model = await PublishModelAsync(Guid.NewGuid(), userId, shared: true, "keys");
+        var packages = new List<Guid>();
+        foreach (var (person, id) in new[] { (user, userId), (stranger, strangerId) })
+        {
+            await person.PutAsJsonAsync("/config", DeviceSettings.Default with { Volume = 55 }, Json, Ct);
+            await PersonalItemReadyAsync(id, "мої ключі", "keys", DateTimeOffset.UtcNow);
+            packages.Add((await BuiltPackageAsync(person, model)).Id);
+        }
+
+        var (device, _) = await PairAsync(user);
+        (await device.GetAsync($"/device/packages/{packages[0]}/file", Ct)).EnsureSuccessStatusCode();
+        await user.PostAsync("/pairing-codes", null, Ct);
+        var beingBuilt = await ReadAsync<PackageResponse>(await user.PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
+
+        (await DeliverAsync(new UserDeleted { UserId = userId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId.ToString())).ShouldBe(InboxResult.Handled);
+        await BuildAsync(beingBuilt.Id);
+
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (HasFile(packages[0]), HasFile(beingBuilt.Id), HasFile(packages[1])).ShouldBe((false, false, true));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DevicesDb>();
+        (await db.Packages.CountAsync(p => p.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.Deliveries.CountAsync(d => d.PackageId == packages[0], Ct)).ShouldBe(0);
+        (await db.Devices.CountAsync(d => d.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.Configs.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.PairingCodes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.PersonalItems.CountAsync(i => i.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.Models.CountAsync(m => m.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.PersonalItems.CountAsync(i => i.OwnerId == strangerId, Ct)).ShouldBe(1);
+        (await db.Configs.CountAsync(c => c.OwnerId == strangerId, Ct)).ShouldBe(1);
     }
 }

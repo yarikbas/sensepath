@@ -125,10 +125,10 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
             store.Add(config);
         }
 
-        var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, clock.GetUtcNow());
-        store.Add(package);
         var labels = model.Labels.ToHashSet(StringComparer.Ordinal);
         var items = (await store.PersonalItemsAsync(caller.UserId, ct)).Where(i => labels.Contains(i.ClassKey)).ToList();
+        var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, [.. items.Select(i => i.ItemId)], clock.GetUtcNow());
+        store.Add(package);
         events.PackageRequested(package, model, config, items);
         await store.SaveAsync(ct);
         return package;
@@ -155,8 +155,9 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     public async Task<PackageForDevice?> LatestForDeviceAsync(DeviceCaller device, CancellationToken ct)
     {
-        var package = await store.LatestReadyPackageAsync(device.OwnerId, ct);
-        if (package is null)
+        // The newest one was removed: the device keeps what it has rather than going back to an older package.
+        var package = await store.LatestFinishedPackageAsync(device.OwnerId, ct);
+        if (package is not { Status: PackageStatus.Ready })
         {
             return null;
         }

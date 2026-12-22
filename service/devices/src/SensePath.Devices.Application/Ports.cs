@@ -46,6 +46,8 @@ public interface IDevicesStore
 
     void Add(PersonalItem item);
 
+    void Remove(PersonalItem item);
+
     Task<IReadOnlyList<DevicePackage>> PackagesAsync(Guid ownerId, CancellationToken cancellationToken);
 
     Task<DevicePackage?> FindPackageAsync(Guid id, CancellationToken cancellationToken);
@@ -53,13 +55,23 @@ public interface IDevicesStore
     /// <summary>Packages of every owner requested before <paramref name="before"/> without a result.</summary>
     Task<IReadOnlyList<DevicePackage>> UnansweredPackagesAsync(DateTimeOffset before, CancellationToken cancellationToken);
 
-    Task<DevicePackage?> LatestReadyPackageAsync(Guid ownerId, CancellationToken cancellationToken);
+    /// <summary>Of the owner's ready and removed packages the one requested last.</summary>
+    Task<DevicePackage?> LatestFinishedPackageAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>Packages with photos of the personal item inside.</summary>
+    Task<IReadOnlyList<DevicePackage>> PackagesWithAsync(Guid itemId, CancellationToken cancellationToken);
+
+    /// <summary>Every package of the owner that has a file in storage.</summary>
+    Task<IReadOnlyList<DevicePackage>> PackagesWithFileAsync(Guid ownerId, CancellationToken cancellationToken);
 
     void Add(DevicePackage package);
 
     Task<IReadOnlyList<Delivery>> DeliveriesAsync(Guid ownerId, CancellationToken cancellationToken);
 
     void Add(Delivery delivery);
+
+    /// <summary>Deletes every row that belongs to the user.</summary>
+    Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
 
     Task SaveAsync(CancellationToken cancellationToken);
 
@@ -92,8 +104,12 @@ public interface ISigningKeys
     Task<IReadOnlyList<SigningKey>> ListAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Reads built package files from storage.</summary>
+/// <summary>Built package files in storage.</summary>
 public interface IPackageFiles
 {
     Task<Stream> OpenAsync(string bucket, string key, CancellationToken cancellationToken);
+
+    /// <summary>Deletes the file; one that is already gone is fine too.</summary>
+    /// <exception cref="HttpRequestException">Storage does not answer; try again later.</exception>
+    Task DeleteAsync(string bucket, string key, CancellationToken cancellationToken);
 }
