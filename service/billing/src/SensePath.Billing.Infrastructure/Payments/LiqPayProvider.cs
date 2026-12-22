@@ -26,9 +26,11 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
 
     public bool PayerReports => false;
 
+    public long MinimumCents => 0;
+
     private PaymentOptions Options => options.Value;
 
-    public CheckoutForm Checkout(Payment payment, string description)
+    public Task<CheckoutForm> CheckoutAsync(Payment payment, string description, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(payment);
         var request = new JsonObject
@@ -49,12 +51,15 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
         }
 
         var data = Convert.ToBase64String(Encoding.UTF8.GetBytes(request.ToJsonString()));
-        return new CheckoutForm(CheckoutUrl, new Dictionary<string, string> { ["data"] = data, ["signature"] = Sign(data) });
+        return Task.FromResult(new CheckoutForm(CheckoutUrl, new Dictionary<string, string> { ["data"] = data, ["signature"] = Sign(data) }));
     }
 
-    public PaymentNotice? Read(IReadOnlyDictionary<string, string> form)
+    public Task<PaymentNotice?> FindAsync(string reference, CancellationToken cancellationToken) => Task.FromResult<PaymentNotice?>(null);
+
+    public PaymentNotice? Read(ProviderCallback callback)
     {
-        ArgumentNullException.ThrowIfNull(form);
+        ArgumentNullException.ThrowIfNull(callback);
+        var form = callback.Form;
         if (!form.TryGetValue("data", out var data) || !form.TryGetValue("signature", out var signature))
         {
             return null;

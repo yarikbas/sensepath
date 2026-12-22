@@ -13,7 +13,7 @@ public interface IBillingStore
 
     /// <summary>
     /// Whoever changes money first locks the accounts it belongs to, until <see cref="SaveAsync"/>. A second request
-    /// or a payment notice waits its turn and then reads the new balance. Call it before reading the accounts or payments.
+    /// or a payment notice waits its turn and then reads the new balance. Accounts and payments read earlier are read again.
     /// </summary>
     Task LockAccountsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 
@@ -51,7 +51,7 @@ public interface IBillingStore
     Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }
 
-/// <summary>Where the browser goes to pay: a form posted to the provider's page.</summary>
+/// <summary>Where the browser goes to pay: a form posted to the provider's page, or a plain link when there are no fields.</summary>
 public sealed record CheckoutForm(string Url, IReadOnlyDictionary<string, string> Fields);
 
 public enum PaymentResult
@@ -68,7 +68,10 @@ public sealed record Charge(long Cents, string Currency);
 /// <summary>What the provider told us about a payment. <c>Charged</c> is null only when the provider does not report it.</summary>
 public sealed record PaymentNotice(Guid PaymentId, PaymentResult Result, string? Reason, Charge? Charged);
 
-/// <summary>A payment provider (LiqPay sandbox, or a fake one for local runs and tests).</summary>
+/// <summary>What was posted to the callback address: a form (LiqPay, the test page) or any other body, untouched, because a signature covers it.</summary>
+public sealed record ProviderCallback(IReadOnlyDictionary<string, string> Form, string Body, IReadOnlyDictionary<string, string> Headers);
+
+/// <summary>A payment provider (Stripe or LiqPay in test mode, or a fake one for local runs and tests).</summary>
 public interface IPaymentProvider
 {
     string Name { get; }
@@ -76,8 +79,19 @@ public interface IPaymentProvider
     /// <summary>True when there is no provider to sign the result, so the signed-in payer reports it.</summary>
     bool PayerReports { get; }
 
-    CheckoutForm Checkout(Payment payment, string description);
+    /// <summary>The smallest sum the provider charges; a discount never leaves less than this to pay.</summary>
+    long MinimumCents { get; }
+
+    /// <exception cref="PaymentProviderException">The provider does not answer or refuses.</exception>
+    Task<CheckoutForm> CheckoutAsync(Payment payment, string description, CancellationToken cancellationToken);
 
     /// <summary>Reads the provider's server-to-server callback; null when it is not genuine.</summary>
-    PaymentNotice? Read(IReadOnlyDictionary<string, string> form);
+    PaymentNotice? Read(ProviderCallback callback);
+
+    /// <summary>
+    /// Asks the provider about the checkout it calls <paramref name="reference"/>, for a payer who has just come back
+    /// from its page. Null when it knows no such checkout, or when it tells the result only through the callback.
+    /// </summary>
+    /// <exception cref="PaymentProviderException">The provider does not answer or refuses.</exception>
+    Task<PaymentNotice?> FindAsync(string reference, CancellationToken cancellationToken);
 }

@@ -13,7 +13,8 @@ builder.Services.AddExceptionHandler<BillingExceptionHandler>();
 builder.Services.AddBillingInfrastructure(builder.Configuration);
 builder.Services.AddIdentityJwt(builder.Configuration);
 builder.Services.AddGrpc();
-// Paying for someone else tells whether an address has an account: limit how many one person can try.
+// Paying for someone else tells whether an address has an account, and every checkout opens a page at the provider:
+// limit how many one person can start.
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

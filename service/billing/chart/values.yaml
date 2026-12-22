@@ -16,14 +16,15 @@ resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 256Mi }
 # billing-db: ConnectionStrings__BillingDb (from the umbrella chart).
-# For LiqPay add a secret with Payments__LiqPayPublicKey / Payments__LiqPayPrivateKey and set Payments__Provider.
 envFromSecrets:
   - billing-db
+# billing-payments: Payments__Provider and its keys (deploy/stripe.sh makes it). Without it payments are Fake: no money
+# moves, the payer chooses the result on the web app's test page.
+envFromOptionalSecrets:
+  - billing-payments
 env:
   Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
   Kafka__BootstrapServers: kafka:9092
   Kafka__ClientId: billing
-  # No money moves: the payer chooses the result on the web app's test page. Use LiqPay to sell for real.
-  Payments__Provider: Fake
   Payments__ResultUrl: http://localhost:8080/billing
   Payments__CallbackUrl: http://localhost:8080/api/billing/payments/callback

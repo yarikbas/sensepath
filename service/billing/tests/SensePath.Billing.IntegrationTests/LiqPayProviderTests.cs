@@ -26,10 +26,13 @@ public sealed class LiqPayProviderTests
         return new() { ["data"] = data, ["signature"] = Provider.Sign(data) };
     }
 
+    private static PaymentNotice? Read(Dictionary<string, string> form) =>
+        Provider.Read(new ProviderCallback(form, string.Empty, new Dictionary<string, string>()));
+
     [Fact]
-    public void Checkout_posts_signed_sandbox_data_to_liqpay()
+    public async Task Checkout_posts_signed_sandbox_data_to_liqpay()
     {
-        var form = Provider.Checkout(Payment, "SensePath subscription");
+        var form = await Provider.CheckoutAsync(Payment, "SensePath subscription", TestContext.Current.CancellationToken);
 
         form.Url.ShouldBe(LiqPayProvider.CheckoutUrl);
         form.Fields["signature"].ShouldBe(Provider.Sign(form.Fields["data"]));
@@ -49,7 +52,7 @@ public sealed class LiqPayProviderTests
     [InlineData("processing", PaymentResult.Processing)]
     public void A_signed_callback_is_read(string status, PaymentResult result)
     {
-        var notice = Provider.Read(Callback(status)).ShouldNotBeNull();
+        var notice = Read(Callback(status)).ShouldNotBeNull();
         notice.PaymentId.ShouldBe(Payment.Id);
         notice.Result.ShouldBe(result);
     }
@@ -57,10 +60,10 @@ public sealed class LiqPayProviderTests
     [Fact]
     public void A_callback_tells_how_much_was_paid()
     {
-        Provider.Read(Callback("success", 10.0, "USD"))!.Charged.ShouldBe(new Charge(1000, "USD"));
-        Provider.Read(Callback("success", 9.99, "UAH"))!.Charged.ShouldBe(new Charge(999, "UAH"));
-        Provider.Read(Callback("success", "10.00", "USD"))!.Charged.ShouldBe(new Charge(1000, "USD"));
-        Provider.Read(Callback("success"))!.Charged.ShouldBe(new Charge(0, string.Empty), "a success without an amount never matches a payment");
+        Read(Callback("success", 10.0, "USD"))!.Charged.ShouldBe(new Charge(1000, "USD"));
+        Read(Callback("success", 9.99, "UAH"))!.Charged.ShouldBe(new Charge(999, "UAH"));
+        Read(Callback("success", "10.00", "USD"))!.Charged.ShouldBe(new Charge(1000, "USD"));
+        Read(Callback("success"))!.Charged.ShouldBe(new Charge(0, string.Empty), "a success without an amount never matches a payment");
     }
 
     [Fact]
@@ -68,8 +71,8 @@ public sealed class LiqPayProviderTests
     {
         var forged = Callback("success");
         forged["signature"] = Provider.Sign("something else");
-        Provider.Read(forged).ShouldBeNull();
-        Provider.Read(new Dictionary<string, string> { ["data"] = "%%%", ["signature"] = Provider.Sign("%%%") }).ShouldBeNull();
-        Provider.Read(new Dictionary<string, string>()).ShouldBeNull();
+        Read(forged).ShouldBeNull();
+        Read(new Dictionary<string, string> { ["data"] = "%%%", ["signature"] = Provider.Sign("%%%") }).ShouldBeNull();
+        Read(new Dictionary<string, string>()).ShouldBeNull();
     }
 }

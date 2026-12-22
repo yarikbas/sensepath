@@ -59,10 +59,19 @@ public sealed class Payment
 
     public bool IsSponsored => PayerId != BeneficiaryId;
 
-    public static long MaxCredits(int months, BillingSettings prices)
+    private static long MaxCredits(int months, BillingSettings prices)
     {
         ArgumentNullException.ThrowIfNull(prices);
         return months * prices.MonthlyCents;
+    }
+
+    /// <summary>How much of <paramref name="balance"/> to spend: as much as possible, but the rest is either nothing or a sum the provider can charge.</summary>
+    public static long CreditsToUse(int months, BillingSettings prices, long balance, long minimumCharge)
+    {
+        var price = MaxCredits(months, prices);
+        var credits = Math.Min(balance, price);
+        var rest = price - credits;
+        return rest > 0 && rest < minimumCharge ? Math.Max(0, price - minimumCharge) : credits;
     }
 
     public static Payment Subscription(Guid payerId, Guid beneficiaryId, int months, BillingSettings prices, long creditCents, DateTimeOffset now)

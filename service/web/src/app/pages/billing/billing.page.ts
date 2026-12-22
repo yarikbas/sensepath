@@ -7,8 +7,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { BillingApi } from '../../core/billing/billing-api';
@@ -20,14 +20,28 @@ import {
   Contribution,
   MONTH_CHOICES,
   Payment,
+  PaymentStatus,
   formatMoney,
   subscriptionCost,
 } from '../../core/billing/billing.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
+/** What to say to a payer who is back, by the payment's status or by `?paid=` of the test page and of "back" on Stripe's. */
+const RETURNED = new Map([
+  ['success', 'billing.returned.success'],
+  ['failure', 'billing.returned.failure'],
+  ['cancelled', 'billing.returned.cancelled'],
+]);
+const CONFIRMED: Record<PaymentStatus, string> = {
+  succeeded: 'billing.returned.success',
+  failed: 'billing.returned.failure',
+  pending: 'billing.returned.processing',
+  refunded: 'billing.paymentStatus.refunded',
+};
+
 /**
  * Sends the browser to the payment provider. A relative URL is the web app's own test page (local
- * cluster); anything else is the provider's page, which expects the fields as a POSTed form.
+ * cluster); a URL without fields is a link; otherwise the provider expects the fields as a POSTed form.
  */
 export const OPEN_CHECKOUT = new InjectionToken<(form: CheckoutForm) => void>('OPEN_CHECKOUT', {
   factory: () => {
@@ -36,6 +50,10 @@ export const OPEN_CHECKOUT = new InjectionToken<(form: CheckoutForm) => void>('O
     return (form: CheckoutForm) => {
       if (form.url.startsWith('/')) {
         void router.navigate([form.url], { queryParams: form.fields });
+        return;
+      }
+      if (Object.keys(form.fields).length === 0) {
+        document.location.assign(form.url);
         return;
       }
       const element = document.createElement('form');
@@ -65,6 +83,8 @@ export class BillingPage implements OnInit {
   private readonly api = inject(BillingApi);
   private readonly openCheckout = inject(OPEN_CHECKOUT);
   private readonly i18n = inject(TranslocoService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   protected readonly monthChoices = MONTH_CHOICES;
   protected readonly account = signal<BillingAccount | null>(null);
@@ -82,18 +102,13 @@ export class BillingPage implements OnInit {
     return a ? subscriptionCost(this.months(), a.prices, a.creditCents, this.useCredits()) : null;
   });
 
-  constructor() {
-    inject(ActivatedRoute)
-      .queryParamMap.pipe(takeUntilDestroyed())
-      .subscribe((params) => {
-        const paid = params.get('paid');
-        if (paid === 'success' || paid === 'failure') {
-          this.message.set(`billing.returned.${paid}`);
-        }
-      });
-  }
-
   async ngOnInit(): Promise<void> {
+    const params = await firstValueFrom(this.route.queryParamMap);
+    this.message.set(RETURNED.get(params.get('paid') ?? '') ?? null);
+    const checkout = params.get('session_id');
+    if (checkout) {
+      await this.confirm(checkout);
+    }
     await this.load();
   }
 
@@ -144,6 +159,19 @@ export class BillingPage implements OnInit {
       this.error.set(billingErrorKey(e));
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /** Without a final answer the reference stays in the address, so reloading the page asks again. */
+  private async confirm(checkout: string): Promise<void> {
+    try {
+      const payment = await this.api.confirmPayment(checkout);
+      this.message.set(CONFIRMED[payment.status]);
+      if (payment.status !== 'pending') {
+        void this.router.navigate([], { queryParams: {}, replaceUrl: true });
+      }
+    } catch (e) {
+      this.error.set(billingErrorKey(e));
     }
   }
 

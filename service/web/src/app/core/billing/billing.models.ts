@@ -9,6 +9,10 @@ export interface Prices {
   monthlyCents: number;
   trialDays: number;
   currency: string;
+  /** A discount never leaves less than this to pay (0: no limit). */
+  minimumCents: number;
+  /** Who takes the money. Stripe runs in test mode only. */
+  provider: 'Fake' | 'Stripe' | 'LiqPay';
 }
 
 export interface BillingAccount {
@@ -46,7 +50,7 @@ export interface Payment {
   completedAt: string | null;
 }
 
-/** A form the browser posts to the payment provider. */
+/** Where the browser goes to pay: a form to post, or a plain link when there are no fields. */
 export interface CheckoutForm {
   url: string;
   fields: Record<string, string>;
@@ -76,7 +80,11 @@ export function subscriptionCost(
   useCredits: boolean,
 ): { price: number; credits: number; amount: number } {
   const price = months * prices.monthlyCents;
-  const credits = useCredits ? Math.min(creditCents, price) : 0;
+  let credits = useCredits ? Math.min(creditCents, price) : 0;
+  const rest = price - credits;
+  if (rest > 0 && rest < prices.minimumCents) {
+    credits = Math.max(0, price - prices.minimumCents);
+  }
   return { price, credits, amount: price - credits };
 }
 
