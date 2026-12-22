@@ -55,6 +55,13 @@ describe('DatasetsPage', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Знайдено датасетів: 2');
   });
 
+  it('says which dataset an admin sent back', async () => {
+    const [first] = twoDatasets.items;
+    const page = { ...twoDatasets, items: [{ ...first, status: 'Labeling', returned: true }] };
+    const { el } = await setup({}, Promise.resolve(page as DatasetPage));
+    expect(el.querySelector('tr.dataset-row')!.textContent).toContain('Повернуто на доопрацювання');
+  });
+
   it('restores search, filter, sorting and page from the address bar', async () => {
     await setup({ search: 'кух', status: 'Ready', sort: 'name', page: '2' });
     expect(api.listDatasets).toHaveBeenCalledWith({

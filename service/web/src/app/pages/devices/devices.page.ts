@@ -5,6 +5,8 @@ import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { Delivery, Device, PairingCode } from '../../core/devices/devices.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { Confirm } from '../../core/ui/confirm';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 
 /** The user's wearables: pair a new one with a 6-digit code, disconnect, see what they installed (`/devices`). */
 @Component({
@@ -15,11 +17,15 @@ import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 })
 export class DevicesPage implements OnInit {
   private readonly api = inject(DevicesApi);
+  private readonly confirm = inject(Confirm);
+  private readonly focus = injectFocusAfterRender();
 
   protected readonly devices = signal<Device[] | null>(null);
   protected readonly deliveries = signal<Delivery[]>([]);
   protected readonly code = signal<PairingCode | null>(null);
   protected readonly error = signal<string | null>(null);
+  /** Name of the device disconnected last. */
+  protected readonly revoked = signal<string | null>(null);
   protected readonly busy = signal(false);
   /** Device names by id, for the delivery log. */
   protected readonly names = computed(
@@ -40,9 +46,21 @@ export class DevicesPage implements OnInit {
   }
 
   protected async revoke(device: Device): Promise<void> {
+    const sure = await this.confirm.ask({
+      title: 'devices.confirmRevoke',
+      text: 'devices.confirmRevokeText',
+      action: 'devices.revoke',
+      params: { name: device.name },
+    });
+    if (!sure) {
+      return;
+    }
+    this.revoked.set(null);
     await this.run(async () => {
       await this.api.revoke(device.id);
+      this.revoked.set(device.name);
       this.devices.set(await this.api.devices());
+      this.focus('#list-heading');
     });
   }
 
@@ -57,6 +75,9 @@ export class DevicesPage implements OnInit {
   }
 
   private async run(action: () => Promise<void>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     try {

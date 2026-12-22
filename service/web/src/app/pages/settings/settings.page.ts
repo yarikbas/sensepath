@@ -2,6 +2,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import {
@@ -40,6 +41,7 @@ interface Message {
 export class SettingsPage implements OnInit {
   private readonly api = inject(DevicesApi);
   private readonly i18n = inject(TranslocoService);
+  private readonly names = inject(ClassNames);
 
   protected readonly limits = LIMITS;
   protected readonly actions = JOYSTICK_ACTIONS;
@@ -47,6 +49,9 @@ export class SettingsPage implements OnInit {
   protected readonly settings = signal<DeviceSettings | null>(null);
   protected readonly version = signal<number | null>(null);
   protected readonly classes = signal<string[]>([]);
+  protected readonly classNames = signal(new ClassNameList());
+  /** The page could not be opened; answers to saving are in `status` and `error`. */
+  protected readonly loadError = signal<string | null>(null);
   protected readonly error = signal<Message | null>(null);
   protected readonly status = signal<Message | null>(null);
   protected readonly busy = signal(false);
@@ -62,16 +67,26 @@ export class SettingsPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [config, models] = await Promise.all([this.api.config(), this.api.models()]);
+      const [config, models, names] = await Promise.all([
+        this.api.config(),
+        this.api.models(),
+        this.names.load(),
+      ]);
       this.settings.set(config.settings);
       this.version.set(config.version);
       const labels = new Set([
         ...models.flatMap((m) => m.labels),
         ...config.settings.activeClasses,
       ]);
-      this.classes.set([...labels].sort());
+      this.classNames.set(names);
+      // "numeric": 2 ₴ goes before 10 ₴.
+      this.classes.set(
+        [...labels].sort((a, b) =>
+          names.of(a).localeCompare(names.of(b), this.i18n.getActiveLang(), { numeric: true }),
+        ),
+      );
     } catch (e) {
-      this.error.set({ key: devicesErrorKey(e) });
+      this.loadError.set(devicesErrorKey(e));
     }
   }
 
@@ -134,6 +149,7 @@ export class SettingsPage implements OnInit {
 
   private patch(change: Partial<DeviceSettings>): void {
     this.status.set(null);
+    this.error.set(null);
     this.settings.update((s) => (s ? { ...s, ...change } : s));
   }
 

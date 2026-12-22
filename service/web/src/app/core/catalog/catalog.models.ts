@@ -34,6 +34,8 @@ export interface DatasetSummary {
   classCount: number;
   updatedAt: string;
   kind?: DatasetKind;
+  /** An admin sent it back to labeling with a note. */
+  returned?: boolean;
 }
 
 export interface DatasetPage {

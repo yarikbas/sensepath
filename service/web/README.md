@@ -8,6 +8,8 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 |---|---|
 | `src/app/core/auth` | Session: access token in memory, refresh token behind the `TokenStorage` port (localStorage adapter). `authInterceptor` adds `Bearer` to `/api/*` calls and refreshes once on `401`. Guards: `authGuard`, `guestGuard`, `roleGuard(...roles)`. |
 | `src/app/core/voice` | Voice control for blind users. Ports `SpeechInput` / `SpeechOutput` with Web Speech API adapters; `VoiceCommandMatcher` maps a transcript to a command using phrase lists from the language file; `VoiceControlService` runs the commands and answers through the screen reader (aria-live) and speech. |
+| `src/app/core/news` | `News`: what waits for the person (unread answers from support, datasets an admin sent back). The menu shows the number and the home page the links. It asks again when a page opens, at most every 30 seconds. |
+| `src/app/core/ui` | `Confirm` asks before a step that is hard to take back; `injectFocusAfterRender` moves the keyboard focus when the pressed button disappears. |
 | `src/app/core/i18n` | Translation loader and a title strategy that translates page titles and announces every navigation. |
 | `src/app/core/training` | `TrainingApi` (ready datasets, jobs, cancel, models, publish, where to train, connected computers) and error-code mapping for the training service. |
 | `src/app/core/devices` | `DevicesApi` (settings, pairing codes, devices, published models, packages, zip download), error-code mapping, and `parseSettingsCommand`, which turns phrases like «гучність 60» or «повільніше» into a settings change. |
@@ -18,9 +20,12 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 - Skip link to `#main-content` is the first focusable element; every page has one `h1`.
 - Every navigation updates the tab title and is announced.
 - Form errors: focus moves to the first invalid field; server errors use `role="alert"`.
+- When an action removes the pressed button, the focus goes to the next similar button, the heading or the new status, never to the top of the page. A button that is off only while a request runs uses `disabledInteractive`, so it keeps the focus.
+- The answer to a button appears next to it.
 - Charts are decoration (`aria-hidden`): the same numbers are always in a table next to them.
 - Voice control: button or **Alt+V**; say «допомога» for the command list. Moving between pages, reading a page and every device setting work by voice; forms do not, and the home page says so. Phrases live in `voice.commands` of the language file, so a new language needs no code.
 - The browser recognises speech, and Chrome sends the sound to Google. The first press only says so (`voice.notice`); the second one turns the microphone on. After a failure recognition waits 1 and 2 seconds before it starts again, and the third failure in a row turns voice control off with an explanation.
+- Reading a page says only the chosen option of every list.
 - Reading aloud ends with **Escape**, the «Зупинити читання» button or a lone «стоп». Longer phrases heard meanwhile are ignored: they are most likely the site's own voice.
 - A page can understand its own phrases: it registers a handler with `VoiceControlService.setPageHandler` and removes it when it closes. The settings page (`/settings`) uses this, so every setting can be changed and saved by voice (`settingsVoice.commands`).
 - Numbers a screen reader must read digit by digit (the pairing code) get an `aria-label` with spaces between digits.

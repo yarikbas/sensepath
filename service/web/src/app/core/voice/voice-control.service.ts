@@ -183,15 +183,41 @@ export class VoiceControlService {
   /** Not announced as well when the browser can speak: the screen reader reads the page by itself. */
   private readPage(): void {
     const main = this.document.getElementById('main-content');
-    const text = (main?.innerText ?? main?.textContent ?? '')
+    const text = (main ? this.textOf(main) : '')
       .trim()
       .replace(/([^\s.,:;!?…])\s*\n\s*/g, '$1. ')
-      .replace(/\s+/g, ' ');
+      .replace(/\s+/g, ' ')
+      // The name of a list and its chosen option stand on separate lines but belong together.
+      .replace(/\. ?: /g, ': ');
     if (this.output.supported) {
       this.speak(text);
     } else {
       this.say(text);
     }
+  }
+
+  /**
+   * The text of a list is every option in it: twelve joystick lists would be read as 144 gestures.
+   * So a copy of the page is read where each list has only its chosen option. The copy has to be
+   * on the page for a moment: `innerText` needs the layout.
+   */
+  private textOf(main: HTMLElement): string {
+    const lists = main.querySelectorAll('select');
+    if (lists.length === 0) {
+      return main.innerText ?? main.textContent ?? '';
+    }
+    const copy = main.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('img').forEach((image) => image.remove());
+    copy.querySelectorAll('select').forEach((list, i) => {
+      const chosen = this.document.createElement('span');
+      chosen.textContent = `: ${lists[i].selectedOptions[0]?.text ?? ''}. `;
+      list.replaceWith(chosen);
+    });
+    copy.classList.add('cdk-visually-hidden');
+    main.after(copy);
+    const text = copy.innerText ?? copy.textContent ?? '';
+    copy.remove();
+    return text;
   }
 
   private say(text: string): void {

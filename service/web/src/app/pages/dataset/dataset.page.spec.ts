@@ -6,6 +6,8 @@ import { CatalogApi } from '../../core/catalog/catalog-api';
 import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
 import { IMAGE_POLL_MS, SITE_HOST } from './dataset.page';
+import { News } from '../../core/news/news.service';
+import { Confirm } from '../../core/ui/confirm';
 import { AuthService } from '../../core/auth/auth.service';
 
 const draft: Dataset = {
@@ -66,6 +68,9 @@ describe('DatasetPage', () => {
     givePhotoConsent: vi.fn(),
   };
 
+  const confirm = { ask: vi.fn() };
+  const news = { refresh: vi.fn() };
+
   async function setup(
     dataset: Dataset | HttpErrorResponse = draft,
     images: ImageItem[] = [photo('i1', 'чашка.jpg')],
@@ -73,6 +78,8 @@ describe('DatasetPage', () => {
     { site = 'localhost', admin = false } = {},
   ) {
     Object.values(api).forEach((f) => f.mockReset());
+    confirm.ask.mockReset().mockResolvedValue(true);
+    news.refresh.mockReset();
     if (dataset instanceof HttpErrorResponse) {
       api.getDataset.mockRejectedValue(dataset);
     } else {
@@ -87,6 +94,8 @@ describe('DatasetPage', () => {
         provideRouter([]),
         { provide: CatalogApi, useValue: api },
         { provide: IMAGE_POLL_MS, useValue: 5 },
+        { provide: Confirm, useValue: confirm },
+        { provide: News, useValue: news },
         { provide: SITE_HOST, useValue: site },
         { provide: AuthService, useValue: { hasAnyRole: () => admin } },
       ],
@@ -225,17 +234,42 @@ describe('DatasetPage', () => {
     expect(el.querySelector('.upload-status')?.textContent).toContain('Фото видалено');
   });
 
+  it('continues from the next photo after deleting one, and from the heading after the last', async () => {
+    const { fixture, el } = await setup(draft, [photo('i1', 'a.jpg'), photo('i2', 'b.jpg')]);
+    document.body.append(el);
+    api.deleteImage.mockResolvedValue(undefined);
+
+    el.querySelector<HTMLButtonElement>('button.delete-photo')!.click();
+    await settle(fixture);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Видалити фото b.jpg');
+
+    el.querySelector<HTMLButtonElement>('button.delete-photo')!.click();
+    await settle(fixture);
+    expect(document.activeElement).toBe(el.querySelector('.photos-title'));
+    el.remove();
+  });
+
+  it('changes nothing when the person says no', async () => {
+    const { fixture, el } = await setup();
+    confirm.ask.mockResolvedValue(false);
+    for (const button of ['delete-photo', 'start-labeling', 'delete']) {
+      el.querySelector<HTMLButtonElement>(`button.${button}`)!.click();
+      await settle(fixture);
+    }
+    expect(confirm.ask).toHaveBeenCalledTimes(3);
+    expect(api.deleteImage).not.toHaveBeenCalled();
+    expect(api.startLabeling).not.toHaveBeenCalled();
+    expect(api.deleteDataset).not.toHaveBeenCalled();
+  });
+
   it('asks once more before deleting the dataset, then returns to the list', async () => {
     const { fixture, el, router } = await setup();
     api.deleteDataset.mockResolvedValue(undefined);
     el.querySelector<HTMLButtonElement>('button.delete')!.click();
-    fixture.detectChanges();
-    expect(api.deleteDataset).not.toHaveBeenCalled();
-    expect(el.textContent).toContain('моделями');
-    expect(el.textContent).toContain('Цю дію не можна скасувати');
-
-    el.querySelector<HTMLButtonElement>('button.confirm-delete')!.click();
     await settle(fixture);
+    expect(confirm.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'dataset.confirmDelete', params: { name: 'Кухня' } }),
+    );
     expect(api.deleteDataset).toHaveBeenCalledWith('d1');
     expect(router.navigate).toHaveBeenCalledWith(['/datasets']);
   });
@@ -344,6 +378,7 @@ describe('DatasetPage', () => {
 
   it('sends the labels for review', async () => {
     const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
+    document.body.append(el);
     api.submitLabeling.mockResolvedValue(undefined);
 
     el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
@@ -352,6 +387,9 @@ describe('DatasetPage', () => {
     expect(api.submitLabeling).toHaveBeenCalledWith('d1');
     expect(el.textContent).toContain('На перевірці');
     expect(el.querySelector('button.submit-labeling')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('#labeling-title'));
+    expect(news.refresh).toHaveBeenCalled();
+    el.remove();
   });
 
   it('says how many photos are left when labeling is not finished', async () => {

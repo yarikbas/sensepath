@@ -8,7 +8,14 @@
 <section aria-labelledby="pair-heading">
   <h2 id="pair-heading">{{ 'devices.pairTitle' | transloco }}</h2>
   <p>{{ 'devices.pairHelp' | transloco }}</p>
-  <button mat-flat-button type="button" class="pair" [disabled]="busy()" (click)="pair()">
+  <button
+    mat-flat-button
+    type="button"
+    class="pair"
+    [disabled]="busy()"
+    disabledInteractive
+    (click)="pair()"
+  >
     {{ 'devices.pair' | transloco }}
   </button>
   <div role="status">
@@ -21,7 +28,12 @@
 </section>
 
 <section aria-labelledby="list-heading">
-  <h2 id="list-heading">{{ 'devices.listTitle' | transloco }}</h2>
+  <h2 id="list-heading" tabindex="-1">{{ 'devices.listTitle' | transloco }}</h2>
+  <p role="status" class="revoked-now">
+    @if (revoked(); as name) {
+      {{ 'devices.revokedNow' | transloco: { name } }}
+    }
+  </p>
   @if (devices(); as list) {
     @if (list.length > 0) {
       <div class="scroll">
@@ -51,6 +63,7 @@
                       type="button"
                       class="revoke"
                       [disabled]="busy()"
+                      disabledInteractive
                       [attr.aria-label]="'devices.revokeNamed' | transloco: { name: d.name }"
                       (click)="revoke(d)"
                     >

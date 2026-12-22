@@ -171,6 +171,18 @@ describe('VoiceControlService', () => {
     main.remove();
   });
 
+  it('reads only the chosen option of a list', () => {
+    const main = pageWith('');
+    main.innerHTML =
+      '<label>Гучніше\n<select><option>вгору</option><option>вниз</option></select></label>';
+    main.querySelector('select')!.value = 'вниз';
+    voice.start();
+    input.heard.next('прочитай сторінку');
+    expect(output.said.at(-1)).toBe('Гучніше: вниз.');
+    expect(document.querySelectorAll('main').length).toBe(1);
+    main.remove();
+  });
+
   it('reads a page aloud only once: the screen reader can read it by itself', () => {
     const main = pageWith('Вітаємо в SensePath');
     voice.start();
