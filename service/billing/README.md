@@ -18,7 +18,9 @@ or download packages. Without a subscription the device keeps working with its l
 - Credits (US cents earned by contributions) lower a subscription price by up to 100%. They are
   reserved when the checkout starts and returned if the payment fails. A price fully covered by
   credits is completed at once without the provider.
-- A sponsor pays for someone else by their email; the sponsor's credits are used.
+- A sponsor pays for someone else by their email; the sponsor's credits are used. One person can start
+  20 subscription checkouts an hour (`Checkout__AttemptsPerHour`), so the answer "no such user" cannot
+  be used to test a list of addresses.
 - Prices are in US cents (`USD`), the same unit as the 1-cent contributor credit.
 
 ## Payment providers (`IPaymentProvider`)

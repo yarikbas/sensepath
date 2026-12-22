@@ -7,7 +7,7 @@ namespace SensePath.Identity.Infrastructure.Users;
 
 internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, TimeProvider clock) : IUserAccounts
 {
-    public async Task<RegistrationResult> RegisterAsync(NewUser user, string initialRole, CancellationToken cancellationToken)
+    public async Task<AccountResult> RegisterAsync(NewUser user, string initialRole, CancellationToken cancellationToken)
     {
         var entity = new ApplicationUser
         {
@@ -19,27 +19,29 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
             RegisteredAt = clock.GetUtcNow(),
         };
 
-        var created = await userManager.CreateAsync(entity, user.Password);
+        var created = await userManager.CreateAsync(entity);
         if (!created.Succeeded)
         {
-            return RegistrationResult.Failure([.. created.Errors.Select(e => e.Code)]);
+            return AccountResult.Failure([.. created.Errors.Select(e => e.Code)]);
         }
 
         var role = await userManager.AddToRoleAsync(entity, initialRole);
         if (!role.Succeeded)
         {
             await userManager.DeleteAsync(entity);
-            return RegistrationResult.Failure([.. role.Errors.Select(e => e.Code)]);
+            return AccountResult.Failure([.. role.Errors.Select(e => e.Code)]);
         }
 
-        return RegistrationResult.Success(await ToAccountAsync(entity));
+        return AccountResult.Success(await ToAccountAsync(entity));
     }
 
     public async Task<UserAccount?> FindByCredentialsAsync(string email, string password, CancellationToken cancellationToken)
     {
         var user = await userManager.FindByEmailAsync(email);
-        if (user is null || await userManager.IsLockedOutAsync(user))
+        if (user?.PasswordHash is null || await userManager.IsLockedOutAsync(user))
         {
+            // The same slow work as a real check: the time of the answer must not tell which addresses exist.
+            userManager.PasswordHasher.HashPassword(new ApplicationUser(), password);
             return null;
         }
 
@@ -65,40 +67,44 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
         return user is null ? null : await ToAccountAsync(user);
     }
 
-    public async Task<string> CreateEmailConfirmationTokenAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<string> CreatePasswordTokenAsync(Guid userId, CancellationToken cancellationToken)
     {
         var user = await userManager.FindByIdAsync(userId.ToString())
             ?? throw new InvalidOperationException($"User {userId} does not exist.");
-        var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+        var token = await userManager.GeneratePasswordResetTokenAsync(user);
         return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
     }
 
-    public async Task<UserAccount?> ConfirmEmailAsync(Guid userId, string token, CancellationToken cancellationToken)
+    public async Task<AccountResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken)
     {
         var user = await userManager.FindByIdAsync(userId.ToString());
-        if (user is null)
+        if (user is null || !TryDecode(token, out var decoded))
         {
-            return null;
+            return AccountResult.Failure();
         }
 
-        if (user.EmailConfirmed)
-        {
-            // A second click on the same link: the token is no longer valid, but the person did own the address.
-            return null;
-        }
+        // ResetPasswordAsync checks the token first and saves these changes together with the new password.
+        user.EmailConfirmed = true;
+        user.LockoutEnd = null;
+        user.AccessFailedCount = 0;
+        var result = await userManager.ResetPasswordAsync(user, decoded, password);
+        return result.Succeeded
+            ? AccountResult.Success(await ToAccountAsync(user))
+            : AccountResult.Failure([.. result.Errors.Select(e => e.Code).Where(c => c.StartsWith("Password", StringComparison.Ordinal))]);
+    }
 
-        string decoded;
+    private static bool TryDecode(string token, out string decoded)
+    {
         try
         {
             decoded = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
+            return true;
         }
         catch (FormatException)
         {
-            return null;
+            decoded = string.Empty;
+            return false;
         }
-
-        var result = await userManager.ConfirmEmailAsync(user, decoded);
-        return result.Succeeded ? await ToAccountAsync(user) : null;
     }
 
     private async Task<UserAccount> ToAccountAsync(ApplicationUser user) =>

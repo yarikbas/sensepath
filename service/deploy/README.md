@@ -5,7 +5,7 @@ Runs the whole SensePath service on your computer in a local Kubernetes cluster 
 | Address | What |
 |---|---|
 | http://localhost:8080 | SensePath web app (API calls go through it to the gateway) |
-| http://localhost:8025 | Mailpit: every letter the services send (e.g. email confirmation) |
+| http://localhost:8025 | Mailpit: every letter the services send (e.g. the link that sets a password) |
 | http://localhost:3000 | Grafana: traces (Tempo), logs (Loki), metrics (Prometheus) |
 | http://localhost:8090 | Label Studio: drawing boxes on dataset photos. Sign in as `admin@sensepath.local`, password: `kubectl -n sensepath get secret labelstudio-admin -o jsonpath='{.data.password}' \| base64 -d`. A cluster made before this port was added must be re-created (`kind delete cluster --name sensepath`, then `up`). |
 
@@ -46,7 +46,7 @@ Tilt rebuilds and redeploys a service when you change its files; its dashboard (
 service/deploy/smoke-test.sh
 ```
 
-This registers a user through the web origin, reads the confirmation letter from Mailpit, confirms the email, reads the profile, and checks that gateway and identity traces reached Tempo. CI runs the same script (`.github/workflows/deploy.yml`).
+This registers a user through the web origin, reads the letter from Mailpit, sets a password through its link, reads the profile, and checks that gateway and identity traces reached Tempo. CI runs the same script (`.github/workflows/deploy.yml`).
 
 ### Stop / remove
 
@@ -60,7 +60,7 @@ kind delete cluster --name sensepath
 |---|---|---|
 | `web` | `service/web` | Angular PWA on nginx; proxies `/api` to the gateway |
 | `gateway` | `service/gateway` | The only entry to the services |
-| `identity` | `service/identity` | Accounts, tokens, email confirmation |
+| `identity` | `service/identity` | Accounts, tokens, passwords set through a letter |
 | `postgres` | `postgres:17-alpine` | One database + login per service; passwords generated on first install (`postgres-credentials` Secret) |
 | `kafka` | `apache/kafka` | Events between services (single node, KRaft) |
 | `valkey` | `valkey/valkey` | Redis-compatible cache |

@@ -11,7 +11,7 @@ identity:
     repository: sensepath-identity
     tag: dev
   env:
-    Auth__ConfirmEmailUrl: http://localhost:8080/confirm-email
+    Auth__SetPasswordUrl: http://localhost:8080/set-password
     Email__SmtpHost: mailpit
     Email__SmtpPort: "1025"
     Email__Security: None

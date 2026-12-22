@@ -19,11 +19,6 @@ internal static class Validation
             errors["displayName"] = ["InvalidDisplayName"];
         }
 
-        if (string.IsNullOrEmpty(request.Password))
-        {
-            errors["password"] = ["PasswordRequired"];
-        }
-
         if (request.PreferredLanguage is not null && !SupportedLanguages.Contains(request.PreferredLanguage))
         {
             errors["preferredLanguage"] = ["UnsupportedLanguage"];

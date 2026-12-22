@@ -62,6 +62,7 @@ describe('billing helpers', () => {
   it('maps errors and recognises an ended subscription', () => {
     const problem = (status: number, code?: string) =>
       new HttpErrorResponse({ status, error: code ? { code } : null });
+    expect(billingErrorKey(problem(429, 'x'))).toBe('billingErrors.TooManyAttempts');
     expect(billingErrorKey(problem(400, 'BeneficiaryNotFound'))).toBe(
       'billingErrors.BeneficiaryNotFound',
     );

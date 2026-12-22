@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { confirmationLink } from './mailpit';
+import { passwordLink } from './mailpit';
 
 /**
- * One new user goes through the main flows in the browser, in order: register, confirm the email
- * from the letter, create a dataset, pay for a month with the test payment page, ask support.
+ * One new user goes through the main flows in the browser, in order: register, set a password
+ * through the letter, create a dataset, pay for a month with the test payment page, ask support.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -22,17 +22,21 @@ test.describe('a new user', () => {
     storage = await page.context().storageState();
   };
 
-  test('registers and confirms the email from the letter', async ({ page }) => {
+  test('registers and sets a password through the letter', async ({ page }) => {
     await page.goto('/register');
     await page.getByLabel("Ім'я").fill('Тест E2E');
     await page.getByLabel('Електронна пошта').fill(email);
-    await page.getByLabel('Пароль', { exact: true }).fill(password);
     await page.getByRole('checkbox', { name: /не є медичним виробом/ }).check();
     await page.getByRole('button', { name: 'Зареєструватися' }).click();
     await expect(page.getByRole('status').filter({ hasText: email })).toBeVisible();
 
-    const { userId, token } = await confirmationLink(email);
-    await page.goto(`/confirm-email?userId=${userId}&token=${token}`);
+    const { userId, token } = await passwordLink(email);
+    await page.goto(`/set-password?userId=${userId}&token=${token}`);
+    await page.getByRole('textbox', { name: 'Новий пароль' }).fill('коротко');
+    await page.getByRole('button', { name: 'Зберегти й увійти' }).click();
+    await expect(page.getByText('велика латинська літера')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Новий пароль' }).fill(password);
+    await page.getByRole('button', { name: 'Зберегти й увійти' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('link', { name: 'Профіль' })).toBeVisible();
     storage = await page.context().storageState();

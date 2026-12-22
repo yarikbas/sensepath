@@ -46,6 +46,8 @@ public sealed record ChangePricesRequest(long DeviceCents, long MonthlyCents, in
 
 internal static class BillingEndpoints
 {
+    public const string CheckoutRateLimit = "checkout";
+
     public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/prices", async (BillingService billing, CancellationToken ct) => ToResponse(await billing.SettingsAsync(ct)));
@@ -63,7 +65,7 @@ internal static class BillingEndpoints
         {
             var caller = user.ToCaller();
             return ToResponse(caller, await billing.SubscribeAsync(caller, request.Months, request.UseCredits, request.BeneficiaryEmail, ct));
-        });
+        }).RequireRateLimiting(CheckoutRateLimit);
 
         api.MapPost("/device", async (ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
         {

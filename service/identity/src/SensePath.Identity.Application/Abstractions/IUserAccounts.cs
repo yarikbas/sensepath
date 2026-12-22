@@ -8,21 +8,22 @@ public sealed record UserAccount(
     IReadOnlyList<string> Roles,
     bool EmailConfirmed);
 
-public sealed record NewUser(string Email, string Password, string DisplayName, string PreferredLanguage);
+public sealed record NewUser(string Email, string DisplayName, string PreferredLanguage);
 
-public sealed record RegistrationResult(UserAccount? Account, IReadOnlyList<string> Errors)
+public sealed record AccountResult(UserAccount? Account, IReadOnlyList<string> Errors)
 {
     public bool Succeeded => Account is not null;
 
-    public static RegistrationResult Success(UserAccount account) => new(account, []);
+    public static AccountResult Success(UserAccount account) => new(account, []);
 
-    public static RegistrationResult Failure(params string[] errors) => new(null, errors);
+    public static AccountResult Failure(params string[] errors) => new(null, errors);
 }
 
 /// <summary>Port to the user store (ASP.NET Core Identity in infrastructure).</summary>
 public interface IUserAccounts
 {
-    Task<RegistrationResult> RegisterAsync(NewUser user, string initialRole, CancellationToken cancellationToken);
+    /// <summary>Creates an account without a password.</summary>
+    Task<AccountResult> RegisterAsync(NewUser user, string initialRole, CancellationToken cancellationToken);
 
     /// <summary>Returns the account when the credentials are valid and the account is not locked out.</summary>
     Task<UserAccount?> FindByCredentialsAsync(string email, string password, CancellationToken cancellationToken);
@@ -31,9 +32,12 @@ public interface IUserAccounts
 
     Task<UserAccount?> FindByEmailAsync(string email, CancellationToken cancellationToken);
 
-    /// <summary>Creates a single-use, URL-safe token that proves ownership of the email address.</summary>
-    Task<string> CreateEmailConfirmationTokenAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>Creates a single-use, URL-safe token that lets the owner of the mailbox set a password.</summary>
+    Task<string> CreatePasswordTokenAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>Marks the email as confirmed; returns the account, or null when the token is invalid or expired.</summary>
-    Task<UserAccount?> ConfirmEmailAsync(Guid userId, string token, CancellationToken cancellationToken);
+    /// <summary>
+    /// Sets the password, confirms the email and lifts a lockout: whoever holds the token has read the letter.
+    /// Fails with the codes of the broken password rules, or with no codes when the token is invalid, used or expired.
+    /// </summary>
+    Task<AccountResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken);
 }

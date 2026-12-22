@@ -6,12 +6,12 @@ public sealed class AuthOptions
 
     public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(30);
 
-    /// <summary>Web page that receives the confirmation link (the web app's /confirm-email route).</summary>
-    public Uri ConfirmEmailUrl { get; set; } = new("http://localhost:4200/confirm-email");
+    /// <summary>Web page that receives the link from a letter (the web app's /set-password route).</summary>
+    public Uri SetPasswordUrl { get; set; } = new("http://localhost:4200/set-password");
 
     /// <summary>
     /// Emails that register as admin, so a new site gets its first admin without database access
-    /// (they still have to confirm the email before signing in). Usually one address, set at deploy time.
+    /// (the password is set through a letter, so only the owner of the mailbox gets in). Usually one address, set at deploy time.
     /// </summary>
     public IList<string> AdminEmails { get; } = [];
 }

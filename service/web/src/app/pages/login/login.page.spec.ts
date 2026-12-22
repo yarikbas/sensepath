@@ -6,11 +6,11 @@ import { AuthService } from '../../core/auth/auth.service';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('LoginPage', () => {
-  const auth = { login: vi.fn(), resendConfirmation: vi.fn() };
+  const auth = { login: vi.fn(), sendLink: vi.fn() };
 
   async function setup(returnUrl?: string) {
     auth.login.mockReset();
-    auth.resendConfirmation.mockReset();
+    auth.sendLink.mockReset();
     await TestBed.configureTestingModule({
       imports: [LoginPage, translocoTesting()],
       providers: [
@@ -88,23 +88,43 @@ describe('LoginPage', () => {
     );
   });
 
-  it('explains an unconfirmed email and can resend the letter', async () => {
+  it('says so when there were too many attempts instead of blaming the password', async () => {
     const { fixture, el } = await setup();
-    auth.login.mockRejectedValue(
-      new HttpErrorResponse({ status: 403, error: { code: 'EmailNotConfirmed' } }),
-    );
-    auth.resendConfirmation.mockResolvedValue(undefined);
+    auth.login.mockRejectedValue(new HttpErrorResponse({ status: 429 }));
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('ще не підтверджено');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Забагато спроб');
+  });
 
-    el.querySelector<HTMLButtonElement>('button.resend')!.click();
+  it('sends a link to someone without a password or with a forgotten one', async () => {
+    const { fixture, el } = await setup();
+    auth.sendLink.mockResolvedValue(undefined);
+    const button = el.querySelector<HTMLButtonElement>('button.send-link')!;
+
+    button.click();
+    await fixture.whenStable();
+    expect(auth.sendLink).not.toHaveBeenCalled();
+    expect(document.activeElement?.getAttribute('formControlName')).toBe('email');
+
+    fill(el, 'email', 'olena@example.com');
+    button.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(auth.resendConfirmation).toHaveBeenCalledWith('olena@example.com');
-    expect(el.querySelector('[role="status"]')?.textContent).toContain('надіслали');
+    expect(auth.sendLink).toHaveBeenCalledWith('olena@example.com');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('olena@example.com');
+  });
+
+  it('does not pretend that a letter was sent when the service is down', async () => {
+    const { fixture, el } = await setup();
+    auth.sendLink.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    fill(el, 'email', 'olena@example.com');
+    el.querySelector<HTMLButtonElement>('button.send-link')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="status"]')).toBeNull();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('недоступний');
   });
 });

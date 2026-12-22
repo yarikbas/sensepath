@@ -72,10 +72,9 @@ describe('AuthService', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
-  it('registers without signing in: the email must be confirmed first', async () => {
+  it('registers without signing in: the password is set through the letter', async () => {
     const done = auth.register({
       email: 'a@example.com',
-      password: 'Secret123',
       displayName: 'А',
       preferredLanguage: 'uk',
     });
@@ -86,10 +85,14 @@ describe('AuthService', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
-  it('confirms the email and signs in with the returned tokens', async () => {
-    const done = auth.confirmEmail('user-1', 'token-1');
-    const req = http.expectOne('/api/identity/auth/confirm-email');
-    expect(req.request.body).toEqual({ userId: 'user-1', token: 'token-1' });
+  it('sets the password from the letter and signs in with the returned tokens', async () => {
+    const done = auth.setPassword('user-1', 'token-1', 'Secret123');
+    const req = http.expectOne('/api/identity/auth/set-password');
+    expect(req.request.body).toEqual({
+      userId: 'user-1',
+      token: 'token-1',
+      password: 'Secret123',
+    });
     req.flush(tokens(1));
     await flushProfile();
     await done;
@@ -97,9 +100,9 @@ describe('AuthService', () => {
     expect(storage.getRefreshToken()).toBe('refresh-1');
   });
 
-  it('asks the server to resend the confirmation letter', async () => {
-    const done = auth.resendConfirmation('a@example.com');
-    const req = http.expectOne('/api/identity/auth/resend-confirmation');
+  it('asks the server for a letter with a link', async () => {
+    const done = auth.sendLink('a@example.com');
+    const req = http.expectOne('/api/identity/auth/send-link');
     expect(req.request.body).toEqual({ email: 'a@example.com' });
     req.flush(null, { status: 202, statusText: 'Accepted' });
     await done;

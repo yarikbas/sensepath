@@ -27,7 +27,6 @@ describe('RegisterPage', () => {
     const fillValid = () => {
       fill('displayName', 'Олена');
       fill('email', 'olena@example.com');
-      fill('password', 'Secret123');
     };
     const accept = () => el.querySelector<HTMLInputElement>('mat-checkbox input')!.click();
     const submit = async () => {
@@ -35,7 +34,7 @@ describe('RegisterPage', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    return { fixture, el, router, fillValid, accept, submit, fill };
+    return { el, router, fillValid, accept, submit };
   }
 
   it('requires accepting the "not a medical device" disclaimer', async () => {
@@ -44,15 +43,6 @@ describe('RegisterPage', () => {
     await submit();
     expect(auth.register).not.toHaveBeenCalled();
     expect(el.textContent).toContain('не є медичним виробом');
-  });
-
-  it('rejects weak passwords before calling the server', async () => {
-    const { fillValid, fill, accept, submit } = await setup();
-    fillValid();
-    fill('password', 'short');
-    accept();
-    await submit();
-    expect(auth.register).not.toHaveBeenCalled();
   });
 
   it('registers with Ukrainian as preferred language and asks to check the mailbox', async () => {
@@ -64,7 +54,6 @@ describe('RegisterPage', () => {
     expect(auth.register).toHaveBeenCalledWith({
       displayName: 'Олена',
       email: 'olena@example.com',
-      password: 'Secret123',
       preferredLanguage: 'uk',
     });
     expect(router.navigateByUrl).not.toHaveBeenCalled();
@@ -77,12 +66,12 @@ describe('RegisterPage', () => {
     auth.register.mockRejectedValue(
       new HttpErrorResponse({
         status: 400,
-        error: { errors: { registration: ['DuplicateEmail'] } },
+        error: { errors: { registration: ['InvalidUserName'] } },
       }),
     );
     fillValid();
     accept();
     await submit();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('DuplicateEmail');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('InvalidUserName');
   });
 });

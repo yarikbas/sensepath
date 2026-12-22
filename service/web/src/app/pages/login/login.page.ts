@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -7,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
-import { focusFirstInvalid, isNetworkError, safeReturnUrl } from '../form-utils';
+import { focusFirstInvalid, safeReturnUrl, serviceErrorKey } from '../form-utils';
 
 @Component({
   selector: 'app-login-page',
@@ -34,13 +33,12 @@ export class LoginPage {
   });
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly unconfirmed = signal(false);
-  protected readonly resent = signal(false);
+  /** Address that was given for a new link. */
+  protected readonly sentTo = signal<string | null>(null);
 
   protected async submit(): Promise<void> {
     this.error.set(null);
-    this.unconfirmed.set(false);
-    this.resent.set(false);
+    this.sentTo.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       focusFirstInvalid(this.formRef().nativeElement);
@@ -54,29 +52,30 @@ export class LoginPage {
         safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
       );
     } catch (e) {
-      if (isEmailNotConfirmed(e)) {
-        this.unconfirmed.set(true);
-        this.error.set('auth.emailNotConfirmed');
-      } else {
-        this.error.set(isNetworkError(e) ? 'auth.networkError' : 'auth.invalidCredentials');
-      }
+      this.error.set(serviceErrorKey(e) ?? 'auth.invalidCredentials');
     } finally {
       this.busy.set(false);
     }
   }
 
-  protected async resend(): Promise<void> {
-    await this.auth
-      .resendConfirmation(this.form.controls.email.value.trim())
-      .catch(() => undefined);
-    this.resent.set(true);
+  /** For a new account without a password, a forgotten password and a locked account alike. */
+  protected async sendLink(): Promise<void> {
+    this.error.set(null);
+    this.sentTo.set(null);
+    const { email } = this.form.controls;
+    if (email.invalid) {
+      email.markAsTouched();
+      focusFirstInvalid(this.formRef().nativeElement);
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await this.auth.sendLink(email.value.trim());
+      this.sentTo.set(email.value.trim());
+    } catch (e) {
+      this.error.set(serviceErrorKey(e) ?? 'auth.networkError');
+    } finally {
+      this.busy.set(false);
+    }
   }
-}
-
-function isEmailNotConfirmed(e: unknown): boolean {
-  return (
-    e instanceof HttpErrorResponse &&
-    e.status === 403 &&
-    (e.error as { code?: string } | null)?.code === 'EmailNotConfirmed'
-  );
 }

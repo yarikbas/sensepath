@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
-# register through the web origin -> letter in Mailpit -> confirm -> profile -> catalog -> photo cleaned by media
+# register through the web origin -> letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
 # -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo.
 # Needs: curl, jq, kubectl.
 set -euo pipefail
@@ -28,15 +28,15 @@ retry 120 curl -sf -o /dev/null "$WEB/"
 echo "2. Register $EMAIL"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/register" \
   -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\"}")
+  -d "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\"}")
 [[ $status == 202 ]] || { echo "register returned $status" >&2; exit 1; }
 
-echo "3. Login before confirmation is refused"
+echo "3. Login before a password is set is refused"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/login" \
   -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")
-[[ $status == 403 ]] || { echo "login before confirmation returned $status" >&2; exit 1; }
+[[ $status == 401 ]] || { echo "login before a password is set returned $status" >&2; exit 1; }
 
-echo "4. Confirmation letter arrives in Mailpit"
+echo "4. Letter with the link arrives in Mailpit"
 find_letter() { curl -sf "$MAILPIT/api/v1/search?query=to:$EMAIL" | jq -e '.messages[0].ID' > /tmp/letter-id; }
 retry 60 find_letter
 body=$(curl -sf "$MAILPIT/api/v1/message/$(jq -r . /tmp/letter-id)" | jq -r .Text)
@@ -45,10 +45,10 @@ user_id=$(grep -o 'userId=[0-9a-f-]*' <<<"$body" | head -1 | cut -d= -f2)
 token=$(grep -o 'token=[A-Za-z0-9_-]*' <<<"$body" | head -1 | cut -d= -f2)
 [[ -n $user_id && -n $token ]] || { echo "no link in letter: $body" >&2; exit 1; }
 
-echo "5. Confirm email -> signed in"
-access=$(curl -sf -X POST "$WEB/api/identity/auth/confirm-email" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg u "$user_id" --arg t "$token" '{userId:$u, token:$t}')" | jq -r .accessToken)
-[[ -n $access && $access != null ]] || { echo "confirm-email failed" >&2; exit 1; }
+echo "5. Set the password -> signed in"
+access=$(curl -sf -X POST "$WEB/api/identity/auth/set-password" -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg u "$user_id" --arg t "$token" --arg p "$PASSWORD" '{userId:$u, token:$t, password:$p}')" | jq -r .accessToken)
+[[ -n $access && $access != null ]] || { echo "set-password failed" >&2; exit 1; }
 
 echo "6. Profile through the gateway"
 me=$(curl -sf "$WEB/api/identity/users/me" -H "Authorization: Bearer $access")

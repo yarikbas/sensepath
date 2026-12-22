@@ -32,13 +32,13 @@ public class OutboxTests(IdentityApiFactory factory)
     }
 
     [Fact]
-    public async Task Rejected_registration_stores_no_event()
+    public async Task Registering_a_taken_address_stores_no_event()
     {
         var email = $"outbox-dup-{Guid.NewGuid():N}@example.com";
         var client = factory.CreateClient();
         (await factory.RegisterOnlyAsync(client, email)).EnsureSuccessStatusCode();
 
-        (await factory.RegisterOnlyAsync(client, email)).IsSuccessStatusCode.ShouldBeFalse();
+        (await factory.RegisterOnlyAsync(client, email)).EnsureSuccessStatusCode();
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDb>();

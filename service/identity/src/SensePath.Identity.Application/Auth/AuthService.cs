@@ -6,8 +6,8 @@ using SensePath.Identity.Domain;
 namespace SensePath.Identity.Application.Auth;
 
 /// <summary>
-/// Registration with email confirmation, login, and refresh-token rotation with reuse detection.
-/// Tokens are issued only to accounts whose email is confirmed.
+/// Registration, passwords set through a link in a letter, login, and refresh-token rotation with reuse detection.
+/// Nobody can choose a password for an address they do not read mail at.
 /// </summary>
 public sealed partial class AuthService(
     IUserAccounts users,
@@ -15,6 +15,7 @@ public sealed partial class AuthService(
     IRefreshTokenSecrets secrets,
     IRefreshTokenRepository refreshTokens,
     IEmailSender email,
+    ILetterQuota letterQuota,
     IUnitOfWork unitOfWork,
     IIdentityEvents events,
     TimeProvider clock,
@@ -24,60 +25,69 @@ public sealed partial class AuthService(
     private readonly AuthOptions _options = options.Value;
 
     /// <summary>
-    /// Creates the account and records <c>UserRegistered</c> in one transaction, then sends the
-    /// confirmation letter. No tokens until the email is confirmed.
+    /// Creates the account and records <c>UserRegistered</c> in one transaction, then sends the letter with the
+    /// link that sets the password. An address that is already taken gets the same answer and its owner a letter.
     /// </summary>
-    public async Task<RegistrationResult> RegisterAsync(NewUser newUser, CancellationToken cancellationToken)
+    public async Task<AccountResult> RegisterAsync(NewUser newUser, CancellationToken cancellationToken)
     {
-        RegistrationResult registration;
+        AccountResult registration;
         await using (var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken))
         {
             var role = _options.AdminEmails.Contains(newUser.Email.Trim(), StringComparer.OrdinalIgnoreCase) ? Roles.Admin : Roles.User;
             registration = await users.RegisterAsync(newUser, role, cancellationToken);
-            if (!registration.Succeeded)
+            if (registration.Succeeded)
             {
-                return registration;
+                events.UserRegistered(registration.Account!);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
             }
-
-            events.UserRegistered(registration.Account!);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
         }
 
-        await SendConfirmationAsync(registration.Account!, cancellationToken);
+        if (!registration.Succeeded && await users.FindByEmailAsync(newUser.Email, cancellationToken) is { } owner)
+        {
+            registration = AccountResult.Success(owner);
+        }
+
+        if (registration.Succeeded)
+        {
+            await SendLinkAsync(registration.Account!, cancellationToken);
+        }
+
         return registration;
     }
 
     public async Task<AuthResult> LoginAsync(string email, string password, CancellationToken cancellationToken)
     {
         var account = await users.FindByCredentialsAsync(email, password, cancellationToken);
-        if (account is null)
+        return account is { EmailConfirmed: true }
+            ? await IssueNewFamilyAsync(account, cancellationToken)
+            : AuthResult.Failure(AuthError.InvalidCredentials);
+    }
+
+    /// <summary>
+    /// The page behind the link in a letter, for a new account and for a forgotten password alike.
+    /// Ends every older session and signs the person in.
+    /// </summary>
+    public async Task<AuthResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken)
+    {
+        var result = await users.SetPasswordAsync(userId, token, password, cancellationToken);
+        if (!result.Succeeded)
         {
-            return AuthResult.Failure(AuthError.InvalidCredentials);
+            return result.Errors.Count == 0
+                ? AuthResult.Failure(AuthError.InvalidLink)
+                : AuthResult.Failure(AuthError.PasswordRejected, [.. result.Errors]);
         }
 
-        // Checked only after the password, so this answer never reveals anything to a stranger.
-        return account.EmailConfirmed
-            ? await IssueNewFamilyAsync(account, cancellationToken)
-            : AuthResult.Failure(AuthError.EmailNotConfirmed);
+        await refreshTokens.RevokeAllAsync(userId, clock.GetUtcNow(), cancellationToken);
+        return await IssueNewFamilyAsync(result.Account!, cancellationToken);
     }
 
-    /// <summary>Handles the link from the letter. A confirmed account is signed in at once.</summary>
-    public async Task<AuthResult> ConfirmEmailAsync(Guid userId, string token, CancellationToken cancellationToken)
+    /// <summary>Sends a letter with a new link if the account exists. The caller always gets the same answer.</summary>
+    public async Task SendLinkAsync(string email, CancellationToken cancellationToken)
     {
-        var account = await users.ConfirmEmailAsync(userId, token, cancellationToken);
-        return account is null
-            ? AuthResult.Failure(AuthError.InvalidConfirmationToken)
-            : await IssueNewFamilyAsync(account, cancellationToken);
-    }
-
-    /// <summary>Sends a new letter if the account exists and is unconfirmed. The caller always gets the same answer.</summary>
-    public async Task ResendConfirmationAsync(string email, CancellationToken cancellationToken)
-    {
-        var account = await users.FindByEmailAsync(email, cancellationToken);
-        if (account is { EmailConfirmed: false })
+        if (await users.FindByEmailAsync(email, cancellationToken) is { } account)
         {
-            await SendConfirmationAsync(account, cancellationToken);
+            await SendLinkAsync(account, cancellationToken);
         }
     }
 
@@ -130,28 +140,24 @@ public sealed partial class AuthService(
         }
     }
 
-    private async Task SendConfirmationAsync(UserAccount account, CancellationToken cancellationToken)
+    private async Task SendLinkAsync(UserAccount account, CancellationToken cancellationToken)
     {
-        var token = await users.CreateEmailConfirmationTokenAsync(account.Id, cancellationToken);
-        var link = new UriBuilder(_options.ConfirmEmailUrl)
+        if (!letterQuota.TryTake(account.Id))
+        {
+            LogTooManyLetters(logger, account.Id);
+            return;
+        }
+
+        var token = await users.CreatePasswordTokenAsync(account.Id, cancellationToken);
+        var link = new UriBuilder(_options.SetPasswordUrl)
         {
             Query = $"userId={account.Id}&token={Uri.EscapeDataString(token)}",
         }.Uri;
-
-        try
-        {
-            await email.SendAsync(ConfirmationLetter.Create(account, link), cancellationToken);
-        }
-#pragma warning disable CA1031 // The account already exists; the person can ask for the letter again.
-        catch (Exception ex)
-#pragma warning restore CA1031
-        {
-            LogLetterFailed(logger, ex, account.Id);
-        }
+        await email.SendAsync(PasswordLetter.Create(account, link), cancellationToken);
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Could not send the confirmation letter to user {UserId}")]
-    private static partial void LogLetterFailed(ILogger logger, Exception exception, Guid userId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "User {UserId} has received too many letters; this one is not sent")]
+    private static partial void LogTooManyLetters(ILogger logger, Guid userId);
 
     private async Task<AuthResult> IssueNewFamilyAsync(UserAccount account, CancellationToken cancellationToken)
     {

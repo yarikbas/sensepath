@@ -13,3 +13,11 @@ export function focusFirstInvalid(form: HTMLElement): void {
 export function isNetworkError(error: unknown): boolean {
   return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500);
 }
+
+/** Message for failures that say nothing about what the person typed, or null. */
+export function serviceErrorKey(error: unknown): string | null {
+  if (error instanceof HttpErrorResponse && error.status === 429) {
+    return 'auth.tooManyAttempts';
+  }
+  return isNetworkError(error) ? 'auth.networkError' : null;
+}

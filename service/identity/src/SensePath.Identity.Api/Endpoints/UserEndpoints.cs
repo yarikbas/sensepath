@@ -41,13 +41,21 @@ internal static class UserEndpoints
             })
             .RequireAuthorization(Policies.AdminOrSupport);
 
-        admin.MapPut("/{id:guid}/roles", async (Guid id, SetRolesRequest request, IUserDirectory directory, CancellationToken ct) =>
-                await directory.SetRolesAsync(id, request.Roles, ct) switch
+        admin.MapPut("/{id:guid}/roles", async (Guid id, SetRolesRequest request, ClaimsPrincipal caller, IUserDirectory directory, CancellationToken ct) =>
+            {
+                // Only another admin can take the role away, so the site is never left without an admin.
+                if (caller.FindFirstValue(JwtRegisteredClaimNames.Sub) == id.ToString() && !request.Roles.Contains(Roles.Admin))
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = ["OwnAdminRole"] });
+                }
+
+                return await directory.SetRolesAsync(id, request.Roles, ct) switch
                 {
                     SetRolesOutcome.Updated => Results.NoContent(),
                     SetRolesOutcome.UserNotFound => Results.NotFound(),
                     _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = ["UnknownRole"] }),
-                })
+                };
+            })
             .RequireAuthorization(Policies.Admin);
 
         app.MapGet("/admin/stats", async (IUserDirectory directory, TimeProvider clock, CancellationToken ct) =>

@@ -25,6 +25,12 @@ internal sealed class InMemoryRefreshTokens : IRefreshTokenRepository
         return Task.CompletedTask;
     }
 
+    public Task RevokeAllAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        Items.Where(t => t.UserId == userId).ToList().ForEach(t => t.Revoke(now));
+        return Task.CompletedTask;
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task<bool> TrySaveRotationAsync(CancellationToken cancellationToken) => Task.FromResult(!LoseTheRace);
@@ -47,15 +53,8 @@ internal sealed class RecordingEmailSender : IEmailSender
 {
     public List<EmailMessage> Sent { get; } = [];
 
-    public bool Fail { get; set; }
-
     public Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
     {
-        if (Fail)
-        {
-            throw new InvalidOperationException("SMTP is down");
-        }
-
         Sent.Add(message);
         return Task.CompletedTask;
     }

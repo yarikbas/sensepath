@@ -13,9 +13,10 @@ internal sealed class RefreshTokenRepository(IdentityDb db) : IRefreshTokenRepos
         db.RefreshTokens.SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
 
     public Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.RefreshTokens
-            .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(update => update.SetProperty(t => t.RevokedAt, now), cancellationToken);
+        RevokeAsync(db.RefreshTokens.Where(t => t.FamilyId == familyId), now, cancellationToken);
+
+    public Task RevokeAllAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        RevokeAsync(db.RefreshTokens.Where(t => t.UserId == userId), now, cancellationToken);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
@@ -31,4 +32,8 @@ internal sealed class RefreshTokenRepository(IdentityDb db) : IRefreshTokenRepos
             return false;
         }
     }
+
+    private static Task<int> RevokeAsync(IQueryable<RefreshToken> tokens, DateTimeOffset now, CancellationToken cancellationToken) =>
+        tokens.Where(t => t.RevokedAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(t => t.RevokedAt, now), cancellationToken);
 }
