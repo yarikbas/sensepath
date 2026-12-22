@@ -222,6 +222,24 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task A_class_nobody_marked_on_any_photo_is_not_ready_for_review()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var spare = await s.Owner.CreateClassAsync($"spare-{Guid.NewGuid():N}"[..20], "Гаманець");
+        (await s.Owner.PutAsJsonAsync($"/datasets/{s.DatasetId}", new SaveDatasetRequest("Дім", null, [s.KeysClassId, spare.Id]), Ct)).EnsureSuccessStatusCode();
+        var project = ProjectOf(await StartAsync(s));
+        var keys = Tool.Projects[project].Classes.Single(c => c.Key != spare.Key).Key;
+        Array.ForEach(s.Images, i => Tool.Label(project, i, new LabelBox(keys, 0.1, 0.2, 0.3, 0.4)));
+
+        var response = await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling/submit", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe("ClassWithoutPhotos");
+        problem.GetProperty("classes").EnumerateArray().Select(c => c.GetString()).ShouldBe(["Гаманець"]);
+    }
+
+    [Fact]
     public async Task Submitted_labels_are_copied_and_wait_for_an_admin()
     {
         var s = await InReviewAsync();

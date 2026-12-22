@@ -22,7 +22,7 @@ internal sealed class ModelEventsHandler(PackageResults results) : IHandleEvent<
         }
 
         var model = PublishedModel.From(
-            modelId, datasetId, ownerId, message.Version, [.. message.Labels], message.OnnxKey, message.BlobKey, message.Metrics?.Map50 ?? 0, message.PublishedAt.ToDateTimeOffset(), message.Shared);
+            modelId, datasetId, ownerId, message.Version, [.. message.Labels], message.OnnxKey, message.BlobKey, message.Metrics?.Map50 ?? 0, message.PublishedAt.ToDateTimeOffset(), message.Shared, message.Starter);
         return results.ModelPublishedAsync(model, cancellationToken);
     }
 

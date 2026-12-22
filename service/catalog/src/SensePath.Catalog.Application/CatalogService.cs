@@ -8,17 +8,11 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     public Task<IReadOnlyList<ObjectClass>> ListClassesAsync(Caller caller, CancellationToken ct) =>
         store.VisibleClassesAsync(caller.UserId, ct);
 
-    public async Task<ObjectClass> CreateClassAsync(Caller caller, string key, string name, bool library, CancellationToken ct)
+    /// <summary>A class of the caller's own. Library classes come only with the photos of the ready-made dataset.</summary>
+    public async Task<ObjectClass> CreateClassAsync(Caller caller, string key, string name, CancellationToken ct)
     {
-        if (library && !caller.IsAdmin)
-        {
-            throw new ForbiddenException("Only an admin adds library classes.");
-        }
-
-        var created = library
-            ? ObjectClass.CreateLibrary(key, name, clock.GetUtcNow())
-            : ObjectClass.CreatePersonal(caller.UserId, key, name, clock.GetUtcNow());
-        if (await store.ClassKeyTakenAsync(created.Key, created.OwnerId, ct))
+        var created = ObjectClass.CreatePersonal(caller.UserId, key, name, clock.GetUtcNow());
+        if (await store.ClassKeyTakenAsync(created.Key, caller.UserId, ct))
         {
             throw new DomainException("ClassKeyTaken", $"A class with key '{key}' already exists.");
         }
@@ -52,7 +46,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     public async Task<Dataset> GetDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var dataset = await store.FindDatasetAsync(id, ct);
-        return dataset is not null && (dataset.OwnerId == caller.UserId || caller.IsAdmin)
+        return dataset is not null && (dataset.OwnerId == caller.UserId || dataset.IsStarter || caller.IsAdmin)
             ? dataset
             : throw new NotFoundException("Dataset not found.");
     }

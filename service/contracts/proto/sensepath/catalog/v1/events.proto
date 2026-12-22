@@ -38,6 +38,8 @@ message DatasetReady {
   string approved_by = 10;
   // Photos with at least one box that repeat no approved photo (the owner earns contributor credit for each).
   int32 labeled_image_count = 11;
+  // The ready-made dataset that comes with the service. It has no real owner, and its models are for everyone.
+  bool starter = 12;
 }
 
 message DatasetClass {

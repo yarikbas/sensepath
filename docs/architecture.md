@@ -70,7 +70,7 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 | Detector | `IDetectorTrainer` | YOLOX-nano/tiny (Apache-2.0), exported ONNX → `.blob` | Ultralytics YOLOv8/11 is AGPL-3.0 — unsuitable for a future commercial product without a licence. |
 | Personal items | `Embedder` port (`device/runtime`) | smoothed colour histogram now; a small CNN through ONNX Runtime later | Cosine similarity of the detected crop to the item's reference photos (threshold 0.75); one item names at most one object per frame. |
 | OCR | — (ready model) | PaddleOCR (Apache-2.0) on device | Not trained by the service. |
-| Starter classes | — | Common household objects + **UAH banknotes** (own photos) | Banknote recognition is a top need for blind users. |
+| Starter dataset | — | 13 household classes, 414 openly licensed photos with boxes, and a model trained on them; **no class without photos** | A new user has a working device package without collecting anything. UAH banknotes, a top need for blind users, come back as soon as there are photos of them. |
 | Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
 | Compute | `IComputeProvider` + connected computers (ADR-0009) | A server computer (GTX 1050 PC) or the user's own, chosen in the settings | Later: Azure GPU VM, RunPod, Kaggle. |

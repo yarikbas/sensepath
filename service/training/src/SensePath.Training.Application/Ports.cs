@@ -13,6 +13,11 @@ public interface ITrainingStore
     /// <summary>The owner's reviewed datasets, newest first.</summary>
     Task<IReadOnlyList<TrainableDataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    /// <summary>What the user may pick to train: their own datasets and, for an admin, the ready-made one; newest first.</summary>
+    Task<IReadOnlyList<TrainableDataset>> TrainableByAsync(Guid userId, bool isAdmin, CancellationToken cancellationToken);
+
+    Task<TrainableDataset?> FindStarterAsync(CancellationToken cancellationToken);
+
     Task<TrainingJob?> FindJobAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>Jobs of one owner, or of everyone when <paramref name="ownerId"/> is <c>null</c>; newest first.</summary>
@@ -117,6 +122,20 @@ public interface ITrainingFiles
     /// <summary>Deletes every model file whose key starts with <paramref name="prefix"/>; none is fine too.</summary>
     /// <exception cref="HttpRequestException">Storage does not answer; try again later.</exception>
     Task DeleteModelsAsync(string prefix, CancellationToken cancellationToken);
+}
+
+/// <summary>A model trained on the ready-made dataset before the release.</summary>
+/// <param name="Id">Follows from the file, so a new release with another model adds a new version.</param>
+/// <param name="Labels">In label order; the model fits only a dataset with exactly these classes.</param>
+public sealed record StarterModel(Guid Id, IReadOnlyList<string> Labels, int Epochs, ModelMetrics Metrics);
+
+/// <summary>Port to the model that comes with a release (files next to the service).</summary>
+public interface IStarterModelFile
+{
+    /// <summary><c>null</c> when this installation has none.</summary>
+    StarterModel? Model { get; }
+
+    Stream OpenOnnx();
 }
 
 /// <summary>Events training announces (outbox adapter in Infrastructure).</summary>

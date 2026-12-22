@@ -5,7 +5,7 @@ queues training jobs for workers, follows their progress and keeps every trained
 
 | Endpoint (through the gateway: `/api/training/...`) | What |
 |---|---|
-| `GET /datasets` | The caller's reviewed datasets (ready to train) |
+| `GET /datasets` | The caller's reviewed datasets (ready to train); an admin also gets the ready-made one |
 | `POST /jobs` `{datasetId, epochs?}` | Queue a training (default 100 epochs, 1–300). One active job per dataset (`409 AlreadyTraining`) |
 | `GET /jobs`, `GET /jobs/{id}` | Own jobs (admin: all) with status, progress, per-epoch curve, metrics, error |
 | `POST /jobs/{id}/cancel` | Stop a queued or running job |
@@ -39,6 +39,12 @@ identity ──UserDeleted (identity.user-events)──► the same for everythi
   uploads `model.onnx` (and `model.blob` for OAK) under the job's `artifact_prefix`.
 - Deletion removes files first and rows last. While storage is down the event waits. A model that arrives for a
   training that is already gone is deleted at once.
+
+- **The model everyone starts with** comes with the release (`starter/model.onnx`, `starter/model.json`). Once catalog
+  announces the ready-made dataset (`DatasetReady.starter`), `StarterModelImport` uploads it, adds a finished
+  training and publishes it for everyone. The id follows from the file: the same file is added once, a new one
+  becomes the next version. A model for other classes than the dataset has is not added.
+- An admin can train the ready-made dataset again; its models are shared from the start, publishing works as usual.
 
 ```bash
 dotnet test                                      # unit + integration (PostgreSQL in Testcontainers)

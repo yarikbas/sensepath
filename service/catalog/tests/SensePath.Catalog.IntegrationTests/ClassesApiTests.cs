@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using SensePath.Catalog.Api.Endpoints;
+using SensePath.Catalog.Domain;
+using SensePath.Catalog.Infrastructure.Persistence;
 
 namespace SensePath.Catalog.IntegrationTests;
 
@@ -30,12 +33,9 @@ public sealed class ClassesApiTests(CatalogApiFactory factory)
     [Fact]
     public async Task User_sees_library_classes_and_own_classes_but_not_others()
     {
-        var admin = factory.CreateClientFor(roles: "admin");
         var alice = factory.CreateClientFor();
         var bob = factory.CreateClientFor();
-        var libraryKey = UniqueKey("uah");
         var aliceKey = UniqueKey("keys");
-        (await admin.PostAsJsonAsync("/classes", new CreateClassRequest(libraryKey, "500 гривень", Library: true), Ct)).StatusCode.ShouldBe(HttpStatusCode.Created);
         var created = await alice.PostAsJsonAsync("/classes", new CreateClassRequest(aliceKey, "Мої ключі"), Ct);
         created.StatusCode.ShouldBe(HttpStatusCode.Created);
         var aliceClass = (await created.Content.ReadFromJsonAsync<ClassResponse>(Ct))!;
@@ -45,48 +45,58 @@ public sealed class ClassesApiTests(CatalogApiFactory factory)
         var aliceSees = (await alice.GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.Select(c => c.Key).ToList();
         var bobSees = (await bob.GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.Select(c => c.Key).ToList();
 
-        aliceSees.ShouldContain(libraryKey);
+        aliceSees.ShouldContain("keys");
         aliceSees.ShouldContain(aliceKey);
-        bobSees.ShouldContain(libraryKey);
+        bobSees.ShouldContain("keys");
         bobSees.ShouldNotContain(aliceKey);
     }
 
     [Fact]
-    public async Task Everyone_starts_with_the_starter_library_including_hryvnia_banknotes()
+    public async Task Library_has_only_classes_with_photos()
     {
-        var classes = (await factory.CreateClientFor().GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!;
-        var library = classes.Where(c => c.Library).ToDictionary(c => c.Key, c => c.Name);
+        var library = (await factory.CreateClientFor().GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.Where(c => c.Library).ToList();
 
-        foreach (var note in new[] { 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 })
-        {
-            library.ShouldContainKey($"uah-{note}");
-        }
-
-        library["uah-1"].ShouldBe("1 гривня");
-        library["uah-2"].ShouldBe("2 гривні");
-        library["uah-500"].ShouldBe("500 гривень");
-        library["keys"].ShouldBe("Ключі");
-        library.Keys.ShouldContain("wallet");
-        library.Keys.ShouldContain("glasses");
+        library.Select(c => c.Key).ShouldBe(["cup", "keys"], ignoreOrder: true, "banknotes and other classes without photos are gone");
+        library.Single(c => c.Key == "keys").Name.ShouldBe("Ключі");
     }
 
     [Fact]
-    public async Task Only_an_admin_adds_library_classes()
+    public async Task Library_class_without_photos_stays_only_with_the_people_whose_datasets_use_it()
     {
-        var response = await factory.CreateClientFor().PostAsJsonAsync("/classes", new CreateClassRequest(UniqueKey("uah"), "1000 гривень", Library: true), Ct);
+        var user = factory.CreateClientFor();
+        var key = UniqueKey("uah");
+        Guid classId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+            var old = ObjectClass.CreateLibrary(key, "500 гривень", DateTimeOffset.UtcNow);
+            db.Add(old);
+            await db.SaveChangesAsync(Ct);
+            classId = old.Id;
+        }
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Гроші", null, [classId]), Ct)).EnsureSuccessStatusCode();
+
+        (await user.GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.Select(c => c.Key).ShouldContain(key);
+        (await factory.CreateClientFor().GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.Select(c => c.Key).ShouldNotContain(key);
+    }
+
+    [Fact]
+    public async Task Nobody_adds_a_library_class_by_hand_because_it_would_have_no_photos()
+    {
+        var admin = factory.CreateClientFor(roles: "admin");
+
+        var response = await admin.PostAsJsonAsync("/classes", new { key = UniqueKey("uah"), name = "1000 гривень", library = true }, Ct);
+
+        (await response.Content.ReadFromJsonAsync<ClassResponse>(Ct))!.Library.ShouldBeFalse();
     }
 
     [Fact]
     public async Task Key_must_be_unique_among_the_classes_a_user_sees()
     {
-        var admin = factory.CreateClientFor(roles: "admin");
         var user = factory.CreateClientFor();
-        var key = UniqueKey("cup");
-        await admin.PostAsJsonAsync("/classes", new CreateClassRequest(key, "Чашка", Library: true), Ct);
 
-        var response = await user.PostAsJsonAsync("/classes", new CreateClassRequest(key, "Моя чашка"), Ct);
+        var response = await user.PostAsJsonAsync("/classes", new CreateClassRequest("cup", "Моя чашка"), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("ClassKeyTaken");

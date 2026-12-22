@@ -64,7 +64,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     private async Task<Guid> PublishModelAsync(Guid id, Guid ownerId, bool shared, params string[] labels) =>
         await PublishModelAsync(id, Guid.NewGuid(), ownerId, shared, labels);
 
-    private async Task<Guid> PublishModelAsync(Guid id, Guid datasetId, Guid ownerId, bool shared, string[] labels)
+    private async Task<Guid> PublishModelAsync(Guid id, Guid datasetId, Guid ownerId, bool shared, string[] labels, bool starter = false)
     {
         var published = new ModelPublished
         {
@@ -72,6 +72,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
             DatasetId = datasetId.ToString(),
             OwnerId = ownerId.ToString(),
             Shared = shared,
+            Starter = starter,
             Version = 3,
             OnnxKey = $"jobs/{id}/model.onnx",
             BlobKey = $"jobs/{id}/model.blob",
@@ -118,6 +119,24 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         keys.ShouldContain(k => k.KeyId == "0f1e2d3c4b5a6978" && k.Pem == Pem);
         (await factory.CreateClient().GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task New_user_builds_a_package_of_the_ready_made_model_with_the_default_settings()
+    {
+        var user = factory.CreateClientFor();
+        var starter = await PublishModelAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), shared: true, ["cup", "keys"], starter: true);
+        await PublishModelAsync("later");
+
+        var models = await ReadAsync<List<ModelResponse>>(await user.GetAsync("/models", Ct));
+        models[0].Id.ShouldBe(starter, "the ready-made model comes first, whatever was published after it");
+        models[0].Starter.ShouldBeTrue();
+        models.Skip(1).ShouldAllBe(m => !m.Starter);
+
+        var requested = await user.PostAsJsonAsync("/packages", new RequestPackage(starter), Json, Ct);
+        requested.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var package = await OutboxAsync<PackageRequested>("devices.package-requested", (await ReadAsync<PackageResponse>(requested)).Id.ToString());
+        package.ConfigVersion.ShouldBe(1);
     }
 
     [Fact]

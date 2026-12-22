@@ -20,7 +20,7 @@ internal sealed class DatasetReadyHandler(WorkerReports reports) : IHandleEvent<
         }
 
         var labels = message.Classes.Select(c => c.Key).ToList();
-        return reports.DatasetReadyAsync(datasetId, ownerId, message.Name, labels, message.ImageCount, message.AnnotationCount, message.Bucket, message.ManifestKey, message.ApprovedAt.ToDateTimeOffset(), cancellationToken);
+        return reports.DatasetReadyAsync(datasetId, ownerId, message.Name, labels, message.ImageCount, message.AnnotationCount, message.Bucket, message.ManifestKey, message.ApprovedAt.ToDateTimeOffset(), message.Starter, cancellationToken);
     }
 }
 

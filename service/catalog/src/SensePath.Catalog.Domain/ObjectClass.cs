@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 namespace SensePath.Catalog.Domain;
 
 /// <summary>
-/// Something the device can recognise, e.g. "keys" or "500 UAH". Library classes (no owner) are
-/// curated by admins and shared by everyone; personal classes belong to one user.
+/// Something the device can recognise, e.g. "keys" or "500 UAH". Library classes (no owner)
+/// come with the photos of the ready-made dataset and are shared by everyone; personal classes belong to one user.
 /// </summary>
 public sealed partial class ObjectClass
 {

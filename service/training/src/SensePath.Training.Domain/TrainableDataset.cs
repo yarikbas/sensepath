@@ -29,9 +29,12 @@ public sealed class TrainableDataset
 
     public DateTimeOffset ReadyAt { get; private set; }
 
-    public static TrainableDataset FromReady(Guid datasetId, Guid ownerId, string name, IReadOnlyList<string> labels, int images, int annotations, string bucket, string manifestKey, DateTimeOffset readyAt)
+    /// <summary>The ready-made dataset that comes with the service: admins train it, its models are for everyone.</summary>
+    public bool IsStarter { get; private set; }
+
+    public static TrainableDataset FromReady(Guid datasetId, Guid ownerId, string name, IReadOnlyList<string> labels, int images, int annotations, string bucket, string manifestKey, DateTimeOffset readyAt, bool isStarter = false)
     {
-        var dataset = new TrainableDataset { DatasetId = datasetId, OwnerId = ownerId };
+        var dataset = new TrainableDataset { DatasetId = datasetId, OwnerId = ownerId, IsStarter = isStarter };
         dataset.Update(name, labels, images, annotations, bucket, manifestKey, readyAt);
         return dataset;
     }

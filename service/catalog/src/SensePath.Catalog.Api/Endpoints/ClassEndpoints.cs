@@ -4,7 +4,7 @@ using SensePath.Catalog.Domain;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
-public sealed record CreateClassRequest(string Key, string Name, bool Library = false);
+public sealed record CreateClassRequest(string Key, string Name);
 
 public sealed record ClassResponse(Guid Id, string Key, string Name, bool Library);
 
@@ -19,7 +19,7 @@ internal static class ClassEndpoints
 
         classes.MapPost("/", async (CreateClassRequest request, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
         {
-            var created = await catalog.CreateClassAsync(user.ToCaller(), request.Key, request.Name, request.Library, ct);
+            var created = await catalog.CreateClassAsync(user.ToCaller(), request.Key, request.Name, ct);
             return Results.Created($"/classes/{created.Id}", ToResponse(created));
         });
 

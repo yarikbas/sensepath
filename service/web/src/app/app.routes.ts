@@ -46,6 +46,12 @@ export const routes: Routes = [
       import('./pages/dataset-form/dataset-form.page').then((m) => m.DatasetFormPage),
   },
   {
+    path: 'datasets/starter',
+    title: 'pages.starter',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/starter/starter.page').then((m) => m.StarterPage),
+  },
+  {
     path: 'datasets/:id/edit',
     title: 'pages.datasetEdit',
     canActivate: [authGuard],

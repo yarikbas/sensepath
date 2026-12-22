@@ -45,6 +45,9 @@ public static class DependencyInjection
             .Handle<TrainingProgress, WorkerEventsHandler>()
             .Handle<TrainingSucceeded, WorkerEventsHandler>()
             .Handle<TrainingFailed, WorkerEventsHandler>();
+        services.Configure<StarterOptions>(configuration.GetSection(StarterOptions.SectionName));
+        services.TryAddSingleton<IStarterModelFile, StarterModelFile>();
+        services.AddPeriodicJob<StarterModelImport>(TimeSpan.FromMinutes(1), (import, ct) => import.RunAsync(ct));
         services.AddPeriodicJob<QuietJobs>(TimeSpan.FromMinutes(10), (jobs, ct) => jobs.FailAsync(ct));
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();

@@ -9,6 +9,8 @@ import { translocoTesting } from '../../../testing/i18n';
 describe('PackagesPage', () => {
   const api = { models: vi.fn(), packages: vi.fn(), requestPackage: vi.fn(), packageFile: vi.fn() };
   const saveFile = vi.fn();
+  let models = [PUBLISHED];
+  beforeEach(() => (models = [PUBLISHED]));
   const waiting: DevicePackage = {
     ...PACKAGE,
     id: 'p2',
@@ -19,7 +21,7 @@ describe('PackagesPage', () => {
   };
 
   async function setup(...packageAnswers: DevicePackage[][]) {
-    api.models.mockReset().mockResolvedValue([PUBLISHED]);
+    api.models.mockReset().mockResolvedValue(models);
     api.packages.mockReset();
     for (const a of packageAnswers) {
       api.packages.mockResolvedValueOnce(a);
@@ -56,6 +58,17 @@ describe('PackagesPage', () => {
     expect(row.textContent).toContain('v3');
     expect(row.textContent).toContain('Готовий');
     expect(row.textContent).toContain('2,4 МБ');
+  });
+
+  it('presents the ready-made model as the one to start with', async () => {
+    models = [{ ...PUBLISHED, starter: true }, PUBLISHED];
+    const { fixture, el } = await setup([PACKAGE]);
+    fixture.destroy();
+
+    const items = [...el.querySelectorAll('.models li')].map((i) => i.textContent);
+    expect(items[0]).toContain('Готова модель SensePath · v3');
+    expect(items[0]).toContain('стандартними');
+    expect(items[1]).not.toContain('Готова модель');
   });
 
   it('requests a package and follows it until it is ready', async () => {

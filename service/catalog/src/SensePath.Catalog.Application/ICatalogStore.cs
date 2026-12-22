@@ -25,18 +25,23 @@ public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, I
 /// <summary>Port to the catalog's own database (EF Core adapter in Infrastructure).</summary>
 public interface ICatalogStore
 {
-    /// <summary>Library classes plus the user's own classes, ordered by name.</summary>
+    /// <summary>
+    /// Library classes the ready-made dataset has photos of, plus the user's own classes and the library classes
+    /// their datasets already use, ordered by name.
+    /// </summary>
     Task<IReadOnlyList<ObjectClass>> VisibleClassesAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Is <paramref name="key"/> already used by a library class or, for a personal class, by one of
-    /// the owner's classes? Model labels must be unique among the classes a user can pick.
+    /// Is <paramref name="key"/> already used by a class the user can pick? Model labels must be unique among those.
     /// </summary>
-    Task<bool> ClassKeyTakenAsync(string key, Guid? ownerId, CancellationToken cancellationToken);
+    Task<bool> ClassKeyTakenAsync(string key, Guid ownerId, CancellationToken cancellationToken);
 
     Task<ObjectClass?> FindClassAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ObjectClass>> FindClassesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Every library class, also those that have left the ready-made dataset.</summary>
+    Task<IReadOnlyList<ObjectClass>> LibraryClassesAsync(CancellationToken cancellationToken);
 
     Task<bool> ClassInUseAsync(Guid classId, CancellationToken cancellationToken);
 
@@ -84,6 +89,8 @@ public interface ICatalogStore
     void AddRange(IEnumerable<Leftover> leftovers);
 
     void Add(DatasetImage image);
+
+    void AddRange(IEnumerable<DatasetImage> images);
 
     void Remove(DatasetImage image);
 

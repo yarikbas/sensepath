@@ -8,7 +8,7 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
     public const int DefaultEpochs = 100;
 
     public Task<IReadOnlyList<TrainableDataset>> DatasetsAsync(Caller caller, CancellationToken ct) =>
-        store.DatasetsOfAsync(caller.UserId, ct);
+        store.TrainableByAsync(caller.UserId, caller.IsAdmin, ct);
 
     /// <summary>One active job per dataset: a second request while one runs is refused.</summary>
     public async Task<TrainingJob> RequestAsync(Caller caller, Guid datasetId, int? epochs, CancellationToken ct)

@@ -297,6 +297,9 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Shared")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("Starter")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Version")
                         .HasColumnType("integer");
 

@@ -7,16 +7,19 @@ namespace SensePath.Catalog.Infrastructure.Persistence;
 internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
 {
     public async Task<IReadOnlyList<ObjectClass>> VisibleClassesAsync(Guid userId, CancellationToken cancellationToken) =>
-        await db.Classes.Where(c => c.OwnerId == null || c.OwnerId == userId).OrderBy(c => c.Name).ToListAsync(cancellationToken);
+        await VisibleTo(userId).OrderBy(c => c.Name).ToListAsync(cancellationToken);
 
-    public Task<bool> ClassKeyTakenAsync(string key, Guid? ownerId, CancellationToken cancellationToken) =>
-        db.Classes.AnyAsync(c => c.Key == key && (c.OwnerId == null || c.OwnerId == ownerId), cancellationToken);
+    public Task<bool> ClassKeyTakenAsync(string key, Guid ownerId, CancellationToken cancellationToken) =>
+        VisibleTo(ownerId).AnyAsync(c => c.Key == key, cancellationToken);
 
     public Task<ObjectClass?> FindClassAsync(Guid id, CancellationToken cancellationToken) =>
         db.Classes.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<ObjectClass>> FindClassesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await db.Classes.Where(c => ids.Contains(c.Id)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ObjectClass>> LibraryClassesAsync(CancellationToken cancellationToken) =>
+        await db.Classes.Where(c => c.OwnerId == null).ToListAsync(cancellationToken);
 
     public Task<bool> ClassInUseAsync(Guid classId, CancellationToken cancellationToken) =>
         db.Set<DatasetClass>().AnyAsync(dc => dc.ClassId == classId, cancellationToken);
@@ -117,6 +120,8 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
 
     public void Add(DatasetImage image) => db.Set<DatasetImage>().Add(image);
 
+    public void AddRange(IEnumerable<DatasetImage> images) => db.Set<DatasetImage>().AddRange(images);
+
     public void Remove(DatasetImage image) => db.Set<DatasetImage>().Remove(image);
 
     public void Add(ObjectClass objectClass) => db.Classes.Add(objectClass);
@@ -128,6 +133,12 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public void Remove(Dataset dataset) => db.Datasets.Remove(dataset);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
+    /// <summary>A library class that has left the ready-made dataset has no photos to offer: only datasets that use it still show it.</summary>
+    private IQueryable<ObjectClass> VisibleTo(Guid userId) =>
+        db.Classes.Where(c => c.OwnerId == userId
+            || (c.OwnerId == null && db.Datasets.Any(d =>
+                (d.OwnerId == StarterLibrary.OwnerId || d.OwnerId == userId) && d.Classes.Any(used => used.ClassId == c.Id))));
 
     private static string EscapeLike(string text) =>
         text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);

@@ -6,6 +6,7 @@ using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure.Events;
 using SensePath.Catalog.Infrastructure.Labeling;
 using SensePath.Catalog.Infrastructure.Persistence;
+using SensePath.Catalog.Infrastructure.Starter;
 using SensePath.Catalog.Infrastructure.Storage;
 using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Media.V1;
@@ -25,6 +26,11 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         services.AddScoped<ImageService>();
         services.AddScoped<LabelingService>();
+        services.AddScoped<ReadyDatasets>();
+        services.AddScoped<StarterService>();
+        services.AddScoped<StarterImport>();
+        services.Configure<StarterOptions>(configuration.GetSection(StarterOptions.SectionName));
+        services.AddSingleton<IStarterContent, StarterFiles>();
         services.Configure<LabelStudioOptions>(configuration.GetSection(LabelStudioOptions.SectionName));
         services.AddHttpClient<ILabelingTool, LabelStudioTool>();
         services.AddScoped<ICatalogEvents, CatalogEvents>();
@@ -45,6 +51,7 @@ public static class DependencyInjection
         services.AddHealthChecks().AddCheck<StorageHealthCheck>("storage", tags: ["ready"]);
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
+        services.AddHostedService<StarterImporter>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
         return services;
     }

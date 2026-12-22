@@ -18,6 +18,7 @@ internal sealed class CatalogExceptionHandler(IProblemDetailsService problems) :
             NotFoundException => (StatusCodes.Status404NotFound, "NotFound"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             LabelingIncompleteException => (StatusCodes.Status409Conflict, "LabelingIncomplete"),
+            ClassWithoutPhotosException => (StatusCodes.Status409Conflict, "ClassWithoutPhotos"),
             LabelingUnavailableException => (StatusCodes.Status502BadGateway, "LabelingUnavailable"),
             _ => (0, string.Empty),
         };
@@ -37,6 +38,11 @@ internal sealed class CatalogExceptionHandler(IProblemDetailsService problems) :
         {
             context.ProblemDetails.Extensions["done"] = incomplete.Done;
             context.ProblemDetails.Extensions["total"] = incomplete.Total;
+        }
+
+        if (exception is ClassWithoutPhotosException empty)
+        {
+            context.ProblemDetails.Extensions["classes"] = empty.Names;
         }
 
         return await problems.TryWriteAsync(context);

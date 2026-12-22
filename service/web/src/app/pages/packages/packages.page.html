@@ -12,7 +12,12 @@
       <ul class="models">
         @for (m of list; track m.id) {
           <li>
-            <h3>{{ names().ofModel(m.name) }} · v{{ m.version }}</h3>
+            @if (m.starter) {
+              <h3>{{ 'packages.starter' | transloco: { version: m.version } }}</h3>
+              <p class="starter-hint">{{ 'packages.starterHint' | transloco }}</p>
+            } @else {
+              <h3>{{ names().ofModel(m.name) }} · v{{ m.version }}</h3>
+            }
             <p>
               {{
                 'packages.modelSummary'

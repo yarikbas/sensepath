@@ -52,6 +52,9 @@ public sealed class Dataset
     /// <summary>Why the admin sent the dataset back to labeling; cleared on approval.</summary>
     public string? ReviewNote { get; private set; }
 
+    /// <summary>The ready-made dataset (<see cref="StarterLibrary"/>).</summary>
+    public bool IsStarter => OwnerId == StarterLibrary.OwnerId;
+
     /// <summary>An admin sent the dataset back, and the owner has not submitted it again yet.</summary>
     public bool IsReturned => Status == DatasetStatus.Labeling && ReviewNote is not null;
 
@@ -62,6 +65,55 @@ public sealed class Dataset
         var dataset = new Dataset { Id = Guid.CreateVersion7(now), OwnerId = ownerId, Status = DatasetStatus.Draft, CreatedAt = now, Kind = kind };
         dataset.Apply(name, description, classes, now);
         return dataset;
+    }
+
+    /// <summary>The ready-made dataset; a draft until its photos are cleaned.</summary>
+    public static Dataset CreateStarter(Guid id, string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)
+    {
+        var dataset = Create(StarterLibrary.OwnerId, name, description, classes, now);
+        dataset.Id = id;
+        return dataset;
+    }
+
+    /// <summary>A new release brought other photos, boxes or classes: a draft again until everything is in place.</summary>
+    public void ReopenStarter(string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)
+    {
+        EnsureStarter();
+        Status = DatasetStatus.Draft;
+        Apply(name, description, classes, now);
+    }
+
+    /// <summary>The boxes come with the photos and were checked before the release, so nobody reviews them here.</summary>
+    public void MarkStarterReady(DateTimeOffset now)
+    {
+        EnsureStarter();
+        Move(DatasetStatus.Draft, DatasetStatus.Ready, now);
+    }
+
+    /// <summary>A person's own dataset made of the ready-made one: labelled and checked already, so it can be trained at once.</summary>
+    public static Dataset CopyStarter(Dataset starter, Guid ownerId, string name, IReadOnlyCollection<ObjectClass> classes, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(starter);
+        ArgumentNullException.ThrowIfNull(classes);
+        starter.EnsureStarter();
+        if (starter.Status != DatasetStatus.Ready)
+        {
+            throw new DomainException("StarterNotReady", "The ready-made dataset is still being prepared.");
+        }
+
+        if (classes.Count == 0)
+        {
+            throw new DomainException("NoClasses", "Choose at least one class.");
+        }
+
+        if (classes.Any(c => !starter.ClassIds.Contains(c.Id)))
+        {
+            throw new DomainException("ClassNotFound", "One of the classes is not in the ready-made dataset.");
+        }
+
+        var copy = Create(ownerId, name, starter.Description, classes, now);
+        copy.Status = DatasetStatus.Ready;
+        return copy;
     }
 
     public void Update(string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)
@@ -164,6 +216,14 @@ public sealed class Dataset
     {
         EnsurePersonal();
         Move(DatasetStatus.Ready, DatasetStatus.Draft, now);
+    }
+
+    private void EnsureStarter()
+    {
+        if (!IsStarter)
+        {
+            throw new InvalidOperationException("Only the ready-made dataset can do this.");
+        }
     }
 
     private void EnsurePersonal()

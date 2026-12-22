@@ -12,6 +12,8 @@ RUN dotnet publish catalog/src/SensePath.Catalog.Api/SensePath.Catalog.Api.cspro
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
+# The ready-made dataset, imported into the database and storage at the first start.
+COPY catalog/starter/ starter/
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 USER $APP_UID

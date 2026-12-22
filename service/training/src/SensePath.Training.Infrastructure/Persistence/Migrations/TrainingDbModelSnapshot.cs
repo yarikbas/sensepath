@@ -150,6 +150,9 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool>("IsStarter")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("JobId")
                         .HasColumnType("uuid");
 
@@ -200,6 +203,9 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("ImageCount")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("IsStarter")
+                        .HasColumnType("boolean");
 
                     b.PrimitiveCollection<string[]>("Labels")
                         .IsRequired()
@@ -303,6 +309,9 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsStarter")
+                        .HasColumnType("boolean");
 
                     b.PrimitiveCollection<string[]>("Labels")
                         .IsRequired()

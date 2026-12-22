@@ -51,6 +51,9 @@ public sealed class TrainingJob
 
     public Guid? ModelId { get; private set; }
 
+    /// <summary>Trained on the ready-made dataset, see <see cref="TrainableDataset.IsStarter"/>.</summary>
+    public bool IsStarter { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset? StartedAt { get; private set; }
@@ -90,8 +93,17 @@ public sealed class TrainingJob
             Place = place,
             WaitsForComputer = waitsForComputer,
             Status = JobStatus.Queued,
+            IsStarter = dataset.IsStarter,
             CreatedAt = now,
         };
+    }
+
+    /// <summary>A training done before the release, whose model comes with the service. The id is fixed, so it is added only once.</summary>
+    public static TrainingJob Shipped(Guid id, TrainableDataset starter, int epochs, DateTimeOffset now)
+    {
+        var job = Queue(starter, epochs, now);
+        job.Id = id;
+        return job;
     }
 
     public bool Start(string worker, DateTimeOffset now)

@@ -19,3 +19,10 @@ public sealed class LabelingIncompleteException(int done, int total) : Exception
 
     public int Total { get; } = total;
 }
+
+/// <summary>No box shows these classes: the model would list them and never find them.</summary>
+/// <param name="names">Their names, for the user.</param>
+public sealed class ClassWithoutPhotosException(IReadOnlyList<string> names) : Exception($"No photo shows: {string.Join(", ", names)}.")
+{
+    public IReadOnlyList<string> Names { get; } = names;
+}

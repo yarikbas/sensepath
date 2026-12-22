@@ -28,10 +28,13 @@ public sealed class PublishedModel
     /// <summary>The owner agreed that everyone may use the model.</summary>
     public bool Shared { get; private set; }
 
+    /// <summary>Trained on the ready-made dataset: the model a new user starts with.</summary>
+    public bool Starter { get; private set; }
+
     public bool IsVisibleTo(Guid userId) => Shared || OwnerId == userId;
 
     public static PublishedModel From(
-        Guid modelId, Guid datasetId, Guid ownerId, int version, IReadOnlyList<string> labels, string onnxKey, string? blobKey, double map50, DateTimeOffset publishedAt, bool shared) => new()
+        Guid modelId, Guid datasetId, Guid ownerId, int version, IReadOnlyList<string> labels, string onnxKey, string? blobKey, double map50, DateTimeOffset publishedAt, bool shared, bool starter = false) => new()
         {
             ModelId = modelId,
             DatasetId = datasetId,
@@ -43,6 +46,7 @@ public sealed class PublishedModel
             Map50 = map50,
             PublishedAt = publishedAt,
             Shared = shared,
+            Starter = starter,
         };
 
     /// <summary>A label list as a short name, e.g. "uah-100, uah-500 (v3)".</summary>

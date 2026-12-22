@@ -267,6 +267,9 @@
         }
         @case ('Ready') {
           <p>{{ 'labeling.ready' | transloco }}</p>
+          <a mat-flat-button class="to-training" routerLink="/training">
+            {{ 'labeling.toTraining' | transloco }}
+          </a>
         }
       }
       @if (labelingError(); as e) {

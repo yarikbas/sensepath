@@ -4,7 +4,7 @@ using SensePath.Training.Domain;
 
 namespace SensePath.Training.Api.Endpoints;
 
-public sealed record DatasetResponse(Guid Id, string Name, IReadOnlyList<string> Labels, int ImageCount, int AnnotationCount, DateTimeOffset ReadyAt);
+public sealed record DatasetResponse(Guid Id, string Name, IReadOnlyList<string> Labels, int ImageCount, int AnnotationCount, DateTimeOffset ReadyAt, bool Starter);
 
 public sealed record StartJobRequest(Guid DatasetId, int? Epochs = null);
 
@@ -42,7 +42,8 @@ public sealed record ModelResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? PublishedAt,
     bool Mine,
-    DateTimeOffset? SharedAt);
+    DateTimeOffset? SharedAt,
+    bool Starter);
 
 internal static class TrainingEndpoints
 {
@@ -52,7 +53,7 @@ internal static class TrainingEndpoints
 
         api.MapGet("/datasets", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
             (await training.DatasetsAsync(user.ToCaller(), ct))
-                .Select(d => new DatasetResponse(d.DatasetId, d.Name, d.Labels, d.ImageCount, d.AnnotationCount, d.ReadyAt))
+                .Select(d => new DatasetResponse(d.DatasetId, d.Name, d.Labels, d.ImageCount, d.AnnotationCount, d.ReadyAt, d.IsStarter))
                 .ToList());
 
         api.MapPost("/jobs", async (StartJobRequest request, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
@@ -122,5 +123,6 @@ internal static class TrainingEndpoints
         m.CreatedAt,
         m.PublishedAt,
         m.OwnerId == user.ToCaller().UserId,
-        m.SharedAt);
+        m.SharedAt,
+        m.IsStarter);
 }

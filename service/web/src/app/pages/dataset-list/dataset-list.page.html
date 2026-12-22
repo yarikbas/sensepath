@@ -1,6 +1,11 @@
 <div class="header">
   <h1>{{ 'datasets.title' | transloco }}</h1>
-  <a mat-flat-button routerLink="/datasets/new">{{ 'datasets.create' | transloco }}</a>
+  <div class="actions">
+    <a mat-stroked-button class="starter" routerLink="/datasets/starter">
+      {{ 'datasets.starter' | transloco }}
+    </a>
+    <a mat-flat-button routerLink="/datasets/new">{{ 'datasets.create' | transloco }}</a>
+  </div>
 </div>
 
 <form

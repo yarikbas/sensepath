@@ -77,13 +77,47 @@ export interface ObjectClass {
   id: string;
   key: string;
   name: string;
-  /** Shared starter library (managed by admins) rather than the person's own class. */
+  /** Shared library (the classes of the ready-made dataset) rather than the person's own class. */
   library: boolean;
 }
 
 export interface CreateClass {
   key: string;
   name: string;
+}
+
+export interface StarterClass extends DatasetClass {
+  /** Photos that show it. */
+  photos: number;
+  previewUrl: string | null;
+}
+
+/** The ready-made dataset that comes with the service. */
+export interface Starter {
+  datasetId: string;
+  name: string;
+  description: string | null;
+  /** False while its photos are still being cleaned after an installation or an update. */
+  ready: boolean;
+  photos: number;
+  classes: StarterClass[];
+}
+
+/** A photo of the ready-made dataset with whom to credit for it. */
+export interface StarterPhoto {
+  id: string;
+  thumbnailUrl: string | null;
+  classIds: string[];
+  source: string;
+  author: string | null;
+  page: string;
+  license: string;
+  licenseUrl: string;
+}
+
+export interface CopyStarter {
+  name: string;
+  classIds: string[];
 }
 
 export interface PhotoConsent {
