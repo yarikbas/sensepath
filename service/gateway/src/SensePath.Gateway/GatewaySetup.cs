@@ -53,17 +53,28 @@ internal static class GatewaySetup
         var auth = configuration.GetSection("RateLimiting:Auth");
         var permitLimit = auth.GetValue("PermitLimit", 10);
         var window = auth.GetValue("Window", TimeSpan.FromMinutes(1));
+        var general = configuration.GetSection("RateLimiting:General");
+        var generalPermitLimit = general.GetValue("PermitLimit", 600);
+        var generalWindow = general.GetValue("Window", TimeSpan.FromMinutes(1));
 
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // Nobody may take the whole service: per person, or per client IP before sign-in, so people
+            // who share one address (a classroom, a mobile network) do not share a limit.
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.User.FindFirst("sub") is { } person ? $"user:{person.Value}" : $"ip:{ClientAddress(context)}",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = generalPermitLimit, Window = generalWindow, QueueLimit = 0 }));
             // Brute-force protection for login/registration: per client IP.
             options.AddPolicy(AuthRateLimitPolicy, context =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    ClientAddress(context),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = window, QueueLimit = 0 }));
         });
     }
+
+    private static string ClientAddress(HttpContext context) => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
     public static void AddGatewayCors(this IServiceCollection services, IConfiguration configuration)
     {
@@ -76,9 +87,10 @@ internal static class GatewaySetup
     }
 
     /// <summary>
-    /// The web pod's nginx forwards browser calls to the gateway. Trust its X-Forwarded-For only when the
-    /// direct caller is inside <c>ForwardedHeaders:KnownNetworks</c> (the cluster's pod network), so rate
-    /// limits apply to the real client and outsiders cannot fake their address.
+    /// The web pod's nginx forwards browser calls to the gateway; in the cloud the ingress stands in front of
+    /// it as a second proxy. Trust X-Forwarded-For only when the direct caller is inside
+    /// <c>ForwardedHeaders:KnownNetworks</c> (the cluster's pod network), so rate limits apply to the real
+    /// client and outsiders cannot fake their address.
     /// </summary>
     public static void AddGatewayForwardedHeaders(this IServiceCollection services, IConfiguration configuration)
     {
@@ -86,6 +98,9 @@ internal static class GatewaySetup
         services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            // The number of proxies differs between the local and the cloud cluster: walk back until the
+            // first address outside the trusted networks. That one is the client.
+            options.ForwardLimit = null;
             foreach (var network in networks)
             {
                 options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));

@@ -84,6 +84,8 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 
 - Passwords hashed by ASP.NET Core Identity; JWT access tokens (short) + rotating refresh tokens; JWKS for other services.
 - Email must be confirmed before the first sign-in: a single-use link (valid 2 days) is emailed through `IEmailSender` (SMTP adapter; Mailpit locally). Later this letter moves to a `notifications` service fed by Kafka events.
+- Rate limits at the gateway: login, registration and letters are limited per client address (brute force); everything else per person, or per address before sign-in. The client address is the first one outside the cluster in `X-Forwarded-For`; the gateway passes only that address on to the services.
+- A refresh token works once; a second use ends the session. Browser tabs therefore take turns, and of simultaneous requests one wins while the others get 409 and keep the session.
 - Role-based authorization at gateway and inside each service (defence in depth).
 - Device credentials separate from user tokens; packages signed with Ed25519, device verifies before activation.
 - EXIF/GPS stripped and faces blurred on every image; consent at upload; deleting an account deletes all its photos; sharing with the community only by explicit consent.

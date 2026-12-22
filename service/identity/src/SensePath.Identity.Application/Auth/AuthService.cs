@@ -93,7 +93,7 @@ public sealed partial class AuthService(
         if (current.IsRevoked)
         {
             // A rotated or revoked token was presented again: assume theft and end the whole session family.
-            await RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
+            await refreshTokens.RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
             return AuthResult.Failure(AuthError.RefreshTokenReused);
         }
 
@@ -105,14 +105,18 @@ public sealed partial class AuthService(
         var account = await users.FindByIdAsync(current.UserId, cancellationToken);
         if (account is null)
         {
-            await RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
+            await refreshTokens.RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
             return AuthResult.Failure(AuthError.InvalidRefreshToken);
         }
 
         var secret = secrets.Generate();
         var successor = current.Rotate(secret.Hash, now, _options.RefreshTokenLifetime);
         await refreshTokens.AddAsync(successor, cancellationToken);
-        await refreshTokens.SaveChangesAsync(cancellationToken);
+        if (!await refreshTokens.TrySaveRotationAsync(cancellationToken))
+        {
+            // Two tabs used the same token at the same moment: only the first one gets a new pair.
+            return AuthResult.Failure(AuthError.RefreshInProgress);
+        }
 
         return AuthResult.Success(CreatePair(account, secret.Value, successor));
     }
@@ -122,7 +126,7 @@ public sealed partial class AuthService(
         var current = await refreshTokens.FindByHashAsync(secrets.Hash(refreshToken), cancellationToken);
         if (current is not null)
         {
-            await RevokeFamilyAsync(current.FamilyId, clock.GetUtcNow(), cancellationToken);
+            await refreshTokens.RevokeFamilyAsync(current.FamilyId, clock.GetUtcNow(), cancellationToken);
         }
     }
 
@@ -162,15 +166,5 @@ public sealed partial class AuthService(
     {
         var access = accessTokens.Issue(account);
         return new TokenPair(access.Value, access.ExpiresAt, refreshValue, refresh.ExpiresAt);
-    }
-
-    private async Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        foreach (var token in await refreshTokens.GetFamilyAsync(familyId, cancellationToken))
-        {
-            token.Revoke(now);
-        }
-
-        await refreshTokens.SaveChangesAsync(cancellationToken);
     }
 }

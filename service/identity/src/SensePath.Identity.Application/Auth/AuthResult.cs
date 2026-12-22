@@ -12,6 +12,7 @@ public enum AuthError
     InvalidCredentials,
     InvalidRefreshToken,
     RefreshTokenReused,
+    RefreshInProgress,
     RegistrationFailed,
     EmailNotConfirmed,
     InvalidConfirmationToken,

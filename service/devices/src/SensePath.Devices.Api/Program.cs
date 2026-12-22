@@ -14,7 +14,8 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.AddDevicesInfrastructure(builder.Configuration);
 builder.Services.AddScoped<DeviceAuthFilter>();
 builder.Services.AddIdentityJwt(builder.Configuration);
-// A 6-digit code has a million values: limit guesses per client address.
+// A 6-digit code has a million values: limit guesses per client address. Only the gateway can reach this
+// service, and it reports the client in X-Forwarded-For (ForwardedHeaders_Enabled in appsettings.json).
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
