@@ -74,7 +74,7 @@
 @if (deliveries().length > 0) {
   <section aria-labelledby="log-heading">
     <h2 id="log-heading">{{ 'devices.logTitle' | transloco }}</h2>
-    <div class="scroll">
+    <div class="scroll" tabindex="0" role="group" aria-labelledby="log-heading">
       <table class="deliveries">
         <thead>
           <tr>
