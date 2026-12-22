@@ -28,7 +28,7 @@ export interface Subscribe {
   beneficiaryEmail: string | null;
 }
 
-export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
+export type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'refunded';
 
 export interface Payment {
   id: string;

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
+using SensePath.Billing.Application;
 using SensePath.Billing.Domain;
 using SensePath.Billing.Infrastructure.Payments;
 
@@ -18,9 +19,10 @@ public sealed class LiqPayProviderTests
 
     private static readonly Payment Payment = Payment.Subscription(Guid.NewGuid(), Guid.NewGuid(), 2, BillingSettings.Default, 0, DateTimeOffset.UtcNow);
 
-    private static Dictionary<string, string> Callback(string status)
+    private static Dictionary<string, string> Callback(string status, JsonNode? amount = null, string? currency = null)
     {
-        var data = Convert.ToBase64String(Encoding.UTF8.GetBytes(new JsonObject { ["order_id"] = Payment.Id.ToString(), ["status"] = status }.ToJsonString()));
+        var body = new JsonObject { ["order_id"] = Payment.Id.ToString(), ["status"] = status, ["amount"] = amount, ["currency"] = currency };
+        var data = Convert.ToBase64String(Encoding.UTF8.GetBytes(body.ToJsonString()));
         return new() { ["data"] = data, ["signature"] = Provider.Sign(data) };
     }
 
@@ -40,15 +42,25 @@ public sealed class LiqPayProviderTests
     }
 
     [Theory]
-    [InlineData("success", true)]
-    [InlineData("sandbox", true)]
-    [InlineData("failure", false)]
-    [InlineData("processing", null)]
-    public void A_signed_callback_is_read(string status, bool? succeeded)
+    [InlineData("success", PaymentResult.Succeeded)]
+    [InlineData("sandbox", PaymentResult.Succeeded)]
+    [InlineData("failure", PaymentResult.Failed)]
+    [InlineData("reversed", PaymentResult.Refunded)]
+    [InlineData("processing", PaymentResult.Processing)]
+    public void A_signed_callback_is_read(string status, PaymentResult result)
     {
         var notice = Provider.Read(Callback(status)).ShouldNotBeNull();
         notice.PaymentId.ShouldBe(Payment.Id);
-        notice.Succeeded.ShouldBe(succeeded);
+        notice.Result.ShouldBe(result);
+    }
+
+    [Fact]
+    public void A_callback_tells_how_much_was_paid()
+    {
+        Provider.Read(Callback("success", 10.0, "USD"))!.Charged.ShouldBe(new Charge(1000, "USD"));
+        Provider.Read(Callback("success", 9.99, "UAH"))!.Charged.ShouldBe(new Charge(999, "UAH"));
+        Provider.Read(Callback("success", "10.00", "USD"))!.Charged.ShouldBe(new Charge(1000, "USD"));
+        Provider.Read(Callback("success"))!.Charged.ShouldBe(new Charge(0, string.Empty), "a success without an amount never matches a payment");
     }
 
     [Fact]

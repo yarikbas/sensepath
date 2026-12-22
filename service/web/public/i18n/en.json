@@ -594,10 +594,11 @@
     "paymentStatus": {
       "pending": "Pending",
       "succeeded": "Paid",
-      "failed": "Failed"
+      "failed": "Failed",
+      "refunded": "Refunded"
     },
     "noPayments": "No payments yet.",
-    "noContributions": "No discount yet. Label photos in your datasets: each photo gives 1 cent after review.",
+    "noContributions": "No discount yet. Label photos in your datasets: each new photo gives 1 cent after review. Repeats do not count.",
     "contribution": {
       "labeledPhotos": "Labelled photos: {{count}}",
       "verifiedBoxes": "Verified boxes: {{count}}"
@@ -701,6 +702,7 @@
         "onTrial": "On trial",
         "devicesSold": "Devices sold",
         "revenueCents": "Revenue",
+        "refundedCents": "Refunded",
         "creditsEarnedCents": "Discounts earned"
       },
       "support": {

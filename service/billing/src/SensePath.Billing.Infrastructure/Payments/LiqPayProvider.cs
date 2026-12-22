@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -18,8 +17,10 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
 {
     public const string CheckoutUrl = "https://www.liqpay.ua/api/3/checkout";
 
+    private const string Refunded = "reversed";
+
     private static readonly HashSet<string> Succeeded = new(StringComparer.Ordinal) { "success", "sandbox" };
-    private static readonly HashSet<string> FailedStatuses = new(StringComparer.Ordinal) { "failure", "error", "reversed" };
+    private static readonly HashSet<string> FailedStatuses = new(StringComparer.Ordinal) { "failure", "error" };
 
     public string Name => "LiqPay";
 
@@ -33,7 +34,7 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
             ["version"] = 3,
             ["public_key"] = Options.LiqPayPublicKey ?? throw new InvalidOperationException("Payments:LiqPayPublicKey is required."),
             ["action"] = "pay",
-            ["amount"] = (payment.AmountCents / 100m).ToString("0.00", CultureInfo.InvariantCulture),
+            ["amount"] = Money.Write(payment.AmountCents),
             ["currency"] = payment.Currency,
             ["description"] = description,
             ["order_id"] = payment.Id.ToString(),
@@ -79,8 +80,15 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
         }
 
         var status = body?["status"]?.GetValue<string>() ?? string.Empty;
-        bool? result = Succeeded.Contains(status) ? true : FailedStatuses.Contains(status) ? false : null;
-        return new PaymentNotice(id, result, result == false ? body?["err_description"]?.GetValue<string>() ?? status : null);
+        var result = Succeeded.Contains(status) ? PaymentResult.Succeeded
+            : FailedStatuses.Contains(status) ? PaymentResult.Failed
+            : status == Refunded ? PaymentResult.Refunded
+            : PaymentResult.Processing;
+        return new PaymentNotice(
+            id,
+            result,
+            result == PaymentResult.Failed ? body?["err_description"]?.GetValue<string>() ?? status : null,
+            Money.Read(body?["amount"]?.ToString(), body?["currency"]?.ToString()));
     }
 
     internal string Sign(string data)

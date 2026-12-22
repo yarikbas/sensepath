@@ -49,6 +49,9 @@ public interface ICatalogStore
     /// <summary>All photos of a dataset (any status), oldest first.</summary>
     Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    /// <summary>Hashes of the photos in every approved training dataset except this one, whoever owns it.</summary>
+    Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken);
+
     /// <summary>Datasets of every owner waiting for an admin, oldest change first.</summary>
     Task<IReadOnlyList<Dataset>> DatasetsInReviewAsync(CancellationToken cancellationToken);
 

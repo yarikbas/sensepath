@@ -21,8 +21,10 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     private sealed record Setup(HttpClient Owner, Guid DatasetId, Guid KeysClassId, Guid[] Images);
 
     /// <summary>A user's dataset with a personal class "keys" and two cleaned photos.</summary>
-    private async Task<Setup> DatasetWithPhotosAsync(int photos = 2, bool oneStillProcessing = false)
+    private async Task<Setup> DatasetWithPhotosAsync(int photos = 2, bool oneStillProcessing = false, ulong[]? hashes = null)
     {
+        // Photos of different tests must not look alike: only new photos earn a discount.
+        hashes ??= [.. Enumerable.Range(0, photos).Select(_ => (ulong)Random.Shared.NextInt64())];
         var owner = factory.CreateClientFor();
         var key = $"keys-{Guid.NewGuid():N}"[..20];
         var cls = (await (await owner.PostAsJsonAsync("/classes", new CreateClassRequest(key, "Ключі"), Ct)).Content.ReadFromJsonAsync<ClassResponse>(Ct))!;
@@ -38,7 +40,7 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
             image.MarkUploaded(100, DateTimeOffset.UtcNow);
             if (i < photos)
             {
-                image.MarkProcessed(new ProcessedPhoto($"{image.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{image.ObjectKey}.thumb", (ulong)i * 0xFFFF, 0), DateTimeOffset.UtcNow);
+                image.MarkProcessed(new ProcessedPhoto($"{image.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{image.ObjectKey}.thumb", hashes[i], 0), DateTimeOffset.UtcNow);
                 ids.Add(image.Id);
             }
 
@@ -57,6 +59,30 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     }
 
     private static string ProjectOf(LabelingResponse labeling) => labeling.Url.Segments[2].TrimEnd('/');
+
+    private async Task<DatasetReady> ApproveAsync(Setup s, Guid adminId)
+    {
+        (await factory.CreateClientFor(adminId, "admin").PostAsync($"/datasets/{s.DatasetId}/review/approve", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+        var row = await db.Set<OutboxMessage>().SingleAsync(m => m.Topic == "catalog.dataset-events" && m.Key == s.DatasetId.ToString(), Ct);
+        return EventEnvelope.Parser.ParseFrom(row.Payload).Payload.Unpack<DatasetReady>();
+    }
+
+    /// <summary>A dataset with every photo labelled, waiting for an admin.</summary>
+    private async Task<Setup> LabelledAsync(params ulong[] hashes)
+    {
+        var s = await DatasetWithPhotosAsync(hashes.Length, hashes: hashes);
+        var project = ProjectOf(await StartAsync(s));
+        var key = Tool.Projects[project].Classes.Single().Key;
+        foreach (var image in s.Images)
+        {
+            Tool.Label(project, image, new LabelBox(key, 0.1, 0.2, 0.3, 0.4));
+        }
+
+        (await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling/submit", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return s;
+    }
 
     private async Task<Setup> InReviewAsync()
     {
@@ -201,6 +227,20 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         ready.Classes.ShouldHaveSingleItem().ClassId.ShouldBe(s.KeysClassId.ToString());
         ready.Bucket.ShouldBe("catalog-images");
         ready.ManifestKey.ShouldBe($"exports/{s.DatasetId}/manifest.json");
+    }
+
+    [Fact]
+    public async Task Only_photos_not_seen_before_count_for_the_discount()
+    {
+        const ulong nearlySame = 0b111;
+        var (first, second, third) = ((ulong)Random.Shared.NextInt64(), (ulong)Random.Shared.NextInt64(), (ulong)Random.Shared.NextInt64());
+
+        var original = await ApproveAsync(await LabelledAsync(first, first ^ nearlySame, second), Guid.NewGuid());
+        original.LabeledImageCount.ShouldBe(2, "the second photo repeats the first");
+        original.ImageCount.ShouldBe(3, "a repeated photo still goes to the training");
+
+        var again = await ApproveAsync(await LabelledAsync(first, second ^ nearlySame, third), Guid.NewGuid());
+        again.LabeledImageCount.ShouldBe(1, "two photos were already in an approved dataset");
     }
 
     [Fact]

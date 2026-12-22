@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Net.Client;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Billing.Api.Endpoints;
 using SensePath.Billing.Infrastructure.Persistence;
@@ -50,11 +51,31 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
     }
 
-    private async Task<HttpResponseMessage> CallbackAsync(Guid paymentId, string status) =>
-        await factory.CreateClient().PostAsync(
-            "/payments/callback",
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["order_id"] = paymentId.ToString(), ["status"] = status }),
-            Ct);
+    private async Task<HttpResponseMessage> CallbackAsync(Guid paymentId, string status, string? amount = null, string? currency = null)
+    {
+        var form = new Dictionary<string, string> { ["order_id"] = paymentId.ToString(), ["status"] = status };
+        if (amount is not null)
+        {
+            form["amount"] = amount;
+            form["currency"] = currency ?? "USD";
+        }
+
+        return await factory.CreateClient().PostAsync("/payments/callback", new FormUrlEncodedContent(form), Ct);
+    }
+
+    private static Task<HttpResponseMessage> SubscribeAsync(HttpClient client, bool useCredits, string? beneficiary = null) =>
+        client.PostAsJsonAsync("/subscription", new SubscribeRequest(1, useCredits, beneficiary), Ct);
+
+    private static async Task<AccountResponse> AccountAsync(HttpClient client) =>
+        await ReadAsync<AccountResponse>(await client.GetAsync("/account", Ct));
+
+    /// <summary>A user with a discount of <paramref name="cents"/>, earned by labelled photos.</summary>
+    private async Task<HttpClient> ContributorAsync(int cents)
+    {
+        var userId = Guid.NewGuid();
+        await DatasetApprovedAsync(Guid.NewGuid(), userId, cents, Guid.NewGuid(), boxes: 1);
+        return factory.CreateClientFor(userId);
+    }
 
     private EntitlementsService.EntitlementsServiceClient Grpc() =>
         new(GrpcChannel.ForAddress(factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() }));
@@ -108,6 +129,127 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         var account = await ReadAsync<AccountResponse>(await me.GetAsync("/account", Ct));
         account.OwnsDevice.ShouldBeFalse();
         (await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct))).Single().Status.ShouldBe("failed");
+    }
+
+    [Fact]
+    public async Task One_discount_pays_once_however_many_requests_come_together()
+    {
+        var beneficiaries = Enumerable.Range(0, 8).Select(_ => Guid.NewGuid()).ToList();
+        foreach (var id in beneficiaries)
+        {
+            await RegisteredAsync(id, $"friend-{id:N}@example.com");
+        }
+
+        var me = await ContributorAsync(500);
+        var answers = await Task.WhenAll(beneficiaries.Select(id => SubscribeAsync(me, useCredits: true, $"friend-{id:N}@example.com")));
+
+        answers.ShouldAllBe(a => a.IsSuccessStatusCode);
+        var payments = await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct));
+        payments.Count(p => p.Status == "succeeded").ShouldBe(1);
+        payments.Sum(p => p.CreditCents).ShouldBe(500);
+        (await AccountAsync(me)).CreditCents.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Notices_that_come_together_each_count_once()
+    {
+        var userId = Guid.NewGuid();
+        await RegisteredAsync(userId, $"many-{userId:N}@example.com");
+        var ids = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            ids.Add((await ReadAsync<CheckoutResponse>(await SubscribeAsync(factory.CreateClientFor(), false, $"many-{userId:N}@example.com"))).Payment.Id);
+        }
+
+        // Each notice twice, as providers do.
+        var answers = await Task.WhenAll(ids.Concat(ids).Select(id => CallbackAsync(id, "success")));
+
+        answers.ShouldAllBe(a => a.StatusCode == HttpStatusCode.OK);
+        var account = await AccountAsync(factory.CreateClientFor(userId));
+        account.PaidUntil.ShouldNotBeNull().ShouldBe(account.TrialEndsAt.AddMonths(4), TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task People_who_pay_for_each_other_at_once_do_not_block_each_other()
+    {
+        var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
+        await RegisteredAsync(a, $"a-{a:N}@example.com");
+        await RegisteredAsync(b, $"b-{b:N}@example.com");
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => i % 2 == 0
+            ? SubscribeAsync(factory.CreateClientFor(a), false, $"b-{b:N}@example.com")
+            : SubscribeAsync(factory.CreateClientFor(b), false, $"a-{a:N}@example.com")));
+
+        answers.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task The_discount_of_an_abandoned_checkout_comes_back_after_a_day()
+    {
+        var me = await ContributorAsync(300);
+        var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, useCredits: true));
+        (await AccountAsync(me)).CreditCents.ShouldBe(0, "the bank page may still be open");
+
+        await MakeOlderAsync(checkout.Payment.Id, TimeSpan.FromHours(25));
+
+        (await AccountAsync(me)).CreditCents.ShouldBe(300);
+        (await AccountAsync(me)).CreditCents.ShouldBe(300, "it comes back once");
+        (await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct))).Single().Status.ShouldBe("failed");
+    }
+
+    [Fact]
+    public async Task A_late_success_is_honoured_and_uses_the_returned_discount_again()
+    {
+        var me = await ContributorAsync(300);
+        var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, useCredits: true));
+
+        (await CallbackAsync(checkout.Payment.Id, "failure")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AccountAsync(me)).CreditCents.ShouldBe(300);
+        (await CallbackAsync(checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var account = await AccountAsync(me);
+        account.PaidUntil.ShouldNotBeNull();
+        account.CreditCents.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("0.01", "USD")]
+    [InlineData("5.00", "UAH")]
+    [InlineData("five", "USD")]
+    public async Task A_payment_of_another_amount_or_currency_does_not_count(string amount, string currency)
+    {
+        var me = factory.CreateClientFor();
+        var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, useCredits: false));
+
+        await CallbackAsync(checkout.Payment.Id, "success", amount, currency);
+        (await AccountAsync(me)).PaidUntil.ShouldBeNull();
+
+        await CallbackAsync(checkout.Payment.Id, "success", "5.00", "USD");
+        (await AccountAsync(me)).PaidUntil.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_refund_is_shown_to_the_payer_and_to_the_admin()
+    {
+        var admin = factory.CreateClientFor(null, "admin");
+        async Task<long> RefundedAsync() => (await ReadAsync<StatsResponse>(await admin.GetAsync("/admin/stats", Ct))).Counters["refundedCents"];
+        var before = await RefundedAsync();
+        var me = factory.CreateClientFor();
+        var checkout = await ReadAsync<CheckoutResponse>(await me.PostAsync("/device", null, Ct));
+        await CallbackAsync(checkout.Payment.Id, "success");
+
+        (await CallbackAsync(checkout.Payment.Id, "reversed")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct))).Single().Status.ShouldBe("refunded");
+        (await RefundedAsync()).ShouldBe(before + 15_000);
+    }
+
+    private async Task MakeOlderAsync(Guid paymentId, TimeSpan age)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BillingDb>();
+        var createdAt = DateTimeOffset.UtcNow - age;
+        await db.Payments.Where(p => p.Id == paymentId).ExecuteUpdateAsync(p => p.SetProperty(x => x.CreatedAt, createdAt), Ct);
     }
 
     [Fact]
@@ -202,6 +344,16 @@ public sealed class BillingApiTests(BillingApiFactory factory)
             "billing",
             TimeProvider.System);
         (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
+    }
+
+    [Fact]
+    public async Task Nobody_earns_a_discount_by_approving_their_own_dataset()
+    {
+        var adminId = Guid.NewGuid();
+
+        await DatasetApprovedAsync(Guid.NewGuid(), adminId, labeledPhotos: 120, adminId, boxes: 300);
+
+        (await AccountAsync(factory.CreateClientFor(adminId, "admin"))).CreditCents.ShouldBe(0);
     }
 
     [Fact]

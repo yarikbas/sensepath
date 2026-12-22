@@ -100,6 +100,34 @@ public sealed class PaymentTests
         payment.Status.ShouldBe(PaymentStatus.Succeeded);
         payment.CompletedAt.ShouldBe(T0.AddMinutes(1));
     }
+
+    [Fact]
+    public void A_second_card_can_pay_after_the_first_was_declined()
+    {
+        var payment = Payment.Device(Guid.NewGuid(), Prices, T0);
+
+        payment.Fail("declined", T0.AddMinutes(1)).ShouldBeTrue();
+        payment.Succeed(T0.AddMinutes(2)).ShouldBeTrue();
+
+        payment.Status.ShouldBe(PaymentStatus.Succeeded);
+        payment.FailureReason.ShouldBeNull();
+        payment.CompletedAt.ShouldBe(T0.AddMinutes(2));
+    }
+
+    [Fact]
+    public void Only_a_paid_payment_is_refunded_and_a_late_success_does_not_undo_it()
+    {
+        var payment = Payment.Device(Guid.NewGuid(), Prices, T0);
+
+        payment.Refund(T0).ShouldBeFalse();
+        payment.Succeed(T0.AddMinutes(1)).ShouldBeTrue();
+        payment.Refund(T0.AddDays(1)).ShouldBeTrue();
+        payment.Refund(T0.AddDays(2)).ShouldBeFalse();
+        payment.Succeed(T0.AddDays(2)).ShouldBeFalse();
+
+        payment.Status.ShouldBe(PaymentStatus.Refunded);
+        payment.CompletedAt.ShouldBe(T0.AddDays(1));
+    }
 }
 
 public sealed class SettingsTests

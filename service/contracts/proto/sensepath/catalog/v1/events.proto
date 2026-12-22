@@ -36,7 +36,7 @@ message DatasetReady {
   string bucket = 9;
   // The admin who verified the labels (earns contributor credit per verified box).
   string approved_by = 10;
-  // Photos with at least one box (the owner earns contributor credit per labelled photo).
+  // Photos with at least one box that repeat no approved photo (the owner earns contributor credit for each).
   int32 labeled_image_count = 11;
 }
 

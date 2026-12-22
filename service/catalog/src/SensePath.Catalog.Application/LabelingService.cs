@@ -120,8 +120,9 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         var manifestKey = DatasetManifest.KeyFor(datasetId);
         var manifest = DatasetManifest.Build(dataset, classes, images, annotations);
         await blobs.PutAsync(manifestKey, manifest.ToJson(), "application/json", ct);
-        var labeled = annotations.Select(a => a.ImageId).Distinct().Count();
-        events.DatasetReady(dataset, classes, images.Count, labeled, annotations.Count, manifestKey, caller.UserId, now);
+        var labeled = annotations.Select(a => a.ImageId).ToHashSet();
+        var newPhotos = CountNew(images.Where(i => labeled.Contains(i.Id)), await store.ApprovedPhotoHashesAsync(datasetId, ct));
+        events.DatasetReady(dataset, classes, images.Count, newPhotos, annotations.Count, manifestKey, caller.UserId, now);
         await store.SaveChangesAsync(ct);
         return dataset;
     }
@@ -133,6 +134,29 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         dataset.Reject(note, clock.GetUtcNow());
         await store.SaveChangesAsync(ct);
         return dataset;
+    }
+
+    /// <summary>Photos that look like none before them, here or in an approved dataset: the same photo earns a discount once.</summary>
+    private static int CountNew(IEnumerable<DatasetImage> images, IReadOnlyList<ulong> approved)
+    {
+        var seen = approved.ToList();
+        var count = 0;
+        foreach (var image in images)
+        {
+            if (image.PerceptualHash is { } hash)
+            {
+                if (seen.Exists(s => DatasetImage.LooksAlike(s, hash)))
+                {
+                    continue;
+                }
+
+                seen.Add(hash);
+            }
+
+            count++;
+        }
+
+        return count;
     }
 
     private static void RequireAdmin(Caller caller)
