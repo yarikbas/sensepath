@@ -5,9 +5,8 @@ use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
-use image::codecs::webp::WebPEncoder;
 use image::imageops::{self, FilterType};
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbImage};
+use image::{ColorType, DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbImage};
 
 /// What `media` accepts. The defaults suit phone photos.
 #[derive(Debug, Clone, Copy)]
@@ -16,6 +15,9 @@ pub struct Limits {
     pub min_side: u32,
     /// Bigger pictures are refused before decoding (a 15 MB file can unpack to gigabytes).
     pub max_pixels: u64,
+    /// Memory that decoding may take, in bytes. Pixels alone say too little: a 1 MB progressive JPEG
+    /// with four colours needs 11 bytes for each. The container is allowed 512 MB in all.
+    pub max_memory: u64,
 }
 
 impl Default for Limits {
@@ -23,6 +25,7 @@ impl Default for Limits {
         Self {
             min_side: 32,
             max_pixels: 50_000_000,
+            max_memory: 350_000_000,
         }
     }
 }
@@ -79,7 +82,19 @@ impl Photo {
         let mut decoder = reader.into_decoder().map_err(|_| Rejection::Unreadable)?;
 
         let (width, height) = decoder.dimensions();
-        if u64::from(width) * u64::from(height) > limits.max_pixels {
+        let pixels = u64::from(width) * u64::from(height);
+        let kept_scans = match format {
+            // A header we cannot follow counts as the worst case: four colours in full detail.
+            ImageFormat::Jpeg => jpeg_scan_memory(bytes, pixels).unwrap_or(8 * pixels),
+            _ => 0,
+        };
+        let rgb_copy = if decoder.color_type() == ColorType::Rgb8 {
+            0
+        } else {
+            3 * pixels
+        };
+        let memory = decoder.total_bytes() + kept_scans.max(rgb_copy);
+        if pixels > limits.max_pixels || memory > limits.max_memory {
             return Err(Rejection::TooLarge);
         }
         if width.min(height) < limits.min_side {
@@ -92,7 +107,11 @@ impl Photo {
         // Transparency is dropped: training pictures are plain RGB.
         Ok(Self {
             image: image.into_rgb8(),
-            format,
+            // We could write WebP only losslessly: up to thirty times the size, and most of the memory.
+            format: match format {
+                ImageFormat::Png => ImageFormat::Png,
+                _ => ImageFormat::Jpeg,
+            },
         })
     }
 
@@ -112,14 +131,11 @@ impl Photo {
         self.format.to_mime_type()
     }
 
-    /// The cleaned file in the original format. The encoders write pixels only: no EXIF, no GPS.
+    /// The cleaned file: PNG stays PNG, everything else is JPEG. The encoders write pixels only: no EXIF, no GPS.
     pub fn encode(&self) -> image::ImageResult<Vec<u8>> {
         let mut out = Vec::new();
         match self.format {
             ImageFormat::Png => self.image.write_with_encoder(PngEncoder::new(&mut out))?,
-            ImageFormat::WebP => self
-                .image
-                .write_with_encoder(WebPEncoder::new_lossless(&mut out))?,
             _ => self
                 .image
                 .write_with_encoder(JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY))?,
@@ -145,7 +161,7 @@ impl Photo {
     /// 64-bit difference hash ("dHash"): shrink to 9x8 grey pixels and record, for each pair of
     /// neighbours, whether brightness rises. Survives resizing and re-compression.
     pub fn perceptual_hash(&self) -> u64 {
-        let grey = DynamicImage::ImageRgb8(self.image.clone()).into_luma8();
+        let grey = imageops::grayscale(&self.image);
         let small = imageops::resize(&grey, 9, 8, FilterType::Triangle);
         let mut hash = 0u64;
         for y in 0..8 {
@@ -225,6 +241,52 @@ impl Photo {
                 self.image.put_pixel(x, y, avg);
             }
         }
+    }
+}
+
+/// Memory the JPEG decoder needs besides the picture itself. When the picture comes in several scans
+/// (progressive, or one colour after another), it keeps two bytes for every sample until the last one.
+/// `None`: the header is not laid out as expected.
+fn jpeg_scan_memory(file: &[u8], pixels: u64) -> Option<u64> {
+    let mut rest = file.get(2..)?;
+    let mut frame = None;
+    loop {
+        let (marker, length) = match *rest {
+            [0xFF, 0xFF, ..] => {
+                rest = &rest[1..]; // fill byte
+                continue;
+            }
+            [0xFF, marker, high, low, ..] if marker != 0 => {
+                (marker, u16::from_be_bytes([high, low]))
+            }
+            _ => return None,
+        };
+        let end = 2 + usize::from(length);
+        let segment = rest.get(4..end)?;
+        match marker {
+            // Start of frame: precision, height, width and count, then id, sampling and table of each colour.
+            0xC0..=0xC2 => frame = Some((marker == 0xC2, segment.get(6..)?)),
+            // Start of the first scan: how many colours it carries.
+            0xDA => {
+                let (progressive, colours) = frame?;
+                let in_scan = usize::from(*segment.first()?);
+                if !progressive && in_scan * 3 == colours.len() {
+                    return Some(0);
+                }
+                let factors = colours
+                    .chunks_exact(3)
+                    .map(|c| (u64::from(c[1] >> 4), u64::from(c[1] & 0xF)));
+                let (mut across, mut down, mut samples) = (1, 1, 0);
+                for (h, v) in factors {
+                    across = across.max(h);
+                    down = down.max(v);
+                    samples += h * v;
+                }
+                return Some(2 * pixels * samples / (across * down));
+            }
+            _ => {}
+        }
+        rest = &rest[end..];
     }
 }
 

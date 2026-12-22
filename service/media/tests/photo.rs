@@ -1,5 +1,7 @@
 //! Photo cleaning rules, checked on small real files from tests/fixtures.
 
+use std::io::Cursor;
+
 use image::{GenericImageView, ImageFormat, Rgb};
 use sensepath_media::photo::{Limits, Photo, Rect, Rejection, hamming_distance};
 
@@ -64,6 +66,23 @@ fn png_stays_png() {
 }
 
 #[test]
+fn webp_becomes_jpeg() {
+    let mut webp = Cursor::new(Vec::new());
+    image::load_from_memory(&fixture("astronaut.jpg"))
+        .unwrap()
+        .write_to(&mut webp, ImageFormat::WebP)
+        .unwrap();
+
+    let photo = Photo::decode(webp.get_ref(), &Limits::default()).unwrap();
+
+    assert_eq!(photo.content_type(), "image/jpeg");
+    assert_eq!(
+        image::guess_format(&photo.encode().unwrap()).unwrap(),
+        ImageFormat::Jpeg
+    );
+}
+
+#[test]
 fn refuses_files_that_are_not_pictures() {
     assert_eq!(
         decode("not-an-image.jpg").unwrap_err(),
@@ -100,6 +119,78 @@ fn refuses_huge_pictures_before_decoding_them() {
     };
     let err = Photo::decode(&fixture("astronaut.jpg"), &limits).unwrap_err();
     assert_eq!(err, Rejection::TooLarge);
+}
+
+#[test]
+fn refuses_pictures_that_unpack_to_more_memory_than_allowed() {
+    // 16 bits per channel: 8 bytes for each pixel, and 3 more for the plain RGB copy.
+    let deep = image::ImageBuffer::from_pixel(100, 100, image::Rgba([0u16, 0, 0, u16::MAX]));
+    let mut file = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba16(deep)
+        .write_to(&mut file, ImageFormat::Png)
+        .unwrap();
+    let decode_within = |max_memory| {
+        let limits = Limits {
+            max_memory,
+            ..Limits::default()
+        };
+        Photo::decode(file.get_ref(), &limits)
+    };
+
+    assert_eq!(decode_within(109_999).unwrap_err(), Rejection::TooLarge);
+    assert!(decode_within(110_000).is_ok());
+}
+
+/// The start of a JPEG file, enough to know what decoding it would take. `sampling`: one byte per
+/// colour component (0x22 = full detail next to 0x11), `in_first_scan`: how many of them come first.
+fn jpeg_start(frame: u8, size: (u16, u16), sampling: &[u8], in_first_scan: u8) -> Vec<u8> {
+    let mut file = vec![0xFF, 0xD8, 0xFF, frame, 0, 8 + 3 * sampling.len() as u8, 8];
+    file.extend(size.1.to_be_bytes());
+    file.extend(size.0.to_be_bytes());
+    file.push(sampling.len() as u8);
+    for (id, factors) in (1u8..).zip(sampling) {
+        file.extend([id, *factors, 0]);
+    }
+    file.extend([0xFF, 0xDA, 0, 6 + 2 * in_first_scan, in_first_scan]);
+    for id in 1..=in_first_scan {
+        file.extend([id, 0]);
+    }
+    file.extend([0, 63, 0]);
+    file
+}
+
+const BASELINE: u8 = 0xC0;
+const PROGRESSIVE: u8 = 0xC2;
+const FIFTY_MEGAPIXELS: (u16, u16) = (8160, 6120);
+
+#[test]
+fn accepts_fifty_megapixels_the_way_phones_and_editors_save_them() {
+    for frame in [BASELINE, PROGRESSIVE] {
+        let file = jpeg_start(frame, FIFTY_MEGAPIXELS, &[0x22, 0x11, 0x11], 3);
+        // The size is fine; it is only the picture itself that is missing here.
+        let err = Photo::decode(&file, &Limits::default()).unwrap_err();
+        assert_eq!(err, Rejection::Unreadable, "frame {frame:#x}");
+    }
+}
+
+#[test]
+fn refuses_jpegs_the_decoder_must_keep_in_memory_scan_by_scan() {
+    let four_full_colours = [0x11; 4];
+    let progressive = jpeg_start(PROGRESSIVE, (7000, 7000), &four_full_colours, 4);
+    let one_colour_at_a_time = jpeg_start(BASELINE, FIFTY_MEGAPIXELS, &[0x11; 3], 1);
+    // The decoder skips stray bytes, here after an empty comment; a header we cannot follow counts as
+    // the worst case.
+    let mut hidden = progressive.clone();
+    hidden.splice(2..2, [0xFF, 0xFE, 0, 2, 0, 0]);
+
+    for (name, file) in [
+        ("progressive", progressive),
+        ("one colour at a time", one_colour_at_a_time),
+        ("stray bytes", hidden),
+    ] {
+        let err = Photo::decode(&file, &Limits::default()).unwrap_err();
+        assert_eq!(err, Rejection::TooLarge, "{name}");
+    }
 }
 
 #[test]
