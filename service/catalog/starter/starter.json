@@ -219,45 +219,6 @@
    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
   },
   {
-   "id": "b4e4bebf-7850-5c84-9969-ea312ae3fdbe",
-   "file": "oi-01085bbb10d7e925.jpg",
-   "boxes": [
-    {
-     "label": "plate",
-     "x": 0,
-     "y": 0.3342,
-     "width": 0.6075,
-     "height": 0.665
-    },
-    {
-     "label": "plate",
-     "x": 0.4806,
-     "y": 0.145,
-     "width": 0.4963,
-     "height": 0.4467
-    },
-    {
-     "label": "cup",
-     "x": 0.5956,
-     "y": 0,
-     "width": 0.3756,
-     "height": 0.4467
-    },
-    {
-     "label": "table",
-     "x": 0.0017,
-     "y": 0,
-     "width": 0.9941,
-     "height": 1
-    }
-   ],
-   "source": "Open Images V7",
-   "author": "Michael Neel",
-   "page": "https://www.flickr.com/photos/scoregasm/214522953",
-   "license": "CC BY 2.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
-  },
-  {
    "id": "7c9c37f8-8e59-577a-8201-d1711c9faa60",
    "file": "oi-013bc9580d2fafc8.jpg",
    "boxes": [
@@ -3994,24 +3955,6 @@
    "source": "Open Images V7",
    "author": "Queen Bee",
    "page": "https://www.flickr.com/photos/queenbeebh/6442697337",
-   "license": "CC BY 2.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
-  },
-  {
-   "id": "b608d390-05e5-51ed-8178-c50b1fe91f81",
-   "file": "oi-53540f79e82eae48.jpg",
-   "boxes": [
-    {
-     "label": "keys",
-     "x": 0,
-     "y": 0.2,
-     "width": 0.99,
-     "height": 0.78
-    }
-   ],
-   "source": "Open Images V7",
-   "author": "Winter_1983",
-   "page": "https://www.flickr.com/photos/winter83/15928224349",
    "license": "CC BY 2.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
   },

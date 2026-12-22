@@ -1,6 +1,6 @@
 # Ready-made dataset
 
-416 photos of 13 household classes with 608 boxes; every class is on at least 33 photos, taken by different people from different
+414 photos of 13 household classes with 603 boxes; every class is on at least 33 photos, taken by different people from different
 sides, in different rooms and light. `starter.json` lists the classes, the photos with their boxes (fractions
 0..1 from the top-left corner) and whom to credit.
 

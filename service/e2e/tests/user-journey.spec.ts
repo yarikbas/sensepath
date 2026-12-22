@@ -54,6 +54,26 @@ test.describe('a new user', () => {
     await keepTokens(page);
   });
 
+  test('takes one class of the ready-made dataset, ready for training', async ({ browser }) => {
+    test.setTimeout(330_000);
+    const page = await signedIn(browser);
+    // After the first start the service still cleans the photos that came with the release.
+    await expect(async () => {
+      await page.goto('/datasets/starter');
+      await expect(page.locator('.classes li')).toHaveCount(13, { timeout: 3_000 });
+    }).toPass({ timeout: 300_000 });
+    for (const box of await page.locator('.classes').getByRole('checkbox').all()) {
+      await box.uncheck();
+    }
+    await page.getByRole('checkbox', { name: 'Ключі' }).check();
+    await page.getByLabel('Назва вашого датасету').fill('E2E: ключі');
+    await page.getByRole('button', { name: 'Створити мій датасет' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: ключі');
+    await expect(page.getByText('готовий до навчання моделі')).toBeVisible();
+    await expect(page.locator('ul.photos img').first()).toBeVisible();
+    await keepTokens(page);
+  });
+
   test('is on a trial and pays for a month on the test payment page', async ({ browser }) => {
     const page = await signedIn(browser);
     // billing opens the account when the UserRegistered event arrives, a moment after registration.
