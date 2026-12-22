@@ -5,11 +5,11 @@ using SensePath.Training.Domain;
 namespace SensePath.Training.Api.Endpoints;
 
 /// <param name="Place"><c>RemoteServer</c> or <c>OwnComputer</c>.</param>
-public sealed record PreferencesRequest(string? Place);
+public sealed record PreferencesRequest(string? Place = null);
 
 public sealed record PreferencesResponse(string Place);
 
-public sealed record ConnectComputerRequest(string? Name, string? Place);
+public sealed record ConnectComputerRequest(string? Name = null, string? Place = null);
 
 /// <param name="Key">Shown only this once; the program on the computer signs in with it.</param>
 public sealed record ConnectedComputerResponse(Guid Id, string Name, string Place, string Key);
@@ -22,9 +22,9 @@ public sealed record ComputerJobStateResponse(bool Active);
 
 public sealed record ProgressRequest(int Epoch, int Epochs, double Loss, double Map50);
 
-public sealed record SucceededRequest(MetricsResponse? Metrics);
+public sealed record SucceededRequest(MetricsResponse? Metrics = null);
 
-public sealed record FailedRequest(string? Reason);
+public sealed record FailedRequest(string? Reason = null);
 
 internal static class ComputerEndpoints
 {

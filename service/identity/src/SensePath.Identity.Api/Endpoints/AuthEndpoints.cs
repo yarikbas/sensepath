@@ -3,13 +3,13 @@ using SensePath.Identity.Application.Auth;
 
 namespace SensePath.Identity.Api.Endpoints;
 
-public sealed record RegisterRequest(string Email, string DisplayName, string? PreferredLanguage);
+public sealed record RegisterRequest(string Email, string DisplayName, string? PreferredLanguage = null);
 
 public sealed record LoginRequest(string Email, string Password);
 
 public sealed record RefreshRequest(string RefreshToken);
 
-public sealed record SetPasswordRequest(Guid UserId, string? Token, string? Password);
+public sealed record SetPasswordRequest(Guid UserId, string? Token = null, string? Password = null);
 
 public sealed record SendLinkRequest(string Email);
 

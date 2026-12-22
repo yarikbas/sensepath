@@ -47,6 +47,21 @@ public class AuthFlowTests(IdentityApiFactory factory)
         factory.Mailbox.LettersTo("o'neil@example.com").ShouldHaveSingleItem();
     }
 
+    [Theory]
+    [InlineData("/auth/register", "{}")]
+    [InlineData("/auth/register", """{"email":"zero@example.com","displayName":"Zero\u0000"}""")]
+    [InlineData("/auth/login", "{}")]
+    [InlineData("/auth/login", """{"email":"zero\u0000@example.com","password":"x"}""")]
+    [InlineData("/auth/refresh", "{}")]
+    [InlineData("/auth/logout", """{"refreshToken":null}""")]
+    [InlineData("/auth/send-link", "null")]
+    public async Task A_broken_request_is_refused_without_a_server_error(string path, string body)
+    {
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+        (await factory.CreateClient().PostAsync(path, content, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task Invalid_registration_input_returns_validation_problem()
     {

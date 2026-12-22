@@ -6,7 +6,7 @@ namespace SensePath.Training.Api.Endpoints;
 
 public sealed record DatasetResponse(Guid Id, string Name, IReadOnlyList<string> Labels, int ImageCount, int AnnotationCount, DateTimeOffset ReadyAt);
 
-public sealed record StartJobRequest(Guid DatasetId, int? Epochs);
+public sealed record StartJobRequest(Guid DatasetId, int? Epochs = null);
 
 public sealed record MetricsResponse(double Map50, double Map50To95, double Precision, double Recall);
 
@@ -56,17 +56,17 @@ internal static class TrainingEndpoints
         api.MapPost("/jobs", async (StartJobRequest request, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
         {
             var job = await training.RequestAsync(user.ToCaller(), request.DatasetId, request.Epochs, ct);
-            return Results.Created($"/jobs/{job.Id}", ToResponse(job));
+            return Results.Created($"/jobs/{job.Id}", ToResponse(job, user));
         });
 
         api.MapGet("/jobs", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            (await training.JobsAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
+            (await training.JobsAsync(user.ToCaller(), ct)).Select(j => ToResponse(j, user)).ToList());
 
         api.MapGet("/jobs/{id:guid}", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            ToResponse(await training.JobAsync(user.ToCaller(), id, ct)));
+            ToResponse(await training.JobAsync(user.ToCaller(), id, ct), user));
 
         api.MapPost("/jobs/{id:guid}/cancel", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            ToResponse(await training.CancelAsync(user.ToCaller(), id, ct)));
+            ToResponse(await training.CancelAsync(user.ToCaller(), id, ct), user));
 
         api.MapGet("/models", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
             (await training.ModelsAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
@@ -80,7 +80,11 @@ internal static class TrainingEndpoints
 
     private static MetricsResponse ToResponse(ModelMetrics m) => new(m.Map50, m.Map50To95, m.Precision, m.Recall);
 
-    private static JobResponse ToResponse(TrainingJob j) => new(
+    /// <summary>
+    /// The machine's own error text is for the person who runs the machine: an admin, or the owner when the job ran on
+    /// their computer. Everyone else sees only that the training failed.
+    /// </summary>
+    private static JobResponse ToResponse(TrainingJob j, ClaimsPrincipal user) => new(
         j.Id,
         j.DatasetId,
         j.DatasetName,
@@ -90,7 +94,7 @@ internal static class TrainingEndpoints
         j.ProgressFraction,
         j.Place.ToString(),
         j.Worker,
-        j.Error,
+        j.Place == TrainingPlace.OwnComputer || user.IsInRole("admin") ? j.Error : null,
         j.Metrics is null ? null : ToResponse(j.Metrics),
         j.ModelId,
         [.. j.History.Select(p => new EpochResponse(p.Epoch, p.Loss, p.Map50))],

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SensePath.Training.Application;
 using SensePath.Training.Domain;
 
@@ -6,6 +7,8 @@ namespace SensePath.Training.Infrastructure.Persistence;
 
 internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
 {
+    public const string OneActiveJobIndex = "IX_training_jobs_one_active";
+
     public Task<TrainableDataset?> FindDatasetAsync(Guid datasetId, CancellationToken cancellationToken) =>
         db.Datasets.SingleOrDefaultAsync(d => d.DatasetId == datasetId, cancellationToken);
 
@@ -84,7 +87,17 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
 
     public void Add(ModelVersion model) => db.Models.Add(model);
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { ConstraintName: OneActiveJobIndex })
+        {
+            throw new DomainException("AlreadyTraining", "This dataset is already being trained.");
+        }
+    }
 
     public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
     {

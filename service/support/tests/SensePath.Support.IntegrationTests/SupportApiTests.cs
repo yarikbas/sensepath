@@ -32,6 +32,17 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         (await factory.CreateClient().GetAsync("/tickets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"subject":null,"text":"Help"}""")]
+    [InlineData("""{"subject":"Help","text":"\u0000"}""")]
+    public async Task A_missing_or_broken_text_is_refused(string body)
+    {
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+        (await factory.CreateClientFor().PostAsync("/tickets", content, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task A_user_opens_a_ticket_and_sees_it_in_their_list()
     {

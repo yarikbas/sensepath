@@ -226,7 +226,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
-    public async Task Failed_package_shows_the_reason_and_cannot_be_downloaded()
+    public async Task Failed_package_is_shown_without_technical_text_and_cannot_be_downloaded()
     {
         var owner = factory.CreateClientFor();
         var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(await PublishModelAsync()), Ct));
@@ -235,8 +235,20 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         var listed = (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).Single();
         listed.Status.ShouldBe("Failed");
-        listed.Error.ShouldBe("model.onnx missing");
+        listed.Error.ShouldBeNull("the technical reason is for admins");
         (await owner.GetAsync($"/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Theory]
+    [InlineData("/device/pair", "{}")]
+    [InlineData("/device/pair", """{"code":null,"name":null}""")]
+    [InlineData("/packages", "{}")]
+    [InlineData("/packages", "null")]
+    public async Task A_request_with_missing_fields_is_refused(string path, string body)
+    {
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+        (await factory.CreateClientFor().PostAsync(path, content, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]

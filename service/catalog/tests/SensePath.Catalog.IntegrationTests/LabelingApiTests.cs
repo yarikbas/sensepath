@@ -124,6 +124,21 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task Pressing_start_twice_makes_one_project()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var before = Tool.Projects.Count;
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling", null, Ct)));
+
+        answers.Count(a => a.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        answers.Count(a => a.StatusCode == HttpStatusCode.Conflict).ShouldBe(4);
+        Tool.Projects.Count.ShouldBe(before + 1);
+        var labeling = await answers.Single(a => a.IsSuccessStatusCode).Content.ReadFromJsonAsync<LabelingResponse>(Ct);
+        (await s.Owner.GetFromJsonAsync<LabelingResponse>($"/datasets/{s.DatasetId}/labeling", Ct))!.Url.ShouldBe(labeling!.Url);
+    }
+
+    [Fact]
     public async Task Submitting_before_every_photo_is_labelled_says_how_far_it_got()
     {
         var s = await DatasetWithPhotosAsync();

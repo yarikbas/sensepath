@@ -39,7 +39,7 @@ public sealed record DevicePackageResponse(PackageResponse Package, bool Already
 
 public sealed record SigningKeyResponse(string KeyId, string Pem);
 
-public sealed record ReportRequest(DeliveryKind Kind, string? Detail);
+public sealed record ReportRequest(DeliveryKind Kind, string? Detail = null);
 
 internal static class DevicesEndpoints
 {
@@ -85,11 +85,11 @@ internal static class DevicesEndpoints
         api.MapPost("/packages", async (RequestPackage request, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
             var package = await devices.RequestPackageAsync(user.ToCaller(), request.ModelId, ct);
-            return Results.Accepted($"/packages/{package.Id}", ToResponse(package));
+            return Results.Accepted($"/packages/{package.Id}", ToResponse(package, user.IsInRole("admin")));
         });
 
         api.MapGet("/packages", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            (await devices.PackagesAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
+            (await devices.PackagesAsync(user.ToCaller(), ct)).Select(p => ToResponse(p, user.IsInRole("admin"))).ToList());
 
         api.MapGet("/packages/{id:guid}/file", async (Guid id, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
@@ -116,7 +116,7 @@ internal static class DevicesEndpoints
         device.MapGet("/package", async (HttpContext http, DevicesService devices, CancellationToken ct) =>
         {
             var latest = await devices.LatestForDeviceAsync(http.Device(), ct);
-            return latest is null ? Results.NoContent() : Results.Ok(new DevicePackageResponse(ToResponse(latest.Package), latest.AlreadyInstalled));
+            return latest is null ? Results.NoContent() : Results.Ok(new DevicePackageResponse(ToResponse(latest.Package, isAdmin: false), latest.AlreadyInstalled));
         });
 
         device.MapGet("/packages/{id:guid}/file", async (Guid id, HttpContext http, DevicesService devices, CancellationToken ct) =>
@@ -140,6 +140,7 @@ internal static class DevicesEndpoints
 
     private static ConfigResponse ToResponse(ConfigVersion c) => new(c.Version, c.Settings, c.CreatedAt);
 
-    private static PackageResponse ToResponse(DevicePackage p) => new(
-        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.Status.ToString(), p.SizeBytes, p.Sha256, p.Error, p.RequestedAt, p.ReadyAt);
+    /// <summary>The packager's own error text is for admins; everyone else sees only that the package failed.</summary>
+    private static PackageResponse ToResponse(DevicePackage p, bool isAdmin) => new(
+        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
 }

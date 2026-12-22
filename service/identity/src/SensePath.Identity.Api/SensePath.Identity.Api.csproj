@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SensePath.Identity.Infrastructure\SensePath.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.ServiceDefaults\SensePath.ServiceDefaults.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SensePath.Identity.IntegrationTests" />
