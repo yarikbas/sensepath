@@ -279,6 +279,7 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -297,6 +298,10 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
                     b.HasIndex("DatasetId", "Status");
 
                     b.HasIndex("OwnerId", "CreatedAt");
+
+                    b.HasIndex(new[] { "DatasetId" }, "IX_training_jobs_one_active")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('Queued', 'Running')");
 
                     b.ToTable("training_jobs", (string)null);
                 });

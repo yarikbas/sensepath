@@ -137,6 +137,7 @@
   },
   "common": {
     "networkError": "The service is temporarily unavailable. Please try again later.",
+    "conflict": "This was already changed in another tab or by someone else. Reload the page.",
     "notFound": "Not found or no access.",
     "save": "Save",
     "cancel": "Cancel",
@@ -305,7 +306,8 @@
     "loss": "Loss",
     "map50": "mAP@0.5",
     "cancel": "Cancel training",
-    "failed": "Training failed: {{error}}",
+    "failed": "Training failed. Please try again. If it happens again, write to support.",
+    "failedReason": "Reason: {{error}}",
     "result": "Model quality on validation photos",
     "openModels": "Go to models"
   },
@@ -507,6 +509,7 @@
   },
   "packages": {
     "intro": "A package holds the model and your settings, signed by SensePath. The device checks the signature before installing.",
+    "failedHint": "Please build it again. If it happens again, write to support.",
     "modelsTitle": "Published models",
     "modelSummary": "Classes: {{classes}} · mAP@0.5: {{map}}%",
     "build": "Build package",

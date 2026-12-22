@@ -17,7 +17,7 @@ public sealed record AccountResponse(
     PricesResponse Prices);
 
 /// <param name="BeneficiaryEmail">Pay for someone else (a sponsor); empty to pay for yourself.</param>
-public sealed record SubscribeRequest(int Months, bool UseCredits, string? BeneficiaryEmail);
+public sealed record SubscribeRequest(int Months, bool UseCredits, string? BeneficiaryEmail = null);
 
 public sealed record PaymentResponse(
     Guid Id,

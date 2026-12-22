@@ -4,7 +4,7 @@ using SensePath.Catalog.Domain;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
-public sealed record StartUploadRequest(string ContentType, string? FileName);
+public sealed record StartUploadRequest(string ContentType, string? FileName = null);
 
 /// <summary>Upload with <c>PUT {UploadUrl}</c>, header <c>Content-Type: {ContentType}</c>, body = the file; then call <c>complete</c>.</summary>
 public sealed record UploadResponse(Guid Id, Uri UploadUrl, string ContentType, DateTimeOffset ExpiresAt, long MaxSizeBytes);

@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { isNetworkError } from '../../pages/form-utils';
+import { commonErrorKey } from '../../pages/form-utils';
 
 /** Codes from the training service's problem details (`code` extension) that have their own text. */
 const KNOWN = new Set([
@@ -14,8 +14,9 @@ const KNOWN = new Set([
 
 /** i18n key of the message to show for a failed training call. */
 export function trainingErrorKey(error: unknown): string {
-  if (isNetworkError(error)) {
-    return 'common.networkError';
+  const common = commonErrorKey(error);
+  if (common) {
+    return common;
   }
   if (error instanceof HttpErrorResponse) {
     if (error.status === 404 || error.status === 403) {

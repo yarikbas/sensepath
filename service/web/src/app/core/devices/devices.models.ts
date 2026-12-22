@@ -66,6 +66,7 @@ export interface DevicePackage {
   status: PackageStatus;
   sizeBytes: number | null;
   sha256: string | null;
+  /** The packager's own error text; only for admins. */
   error: string | null;
   requestedAt: string;
   readyAt: string | null;

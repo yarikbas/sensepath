@@ -60,6 +60,7 @@ export interface TrainingJob {
   progress: number;
   place: TrainingPlace;
   worker: string | null;
+  /** The machine's own error text; only for admins and for trainings on the user's own computer. */
   error: string | null;
   metrics: ModelMetrics | null;
   modelId: string | null;

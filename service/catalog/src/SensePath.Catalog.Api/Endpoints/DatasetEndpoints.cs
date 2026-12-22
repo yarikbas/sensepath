@@ -5,7 +5,7 @@ using SensePath.Catalog.Domain;
 namespace SensePath.Catalog.Api.Endpoints;
 
 /// <summary><paramref name="Kind"/>: "training" (default) or "personal"; fixed at creation.</summary>
-public sealed record SaveDatasetRequest(string Name, string? Description, IReadOnlyCollection<Guid>? ClassIds, string? Kind = null);
+public sealed record SaveDatasetRequest(string Name, string? Description = null, IReadOnlyCollection<Guid>? ClassIds = null, string? Kind = null);
 
 public sealed record DatasetClassResponse(Guid Id, string Key, string Name);
 

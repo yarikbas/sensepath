@@ -34,7 +34,8 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             j.ToTable("training_jobs");
             j.HasKey(x => x.Id);
             j.Property(x => x.DatasetName).HasMaxLength(100);
-            j.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // Of a cancel and a worker report at the same moment only the first is saved.
+            j.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             j.Property(x => x.Worker).HasMaxLength(100);
             j.Property(x => x.Place).HasConversion<string>().HasMaxLength(20).HasDefaultValue(TrainingPlace.RemoteServer);
             j.Property(x => x.Error).HasMaxLength(TrainingJob.MaxErrorLength);
@@ -49,6 +50,8 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             j.HasIndex(x => new { x.OwnerId, x.CreatedAt });
             j.HasIndex(x => new { x.DatasetId, x.Status });
             j.HasIndex(x => x.ComputerId);
+            // One active job per dataset, also when the button is pressed twice at once.
+            j.HasIndex(x => x.DatasetId, TrainingStore.OneActiveJobIndex).IsUnique().HasFilter($"\"Status\" IN ('{nameof(JobStatus.Queued)}', '{nameof(JobStatus.Running)}')");
         });
 
         modelBuilder.Entity<TrainingComputer>(c =>

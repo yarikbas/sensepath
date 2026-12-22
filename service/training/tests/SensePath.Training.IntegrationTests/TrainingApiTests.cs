@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using Google.Protobuf.WellKnownTypes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SensePath.Contracts.Catalog.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Messaging;
 using SensePath.Training.Api.Endpoints;
+using SensePath.Training.Infrastructure.Persistence;
 
 namespace SensePath.Training.IntegrationTests;
 
@@ -57,6 +60,31 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
         var second = await owner.PostAsJsonAsync("/jobs", new StartJobRequest(dataset, null), Ct);
 
         second.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Pressing_start_many_times_at_once_starts_one_training()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => owner.PostAsJsonAsync("/jobs", new { datasetId = dataset }, Ct)));
+
+        answers.Count(a => a.StatusCode == HttpStatusCode.Created).ShouldBe(1);
+        foreach (var refused in answers.Where(a => a.StatusCode != HttpStatusCode.Created))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await refused.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct)).GetProperty("code").GetString().ShouldBe("AlreadyTraining");
+        }
+
+        (await owner.GetFromJsonAsync<List<JobResponse>>("/jobs", Ct))!.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_request_without_a_dataset_is_refused()
+    {
+        var response = await factory.CreateClientFor().PostAsJsonAsync("/jobs", new { epochs = 20 }, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -128,7 +156,23 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
     }
 
     [Fact]
-    public async Task Failed_training_shows_the_reason()
+    public async Task A_report_that_meets_a_cancel_does_not_revive_the_training()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var job = await Scenario.StartAsync(owner, dataset);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrainingDb>();
+        var reported = await db.Jobs.SingleAsync(j => j.Id == job.Id, Ct);
+
+        (await owner.PostAsync($"/jobs/{job.Id}/cancel", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        reported.Start("worker-1", DateTimeOffset.UtcNow);
+
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
+        (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.Status.ShouldBe("Cancelled");
+    }
+
+    [Fact]
+    public async Task Only_an_admin_sees_the_technical_reason_of_a_failure()
     {
         var (owner, dataset) = await _scenario.ReadyDatasetAsync();
         var job = await Scenario.StartAsync(owner, dataset);
@@ -137,7 +181,9 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
 
         var failed = await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct);
         failed!.Status.ShouldBe("Failed");
-        failed.Error.ShouldBe("Manifest not found");
+        failed.Error.ShouldBeNull();
+        (await owner.GetFromJsonAsync<List<JobResponse>>("/jobs", Ct))!.Single().Error.ShouldBeNull();
+        (await factory.CreateClientFor(roles: "admin").GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.Error.ShouldBe("Manifest not found");
     }
 
     [Fact]

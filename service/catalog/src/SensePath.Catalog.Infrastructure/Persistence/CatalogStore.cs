@@ -49,7 +49,7 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             _ => datasets.OrderByDescending(d => d.UpdatedAt),
         };
         var items = await sorted.ThenBy(d => d.Id)
-            .Skip((query.Page - 1) * query.PageSize)
+            .Skip((int)Math.Min((query.Page - 1L) * query.PageSize, int.MaxValue))
             .Take(query.PageSize)
             .ToListAsync(cancellationToken);
         return new Page<Dataset>(items, total);

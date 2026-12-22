@@ -31,7 +31,8 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             d.HasKey(x => x.Id);
             d.Property(x => x.Name).HasMaxLength(Dataset.MaxNameLength).UseCollation(UkrainianCollation);
             d.Property(x => x.Description).HasMaxLength(Dataset.MaxDescriptionLength);
-            d.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // Of two simultaneous steps (start labeling twice, approve and reject) only the first is saved.
+            d.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             d.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DatasetKind.Training);
             d.Ignore(x => x.ClassIds);
             d.HasMany(x => x.Classes).WithOne().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);

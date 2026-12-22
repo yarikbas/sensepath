@@ -164,7 +164,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     }
 
     [Fact]
-    public async Task Failure_reason_reaches_the_owner()
+    public async Task Failure_reason_reaches_the_owner_of_the_computer()
     {
         var (owner, program, _, _, job) = await RunningOnLaptopAsync();
 

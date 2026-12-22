@@ -10,10 +10,11 @@ using SensePath.Identity.Api.Endpoints;
 using SensePath.Identity.Infrastructure;
 using SensePath.Identity.Infrastructure.Persistence;
 using SensePath.Identity.Infrastructure.Tokens;
+using SensePath.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddProblemDetails();
+builder.Services.AddRequestErrors();
 builder.Services.AddOpenApi();
 builder.Services.AddIdentityInfrastructure(builder.Configuration);
 

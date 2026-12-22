@@ -22,7 +22,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager) : 
         var total = await query.CountAsync(cancellationToken);
         var users = await query
             .OrderBy(u => u.Email)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)Math.Min((page - 1L) * pageSize, int.MaxValue))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

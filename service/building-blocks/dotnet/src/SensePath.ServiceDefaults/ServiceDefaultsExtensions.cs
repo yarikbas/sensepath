@@ -17,7 +17,7 @@ using OpenTelemetry.Trace;
 
 namespace SensePath.ServiceDefaults;
 
-/// <summary>What every SensePath HTTP service needs: telemetry, health endpoints, problem details.</summary>
+/// <summary>What every SensePath HTTP service needs: telemetry, health endpoints, clear refusals of bad requests.</summary>
 public static class ServiceDefaultsExtensions
 {
     public const string ReadyTag = "ready";
@@ -27,7 +27,7 @@ public static class ServiceDefaultsExtensions
     public static IHostApplicationBuilder AddServiceDefaults(this IHostApplicationBuilder builder, string serviceName, params string[] activitySources)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Services.AddProblemDetails();
+        builder.Services.AddRequestErrors();
         builder.Services.AddHealthChecks();
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(serviceName))
@@ -36,6 +36,23 @@ public static class ServiceDefaultsExtensions
             .WithLogging()
             .UseOtlpExporter();
         return builder;
+    }
+
+    /// <summary>
+    /// Problem details, and a clear 400 or 409 instead of a 500 when the request itself is the problem.
+    /// The service still calls <c>UseExceptionHandler</c>.
+    /// </summary>
+    public static IServiceCollection AddRequestErrors(this IServiceCollection services)
+    {
+        services.AddProblemDetails();
+        services.AddExceptionHandler<DataErrorHandler>();
+        services.ConfigureHttpJsonOptions(o =>
+        {
+            // A missing or null field is refused before our code runs. Optional fields are nullable with a default.
+            o.SerializerOptions.RespectNullableAnnotations = true;
+            o.SerializerOptions.RespectRequiredConstructorParameters = true;
+        });
+        return services;
     }
 
     /// <summary><c>/health/live</c> (process is up) and <c>/health/ready</c> (checks tagged <see cref="ReadyTag"/>).</summary>
