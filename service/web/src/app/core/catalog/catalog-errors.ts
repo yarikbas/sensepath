@@ -19,6 +19,8 @@ const KNOWN = new Set([
   'UnknownLabel',
   'TooFewPhotos',
   'PersonalItemNeedsOneClass',
+  'ConsentRequired',
+  'NoBoxes',
 ]);
 
 /** i18n key of the message to show for a failed catalog call. */

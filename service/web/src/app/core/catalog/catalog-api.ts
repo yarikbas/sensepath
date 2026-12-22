@@ -12,6 +12,7 @@ import {
   ImageItem,
   LabelingState,
   ObjectClass,
+  PhotoConsent,
   SaveDataset,
   UploadTicket,
 } from './catalog.models';
@@ -59,6 +60,21 @@ export class CatalogApi {
     return firstValueFrom(
       this.http.get<ImageItem[]>(`${CATALOG_API}/datasets/${datasetId}/images`),
     );
+  }
+
+  /** When the person agreed to the processing of their photos; `null` until they do. */
+  async photoConsent(): Promise<string | null> {
+    const consent = await firstValueFrom(
+      this.http.get<PhotoConsent>(`${CATALOG_API}/photo-consent`),
+    );
+    return consent.givenAt;
+  }
+
+  async givePhotoConsent(): Promise<string | null> {
+    const consent = await firstValueFrom(
+      this.http.post<PhotoConsent>(`${CATALOG_API}/photo-consent`, null),
+    );
+    return consent.givenAt;
   }
 
   /**

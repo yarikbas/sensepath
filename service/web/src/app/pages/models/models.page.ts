@@ -7,7 +7,10 @@ import { trainingErrorKey } from '../../core/training/training-errors';
 import { TrainedModel } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
-/** Trained model versions with their quality; admins publish them for devices (`/models`). */
+/**
+ * Trained model versions with their quality (`/models`). Admins publish them for devices; the
+ * owner of the dataset decides whether other people may use the model.
+ */
 @Component({
   selector: 'app-models-page',
   imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
@@ -34,13 +37,21 @@ export class ModelsPage implements OnInit {
     return Math.round(value * 100);
   }
 
-  protected async setPublished(model: TrainedModel, publish: boolean): Promise<void> {
+  protected setPublished(model: TrainedModel, publish: boolean): Promise<void> {
+    return this.change(model, () =>
+      publish ? this.api.publish(model.id) : this.api.unpublish(model.id),
+    );
+  }
+
+  protected setShared(model: TrainedModel, shared: boolean): Promise<void> {
+    return this.change(model, () => this.api.share(model.id, shared));
+  }
+
+  private async change(model: TrainedModel, call: () => Promise<TrainedModel>): Promise<void> {
     this.busy.set(model.id);
     this.error.set(null);
     try {
-      const updated = publish
-        ? await this.api.publish(model.id)
-        : await this.api.unpublish(model.id);
+      const updated = await call();
       this.models.update((list) => list?.map((m) => (m.id === updated.id ? updated : m)) ?? null);
     } catch (e) {
       this.error.set(trainingErrorKey(e));

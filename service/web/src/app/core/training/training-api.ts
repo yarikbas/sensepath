@@ -46,6 +46,16 @@ export class TrainingApi {
     return firstValueFrom(this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/publish`, {}));
   }
 
+  /** The owner lets everyone use the model, or only themselves again. */
+  share(id: string, shared: boolean): Promise<TrainedModel> {
+    return firstValueFrom(
+      this.http.post<TrainedModel>(
+        `${TRAINING_API}/models/${id}/${shared ? 'share' : 'unshare'}`,
+        {},
+      ),
+    );
+  }
+
   unpublish(id: string): Promise<TrainedModel> {
     return firstValueFrom(
       this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/unpublish`, {}),

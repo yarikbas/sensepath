@@ -61,11 +61,14 @@ describe('DatasetPage', () => {
     submitLabeling: vi.fn(),
     markPersonalReady: vi.fn(),
     reopenPersonal: vi.fn(),
+    photoConsent: vi.fn(),
+    givePhotoConsent: vi.fn(),
   };
 
   async function setup(
     dataset: Dataset | HttpErrorResponse = draft,
     images: ImageItem[] = [photo('i1', 'чашка.jpg')],
+    consentAt: string | null = '2026-12-01T10:00:00Z',
   ) {
     Object.values(api).forEach((f) => f.mockReset());
     if (dataset instanceof HttpErrorResponse) {
@@ -74,6 +77,7 @@ describe('DatasetPage', () => {
       api.getDataset.mockResolvedValue(dataset);
     }
     api.listImages.mockResolvedValue(images);
+    api.photoConsent.mockResolvedValue(consentAt);
     api.getLabeling.mockResolvedValue(labeling);
     await TestBed.configureTestingModule({
       imports: [DatasetPage, translocoTesting()],
@@ -124,6 +128,51 @@ describe('DatasetPage', () => {
     expect(img.getAttribute('src')).toContain('/datasets/d1/i1.thumb');
     expect(el.querySelector('.photos a')?.getAttribute('href')).toContain('/datasets/d1/i1.clean');
     expect(el.querySelector('a.edit')?.getAttribute('href')).toBe('/datasets/d1/edit');
+  });
+
+  it('explains what happens to photos and asks for consent before the first one', async () => {
+    const { fixture, el } = await setup(draft, [], null);
+    document.body.append(el);
+    api.givePhotoConsent.mockResolvedValue('2026-12-22T12:00:00Z');
+
+    expect(el.querySelector('input[type="file"]')).toBeNull();
+    const consent = el.querySelector('.consent')!.textContent!;
+    expect(consent).toContain('розмиваємо знайдені обличчя');
+    expect(consent).toContain('адміністратор');
+
+    el.querySelector<HTMLButtonElement>('button.give-consent')!.click();
+    await settle(fixture);
+
+    expect(api.givePhotoConsent).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('.consent')).toBeNull();
+    expect(el.querySelector('input[type="file"]')).not.toBeNull();
+    expect(el.querySelector('.consent-given')?.textContent).toContain('22 груд. 2026');
+    expect(el.querySelector('.upload-status')?.textContent).toContain('Згоду збережено');
+    // Keyboard and screen reader users continue from the button that replaced the pressed one.
+    expect(document.activeElement).toBe(el.querySelector('button.add-photos'));
+    el.remove();
+  });
+
+  it('keeps asking when the consent could not be saved', async () => {
+    const { fixture, el } = await setup(draft, [], null);
+    api.givePhotoConsent.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+
+    el.querySelector<HTMLButtonElement>('button.give-consent')!.click();
+    await settle(fixture);
+
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('button.give-consent')!.disabled).toBe(false);
+  });
+
+  it('asks to look for faces the blurring has missed while photos can be deleted', async () => {
+    const { fixture, el } = await setup(draft, [waiting('i1', 'чашка.jpg')]);
+    expect(el.querySelector('.check-faces')).toBeNull();
+
+    api.listImages.mockResolvedValue([photo('i1', 'чашка.jpg')]);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('.check-faces')?.textContent).toContain('дрібні обличчя');
+    });
   });
 
   it('uploads the chosen photos one by one and reports progress', async () => {
@@ -298,6 +347,18 @@ describe('DatasetPage', () => {
     await settle(fixture);
 
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Розмічено лише 1 з 2');
+  });
+
+  it('says so when nobody has drawn a single box', async () => {
+    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
+    api.submitLabeling.mockRejectedValue(
+      new HttpErrorResponse({ status: 409, error: { code: 'NoBoxes' } }),
+    );
+
+    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
+    await settle(fixture);
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('немає жодної рамки');
   });
 
   it('says so when the dataset does not exist or is not yours', async () => {
