@@ -6,9 +6,10 @@ manifest.sig          base64 Ed25519 signature of manifest.json
 model/detector.onnx   the detector (runs anywhere)
 model/detector.blob   the same detector compiled for the OAK camera (when training made one)
 labels.json           class keys in the detector's output order
+names.json            what the device calls the classes: key -> name (only when some are known)
 config.json           the user's device settings (language, voice, joystick, ...)
 personal.json         the user's own things ("мої ключі"): name, class and reference photos (only when there are any)
-personal/<id>/<n>.jpg reference photos the device compares a found object with
+personal/<id>/<n>.jpg reference photos the device compares a found object with (.png for a PNG)
 ```
 
 The zip is built byte-for-byte the same for the same request, so a retry uploads an identical file.
@@ -24,8 +25,9 @@ import json
 import re
 import zipfile
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import chain
 from typing import Any, BinaryIO, Protocol
 
 from .signing import Signer, verify
@@ -35,11 +37,13 @@ MANIFEST = "manifest.json"
 SIGNATURE = "manifest.sig"
 ONNX_PATH = "model/detector.onnx"
 BLOB_PATH = "model/detector.blob"
+NAMES_PATH = "names.json"
 PERSONAL_PATH = "personal.json"
 # Keeps one request from filling the disk; the device has to download and unpack it, too.
 MAX_CONTENT_BYTES = 1 << 30
 # Fixed timestamp inside the zip so the bytes do not depend on when it was built.
 _ZIP_TIME = (2020, 1, 1, 0, 0, 0)
+_PNG = b"\x89PNG"
 
 
 class SourceFiles(Protocol):
@@ -70,6 +74,8 @@ class PackageRequest:
     blob_key: str
     config_json: str
     config_version: int
+    requested_at: datetime
+    class_names: Mapping[str, str] = field(default_factory=dict)
     personal_items: tuple[PersonalItem, ...] = ()
 
 
@@ -104,7 +110,7 @@ class _PackageWriter:
         self._archive.writestr(_entry(SIGNATURE), base64.b64encode(signer.sign(content)))
 
 
-def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, now: datetime, out: BinaryIO) -> None:
+def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, out: BinaryIO) -> None:
     """Writes the zip to ``out``."""
     if not request.labels:
         raise ValueError("The model has no labels")
@@ -113,6 +119,8 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, n
         package = _PackageWriter(archive)
         package.add("config.json", [_json(config)])
         package.add("labels.json", [_json(list(request.labels))])
+        if request.class_names:
+            package.add(NAMES_PATH, [_json(dict(sorted(request.class_names.items())))])
         package.add(ONNX_PATH, files.read(request.bucket, request.onnx_key))
         if request.blob_key:
             package.add(BLOB_PATH, files.read(request.bucket, request.blob_key))
@@ -123,7 +131,8 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, n
             "format": FORMAT,
             "packageId": request.package_id,
             "ownerId": request.owner_id,
-            "createdAt": now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            # The device compares it to refuse an older package, and it does not change when the zip is built again.
+            "createdAt": request.requested_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "keyId": signer.key_id,
             "model": {
                 "id": request.model_id,
@@ -172,8 +181,10 @@ def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, package: 
             raise ValueError(f"Personal item id {item.item_id!r} cannot be a folder name")
         photos = []
         for n, key in enumerate(item.photo_keys, start=1):
-            path = f"personal/{item.item_id}/{n}.jpg"
-            package.add(path, files.read(item.bucket, key))
+            photo = files.read(item.bucket, key)
+            start = next(photo, b"")
+            path = f"personal/{item.item_id}/{n}.{'png' if start.startswith(_PNG) else 'jpg'}"
+            package.add(path, chain((start,), photo))
             photos.append(path)
         listed.append({"id": item.item_id, "name": item.name, "classKey": item.class_key, "photos": photos})
     return listed

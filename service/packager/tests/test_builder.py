@@ -1,5 +1,4 @@
 import hashlib
-from datetime import UTC, datetime
 
 import pytest
 from helpers import MemoryStorage, request
@@ -12,7 +11,7 @@ SIGNER = Signer.from_pem(generate_private_key_pem())
 
 
 def builder(storage: MemoryStorage) -> PackageBuilder:
-    return PackageBuilder(storage, SIGNER, "device-packages", clock=lambda: datetime(2026, 12, 10, tzinfo=UTC))
+    return PackageBuilder(storage, SIGNER, "device-packages")
 
 
 def test_builds_uploads_and_describes_the_zip():

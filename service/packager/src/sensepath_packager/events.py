@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC
 
 from google.protobuf.any_pb2 import Any
 from google.protobuf.message import DecodeError, Message
@@ -54,6 +55,8 @@ def decode_request(value: bytes) -> PackageRequest | None:
         blob_key=event.model.blob_key,
         config_json=event.config_json,
         config_version=event.config_version,
+        requested_at=event.requested_at.ToDatetime(tzinfo=UTC),
+        class_names=dict(event.model.class_names),
         personal_items=tuple(
             PersonalItem(i.item_id, i.name, i.class_key, i.bucket, tuple(i.photo_keys)) for i in event.personal_items
         ),

@@ -3,7 +3,6 @@ import io
 import json
 import tracemalloc
 import zipfile
-from datetime import UTC, datetime
 
 import pytest
 from helpers import BLOB, CONFIG, ONNX, MemoryStorage, request
@@ -11,17 +10,15 @@ from helpers import BLOB, CONFIG, ONNX, MemoryStorage, request
 from sensepath_packager.package import InvalidPackageError, build_package, verify_package
 from sensepath_packager.signing import Signer, generate_private_key_pem
 
-NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
-
 
 @pytest.fixture(scope="module")
 def signer() -> Signer:
     return Signer.from_pem(generate_private_key_pem())
 
 
-def built(request, storage, signer, now) -> bytes:
+def built(request, storage, signer) -> bytes:
     out = io.BytesIO()
-    build_package(request, storage, signer, now, out)
+    build_package(request, storage, signer, out)
     return out.getvalue()
 
 
@@ -31,7 +28,7 @@ def entries(data: bytes) -> dict[str, bytes]:
 
 
 def test_package_holds_model_labels_config_manifest_and_signature(signer):
-    files = entries(built(request(), MemoryStorage(), signer, NOW))
+    files = entries(built(request(), MemoryStorage(), signer))
 
     assert sorted(files) == [
         "config.json",
@@ -48,7 +45,7 @@ def test_package_holds_model_labels_config_manifest_and_signature(signer):
 
 
 def test_manifest_describes_the_package_and_hashes_every_file(signer):
-    files = entries(built(request(), MemoryStorage(), signer, NOW))
+    files = entries(built(request(), MemoryStorage(), signer))
     manifest = json.loads(files["manifest.json"])
 
     assert manifest["format"] == 1
@@ -71,7 +68,7 @@ def test_manifest_describes_the_package_and_hashes_every_file(signer):
 
 
 def test_package_without_blob_runs_on_onnx_only(signer):
-    files = entries(built(request(blob=False), MemoryStorage(), signer, NOW))
+    files = entries(built(request(blob=False), MemoryStorage(), signer))
 
     assert "model/detector.blob" not in files
     assert json.loads(files["manifest.json"])["model"]["blob"] is None
@@ -80,11 +77,11 @@ def test_package_without_blob_runs_on_onnx_only(signer):
 def test_same_request_gives_the_same_bytes(signer):
     storage = MemoryStorage()
 
-    assert built(request(), storage, signer, NOW) == built(request(), storage, signer, NOW)
+    assert built(request(), storage, signer) == built(request(), storage, signer)
 
 
 def test_a_built_package_verifies(signer):
-    data = built(request(), MemoryStorage(), signer, NOW)
+    data = built(request(), MemoryStorage(), signer)
 
     manifest = verify_package(data, {signer.key_id: signer.public_key_b64})
 
@@ -92,7 +89,7 @@ def test_a_built_package_verifies(signer):
 
 
 def test_a_changed_file_fails_verification(signer):
-    files = entries(built(request(), MemoryStorage(), signer, NOW))
+    files = entries(built(request(), MemoryStorage(), signer))
     files["config.json"] = b'{"language":"en"}'
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
@@ -104,7 +101,7 @@ def test_a_changed_file_fails_verification(signer):
 
 
 def test_an_unknown_key_fails_verification(signer):
-    data = built(request(), MemoryStorage(), signer, NOW)
+    data = built(request(), MemoryStorage(), signer)
     other = Signer.from_pem(generate_private_key_pem())
 
     with pytest.raises(InvalidPackageError, match="key"):
@@ -112,7 +109,7 @@ def test_an_unknown_key_fails_verification(signer):
 
 
 def test_a_forged_manifest_fails_verification(signer):
-    files = entries(built(request(), MemoryStorage(), signer, NOW))
+    files = entries(built(request(), MemoryStorage(), signer))
     manifest = json.loads(files["manifest.json"])
     manifest["configVersion"] = 99
     files["manifest.json"] = json.dumps(manifest).encode()
@@ -132,18 +129,18 @@ def test_not_a_zip_fails_verification(signer):
 
 def test_missing_model_is_reported(signer):
     with pytest.raises(FileNotFoundError, match="model.onnx"):
-        built(request(onnx_key="jobs/j1/model.onnx-gone"), MemoryStorage(), signer, NOW)
+        built(request(onnx_key="jobs/j1/model.onnx-gone"), MemoryStorage(), signer)
 
 
 @pytest.mark.parametrize("config_json", ["", "not json", "[1, 2]"])
 def test_config_must_be_a_json_object(signer, config_json):
     with pytest.raises(ValueError, match="config"):
-        built(request(config_json=config_json), MemoryStorage(), signer, NOW)
+        built(request(config_json=config_json), MemoryStorage(), signer)
 
 
 def test_model_needs_labels(signer):
     with pytest.raises(ValueError, match="labels"):
-        built(request(labels=()), MemoryStorage(), signer, NOW)
+        built(request(labels=()), MemoryStorage(), signer)
 
 
 def test_big_photos_do_not_fill_the_memory(signer, tmp_path):
@@ -154,7 +151,7 @@ def test_big_photos_do_not_fill_the_memory(signer, tmp_path):
 
     tracemalloc.start()
     with (tmp_path / "package.zip").open("wb") as out:
-        build_package(request(), BigFiles(), signer, NOW, out)
+        build_package(request(), BigFiles(), signer, out)
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
 
@@ -165,7 +162,7 @@ def test_a_package_has_a_size_limit(signer, monkeypatch):
     monkeypatch.setattr("sensepath_packager.package.MAX_CONTENT_BYTES", len(ONNX) + 1)
 
     with pytest.raises(ValueError, match="larger than"):
-        built(request(), MemoryStorage(), signer, NOW)
+        built(request(), MemoryStorage(), signer)
 
 
 def test_personal_items_bring_their_photos_and_a_list(signer):
@@ -176,7 +173,7 @@ def test_personal_items_bring_their_photos_and_a_list(signer):
     storage.objects[("datasets", "d1/2.clean.jpg")] = b"photo-2"
     item = PersonalItem("i1", "мої ключі", "keys", "datasets", ("d1/1.clean.jpg", "d1/2.clean.jpg"))
 
-    files = entries(built(request(personal_items=(item,)), storage, signer, NOW))
+    files = entries(built(request(personal_items=(item,)), storage, signer))
 
     assert files["personal/i1/1.jpg"] == b"photo-1"
     assert files["personal/i1/2.jpg"] == b"photo-2"
@@ -188,8 +185,29 @@ def test_personal_items_bring_their_photos_and_a_list(signer):
     assert {"personal/i1/1.jpg", "personal.json"} <= {f["path"] for f in manifest["files"]}
 
 
+def test_a_png_photo_keeps_its_extension(signer):
+    from sensepath_packager.package import PersonalItem
+
+    storage = MemoryStorage()
+    storage.objects[("datasets", "d1/1.clean")] = b"\x89PNG\r\n\x1a\nphoto-1"
+    storage.objects[("datasets", "d1/2.clean")] = b"\xff\xd8\xffphoto-2"
+    item = PersonalItem("i1", "мої ключі", "keys", "datasets", ("d1/1.clean", "d1/2.clean"))
+
+    files = entries(built(request(personal_items=(item,)), storage, signer))
+
+    assert files["personal/i1/1.png"] == storage.objects[("datasets", "d1/1.clean")]
+    assert json.loads(files["personal.json"])[0]["photos"] == ["personal/i1/1.png", "personal/i1/2.jpg"]
+
+
+def test_names_of_the_classes_travel_with_the_model(signer):
+    files = entries(built(request(class_names={"keys": "Ключі"}), MemoryStorage(), signer))
+
+    assert json.loads(files["names.json"]) == {"keys": "Ключі"}
+    assert "names.json" in {f["path"] for f in json.loads(files["manifest.json"])["files"]}
+
+
 def test_without_personal_items_there_is_no_list(signer):
-    files = entries(built(request(), MemoryStorage(), signer, NOW))
+    files = entries(built(request(), MemoryStorage(), signer))
 
     assert "personal.json" not in files
     assert json.loads(files["manifest.json"])["personal"] is None
@@ -200,4 +218,4 @@ def test_a_personal_item_with_an_unsafe_id_is_refused(signer):
 
     item = PersonalItem("../x", "мої ключі", "keys", "datasets", ())
     with pytest.raises(ValueError):
-        built(request(personal_items=(item,)), MemoryStorage(), signer, NOW)
+        built(request(personal_items=(item,)), MemoryStorage(), signer)

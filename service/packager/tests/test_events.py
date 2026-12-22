@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 from google.protobuf.any_pb2 import Any
 from google.protobuf.timestamp_pb2 import Timestamp
@@ -38,9 +39,11 @@ def requested(package_id: str = "p1", blob_key: str = "jobs/j1/model.blob") -> P
             bucket="training-artifacts",
             onnx_key="jobs/j1/model.onnx",
             blob_key=blob_key,
+            class_names={"keys": "Ключі"},
         ),
         config_json='{"language":"uk"}',
         config_version=7,
+        requested_at=Timestamp(seconds=1_797_940_800),
     )
 
 
@@ -58,6 +61,8 @@ def test_a_package_request_is_decoded():
     assert request.blob_key == "jobs/j1/model.blob"
     assert request.config_json == '{"language":"uk"}'
     assert request.config_version == 7
+    assert request.class_names == {"keys": "Ключі"}
+    assert request.requested_at == datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
 
 def test_other_events_and_garbage_are_ignored():
