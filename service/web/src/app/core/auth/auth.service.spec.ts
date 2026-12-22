@@ -129,6 +129,77 @@ describe('AuthService', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
+  it.each([
+    [429, 'Too Many Requests'],
+    [409, 'Conflict'],
+    [503, 'Service Unavailable'],
+  ])('keeps the session when the server answers %i', async (status, statusText) => {
+    storage.setRefreshToken('refresh-1');
+    const refreshing = auth.refresh();
+    http.expectOne('/api/identity/auth/refresh').flush(null, { status, statusText });
+
+    expect(await refreshing).toBe(false);
+    expect(storage.getRefreshToken()).toBe('refresh-1');
+  });
+
+  it('keeps the session when there is no network', async () => {
+    storage.setRefreshToken('refresh-1');
+    const refreshing = auth.refresh();
+    http.expectOne('/api/identity/auth/refresh').error(new ProgressEvent('error'));
+
+    expect(await refreshing).toBe(false);
+    expect(storage.getRefreshToken()).toBe('refresh-1');
+  });
+
+  it('keeps the stored session when the profile cannot be loaded at start-up', async () => {
+    storage.setRefreshToken('refresh-0');
+    const done = auth.restoreSession();
+    http.expectOne('/api/identity/auth/refresh').flush(tokens(3));
+    (await nextRequest(http, '/api/identity/users/me')).flush(null, {
+      status: 503,
+      statusText: 'Service Unavailable',
+    });
+    await done;
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(storage.getRefreshToken()).toBe('refresh-3');
+  });
+
+  it('does not erase a session that another tab has started meanwhile', async () => {
+    storage.setRefreshToken('refresh-1');
+    const refreshing = auth.refresh();
+    const req = http.expectOne('/api/identity/auth/refresh');
+    storage.setRefreshToken('refresh-from-another-tab');
+    req.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(await refreshing).toBe(false);
+    expect(storage.getRefreshToken()).toBe('refresh-from-another-tab');
+  });
+
+  it('waits for another tab and then uses the token that tab has received', async () => {
+    let otherTabIsDone!: () => void;
+    const otherTab = new Promise<void>((resolve) => (otherTabIsDone = resolve));
+    const request = vi.fn(async (_name: string, action: () => Promise<boolean>) => {
+      await otherTab;
+      return action();
+    });
+    vi.stubGlobal('navigator', { ...navigator, locks: { request } });
+    try {
+      storage.setRefreshToken('refresh-1');
+      const refreshing = auth.refresh();
+      http.expectNone('/api/identity/auth/refresh');
+
+      storage.setRefreshToken('refresh-2');
+      otherTabIsDone();
+      const req = await nextRequest(http, '/api/identity/auth/refresh');
+      expect(req.request.body).toEqual({ refreshToken: 'refresh-2' });
+      req.flush(tokens(3));
+      expect(await refreshing).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does not call the server when there is no refresh token', async () => {
     expect(await auth.refresh()).toBe(false);
   });

@@ -12,7 +12,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace SensePath.Gateway.Tests;
 
-public sealed record RecordedRequest(string Path, string? Authorization);
+public sealed record RecordedRequest(string Path, string? Authorization, string? ForwardedFor);
 
 /// <summary>A real HTTP server standing in for the identity service: echoes requests and publishes a JWKS.</summary>
 public sealed class FakeIdentityService : IAsyncDisposable
@@ -38,7 +38,7 @@ public sealed class FakeIdentityService : IAsyncDisposable
         });
         _app.Map("/{**path}", (HttpContext ctx) =>
         {
-            Requests.Add(new RecordedRequest(ctx.Request.Path, ctx.Request.Headers.Authorization.FirstOrDefault()));
+            Requests.Add(new RecordedRequest(ctx.Request.Path, ctx.Request.Headers.Authorization.FirstOrDefault(), ctx.Request.Headers["X-Forwarded-For"]));
             return Results.Ok(new { path = ctx.Request.Path.Value });
         });
     }

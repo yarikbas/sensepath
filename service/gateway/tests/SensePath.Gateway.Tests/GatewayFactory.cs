@@ -13,6 +13,8 @@ public sealed class GatewayFactory : WebApplicationFactory<Program>, IAsyncLifet
 
     public int AuthPermitLimit { get; init; } = 1000;
 
+    public int GeneralPermitLimit { get; init; } = 100_000;
+
     /// <summary>Address the in-memory server reports for every request (as if it came from the web pod).</summary>
     public IPAddress CallerAddress { get; init; } = IPAddress.Parse("10.244.0.7");
 
@@ -35,6 +37,7 @@ public sealed class GatewayFactory : WebApplicationFactory<Program>, IAsyncLifet
         builder.UseSetting("ReverseProxy:Clusters:support:Destinations:primary:Address", Identity.BaseAddress);
         builder.UseSetting("Jwt:JwksUrl", $"{Identity.BaseAddress.TrimEnd('/')}/.well-known/jwks.json");
         builder.UseSetting("RateLimiting:Auth:PermitLimit", AuthPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("RateLimiting:General:PermitLimit", GeneralPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Cors:AllowedOrigins:0", "https://app.sensepath.test");
         builder.UseSetting("ForwardedHeaders:KnownNetworks:0", "10.244.0.0/16");
         builder.ConfigureServices(services => services.AddSingleton<IStartupFilter>(new CallerAddressFilter(CallerAddress)));

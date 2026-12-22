@@ -1,8 +1,10 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { IDENTITY_API, RegisterRequest, Role, TokenResponse, UserProfile } from './auth.models';
 import { TOKEN_STORAGE } from './token-storage';
+
+const REFRESH_LOCK = 'sensepath-refresh';
 
 /**
  * Session state of the signed-in person.
@@ -55,9 +57,14 @@ export class AuthService {
     await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/resend-confirmation`, { email }));
   }
 
-  /** Exchanges the stored refresh token for a new pair. Concurrent callers share one request. */
+  /**
+   * Exchanges the stored refresh token for a new pair. Concurrent callers share one request, and tabs
+   * take turns: the identity service treats a second use of the same token as theft.
+   */
   refresh(): Promise<boolean> {
-    this.refreshInFlight ??= this.doRefresh().finally(() => (this.refreshInFlight = null));
+    this.refreshInFlight ??= this.inTurn(() => this.doRefresh()).finally(
+      () => (this.refreshInFlight = null),
+    );
     return this.refreshInFlight;
   }
 
@@ -66,8 +73,8 @@ export class AuthService {
     if (await this.refresh()) {
       try {
         await this.loadProfile();
-      } catch {
-        this.forget();
+      } catch (error) {
+        this.forget(isRefusal(error));
       }
     }
   }
@@ -84,6 +91,12 @@ export class AuthService {
     }
   }
 
+  private async inTurn(action: () => Promise<boolean>): Promise<boolean> {
+    // Missing on plain http (except localhost) and in old browsers.
+    const locks = navigator.locks as LockManager | undefined;
+    return locks ? locks.request(REFRESH_LOCK, action) : action();
+  }
+
   private async doRefresh(): Promise<boolean> {
     const refreshToken = this.storage.getRefreshToken();
     if (!refreshToken) {
@@ -95,8 +108,11 @@ export class AuthService {
       );
       this.accept(tokens);
       return true;
-    } catch {
-      this.forget();
+    } catch (error) {
+      // A busy or unreachable server says nothing about the session: keep it and try again later.
+      if (isRefusal(error)) {
+        this.forget(this.storage.getRefreshToken() === refreshToken);
+      }
       return false;
     }
   }
@@ -110,9 +126,15 @@ export class AuthService {
     this.storage.setRefreshToken(tokens.refreshToken);
   }
 
-  private forget(): void {
+  private forget(forgetStored = true): void {
     this.token.set(null);
     this.profile.set(null);
-    this.storage.clear();
+    if (forgetStored) {
+      this.storage.clear();
+    }
   }
+}
+
+function isRefusal(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 401;
 }

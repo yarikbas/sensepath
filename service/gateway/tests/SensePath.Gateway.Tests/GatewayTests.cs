@@ -216,13 +216,6 @@ public sealed class RateLimitTests : IAsyncLifetime
     [Fact]
     public async Task Behind_the_web_proxy_each_real_client_has_its_own_limit()
     {
-        async Task<HttpStatusCode> LoginFrom(string clientIp)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/identity/auth/login") { Content = JsonContent.Create(new { }) };
-            request.Headers.Add("X-Forwarded-For", clientIp);
-            return (await _factory.CreateClient().SendAsync(request, Ct)).StatusCode;
-        }
-
         for (var i = 0; i < 3; i++)
         {
             (await LoginFrom("203.0.113.10")).ShouldBe(HttpStatusCode.OK);
@@ -230,6 +223,92 @@ public sealed class RateLimitTests : IAsyncLifetime
 
         (await LoginFrom("203.0.113.10")).ShouldBe(HttpStatusCode.TooManyRequests);
         (await LoginFrom("198.51.100.20")).ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Behind_the_cloud_ingress_and_the_web_proxy_each_real_client_has_its_own_limit()
+    {
+        const string ingress = "10.244.0.9";
+        for (var i = 0; i < 3; i++)
+        {
+            (await LoginFrom($"203.0.113.10, {ingress}")).ShouldBe(HttpStatusCode.OK);
+        }
+
+        (await LoginFrom($"203.0.113.10, {ingress}")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await LoginFrom($"198.51.100.20, {ingress}")).ShouldBe(HttpStatusCode.OK);
+        _factory.Identity.Requests.Select(r => r.ForwardedFor).Distinct().ShouldBe(["203.0.113.10", "198.51.100.20"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task An_address_the_client_wrote_itself_does_not_dodge_the_limit()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            (await LoginFrom($"192.0.2.{i}, 203.0.113.10, 10.244.0.9")).ShouldBe(HttpStatusCode.OK);
+        }
+
+        (await LoginFrom("192.0.2.77, 203.0.113.10, 10.244.0.9")).ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task Renewing_a_session_does_not_use_up_the_login_attempts()
+    {
+        var client = _factory.CreateClient();
+        for (var i = 0; i < 5; i++)
+        {
+            (await client.PostAsJsonAsync("/api/identity/auth/refresh", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        (await client.PostAsJsonAsync("/api/identity/auth/login", new { }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        _factory.Identity.Requests.ShouldContain(r => r.Path == "/auth/refresh");
+    }
+
+    private async Task<HttpStatusCode> LoginFrom(string forwardedFor)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/identity/auth/login") { Content = JsonContent.Create(new { }) };
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        return (await _factory.CreateClient().SendAsync(request, Ct)).StatusCode;
+    }
+}
+
+public sealed class GeneralRateLimitTests : IAsyncLifetime
+{
+    private readonly GatewayFactory _factory = new() { GeneralPermitLimit = 3 };
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask InitializeAsync() => _factory.InitializeAsync();
+
+    public ValueTask DisposeAsync() => _factory.DisposeAsync();
+
+    [Fact]
+    public async Task One_person_cannot_take_the_whole_service_and_people_behind_one_address_do_not_share_a_limit()
+    {
+        var greedy = ClientWithToken();
+        for (var i = 0; i < 3; i++)
+        {
+            (await greedy.GetAsync("/api/identity/users/me", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        (await greedy.GetAsync("/api/identity/users/me", Ct)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await ClientWithToken().GetAsync("/api/identity/users/me", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Health_checks_are_never_limited()
+    {
+        var client = _factory.CreateClient();
+        for (var i = 0; i < 5; i++)
+        {
+            (await client.GetAsync("/health/live", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+    }
+
+    private HttpClient ClientWithToken()
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _factory.Identity.IssueToken("user"));
+        return client;
     }
 }
 

@@ -38,6 +38,8 @@ public sealed class IdentityDb(DbContextOptions<IdentityDb> options)
             token.ToTable("refresh_tokens");
             token.HasKey(t => t.Id);
             token.Property(t => t.TokenHash).HasMaxLength(64).IsRequired();
+            // Only one of several simultaneous requests may rotate a token.
+            token.Property(t => t.RevokedAt).IsConcurrencyToken();
             token.HasIndex(t => t.TokenHash).IsUnique();
             token.HasIndex(t => t.FamilyId);
             token.HasIndex(t => t.UserId);

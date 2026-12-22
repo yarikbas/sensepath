@@ -240,6 +240,17 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task Refresh_that_lost_a_race_is_told_apart_from_theft()
+    {
+        var login = await LoginAliceAsync();
+        _refreshTokens.LoseTheRace = true;
+
+        var result = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+
+        result.Error.ShouldBe(AuthError.RefreshInProgress);
+    }
+
+    [Fact]
     public async Task Refresh_for_deleted_user_is_rejected_and_family_revoked()
     {
         var login = await LoginAliceAsync();

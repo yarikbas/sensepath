@@ -76,6 +76,20 @@ public class AuthFlowTests(IdentityApiFactory factory)
     }
 
     [Fact]
+    public async Task Only_one_of_simultaneous_refreshes_gets_a_new_session()
+    {
+        var client = factory.CreateClient();
+        var tokens = await factory.RegisterAsync(client);
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(tokens.RefreshToken), Ct)));
+
+        answers.Count(a => a.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        answers.Where(a => a.StatusCode != HttpStatusCode.OK)
+            .ShouldAllBe(a => a.StatusCode == HttpStatusCode.Conflict || a.StatusCode == HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Logout_invalidates_refresh_token()
     {
         var client = factory.CreateClient();

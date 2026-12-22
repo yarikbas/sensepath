@@ -16,10 +16,18 @@ internal sealed class InMemoryRefreshTokens : IRefreshTokenRepository
     public Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
         Task.FromResult(Items.SingleOrDefault(t => t.TokenHash == tokenHash));
 
-    public Task<IReadOnlyList<RefreshToken>> GetFamilyAsync(Guid familyId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<RefreshToken>>(Items.Where(t => t.FamilyId == familyId).ToList());
+    /// <summary>Another request has just used the same token.</summary>
+    public bool LoseTheRace { get; set; }
+
+    public Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        Items.Where(t => t.FamilyId == familyId).ToList().ForEach(t => t.Revoke(now));
+        return Task.CompletedTask;
+    }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<bool> TrySaveRotationAsync(CancellationToken cancellationToken) => Task.FromResult(!LoseTheRace);
 }
 
 internal sealed class SequentialSecrets : IRefreshTokenSecrets

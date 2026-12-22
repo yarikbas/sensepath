@@ -167,6 +167,23 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task Pairing_attempts_are_counted_for_each_real_address_the_gateway_reports()
+    {
+        await using var strict = factory.WithWebHostBuilder(b => b.UseSetting("Pairing:AttemptsPerMinute", "2"));
+        async Task<HttpStatusCode> GuessFrom(string address)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/device/pair") { Content = JsonContent.Create(new PairRequest("000000", "x")) };
+            request.Headers.Add("X-Forwarded-For", address);
+            return (await strict.CreateClient().SendAsync(request, Ct)).StatusCode;
+        }
+
+        (await GuessFrom("203.0.113.10")).ShouldBe(HttpStatusCode.BadRequest);
+        (await GuessFrom("203.0.113.10")).ShouldBe(HttpStatusCode.BadRequest);
+        (await GuessFrom("203.0.113.10")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await GuessFrom("198.51.100.20")).ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Package_goes_from_request_to_packager_to_device_with_a_delivery_log()
     {
         var owner = factory.CreateClientFor();

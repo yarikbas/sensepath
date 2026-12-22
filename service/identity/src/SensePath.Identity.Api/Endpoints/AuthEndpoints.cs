@@ -79,7 +79,13 @@ internal static class AuthEndpoints
         group.MapPost("/refresh", async (RefreshRequest request, AuthService auth, CancellationToken ct) =>
         {
             var result = await auth.RefreshAsync(request.RefreshToken, ct);
-            return result.Succeeded ? Results.Ok(ToResponse(result.Tokens!)) : Results.Unauthorized();
+            return result.Error switch
+            {
+                AuthError.None => Results.Ok(ToResponse(result.Tokens!)),
+                // Not a sign-out: another tab of the same person is already receiving the new tokens.
+                AuthError.RefreshInProgress => Results.Conflict(),
+                _ => Results.Unauthorized(),
+            };
         });
 
         group.MapPost("/logout", async (RefreshRequest request, AuthService auth, CancellationToken ct) =>

@@ -25,7 +25,11 @@ public interface IRefreshTokenRepository
 
     Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<RefreshToken>> GetFamilyAsync(Guid familyId, CancellationToken cancellationToken);
+    /// <summary>Ends every session token that descends from the same login. Takes effect at once.</summary>
+    Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
+
+    /// <summary>Saves a rotation; false when another request has used or revoked the same token first.</summary>
+    Task<bool> TrySaveRotationAsync(CancellationToken cancellationToken);
 }
