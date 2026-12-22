@@ -28,8 +28,9 @@ internal sealed class DeviceEvents(IEventOutbox outbox, IOptions<PackagingOption
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase) },
     };
 
-    public void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyList<Domain.PersonalItem> items)
+    public void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyDictionary<string, string> classNames, IReadOnlyList<Domain.PersonalItem> items)
     {
+        ArgumentNullException.ThrowIfNull(classNames);
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(model);
@@ -43,6 +44,7 @@ internal sealed class DeviceEvents(IEventOutbox outbox, IOptions<PackagingOption
             BlobKey = model.BlobKey ?? string.Empty,
         };
         packaged.Labels.AddRange(model.Labels);
+        packaged.ClassNames.Add(classNames.ToDictionary());
         var request = new PackageRequested
         {
             PackageId = package.Id.ToString(),

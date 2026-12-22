@@ -20,6 +20,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<PersonalItem> PersonalItems => Set<PersonalItem>();
 
+    public DbSet<DatasetClassNames> ClassNames => Set<DatasetClassNames>();
+
     public DbSet<DevicePackage> Packages => Set<DevicePackage>();
 
     public DbSet<Delivery> Deliveries => Set<Delivery>();
@@ -80,6 +82,21 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             i.PrimitiveCollection(x => x.PhotoKeys);
             i.HasIndex(x => x.OwnerId);
             i.Ignore(x => x.IsActive);
+        });
+
+        modelBuilder.Entity<DatasetClassNames>(c =>
+        {
+            c.ToTable("class_names");
+            c.HasKey(x => x.DatasetId);
+            c.Property(x => x.DatasetId).ValueGeneratedNever();
+            // Always read and written whole (immutable value).
+            c.Property(x => x.Names)
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    n => JsonSerializer.Serialize(n, Json),
+                    n => JsonSerializer.Deserialize<Dictionary<string, string>>(n, Json)!,
+                    new ValueComparer<IReadOnlyDictionary<string, string>>((a, b) => ReferenceEquals(a, b), n => n.GetHashCode(), n => n));
+            c.HasIndex(x => x.OwnerId);
         });
 
         modelBuilder.Entity<DevicePackage>(p =>

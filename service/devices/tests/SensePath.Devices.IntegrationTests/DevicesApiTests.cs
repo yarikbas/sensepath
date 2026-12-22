@@ -61,12 +61,15 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
     private Task<Guid> PublishModelAsync(params string[] labels) => PublishModelAsync(Guid.NewGuid(), Guid.NewGuid(), true, labels);
 
-    private async Task<Guid> PublishModelAsync(Guid id, Guid ownerId, bool shared, params string[] labels)
+    private async Task<Guid> PublishModelAsync(Guid id, Guid ownerId, bool shared, params string[] labels) =>
+        await PublishModelAsync(id, Guid.NewGuid(), ownerId, shared, labels);
+
+    private async Task<Guid> PublishModelAsync(Guid id, Guid datasetId, Guid ownerId, bool shared, string[] labels)
     {
         var published = new ModelPublished
         {
             ModelId = id.ToString(),
-            DatasetId = Guid.NewGuid().ToString(),
+            DatasetId = datasetId.ToString(),
             OwnerId = ownerId.ToString(),
             Shared = shared,
             Version = 3,
@@ -91,6 +94,17 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         var device = factory.CreateClient();
         device.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Device", result.Token);
         return (device, result.DeviceId);
+    }
+
+    [Fact]
+    public async Task A_device_learns_whose_it_is_when_it_is_paired()
+    {
+        var ownerId = Guid.NewGuid();
+        var code = await ReadAsync<PairingCodeResponse>(await factory.CreateClientFor(ownerId).PostAsync("/pairing-codes", null, Ct));
+
+        var paired = await ReadAsync<PairResponse>(await factory.CreateClient().PostAsJsonAsync("/device/pair", new PairRequest(code.Code, "Окуляри"), Ct));
+
+        paired.OwnerId.ShouldBe(ownerId);
     }
 
     [Fact]
@@ -370,6 +384,54 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    /// <summary>What catalog announces when an admin approves the labels of a dataset.</summary>
+    private Task<InboxResult> ApproveDatasetAsync(Guid datasetId, Guid ownerId, params (string Key, string Name)[] classes)
+    {
+        var ready = new DatasetReady { DatasetId = datasetId.ToString(), OwnerId = ownerId.ToString(), ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        ready.Classes.AddRange(classes.Select(c => new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = c.Key, Name = c.Name }));
+        return DeliverAsync(ready, datasetId.ToString());
+    }
+
+    [Fact]
+    public async Task Packages_say_how_the_device_calls_the_classes()
+    {
+        var (datasetId, ownerId) = (Guid.NewGuid(), Guid.NewGuid());
+        await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Чашка"), ("keys", "Ключі"));
+        (await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Моя чашка"), ("keys", "Ключі"))).ShouldBe(InboxResult.Handled);
+        var model = await PublishModelAsync(Guid.NewGuid(), datasetId, ownerId, shared: true, ["my-cup", "keys"]);
+
+        var package = await ReadAsync<PackageResponse>(await factory.CreateClientFor().PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
+
+        var names = (await OutboxAsync<PackageRequested>("devices.package-requested", package.Id.ToString())).Model.ClassNames;
+        names.ShouldBe(new Dictionary<string, string> { ["my-cup"] = "Моя чашка", ["keys"] = "Ключі" }, ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Class_names_go_together_with_their_dataset()
+    {
+        var datasetId = Guid.NewGuid();
+        await ApproveDatasetAsync(datasetId, Guid.NewGuid(), ("my-cup", "Моя чашка"));
+
+        await DeleteItemAsync(datasetId);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<DevicesDb>().ClassNames.CountAsync(c => c.DatasetId == datasetId, Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Without_a_subscription_no_package_can_be_downloaded()
+    {
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var package = await BuiltPackageAsync(owner, await PublishModelAsync());
+        var (device, _) = await PairAsync(owner);
+        factory.Entitlements.Expire(ownerId);
+
+        (await owner.GetAsync($"/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
+        (await device.GetAsync($"/device/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     private async Task<PackageResponse> BuiltPackageAsync(HttpClient owner, Guid modelId)
     {
         var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
@@ -464,6 +526,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         {
             await person.PutAsJsonAsync("/config", DeviceSettings.Default with { Volume = 55 }, Json, Ct);
             await PersonalItemReadyAsync(id, "мої ключі", "keys", DateTimeOffset.UtcNow);
+            await ApproveDatasetAsync(Guid.NewGuid(), id, ("my-cup", "Моя чашка"));
             packages.Add((await BuiltPackageAsync(person, model)).Id);
         }
 
@@ -486,6 +549,8 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         (await db.PairingCodes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.PersonalItems.CountAsync(i => i.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Models.CountAsync(m => m.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.ClassNames.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.ClassNames.CountAsync(c => c.OwnerId == strangerId, Ct)).ShouldBe(1);
         (await db.PersonalItems.CountAsync(i => i.OwnerId == strangerId, Ct)).ShouldBe(1);
         (await db.Configs.CountAsync(c => c.OwnerId == strangerId, Ct)).ShouldBe(1);
     }

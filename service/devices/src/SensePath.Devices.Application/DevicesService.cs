@@ -28,7 +28,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     public async Task<ConfigVersion> SaveConfigAsync(Caller caller, DeviceSettings settings, CancellationToken ct)
     {
-        await RequireSubscriptionAsync(caller, ct);
+        await RequireSubscriptionAsync(caller.UserId, ct);
         var previous = await store.LatestConfigAsync(caller.UserId, ct);
         var config = ConfigVersion.Create(caller.UserId, previous, settings, clock.GetUtcNow());
         store.Add(config);
@@ -110,7 +110,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     public async Task<DevicePackage> RequestPackageAsync(Caller caller, Guid modelId, CancellationToken ct)
     {
-        await RequireSubscriptionAsync(caller, ct);
+        await RequireSubscriptionAsync(caller.UserId, ct);
         var model = await store.FindModelAsync(modelId, ct);
         if (model is null || !model.IsVisibleTo(caller.UserId))
         {
@@ -129,7 +129,8 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
         var items = (await store.PersonalItemsAsync(caller.UserId, ct)).Where(i => labels.Contains(i.ClassKey)).ToList();
         var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, [.. items.Select(i => i.ItemId)], clock.GetUtcNow());
         store.Add(package);
-        events.PackageRequested(package, model, config, items);
+        var names = await store.FindClassNamesAsync(model.DatasetId, ct);
+        events.PackageRequested(package, model, config, names?.Names ?? new Dictionary<string, string>(), items);
         await store.SaveAsync(ct);
         return package;
     }
@@ -146,6 +147,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
             throw new NotFoundException("Package not found.");
         }
 
+        await RequireSubscriptionAsync(caller.UserId, ct);
         return (package, await OpenAsync(package, ct));
     }
 
@@ -174,6 +176,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
             throw new NotFoundException("Package not found.");
         }
 
+        await RequireSubscriptionAsync(device.OwnerId, ct);
         var file = await OpenAsync(package, ct);
         store.Add(Delivery.Record(device.DeviceId, package.Id, DeliveryKind.Downloaded, null, clock.GetUtcNow()));
         await store.SaveAsync(ct);
@@ -209,9 +212,9 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     private static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-    private async Task RequireSubscriptionAsync(Caller caller, CancellationToken ct)
+    private async Task RequireSubscriptionAsync(Guid userId, CancellationToken ct)
     {
-        if (!await entitlements.IsActiveAsync(caller.UserId, ct))
+        if (!await entitlements.IsActiveAsync(userId, ct))
         {
             throw new DomainException("SubscriptionRequired", "The trial or subscription has ended. The device keeps its current package.");
         }

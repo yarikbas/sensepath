@@ -39,8 +39,9 @@ public static class DependencyInjection
             .Handle<ModelUnpublished, ModelEventsHandler>()
             .Handle<PackageBuilt, PackageEventsHandler>()
             .Handle<PackageFailed, PackageEventsHandler>()
-            .Handle<PersonalItemReady, PersonalItemEventsHandler>()
-            .Handle<PersonalItemRemoved, PersonalItemEventsHandler>()
+            .Handle<DatasetReady, DatasetEventsHandler>()
+            .Handle<PersonalItemReady, DatasetEventsHandler>()
+            .Handle<PersonalItemRemoved, DatasetEventsHandler>()
             .Handle<DatasetDeleted, DeletionHandler>()
             .Handle<UserDeleted, DeletionHandler>();
         services.AddPeriodicJob<PackageResults>(TimeSpan.FromMinutes(10), (results, ct) => results.GiveUpAsync(ct));

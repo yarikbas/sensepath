@@ -11,16 +11,17 @@ Device settings, pairing of wearables, signed packages and the delivery log.
 | `POST /packages` `{modelId}` | user | Request a package with the model and the current settings version (`202`) |
 | `GET /packages`, `GET /packages/{id}/file` | user | Package status (`Requested`, `Ready`, `Failed`, `Removed`) and the zip |
 | `GET /deliveries` | user | What each device downloaded or installed |
-| `POST /device/pair` `{code, name}` | wearable | Exchange a code for a device token (rate limited per address) |
+| `POST /device/pair` `{code, name}` | wearable | Exchange a code for a device token; the answer also says whose device it is (rate limited per address) |
 | `GET /device/package` | wearable | Newest ready package (`204` when none) and whether it is installed |
 | `GET /device/packages/{id}/file`, `POST /device/packages/{id}/report` | wearable | Download (logged) and report `installed` / `failed` |
-| `GET /device/signing-keys` | wearable | Public keys the packager signs with (`keyId`, `pem`), read from `device-packages/keys/` |
+| `GET /device/signing-keys` | wearable | Public keys the packager signs with (`keyId`, `pem`), read from `device-packages/keys/`. A wearable asks once, after pairing |
 
 Wearables send `Authorization: Device <token>`. Only a SHA-256 hash of the token is stored.
 
 ## Flow
 
 ```
+catalog ──DatasetReady (catalog.dataset-events)──► devices: how people call the classes (`my-cup` → «моя чашка»)
 training ──ModelPublished / ModelUnpublished (training.model-events)──► devices: models for packages
 user ──POST /packages──► PackageRequested (devices.package-requested, outbox) ──► packager
 packager ──PackageBuilt | PackageFailed (packager.package-events)──► devices: package Ready / Failed
@@ -33,3 +34,5 @@ A package without an answer for a day is `Failed`; if the packager finishes it l
 A `Removed` package has no file any more. If it was the newest one, the wearable gets `204` and keeps what it has,
 instead of going back to an older package.
 Package files are streamed through the service (not signed links), so only the owner and their paired devices get them.
+Without a trial or subscription settings cannot be saved and packages neither built nor downloaded
+(`402 SubscriptionRequired`); the wearable keeps working with what it has.
