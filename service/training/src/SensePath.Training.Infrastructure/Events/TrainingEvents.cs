@@ -31,6 +31,7 @@ internal sealed class TrainingEvents(IEventOutbox outbox) : ITrainingEvents
             },
             PublishedAt = Timestamp.FromDateTimeOffset(model.PublishedAt ?? DateTimeOffset.UtcNow),
             Shared = model.IsShared,
+            Starter = model.IsStarter,
         };
         published.Labels.AddRange(model.Labels);
         outbox.Add(ModelTopic, model.Id.ToString(), published);

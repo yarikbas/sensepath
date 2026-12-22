@@ -182,6 +182,9 @@ namespace SensePath.Catalog.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<bool>("SharesFiles")
+                        .HasColumnType("boolean");
+
                     b.Property<long?>("SizeBytes")
                         .HasColumnType("bigint");
 

@@ -31,7 +31,7 @@ internal sealed class CatalogEvents(IEventOutbox outbox, IOptions<StorageOptions
     }
 
     public void DatasetReady(
-        Dataset dataset, IReadOnlyList<ObjectClass> classes, int imageCount, int labeledImageCount, int annotationCount, string manifestKey, Guid approvedBy, DateTimeOffset approvedAt)
+        Dataset dataset, IReadOnlyList<ObjectClass> classes, int imageCount, int labeledImageCount, int annotationCount, string manifestKey, Guid? approvedBy, DateTimeOffset approvedAt)
     {
         ArgumentNullException.ThrowIfNull(dataset);
         ArgumentNullException.ThrowIfNull(classes);
@@ -45,8 +45,9 @@ internal sealed class CatalogEvents(IEventOutbox outbox, IOptions<StorageOptions
             ApprovedAt = Timestamp.FromDateTimeOffset(approvedAt),
             ManifestKey = manifestKey,
             Bucket = storage.Value.Bucket,
-            ApprovedBy = approvedBy.ToString(),
+            ApprovedBy = approvedBy?.ToString() ?? string.Empty,
             LabeledImageCount = labeledImageCount,
+            Starter = dataset.IsStarter,
         };
         ready.Classes.AddRange(classes.Select(c => new Contracts.Catalog.V1.DatasetClass { ClassId = c.Id.ToString(), Key = c.Key, Name = c.Name }));
         outbox.Add(DatasetTopic, dataset.Id.ToString(), ready);

@@ -24,6 +24,7 @@ app.MapClassEndpoints();
 app.MapDatasetEndpoints();
 app.MapImageEndpoints();
 app.MapLabelingEndpoints();
+app.MapStarterEndpoints();
 app.MapStatsEndpoints();
 app.MapHealthEndpoints();
 

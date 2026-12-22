@@ -88,6 +88,8 @@ message ModelPublished {
   // The owner agreed that everyone may use the model; otherwise only the owner may.
   // Announced again when the owner changes their mind.
   bool shared = 10;
+  // Trained on the ready-made dataset that comes with the service: the model a new user starts with.
+  bool starter = 11;
 }
 
 // Topic: training.model-events.

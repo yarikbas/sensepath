@@ -12,6 +12,8 @@ RUN dotnet publish training/src/SensePath.Training.Api/SensePath.Training.Api.cs
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
+# The model everyone starts with, published at the first start.
+COPY training/starter/ starter/
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 USER $APP_UID

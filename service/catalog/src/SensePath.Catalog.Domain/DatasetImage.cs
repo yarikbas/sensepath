@@ -94,6 +94,12 @@ public sealed class DatasetImage
     /// <summary>The earlier photo of the same dataset that this one repeats, if any.</summary>
     public Guid? DuplicateOfId { get; private set; }
 
+    /// <summary>
+    /// The files belong to the ready-made dataset, this row only points at them. They stay when the row goes,
+    /// because other people's copies point at them too.
+    /// </summary>
+    public bool SharesFiles { get; private set; }
+
     /// <summary>Where the photo's file is now: the clean copy, the upload while processing, nothing if rejected.</summary>
     public string? StoredKey => Status switch
     {
@@ -112,7 +118,7 @@ public sealed class DatasetImage
     public DateTimeOffset UploadCanComeBackUntil => CreatedAt.AddHours(1);
 
     /// <summary>Everything to delete from storage once the photo is gone.</summary>
-    public IEnumerable<Leftover> Leftovers(DateTimeOffset now) => AllKeys.Select(key => Leftover.File(key, now, UploadCanComeBackUntil));
+    public IEnumerable<Leftover> Leftovers(DateTimeOffset now) => SharesFiles ? [] : AllKeys.Select(key => Leftover.File(key, now, UploadCanComeBackUntil));
 
     /// <summary>At most this many differing hash bits count as the same picture.</summary>
     public const int DuplicateDistance = 5;
@@ -138,6 +144,36 @@ public sealed class DatasetImage
             Status = ImageStatus.AwaitingUpload,
             CreatedAt = now,
         };
+    }
+
+    /// <summary>A photo that came with a release; media cleans it like any other.</summary>
+    public static DatasetImage ForStarter(Dataset starter, Guid id, string fileName, long sizeBytes, DateTimeOffset now)
+    {
+        var image = Start(starter, "image/jpeg", fileName, now);
+        image.Id = id;
+        image.ObjectKey = $"datasets/{starter.Id}/{id}";
+        image.SharesFiles = true;
+        image.MarkUploaded(sizeBytes, now);
+        return image;
+    }
+
+    /// <summary>The same cleaned photo in a person's copy of the ready-made dataset.</summary>
+    public static DatasetImage CopyStarter(DatasetImage source, Dataset copy, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(copy);
+        if (source is not { SharesFiles: true, Status: ImageStatus.Processed })
+        {
+            throw new InvalidOperationException("Only cleaned photos of the ready-made dataset are copied this way.");
+        }
+
+        var image = (DatasetImage)source.MemberwiseClone();
+        image.Id = Guid.CreateVersion7(now);
+        image.DatasetId = copy.Id;
+        image.OwnerId = copy.OwnerId;
+        image.CreatedAt = now;
+        image.DuplicateOfId = null;
+        return image;
     }
 
     public void MarkUploaded(long sizeBytes, DateTimeOffset now)

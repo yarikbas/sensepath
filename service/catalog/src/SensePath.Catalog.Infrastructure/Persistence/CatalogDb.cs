@@ -39,6 +39,7 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             d.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             d.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DatasetKind.Training);
             d.Ignore(x => x.ClassIds);
+            d.Ignore(x => x.IsStarter);
             d.HasMany(x => x.Classes).WithOne().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             d.Navigation(x => x.Classes).HasField("_classes").UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
             d.Property(x => x.LabelingProjectId).HasMaxLength(50);

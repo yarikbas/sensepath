@@ -15,6 +15,12 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<IReadOnlyList<TrainableDataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await db.Datasets.Where(d => d.OwnerId == ownerId).OrderByDescending(d => d.ReadyAt).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<TrainableDataset>> TrainableByAsync(Guid userId, bool isAdmin, CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.OwnerId == userId || (isAdmin && d.IsStarter)).OrderByDescending(d => d.ReadyAt).ToListAsync(cancellationToken);
+
+    public Task<TrainableDataset?> FindStarterAsync(CancellationToken cancellationToken) =>
+        db.Datasets.FirstOrDefaultAsync(d => d.IsStarter, cancellationToken);
+
     public Task<TrainingJob?> FindJobAsync(Guid id, CancellationToken cancellationToken) =>
         db.Jobs.SingleOrDefaultAsync(j => j.Id == id, cancellationToken);
 

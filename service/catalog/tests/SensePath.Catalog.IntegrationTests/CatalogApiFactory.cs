@@ -10,12 +10,15 @@ using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
 using SensePath.Catalog.Application;
+using SensePath.Catalog.Domain;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Contracts.Common.V1;
+using SensePath.Contracts.Media.V1;
 using SensePath.Messaging;
 using Testcontainers.PostgreSql;
 
@@ -67,6 +70,61 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
             await Task.Delay(200);
         }
+
+        await ImportStarterAsync();
+    }
+
+    /// <summary>The ready-made dataset of these tests: two classes, three photos.</summary>
+    public StarterFolder Starter { get; } = new();
+
+    /// <summary>What the background job does: import, wait for media, finish.</summary>
+    public async Task ImportStarterAsync()
+    {
+        while (!await RunStarterImportAsync())
+        {
+            await CleanStarterPhotosAsync();
+        }
+    }
+
+    /// <summary>What media does with the photos of the ready-made dataset.</summary>
+    public async Task CleanStarterPhotosAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var waiting = await scope.ServiceProvider.GetRequiredService<CatalogDb>().Set<DatasetImage>()
+            .Where(i => i.DatasetId == Starter.DatasetId && i.Status == ImageStatus.Uploaded).ToListAsync();
+        foreach (var image in waiting)
+        {
+            await CleanStarterPhotoAsync(image);
+        }
+    }
+
+    public async Task<bool> RunStarterImportAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<StarterImport>().RunAsync(CancellationToken.None);
+    }
+
+    private async Task CleanStarterPhotoAsync(DatasetImage image)
+    {
+        var blobs = Services.GetRequiredService<IBlobStorage>();
+        await blobs.PutAsync($"{image.ObjectKey}.clean", [0xFF, 0xD8, 0xFF, 1], "image/jpeg", CancellationToken.None);
+        await blobs.PutAsync($"{image.ObjectKey}.thumb", [0xFF, 0xD8, 0xFF, 2], "image/jpeg", CancellationToken.None);
+        await DeliverAsync(
+            new ImageProcessed
+            {
+                ImageId = image.Id.ToString(),
+                DatasetId = image.DatasetId.ToString(),
+                OwnerId = image.OwnerId.ToString(),
+                ObjectKey = $"{image.ObjectKey}.clean",
+                ContentType = "image/jpeg",
+                SizeBytes = 4,
+                Width = 640,
+                Height = 480,
+                ThumbnailKey = $"{image.ObjectKey}.thumb",
+                PerceptualHash = (ulong)Random.Shared.NextInt64(),
+                ProcessedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            },
+            image.DatasetId.ToString());
     }
 
     public override async ValueTask DisposeAsync()
@@ -74,6 +132,7 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
         await _storage.DisposeAsync();
+        Starter.Dispose();
         _rsa.Dispose();
     }
 
@@ -89,12 +148,14 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.UseSetting("Storage:PublicUrl", storageUrl);
         builder.UseSetting("Storage:AccessKey", StorageAccessKey);
         builder.UseSetting("Storage:SecretKey", StorageSecretKey);
+        builder.UseSetting("Starter:Path", Starter.Path);
         var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(_rsa.ExportParameters(false)) { KeyId = "test-key" });
         var jwks = JsonSerializer.Serialize(new { keys = new[] { new { kty = jwk.Kty, kid = jwk.Kid, use = "sig", alg = "RS256", n = jwk.N, e = jwk.E } } });
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks));
             services.AddSingleton<ILabelingTool>(Labeling);
+            services.Remove(services.Single(s => s.ImplementationType?.Name == "StarterImporter")); // tests import when they need to
         });
     }
 

@@ -102,7 +102,7 @@ class ModelMetrics(_message.Message):
     def __init__(self, map50: _Optional[float] = ..., map50_95: _Optional[float] = ..., precision: _Optional[float] = ..., recall: _Optional[float] = ...) -> None: ...
 
 class ModelPublished(_message.Message):
-    __slots__ = ("model_id", "dataset_id", "owner_id", "version", "labels", "onnx_key", "blob_key", "metrics", "published_at", "shared")
+    __slots__ = ("model_id", "dataset_id", "owner_id", "version", "labels", "onnx_key", "blob_key", "metrics", "published_at", "shared", "starter")
     MODEL_ID_FIELD_NUMBER: _ClassVar[int]
     DATASET_ID_FIELD_NUMBER: _ClassVar[int]
     OWNER_ID_FIELD_NUMBER: _ClassVar[int]
@@ -113,6 +113,7 @@ class ModelPublished(_message.Message):
     METRICS_FIELD_NUMBER: _ClassVar[int]
     PUBLISHED_AT_FIELD_NUMBER: _ClassVar[int]
     SHARED_FIELD_NUMBER: _ClassVar[int]
+    STARTER_FIELD_NUMBER: _ClassVar[int]
     model_id: str
     dataset_id: str
     owner_id: str
@@ -123,7 +124,8 @@ class ModelPublished(_message.Message):
     metrics: ModelMetrics
     published_at: _timestamp_pb2.Timestamp
     shared: bool
-    def __init__(self, model_id: _Optional[str] = ..., dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., version: _Optional[int] = ..., labels: _Optional[_Iterable[str]] = ..., onnx_key: _Optional[str] = ..., blob_key: _Optional[str] = ..., metrics: _Optional[_Union[ModelMetrics, _Mapping]] = ..., published_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., shared: _Optional[bool] = ...) -> None: ...
+    starter: bool
+    def __init__(self, model_id: _Optional[str] = ..., dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., version: _Optional[int] = ..., labels: _Optional[_Iterable[str]] = ..., onnx_key: _Optional[str] = ..., blob_key: _Optional[str] = ..., metrics: _Optional[_Union[ModelMetrics, _Mapping]] = ..., published_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., shared: _Optional[bool] = ..., starter: _Optional[bool] = ...) -> None: ...
 
 class ModelUnpublished(_message.Message):
     __slots__ = ("model_id", "unpublished_at")

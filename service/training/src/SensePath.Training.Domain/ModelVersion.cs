@@ -42,6 +42,9 @@ public sealed class ModelVersion
 
     public bool IsShared => SharedAt is not null;
 
+    /// <summary>Trained on the ready-made dataset. It has no real owner to ask, so it is shared from the start.</summary>
+    public bool IsStarter { get; private set; }
+
     internal static ModelVersion Create(TrainingJob job, int version, ModelMetrics metrics, string onnxKey, string? blobKey, string datasetName, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
@@ -55,6 +58,8 @@ public sealed class ModelVersion
         OnnxKey = onnxKey,
         BlobKey = string.IsNullOrEmpty(blobKey) ? null : blobKey,
         CreatedAt = now,
+        IsStarter = job.IsStarter,
+        SharedAt = job.IsStarter ? now : null,
     };
 
     /// <returns><c>false</c> when it was already published.</returns>

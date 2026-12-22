@@ -12,7 +12,7 @@ public sealed record ReviewedImage(DatasetImage Image, Uri? DownloadUrl, IReadOn
 /// Labeling and review: Draft → Labeling (project in the labeling tool) → InReview (labels copied
 /// into catalog) → Ready (admin approved; <c>DatasetReady</c> announced) or back to Labeling with a note.
 /// </summary>
-public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBlobStorage blobs, ICatalogEvents events, CatalogService catalog, TimeProvider clock)
+public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBlobStorage blobs, ReadyDatasets ready, CatalogService catalog, TimeProvider clock)
 {
     public async Task<LabelingProgress> StartAsync(Caller caller, Guid datasetId, CancellationToken ct)
     {
@@ -94,6 +94,12 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
             throw new DomainException("NoBoxes", "Draw at least one box before sending the dataset for review.");
         }
 
+        var drawn = boxes.Select(b => b.ClassId).ToHashSet();
+        if ((await catalog.ClassesOfAsync(dataset, ct)).Where(c => !drawn.Contains(c.Id)).Select(c => c.Name).ToList() is { Count: > 0 } empty)
+        {
+            throw new ClassWithoutPhotosException(empty);
+        }
+
         await store.ReplaceAnnotationsAsync(datasetId, boxes, ct);
         dataset.SubmitForReview(clock.GetUtcNow());
         await store.SaveChangesAsync(ct);
@@ -127,15 +133,9 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         dataset.Approve(now);
         var annotations = await store.AnnotationsOfAsync(datasetId, ct);
         var images = (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Status == ImageStatus.Processed).ToList();
-        var classes = (await catalog.ClassesOfAsync(dataset, ct)).OrderBy(c => c.Key, StringComparer.Ordinal).ToList();
-
-        // The manifest goes first: if the commit then fails, a stale file is simply overwritten next time.
-        var manifestKey = DatasetManifest.KeyFor(datasetId);
-        var manifest = DatasetManifest.Build(dataset, classes, images, annotations);
-        await blobs.PutAsync(manifestKey, manifest.ToJson(), "application/json", ct);
         var labeled = annotations.Select(a => a.ImageId).ToHashSet();
         var newPhotos = CountNew(images.Where(i => labeled.Contains(i.Id)), await store.ApprovedPhotoHashesAsync(datasetId, ct));
-        events.DatasetReady(dataset, classes, images.Count, newPhotos, annotations.Count, manifestKey, caller.UserId, now);
+        await ready.AnnounceAsync(dataset, images, annotations, newPhotos, caller.UserId, now, ct);
         await store.SaveChangesAsync(ct);
         return dataset;
     }
