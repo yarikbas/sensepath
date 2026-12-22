@@ -49,6 +49,25 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.ToTable("config_versions", (string)null);
                 });
 
+            modelBuilder.Entity("SensePath.Devices.Domain.DatasetClassNames", b =>
+                {
+                    b.Property<Guid>("DatasetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Names")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("DatasetId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("class_names", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Devices.Domain.Delivery", b =>
                 {
                     b.Property<Guid>("Id")

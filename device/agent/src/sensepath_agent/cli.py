@@ -42,6 +42,7 @@ def main(argv: Sequence[str] | None = None, api_factory: Callable[[str], Service
     watch.add_argument("--every", type=int, default=300, help="seconds between checks")
     imp = commands.add_parser("import", help="install a package zip from a USB stick or cable")
     imp.add_argument("file", type=Path)
+    imp.add_argument("--older", action="store_true", help="install it even if the current package is newer")
     commands.add_parser("status", help="show pairing and the current package")
     args = parser.parse_args(argv)
 
@@ -57,7 +58,7 @@ def main(argv: Sequence[str] | None = None, api_factory: Callable[[str], Service
         if args.command == "watch":
             return _watch(agent, args.every)
         if args.command == "import":
-            return _report(agent.import_file(args.file))
+            return _report(agent.import_file(args.file, args.older))
         return _status(agent)
     except ServiceError as error:
         print(f"Service error: {error}")
@@ -89,7 +90,7 @@ def _watch(agent: Agent, every: int) -> int:
                 return _report(NotPaired())
         except ServiceError as error:
             # Offline is normal for a wearable: keep the current package and try later.
-            logging.getLogger(__name__).info("service not reachable (%s); will retry", error)
+            logging.getLogger(__name__).info("no update now (%s); will retry", error)
         except Exception:
             # A full disk or a damaged file today must not end the updates forever.
             logging.getLogger(__name__).exception("check failed; will retry")
@@ -102,7 +103,7 @@ def _watch(agent: Agent, every: int) -> int:
 
 def _status(agent: Agent) -> int:
     pairing = agent.store.pairing()
-    print(f"Device: {pairing[0] if pairing else 'not paired'}")
+    print(f"Device: {pairing.device_id if pairing else 'not paired'}")
     print(f"Trusted keys: {', '.join(agent.store.trusted_keys()) or 'none'}")
     current = agent.store.current()
     if current:

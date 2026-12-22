@@ -1,11 +1,11 @@
 from dataclasses import replace
 
 import pytest
-from helpers import Key, package, sha256
+from helpers import OWNER, Key, package, sha256
 
 from sensepath_agent.agent import Agent, Failed, Installed, NothingNew, NotPaired
 from sensepath_agent.api import RemotePackage, ServiceError
-from sensepath_agent.store import AgentStore
+from sensepath_agent.store import AgentStore, Pairing
 
 KEY = Key()
 
@@ -19,15 +19,17 @@ class FakeApi:
         self.token: str | None = None
         self.lost: set[str] = set()
 
-    def pair(self, code: str, name: str) -> tuple[str, str]:
+    def pair(self, code: str, name: str) -> Pairing:
         assert code == "123456"
-        return "dev1", f"token-for-{name}"
+        return Pairing("dev1", OWNER, f"token-for-{name}")
 
     def with_token(self, token: str) -> "FakeApi":
         self.token = token
         return self
 
     def signing_keys(self) -> dict[str, str]:
+        if "keys" in self.lost:
+            raise ServiceError("no network")
         return self.keys
 
     def latest(self) -> RemotePackage | None:
@@ -66,7 +68,7 @@ def test_pairing_keeps_the_token_and_trusted_keys(tmp_path, api):
 
     Agent(store, api).pair("123456", "Окуляри")
 
-    assert store.pairing() == ("dev1", "token-for-Окуляри")
+    assert store.pairing() == Pairing("dev1", OWNER, "token-for-Окуляри")
     assert store.trusted_keys() == {KEY.key_id: KEY.pem}
 
 
@@ -119,12 +121,61 @@ def test_a_package_with_a_bad_signature_is_reported(agent, api):
     assert "unknown key" in api.reports[-1][2]
 
 
-def test_a_rotated_key_is_picked_up_before_the_package(agent, api):
+def test_the_server_cannot_add_a_key_later(agent, api):
     new_key = Key()
     api.keys = {KEY.key_id: KEY.pem, new_key.key_id: new_key.pem}
     offer(api, "p2", package(new_key, "p2"))
 
+    result = agent.sync()
+
+    assert isinstance(result, Failed)
+    assert "pair the device again" in result.reason
+    assert list(agent.store.trusted_keys()) == [KEY.key_id]
+
+
+def test_pairing_again_takes_the_new_key_and_the_package(agent, api):
+    new_key = Key()
+    api.keys = {new_key.key_id: new_key.pem}
+    offer(api, "p2", package(new_key, "p2"))
+    agent.sync()
+
+    agent.pair("123456", "Окуляри")
+
     assert agent.sync() == Installed("p2")
+    assert list(agent.store.trusted_keys()) == [new_key.key_id]
+
+
+def test_keys_missed_while_pairing_come_with_the_next_check(tmp_path, api):
+    agent = Agent(AgentStore(tmp_path / "h"), api)
+    old = Key()
+    agent.store.save_keys({old.key_id: old.pem})  # from an earlier pairing
+    api.lost = {"keys"}
+    with pytest.raises(ServiceError):
+        agent.pair("123456", "Окуляри")
+    assert agent.store.trusted_keys() == {}
+
+    api.lost = set()
+    offer(api, "p1", package(KEY, "p1"))
+    assert agent.sync() == Installed("p1")
+
+
+def test_a_refused_package_is_not_downloaded_again_and_again(agent, api):
+    offer(api, "p1", package(KEY, "p1", owner="o2"))
+    assert isinstance(agent.sync(), Failed)
+    api.reports.clear()
+
+    assert isinstance(agent.sync(), NothingNew)
+    assert api.reports == []
+
+
+def test_a_damaged_download_is_tried_again(agent, api):
+    data = package(KEY, "p1")
+    offer(api, "p1", data)
+    api.files["p1"] = data[:-10]
+    assert isinstance(agent.sync(), Failed)
+
+    api.files["p1"] = data
+    assert agent.sync() == Installed("p1")
 
 
 def test_imports_a_package_from_a_usb_stick(agent, tmp_path):

@@ -5,6 +5,8 @@ Sentences are short and start with the most useful word, because the listener is
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from .package import Settings
 from .ports import Detection
 
@@ -72,7 +74,7 @@ TEXTS: dict[str, dict[str, str]] = {
     },
 }
 
-#: Spoken names of the starter library (catalog's StarterLibrary migration). Other keys are read as words.
+#: Spoken names of the starter library (catalog's StarterLibrary migration). Other classes bring their name in the package.
 NAMES: dict[str, dict[str, str]] = {
     "uk": {
         **{
@@ -103,10 +105,12 @@ NAMES: dict[str, dict[str, str]] = {
 
 
 class Phrases:
-    def __init__(self, language: str) -> None:
+    def __init__(self, language: str, names: Mapping[str, str] | None = None) -> None:
+        """``names``: what the owners of the classes called them (from the package)."""
         self.language = language if language in TEXTS else "uk"
         self._texts = TEXTS[self.language]
-        self._names = NAMES.get(self.language, {})
+        own = {label: _inside_a_sentence(name) for label, name in (names or {}).items() if label not in NAMES["uk"]}
+        self._names = {**own, **NAMES.get(self.language, {})}
 
     def text(self, key: str, **params: object) -> str:
         return self._texts[key].format(**params)
@@ -160,6 +164,11 @@ class Phrases:
 
 def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
+
+
+def _inside_a_sentence(name: str) -> str:
+    """«Моя чашка» -> «моя чашка», but «USB-флешка» stays."""
+    return name if name[1:2].isupper() else name[:1].lower() + name[1:]
 
 
 def _uk_percent(n: int) -> str:

@@ -18,17 +18,22 @@ devices ──PackageRequested──▶ devices.package-requested ──▶ pack
 | `model/detector.onnx` | the detector (runs on any computer) |
 | `model/detector.blob` | the same detector compiled for the OAK camera (only when training made one) |
 | `labels.json` | class keys in the detector's output order |
+| `names.json` | what the device calls the classes: `{"my-cup": "Моя чашка"}`, copied from catalog |
+| `personal.json`, `personal/<id>/<n>.jpg` or `.png` | the owner's personal items and their reference photos |
 | `config.json` | the user's device settings, copied from devices |
 
 The device checks the signature with a public key it trusts, then every file's hash, before it
-switches to the new package. The same request always gives byte-for-byte the same zip, so a retry is harmless.
-
-Personal-item embeddings join the package when catalog has personal items (planned in M4).
+switches to the new package. The same request always gives byte-for-byte the same zip, so a retry is harmless:
+`createdAt` in the manifest is the time of the request. The device uses it to refuse an older package.
 
 ## Signing key
 
 The private key comes from `Signing__PrivateKey` (PEM). Locally Helm makes one Ed25519 key per cluster
 (Secret `packager-signing`, kept on upgrades), in the cloud too; `uv run packager-keygen` prints a new one. On start the packager uploads its public key to `device-packages/keys/<key id>.pem`.
+
+A device takes the public keys once, when it is paired, and trusts no others. So keep the private key safe (it is not
+in the backups). After a change every device has to be paired again: until then it refuses new packages and keeps the
+one it has.
 
 ## Failures
 

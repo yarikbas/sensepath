@@ -588,7 +588,7 @@
     "InvalidJoystick": "Every joystick action needs its own move.",
     "PackageNotReady": "The package is still being built. Try again in a minute.",
     "Unknown": "Something went wrong. Please try again.",
-    "SubscriptionRequired": "The trial or subscription has ended. The device keeps its last package; to change settings or build a new package, pay on the Subscription page."
+    "SubscriptionRequired": "The trial or subscription has ended. The device keeps its last package; to change settings, build or download a package, pay on the Subscription page."
   },
   "personal": {
     "title": "Personal item",

@@ -3,8 +3,8 @@ using SensePath.Devices.Domain;
 namespace SensePath.Devices.Application;
 
 /// <summary>
-/// Applies what other services announce: published models (training), built packages (packager), personal items
-/// (catalog) and deleted people (identity). Files are deleted before the rows that name them, so while storage is down
+/// Applies what other services announce: published models (training), built packages (packager), class names and
+/// personal items (catalog) and deleted people (identity). Files are deleted before the rows that name them, so while storage is down
 /// nothing changes and the event is tried again.
 /// </summary>
 public sealed class PackageResults(IDevicesStore store, IPackageFiles files, TimeProvider clock)
@@ -25,6 +25,20 @@ public sealed class PackageResults(IDevicesStore store, IPackageFiles files, Tim
             store.Remove(model);
             await store.SaveAsync(ct);
         }
+    }
+
+    public async Task ClassNamesAsync(Guid datasetId, Guid ownerId, IReadOnlyDictionary<string, string> names, CancellationToken ct)
+    {
+        if (await store.FindClassNamesAsync(datasetId, ct) is { } known)
+        {
+            known.Replace(names);
+        }
+        else
+        {
+            store.Add(DatasetClassNames.Of(datasetId, ownerId, names));
+        }
+
+        await store.SaveAsync(ct);
     }
 
     public async Task PersonalItemReadyAsync(
@@ -72,6 +86,11 @@ public sealed class PackageResults(IDevicesStore store, IPackageFiles files, Tim
         if (await store.FindPersonalItemAsync(datasetId, ct) is { } item)
         {
             store.Remove(item);
+        }
+
+        if (await store.FindClassNamesAsync(datasetId, ct) is { } names)
+        {
+            store.Remove(names);
         }
 
         await store.SaveAsync(ct);

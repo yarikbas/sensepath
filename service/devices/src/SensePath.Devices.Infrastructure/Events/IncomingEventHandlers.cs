@@ -53,11 +53,19 @@ internal sealed class PackageEventsHandler(PackageResults results) : IHandleEven
     }
 }
 
-/// <summary>catalog's personal items (topic <c>catalog.dataset-events</c>); other dataset events are not handled here.</summary>
-internal sealed class PersonalItemEventsHandler(PackageResults results)
-    : IHandleEvent<PersonalItemReady>, IHandleEvent<PersonalItemRemoved>
+/// <summary>catalog's class names and personal items (topic <c>catalog.dataset-events</c>).</summary>
+internal sealed class DatasetEventsHandler(PackageResults results)
+    : IHandleEvent<DatasetReady>, IHandleEvent<PersonalItemReady>, IHandleEvent<PersonalItemRemoved>
 {
     public const string Topic = "catalog.dataset-events";
+
+    public Task HandleAsync(DatasetReady message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.DatasetId, out var datasetId) && Guid.TryParse(message.OwnerId, out var ownerId)
+            ? results.ClassNamesAsync(datasetId, ownerId, message.Classes.DistinctBy(c => c.Key).ToDictionary(c => c.Key, c => c.Name), cancellationToken)
+            : Task.CompletedTask;
+    }
 
     public Task HandleAsync(PersonalItemReady message, EventContext context, CancellationToken cancellationToken)
     {

@@ -27,12 +27,16 @@ SETTINGS = {
 }
 
 
-def install_package(home: Path, package_id: str = "p1", labels=("keys", "uah-500"), settings: dict | None = None) -> Path:
+def install_package(
+    home: Path, package_id: str = "p1", labels=("keys", "uah-500"), settings: dict | None = None, names: dict | None = None
+) -> Path:
     """Lays out ~/.sensepath the way the agent does."""
     folder = home / "packages" / package_id
     (folder / "model").mkdir(parents=True)
     (folder / "model" / "detector.onnx").write_bytes(b"onnx")
     (folder / "labels.json").write_text(json.dumps(list(labels)), encoding="utf-8")
+    if names is not None:
+        (folder / "names.json").write_text(json.dumps(names), encoding="utf-8")
     (folder / "config.json").write_text(json.dumps(settings or SETTINGS), encoding="utf-8")
     manifest = {"packageId": package_id, "model": {"version": 3, "blob": None}, "configVersion": 2}
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")

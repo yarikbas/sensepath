@@ -19,6 +19,14 @@ def test_loads_the_current_package(tmp_path):
     assert (package.model_version, package.config_version) == (3, 2)
 
 
+def test_loads_the_names_of_the_classes(tmp_path):
+    install_package(tmp_path / "new", names={"my-cup": "Моя чашка"})
+    install_package(tmp_path / "old")
+
+    assert load_current(tmp_path / "new").names == {"my-cup": "Моя чашка"}
+    assert load_current(tmp_path / "old").names == {}
+
+
 def test_without_a_package_says_how_to_get_one(tmp_path):
     with pytest.raises(NoPackageError, match="sensepath-agent"):
         load_current(tmp_path)

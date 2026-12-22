@@ -46,6 +46,12 @@ public interface IDevicesStore
 
     void Add(PersonalItem item);
 
+    Task<DatasetClassNames?> FindClassNamesAsync(Guid datasetId, CancellationToken cancellationToken);
+
+    void Add(DatasetClassNames names);
+
+    void Remove(DatasetClassNames names);
+
     void Remove(PersonalItem item);
 
     Task<IReadOnlyList<DevicePackage>> PackagesAsync(Guid ownerId, CancellationToken cancellationToken);
@@ -82,13 +88,14 @@ public interface IDevicesStore
 /// <summary>Asks the packager to build a package (an event written through the outbox).</summary>
 public interface IDeviceEvents
 {
+    /// <param name="classNames">Class key → name the device speaks; keys without a known name are missing.</param>
     /// <param name="items">Personal items to compare against on the device (only classes the model knows).</param>
-    void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyList<PersonalItem> items);
+    void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyDictionary<string, string> classNames, IReadOnlyList<PersonalItem> items);
 }
 
 /// <summary>
-/// Asks billing whether the user's trial or subscription is running. Without it new settings and new
-/// packages are refused; the device keeps working with what it has (decisions-log 11.8).
+/// Asks billing whether the user's trial or subscription is running. Without it new settings, new packages and
+/// downloads are refused; the device keeps working with what it has (decisions-log 11.8).
 /// </summary>
 public interface IEntitlements
 {

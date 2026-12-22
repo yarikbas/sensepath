@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import BinaryIO
 
 from sensepath_packager.package import PackageRequest
@@ -23,6 +24,7 @@ def request(blob: bool = True, config: dict | None = None, **overrides) -> Packa
         "blob_key": "jobs/j1/model.blob" if blob else "",
         "config_json": json.dumps(config if config is not None else CONFIG),
         "config_version": 4,
+        "requested_at": datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
     }
     values.update(overrides)
     return PackageRequest(**values)

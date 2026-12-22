@@ -24,7 +24,17 @@ class Key:
         )
 
 
-def package(key: Key, package_id: str = "p1", blob: bool = True, tamper: dict[str, bytes] | None = None) -> bytes:
+OWNER = "o1"
+
+
+def package(
+    key: Key,
+    package_id: str = "p1",
+    blob: bool = True,
+    tamper: dict[str, bytes] | None = None,
+    owner: str = OWNER,
+    created_at: str = "2026-12-10T12:00:00Z",
+) -> bytes:
     content = {
         "model/detector.onnx": b"onnx-bytes",
         "labels.json": json.dumps(["keys", "uah-500"]).encode(),
@@ -35,8 +45,8 @@ def package(key: Key, package_id: str = "p1", blob: bool = True, tamper: dict[st
     manifest = {
         "format": 1,
         "packageId": package_id,
-        "ownerId": "o1",
-        "createdAt": "2026-12-10T12:00:00Z",
+        "ownerId": owner,
+        "createdAt": created_at,
         "keyId": key.key_id,
         "model": {
             "id": "m1",

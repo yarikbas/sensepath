@@ -33,7 +33,7 @@ public sealed record DeliveryResponse(Guid DeviceId, Guid PackageId, string Kind
 
 public sealed record PairRequest(string Code, string Name);
 
-public sealed record PairResponse(Guid DeviceId, string Token);
+public sealed record PairResponse(Guid DeviceId, Guid OwnerId, string Token);
 
 public sealed record DevicePackageResponse(PackageResponse Package, bool AlreadyInstalled);
 
@@ -105,7 +105,7 @@ internal static class DevicesEndpoints
         app.MapPost("/device/pair", async (PairRequest request, DevicesService devices, CancellationToken ct) =>
             {
                 var pairing = await devices.PairAsync(request.Code, request.Name, ct);
-                return new PairResponse(pairing.Device.Id, pairing.Token);
+                return new PairResponse(pairing.Device.Id, pairing.Device.OwnerId, pairing.Token);
             })
             .AllowAnonymous()
             .RequireRateLimiting(PairingRateLimit)
@@ -125,7 +125,7 @@ internal static class DevicesEndpoints
             return Results.File(file, "application/zip", FileName(package));
         });
 
-        // Keys the device trusts for package signatures; read again at every sync so a new key reaches devices before packages use it.
+        // Keys the device trusts for package signatures. It asks once, when it is paired.
         device.MapGet("/signing-keys", async (ISigningKeys keys, CancellationToken ct) =>
             (await keys.ListAsync(ct)).Select(k => new SigningKeyResponse(k.KeyId, k.Pem)).ToList());
 

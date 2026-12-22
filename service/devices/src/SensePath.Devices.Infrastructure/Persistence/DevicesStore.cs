@@ -83,6 +83,13 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
 
     public void Remove(PersonalItem item) => db.PersonalItems.Remove(item);
 
+    public Task<DatasetClassNames?> FindClassNamesAsync(Guid datasetId, CancellationToken cancellationToken) =>
+        db.ClassNames.SingleOrDefaultAsync(c => c.DatasetId == datasetId, cancellationToken);
+
+    public void Add(DatasetClassNames names) => db.ClassNames.Add(names);
+
+    public void Remove(DatasetClassNames names) => db.ClassNames.Remove(names);
+
     public async Task<IReadOnlyList<DevicePackage>> PackagesAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await db.Packages.Where(p => p.OwnerId == ownerId).OrderByDescending(p => p.RequestedAt).Take(MaxRows).ToListAsync(cancellationToken);
 
@@ -119,6 +126,7 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
         await db.Packages.Where(p => p.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Configs.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.PersonalItems.Where(i => i.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.ClassNames.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Models.Where(m => m.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 

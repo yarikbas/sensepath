@@ -27,6 +27,19 @@ def test_names_known_classes_and_falls_back_to_the_key():
     assert UK.name("my-red-mug") == "my red mug"
 
 
+def test_own_classes_are_called_what_their_owner_called_them():
+    names = {"my-cup": "Моя чашка", "usb-stick": "USB-флешка", "keys": "Ключі"}
+    own = Phrases("uk", names)
+
+    assert own.name("my-cup") == "моя чашка"
+    assert own.name("usb-stick") == "USB-флешка"
+    assert own.name("keys") == "ключі"
+    assert own.describe([Detection("my-cup", 0.7, 0.5, None)], settings()) == "Мабуть, моя чашка прямо."
+    # The starter library has English names, only an own class keeps the name its owner gave it.
+    assert Phrases("en", names).name("keys") == "keys"
+    assert Phrases("en", names).name("my-cup") == "моя чашка"
+
+
 def test_describes_direction_distance_and_certainty_in_words():
     text = UK.describe([Detection("keys", 0.95, 0.1, 1.24), Detection("cup", 0.7, 0.5, None)], settings())
 

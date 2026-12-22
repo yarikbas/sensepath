@@ -4,7 +4,7 @@ Runs the package the [agent](../agent/README.md) installed: the detector looks, 
 joystick (a keyboard for now) or the voice controls it. Works offline.
 
 ```
-~/.sensepath/current.json ──▶ package: model/detector.blob | .onnx, labels.json, config.json
+~/.sensepath/current.json ──▶ package: model/detector.blob | .onnx, labels.json, names.json, config.json
                                    │
 camera (OAK-D S2 / webcam / fake) ─┤──▶ Runtime ──▶ Speaker (Piper / print)
 joystick (keyboard) ───────────────┤      ▲
@@ -42,7 +42,15 @@ Following the user's settings from the website:
 When the last picture is older than 3 seconds (a loose cable, a crashed camera), it says «Камера не працює» instead of
 naming things that may be gone.
 
-At most three objects, the most certain first. Names of the starter library are built in; other class keys are read as words.
+At most three objects, the most certain first. Names of the starter library are built in; for other classes the package
+brings the name their owner gave them (`names.json`: `my-cup` → «моя чашка»).
+
+## What it understands
+
+After «знайди», «де» or «шукай» any form of the name works: «знайди сумку», «де моя сумка», «знайди картку» for
+«банківська картка», and numbers in words: «сто гривень» or just «сто». The more words of a name it hears, the better:
+with both a «чашка» and a «моя чашка» in the package, «знайди мою чашку» looks for the second. If nothing fits, it says
+so instead of looking for something else. The rules are in `spoken_names.py`.
 
 ## Run
 
@@ -81,7 +89,7 @@ The OAK, webcam, Piper and Vosk adapters need hardware and are checked on the de
 
 On the website a user makes a dataset of kind "personal item": one class (for example `keys`) and at least
 3 photos of their own thing. The packager puts those photos into the package (`personal.json`,
-`personal/<id>/<n>.jpg`). At start the runtime turns each photo into a vector; when the detector finds an
+`personal/<id>/<n>.jpg` or `.png`). At start the runtime turns each photo into a vector; when the detector finds an
 object of that class, the object's crop is compared with the photos (cosine similarity, threshold 0.75) and
 the best match is spoken by the user's name for it. One item names at most one object in a frame.
 
@@ -92,4 +100,3 @@ embedder can replace it through the `Embedder` port.
 ## Not yet
 
 - Reading text (OCR). The mode is hidden until it works.
-- Spoken class names come from a built-in list, not from the package.
