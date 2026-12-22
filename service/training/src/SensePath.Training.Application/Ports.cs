@@ -28,6 +28,32 @@ public interface ITrainingStore
     /// <summary>1 for the first model of a dataset, then counting up.</summary>
     Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    Task<TrainingPreference?> FindPreferenceAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Computers connected by the user, newest first; disconnected ones are left out.</summary>
+    Task<IReadOnlyList<TrainingComputer>> ComputersOfAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    Task<TrainingComputer?> FindComputerAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<TrainingComputer?> FindComputerByKeyAsync(string keyHash, CancellationToken cancellationToken);
+
+    /// <summary>Is a shared server computer connected (it may be switched off now)?</summary>
+    Task<bool> HasServerComputerAsync(CancellationToken cancellationToken);
+
+    Task<bool> HasOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives the computer its next job and saves that: the one it was already running, else the oldest one waiting
+    /// for it. Two computers never get the same job and one computer never gets two.
+    /// </summary>
+    Task<TrainingJob?> TakeNextJobAsync(TrainingComputer computer, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<TrainingJob>> RunningJobsOnAsync(Guid computerId, CancellationToken cancellationToken);
+
+    void Add(TrainingPreference preference);
+
+    void Add(TrainingComputer computer);
+
     void Add(TrainableDataset dataset);
 
     void Add(TrainingJob job);
@@ -47,9 +73,26 @@ public interface ITrainingStore
 /// </summary>
 public interface IComputeProvider
 {
+    /// <summary>Does anybody take these jobs? If not, they wait for a connected server computer.</summary>
+    bool HasWorkers { get; }
+
     void Submit(TrainingJob job, TrainableDataset dataset);
 
     void Cancel(TrainingJob job);
+}
+
+/// <summary>
+/// Dataset photos and model files for connected computers (S3 adapter in Infrastructure). The files pass through
+/// this service, so a computer never gets a storage key and sees only the files of its own job.
+/// </summary>
+public interface ITrainingFiles
+{
+    /// <summary>The object, or <c>null</c> when it does not exist.</summary>
+    Task<Stream?> OpenImageAsync(string bucket, string key, CancellationToken cancellationToken);
+
+    Task SaveModelAsync(string key, Stream content, CancellationToken cancellationToken);
+
+    Task<bool> ModelExistsAsync(string key, CancellationToken cancellationToken);
 }
 
 /// <summary>Events training announces (outbox adapter in Infrastructure).</summary>

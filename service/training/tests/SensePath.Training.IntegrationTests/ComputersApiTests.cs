@@ -1,0 +1,275 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SensePath.Messaging;
+using SensePath.Training.Api.Endpoints;
+using SensePath.Training.Infrastructure.Persistence;
+
+namespace SensePath.Training.IntegrationTests;
+
+/// <summary>A service of its own: connecting a server computer changes where everyone's jobs go.</summary>
+public sealed class ComputersFixture : IAsyncLifetime
+{
+    public TrainingApiFactory Api { get; } = new();
+
+    public ValueTask InitializeAsync() => Api.InitializeAsync();
+
+    public ValueTask DisposeAsync() => Api.DisposeAsync();
+}
+
+/// <summary>Training on connected computers: the owner's laptop or the shared server (the GPU PC).</summary>
+public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<ComputersFixture>
+{
+    private readonly TrainingApiFactory _api = fixture.Api;
+    private readonly Scenario _scenario = new(fixture.Api);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static async Task<string?> CodeOf(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString();
+
+    private async Task<(HttpClient Program, ConnectedComputerResponse Computer)> ConnectAsync(HttpClient user, string place = "OwnComputer")
+    {
+        var response = await user.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", place), Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var computer = (await response.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!;
+        return (_api.CreateClientForComputer(computer.Key), computer);
+    }
+
+    private static async Task ChooseAsync(HttpClient user, string place) =>
+        (await user.PutAsJsonAsync("/preferences", new PreferencesRequest(place), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+    private static async Task<ComputerJobResponse?> NextAsync(HttpClient program)
+    {
+        var response = await program.PostAsync("/computer/jobs/next", null, Ct);
+        return response.StatusCode == HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<ComputerJobResponse>(Ct);
+    }
+
+    /// <summary>A job the user started with "this computer" chosen, already taken by their laptop.</summary>
+    private async Task<(HttpClient Owner, HttpClient Program, ConnectedComputerResponse Computer, Guid Dataset, ComputerJobResponse Job)> RunningOnLaptopAsync()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (program, computer) = await ConnectAsync(owner);
+        await ChooseAsync(owner, "OwnComputer");
+        await Scenario.StartAsync(owner, dataset, epochs: 2);
+        return (owner, program, computer, dataset, (await NextAsync(program))!);
+    }
+
+    [Fact]
+    public async Task Training_runs_on_the_remote_server_until_the_user_chooses_otherwise()
+    {
+        var user = _api.CreateClientFor();
+
+        (await user.GetFromJsonAsync<PreferencesResponse>("/preferences", Ct))!.Place.ShouldBe("RemoteServer");
+        await ChooseAsync(user, "OwnComputer");
+
+        (await user.GetFromJsonAsync<PreferencesResponse>("/preferences", Ct))!.Place.ShouldBe("OwnComputer");
+        (await _api.CreateClientFor().GetFromJsonAsync<PreferencesResponse>("/preferences", Ct))!.Place.ShouldBe("RemoteServer");
+        (await user.PutAsJsonAsync("/preferences", new PreferencesRequest("Moon"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await user.PutAsJsonAsync("/preferences", new PreferencesRequest("7"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Own_computer_must_be_connected_before_training_on_it()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        await ChooseAsync(owner, "OwnComputer");
+
+        var response = await owner.PostAsJsonAsync("/jobs", new StartJobRequest(dataset, 10), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await CodeOf(response)).ShouldBe("NoComputer");
+    }
+
+    [Fact]
+    public async Task Own_computer_takes_only_its_owners_jobs()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (program, _) = await ConnectAsync(owner);
+        var (strangersProgram, _) = await ConnectAsync(_api.CreateClientFor());
+        await ChooseAsync(owner, "OwnComputer");
+        var started = await Scenario.StartAsync(owner, dataset, epochs: 5);
+        started.Place.ShouldBe("OwnComputer");
+
+        (await NextAsync(strangersProgram)).ShouldBeNull();
+        var job = (await NextAsync(program))!;
+
+        (job.Id, job.DatasetId, job.Epochs).ShouldBe((started.Id, dataset, 5));
+        job.Labels.ShouldBe(["uah-100", "uah-500"]);
+        var running = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
+        (running.Status, running.Worker).ShouldBe(("Running", "Ноутбук"));
+        (await strangersProgram.GetAsync($"/computer/jobs/{job.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await strangersProgram.GetAsync($"/computer/jobs/{job.Id}/manifest", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Computer_downloads_only_the_photos_of_its_dataset()
+    {
+        var (_, program, _, dataset, job) = await RunningOnLaptopAsync();
+        _api.Files.Images[$"catalog-images/exports/{dataset}/manifest.json"] = "{}"u8.ToArray();
+        _api.Files.Images[$"catalog-images/datasets/{dataset}/a.clean"] = [1, 2, 3];
+        var other = Guid.NewGuid();
+        _api.Files.Images[$"catalog-images/datasets/{other}/b.clean"] = [4];
+        _api.Files.Images[$"catalog-images/datasets/{dataset}/../{other}/b.clean"] = [4];
+
+        async Task<HttpResponseMessage> PhotoAsync(string key) =>
+            await program.GetAsync($"/computer/jobs/{job.Id}/photo?key={Uri.EscapeDataString(key)}", Ct);
+
+        (await program.GetStringAsync($"/computer/jobs/{job.Id}/manifest", Ct)).ShouldBe("{}");
+        (await (await PhotoAsync($"datasets/{dataset}/a.clean")).Content.ReadAsByteArrayAsync(Ct)).ShouldBe([1, 2, 3]);
+        (await PhotoAsync($"datasets/{dataset}/missing.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await PhotoAsync($"datasets/{other}/b.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await PhotoAsync($"datasets/{dataset}/../{other}/b.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Reports_and_an_uploaded_model_become_a_model_version()
+    {
+        var (owner, program, _, _, job) = await RunningOnLaptopAsync();
+
+        (await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/progress", new ProgressRequest(1, 2, 2.1, 0.4), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.History.ShouldHaveSingleItem().Map50.ShouldBe(0.4);
+
+        var success = new SucceededRequest(new MetricsResponse(0.82, 0.51, 0.9, 0.77));
+        var early = await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/succeeded", success, Ct);
+        early.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await CodeOf(early)).ShouldBe("ModelMissing");
+
+        (await program.PutAsync($"/computer/jobs/{job.Id}/files/model.onnx", new ByteArrayContent([7, 7]), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await program.PutAsync($"/computer/jobs/{job.Id}/files/evil.exe", new ByteArrayContent([7]), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/succeeded", success, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        _api.Files.Models[$"jobs/{job.Id}/model.onnx"].ShouldBe([7, 7]);
+        (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.Status.ShouldBe("Succeeded");
+        var model = (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.ShouldHaveSingleItem();
+        (model.HasBlob, model.Metrics.Map50).ShouldBe((false, 0.82));
+        (await program.PutAsync($"/computer/jobs/{job.Id}/files/model.onnx", new ByteArrayContent([6]), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await NextAsync(program)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Computer_learns_that_its_job_was_cancelled_and_gets_it_back_after_a_crash()
+    {
+        var (owner, program, _, _, job) = await RunningOnLaptopAsync();
+
+        (await NextAsync(program))!.Id.ShouldBe(job.Id); // the program was restarted in the middle of the job
+        (await program.GetFromJsonAsync<ComputerJobStateResponse>($"/computer/jobs/{job.Id}", Ct))!.Active.ShouldBeTrue();
+        await owner.PostAsync($"/jobs/{job.Id}/cancel", null, Ct);
+
+        (await program.GetFromJsonAsync<ComputerJobStateResponse>($"/computer/jobs/{job.Id}", Ct))!.Active.ShouldBeFalse();
+        (await NextAsync(program)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Failure_reason_reaches_the_owner()
+    {
+        var (owner, program, _, _, job) = await RunningOnLaptopAsync();
+
+        await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/failed", new FailedRequest("Out of memory"), Ct);
+
+        var failed = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
+        (failed.Status, failed.Error).ShouldBe(("Failed", "Out of memory"));
+    }
+
+    [Fact]
+    public async Task Disconnected_computer_loses_access_and_its_job_fails()
+    {
+        var (owner, program, computer, _, job) = await RunningOnLaptopAsync();
+        var listed = (await owner.GetFromJsonAsync<ComputerResponse[]>("/computers", Ct))!.ShouldHaveSingleItem();
+        (listed.Id, listed.Name, listed.Online).ShouldBe((computer.Id, "Ноутбук", true));
+
+        (await _api.CreateClientFor().DeleteAsync($"/computers/{computer.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await owner.DeleteAsync($"/computers/{computer.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await owner.GetFromJsonAsync<ComputerResponse[]>("/computers", Ct))!.ShouldBeEmpty();
+        (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.Status.ShouldBe("Failed");
+    }
+
+    [Fact]
+    public async Task Admin_training_someone_elses_dataset_never_brings_the_photos_to_their_own_computer()
+    {
+        var (_, dataset) = await _scenario.ReadyDatasetAsync();
+        var admin = _api.CreateClientFor(null, "admin");
+        var (adminsLaptop, _) = await ConnectAsync(admin);
+        await ChooseAsync(admin, "OwnComputer");
+
+        (await Scenario.StartAsync(admin, dataset)).Place.ShouldBe("RemoteServer");
+
+        (await NextAsync(adminsLaptop)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Up_to_ten_computers_with_a_name_can_be_connected()
+    {
+        var user = _api.CreateClientFor();
+        (await CodeOf(await user.PostAsJsonAsync("/computers", new ConnectComputerRequest(null, "OwnComputer"), Ct))).ShouldBe("InvalidComputerName");
+        for (var i = 0; i < 10; i++)
+        {
+            await ConnectAsync(user);
+        }
+
+        (await CodeOf(await user.PostAsJsonAsync("/computers", new ConnectComputerRequest("11", "OwnComputer"), Ct))).ShouldBe("TooManyComputers");
+    }
+
+    [Fact]
+    public async Task Without_workers_in_the_cluster_a_job_waits_for_the_server_computer()
+    {
+        await using var cloud = _api.WithWebHostBuilder(b => b.UseSetting("Compute:ClusterWorkers", "false"));
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        using var user = cloud.CreateClient();
+        user.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
+        var job = await Scenario.StartAsync(user, dataset); // nobody is connected yet
+
+        var admin = _api.CreateClientFor(null, "admin");
+        var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        var taken = await NextAsync(server);
+        await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+
+        taken!.Id.ShouldBe(job.Id);
+    }
+
+    [Fact]
+    public async Task Users_access_token_is_not_a_computer_key()
+    {
+        (await _api.CreateClientFor().PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await _api.CreateClientForComputer("wrong").PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Server_computer_is_connected_by_an_admin_and_takes_everyones_jobs_instead_of_the_broker()
+    {
+        var refused = await _api.CreateClientFor().PostAsJsonAsync("/computers", new ConnectComputerRequest("ПК", "RemoteServer"), Ct);
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var admin = _api.CreateClientFor(null, "admin");
+        var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var (first, firstDataset) = await _scenario.ReadyDatasetAsync();
+            var (second, secondDataset) = await _scenario.ReadyDatasetAsync();
+            var a = await Scenario.StartAsync(first, firstDataset);
+            var b = await Scenario.StartAsync(second, secondDataset);
+
+            var taken = await Task.WhenAll(NextAsync(server), NextAsync(server)); // two requests at once: still one job per computer
+
+            taken.ShouldAllBe(j => j != null && j.Id == a.Id);
+            await server.PostAsJsonAsync($"/computer/jobs/{a.Id}/failed", new FailedRequest("test"), Ct);
+            (await NextAsync(server))!.Id.ShouldBe(b.Id);
+            await server.PostAsJsonAsync($"/computer/jobs/{b.Id}/failed", new FailedRequest("test"), Ct);
+            await using var scope = _api.Services.CreateAsyncScope();
+            var sent = scope.ServiceProvider.GetRequiredService<TrainingDb>().Set<OutboxMessage>();
+            (await sent.AnyAsync(m => m.Key == a.Id.ToString() || m.Key == b.Id.ToString(), Ct)).ShouldBeFalse();
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+        }
+
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var job = await Scenario.StartAsync(owner, dataset);
+        await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString()); // back to the broker
+    }
+}

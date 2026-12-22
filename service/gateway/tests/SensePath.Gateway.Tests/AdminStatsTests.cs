@@ -25,16 +25,16 @@ public class AdminStatsTests(GatewayFactory factory) : IClassFixture<GatewayFact
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         var services = doc.RootElement.GetProperty("services");
-        // identity, devices, billing and support point at the fake, which echoes the path it was asked for.
-        foreach (var name in new[] { "identity", "devices", "billing", "support" })
+        // identity, devices, training, billing and support point at the fake, which echoes the path it was asked for.
+        foreach (var name in new[] { "identity", "devices", "training", "billing", "support" })
         {
             services.GetProperty(name).GetProperty("path").GetString().ShouldBe("/admin/stats");
         }
 
-        // catalog and training keep their in-cluster addresses, which do not resolve in tests.
+        // catalog keeps its in-cluster address, which does not resolve in tests.
         services.GetProperty("catalog").ValueKind.ShouldBe(JsonValueKind.Null);
         var unavailable = doc.RootElement.GetProperty("unavailable").EnumerateArray().Select(e => e.GetString()).ToList();
-        unavailable.ShouldBe(["catalog", "training"], ignoreOrder: true);
+        unavailable.ShouldBe(["catalog"], ignoreOrder: true);
         factory.Identity.Requests.ShouldContain(r => r.Path == "/admin/stats" && r.Authorization!.StartsWith("Bearer ", StringComparison.Ordinal));
     }
 

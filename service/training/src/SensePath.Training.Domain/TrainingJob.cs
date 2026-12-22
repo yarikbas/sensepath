@@ -37,6 +37,14 @@ public sealed class TrainingJob
 
     public string? Worker { get; private set; }
 
+    public TrainingPlace Place { get; private set; }
+
+    /// <summary>A connected computer comes and takes this job; otherwise it was sent to the workers' queue.</summary>
+    public bool WaitsForComputer { get; private set; }
+
+    /// <summary>The connected computer that took the job.</summary>
+    public Guid? ComputerId { get; private set; }
+
     public string? Error { get; private set; }
 
     public ModelMetrics? Metrics { get; private set; }
@@ -58,7 +66,7 @@ public sealed class TrainingJob
 
     public double ProgressFraction => Status == JobStatus.Succeeded ? 1 : Epochs == 0 ? 0 : (double)Epoch / Epochs;
 
-    public static TrainingJob Queue(TrainableDataset dataset, int epochs, DateTimeOffset now)
+    public static TrainingJob Queue(TrainableDataset dataset, int epochs, DateTimeOffset now, TrainingPlace place = TrainingPlace.RemoteServer, bool waitsForComputer = false)
     {
         ArgumentNullException.ThrowIfNull(dataset);
         if (epochs is < 1 or > MaxEpochs)
@@ -74,6 +82,8 @@ public sealed class TrainingJob
             DatasetName = dataset.Name,
             Labels = [.. dataset.Labels],
             Epochs = epochs,
+            Place = place,
+            WaitsForComputer = waitsForComputer,
             Status = JobStatus.Queued,
             CreatedAt = now,
         };
@@ -90,6 +100,14 @@ public sealed class TrainingJob
         Worker = worker;
         StartedAt = now;
         return true;
+    }
+
+    /// <summary>A computer that crashed takes its own running job again and starts it over.</summary>
+    public void TakenBy(TrainingComputer computer, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(computer);
+        ComputerId = computer.Id;
+        Start(computer.Name, now);
     }
 
     public bool Progress(int epoch, int epochs, double loss, double map50, DateTimeOffset now)

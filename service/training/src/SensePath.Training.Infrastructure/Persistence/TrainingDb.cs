@@ -12,6 +12,10 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
 
     public DbSet<ModelVersion> Models => Set<ModelVersion>();
 
+    public DbSet<TrainingComputer> Computers => Set<TrainingComputer>();
+
+    public DbSet<TrainingPreference> Preferences => Set<TrainingPreference>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<TrainableDataset>(d =>
@@ -32,6 +36,7 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             j.Property(x => x.DatasetName).HasMaxLength(100);
             j.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             j.Property(x => x.Worker).HasMaxLength(100);
+            j.Property(x => x.Place).HasConversion<string>().HasMaxLength(20).HasDefaultValue(TrainingPlace.RemoteServer);
             j.Property(x => x.Error).HasMaxLength(TrainingJob.MaxErrorLength);
             j.PrimitiveCollection(x => x.Labels);
             j.OwnsOne(x => x.Metrics, m => m.ToJson());
@@ -43,6 +48,26 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             j.Ignore(x => x.ArtifactPrefix);
             j.HasIndex(x => new { x.OwnerId, x.CreatedAt });
             j.HasIndex(x => new { x.DatasetId, x.Status });
+            j.HasIndex(x => x.ComputerId);
+        });
+
+        modelBuilder.Entity<TrainingComputer>(c =>
+        {
+            c.ToTable("training_computers");
+            c.HasKey(x => x.Id);
+            c.Property(x => x.Name).HasMaxLength(TrainingComputer.MaxNameLength);
+            c.Property(x => x.Place).HasConversion<string>().HasMaxLength(20);
+            c.Property(x => x.KeyHash).HasMaxLength(64);
+            c.Ignore(x => x.IsActive);
+            c.HasIndex(x => x.KeyHash).IsUnique();
+            c.HasIndex(x => x.OwnerId);
+        });
+
+        modelBuilder.Entity<TrainingPreference>(p =>
+        {
+            p.ToTable("training_preferences");
+            p.HasKey(x => x.UserId);
+            p.Property(x => x.Place).HasConversion<string>().HasMaxLength(20);
         });
 
         modelBuilder.Entity<ModelVersion>(m =>

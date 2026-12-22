@@ -1,0 +1,111 @@
+using SensePath.Training.Domain;
+
+namespace SensePath.Training.Application;
+
+/// <summary>What the program on a connected computer does: takes a job, downloads its data, reports, uploads the model.</summary>
+public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, WorkerReports reports, TimeProvider clock)
+{
+    public const string OnnxFile = "model.onnx";
+    public const string BlobFile = "model.blob";
+
+    private static readonly string[] ModelFiles = [OnnxFile, BlobFile, "labels.json"];
+
+    /// <summary>Checks a computer's key. Unknown keys and disconnected computers get <c>null</c>.</summary>
+    public async Task<TrainingComputer?> AuthenticateAsync(string key, CancellationToken ct)
+    {
+        var computer = string.IsNullOrEmpty(key) ? null : await store.FindComputerByKeyAsync(ComputersService.HashOf(key), ct);
+        if (computer is not { IsActive: true })
+        {
+            return null;
+        }
+
+        if (computer.Seen(clock.GetUtcNow()))
+        {
+            await store.SaveChangesAsync(ct);
+        }
+
+        return computer;
+    }
+
+    public Task<TrainingJob?> NextAsync(TrainingComputer computer, CancellationToken ct) =>
+        store.TakeNextJobAsync(computer, clock.GetUtcNow(), ct);
+
+    /// <summary>A job this computer took, whatever became of it since.</summary>
+    public async Task<TrainingJob> JobAsync(TrainingComputer computer, Guid jobId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(computer);
+        var job = await store.FindJobAsync(jobId, ct);
+        return job is not null && job.ComputerId == computer.Id ? job : throw new NotFoundException("Training not found.");
+    }
+
+    public async Task<Stream> ManifestAsync(TrainingComputer computer, Guid jobId, CancellationToken ct)
+    {
+        var dataset = await DatasetOfAsync(computer, jobId, ct);
+        return await files.OpenImageAsync(dataset.Bucket, dataset.ManifestKey, ct) ?? throw new NotFoundException("Manifest not found.");
+    }
+
+    /// <summary>Only photos of the job's dataset: catalog stores them as <c>datasets/{datasetId}/{name}</c>.</summary>
+    public async Task<Stream> PhotoAsync(TrainingComputer computer, Guid jobId, string? key, CancellationToken ct)
+    {
+        var dataset = await DatasetOfAsync(computer, jobId, ct);
+        var folder = $"datasets/{dataset.DatasetId}/";
+        if (key is null || !key.StartsWith(folder, StringComparison.Ordinal) || key.AsSpan(folder.Length).ContainsAny('/', '\\') || key.Contains("..", StringComparison.Ordinal))
+        {
+            throw new NotFoundException("Photo not found.");
+        }
+
+        return await files.OpenImageAsync(dataset.Bucket, key, ct) ?? throw new NotFoundException("Photo not found.");
+    }
+
+    public async Task UploadAsync(TrainingComputer computer, Guid jobId, string file, Stream content, CancellationToken ct)
+    {
+        var job = await ActiveJobAsync(computer, jobId, ct);
+        if (!ModelFiles.Contains(file, StringComparer.Ordinal))
+        {
+            throw new NotFoundException("Unknown model file.");
+        }
+
+        await files.SaveModelAsync(job.ArtifactPrefix + file, content, ct);
+    }
+
+    public async Task ProgressAsync(TrainingComputer computer, Guid jobId, int epoch, int epochs, double loss, double map50, CancellationToken ct)
+    {
+        await JobAsync(computer, jobId, ct);
+        if (epoch is < 1 or > TrainingJob.MaxEpochs || epochs is < 1 or > TrainingJob.MaxEpochs)
+        {
+            throw new DomainException("InvalidEpochs", $"Epochs must be 1-{TrainingJob.MaxEpochs}.");
+        }
+
+        await reports.ProgressAsync(jobId, epoch, epochs, loss, map50, clock.GetUtcNow(), ct);
+        await store.SaveChangesAsync(ct);
+    }
+
+    public async Task SucceededAsync(TrainingComputer computer, Guid jobId, ModelMetrics metrics, CancellationToken ct)
+    {
+        var job = await JobAsync(computer, jobId, ct);
+        if (!await files.ModelExistsAsync(job.ArtifactPrefix + OnnxFile, ct))
+        {
+            throw new DomainException("ModelMissing", "Upload model.onnx before reporting success.");
+        }
+
+        var blobKey = await files.ModelExistsAsync(job.ArtifactPrefix + BlobFile, ct) ? job.ArtifactPrefix + BlobFile : null;
+        await reports.SucceededAsync(jobId, metrics, job.ArtifactPrefix + OnnxFile, blobKey, clock.GetUtcNow(), ct);
+        await store.SaveChangesAsync(ct);
+    }
+
+    public async Task FailedAsync(TrainingComputer computer, Guid jobId, string? reason, CancellationToken ct)
+    {
+        await JobAsync(computer, jobId, ct);
+        await reports.FailedAsync(jobId, reason ?? string.Empty, clock.GetUtcNow(), ct);
+        await store.SaveChangesAsync(ct);
+    }
+
+    private async Task<TrainingJob> ActiveJobAsync(TrainingComputer computer, Guid jobId, CancellationToken ct) =>
+        await JobAsync(computer, jobId, ct) is { IsActive: true } job ? job : throw new NotFoundException("Training not found.");
+
+    private async Task<TrainableDataset> DatasetOfAsync(TrainingComputer computer, Guid jobId, CancellationToken ct)
+    {
+        var job = await ActiveJobAsync(computer, jobId, ct);
+        return await store.FindDatasetAsync(job.DatasetId, ct) ?? throw new NotFoundException("Dataset not found.");
+    }
+}

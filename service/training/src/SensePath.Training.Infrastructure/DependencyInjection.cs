@@ -9,6 +9,7 @@ using SensePath.Training.Application;
 using SensePath.Training.Infrastructure.Compute;
 using SensePath.Training.Infrastructure.Events;
 using SensePath.Training.Infrastructure.Persistence;
+using SensePath.Training.Infrastructure.Storage;
 
 namespace SensePath.Training.Infrastructure;
 
@@ -26,6 +27,11 @@ public static class DependencyInjection
         services.TryAddScoped<IEntitlements, Billing.GrpcEntitlements>();
         services.AddScoped<TrainingService>();
         services.AddScoped<WorkerReports>();
+        services.AddScoped<ComputersService>();
+        services.AddScoped<ComputerJobs>();
+        services.Configure<ComputeOptions>(configuration.GetSection(ComputeOptions.SectionName));
+        services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
+        services.TryAddSingleton<ITrainingFiles, S3TrainingFiles>();
         services.AddScoped<IComputeProvider, LocalWorkerCompute>();
         services.AddScoped<ITrainingEvents, TrainingEvents>();
         services.AddEventOutbox<TrainingDb>(configuration);

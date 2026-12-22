@@ -71,11 +71,24 @@ public sealed class TrainingApiFactory : WebApplicationFactory<Program>, IAsyncL
             services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks));
             services.RemoveAll<IEntitlements>();
             services.AddSingleton<IEntitlements>(Entitlements);
+            services.RemoveAll<ITrainingFiles>();
+            services.AddSingleton<ITrainingFiles>(Files);
         });
     }
 
     /// <summary>Billing stand-in: users whose subscription ended.</summary>
     public MemoryEntitlements Entitlements { get; } = new();
+
+    /// <summary>Storage stand-in: the S3 adapter itself is a thin wrapper over the AWS SDK.</summary>
+    public MemoryFiles Files { get; } = new();
+
+    /// <summary>The program on a connected computer: it has the key from the site and no user account.</summary>
+    public HttpClient CreateClientForComputer(string key)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Computer", key);
+        return client;
+    }
 
     /// <summary>A client authenticated as <paramref name="userId"/> (a new user when omitted).</summary>
     public HttpClient CreateClientFor(Guid? userId = null, params string[] roles)
@@ -106,5 +119,24 @@ public sealed class TrainingApiFactory : WebApplicationFactory<Program>, IAsyncL
         public void Expire(Guid userId) => _expired[userId] = true;
 
         public Task<bool> IsActiveAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(!_expired.ContainsKey(userId));
+    }
+
+    public sealed class MemoryFiles : ITrainingFiles
+    {
+        public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Images { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Models { get; } = new();
+
+        public Task<Stream?> OpenImageAsync(string bucket, string key, CancellationToken cancellationToken) =>
+            Task.FromResult<Stream?>(Images.TryGetValue($"{bucket}/{key}", out var bytes) ? new MemoryStream(bytes) : null);
+
+        public async Task SaveModelAsync(string key, Stream content, CancellationToken cancellationToken)
+        {
+            using var copy = new MemoryStream();
+            await content.CopyToAsync(copy, cancellationToken);
+            Models[key] = copy.ToArray();
+        }
+
+        public Task<bool> ModelExistsAsync(string key, CancellationToken cancellationToken) => Task.FromResult(Models.ContainsKey(key));
     }
 }

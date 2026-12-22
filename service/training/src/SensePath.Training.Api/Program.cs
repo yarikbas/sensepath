@@ -21,6 +21,7 @@ app.UseAuthorization();
 
 app.MapOpenApi();
 app.MapTrainingEndpoints();
+app.MapComputerEndpoints();
 app.MapStatsEndpoints();
 app.MapHealthEndpoints();
 

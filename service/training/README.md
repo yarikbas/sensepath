@@ -11,6 +11,9 @@ queues training jobs for workers, follows their progress and keeps every trained
 | `POST /jobs/{id}/cancel` | Stop a queued or running job |
 | `GET /models` | Own model versions (admin: all) with metrics |
 | `POST /models/{id}/publish`, `…/unpublish` | Admin: make a model available for device packages (`ModelPublished` / `ModelUnpublished`) |
+| `GET /preferences`, `PUT /preferences` `{place}` | Where the caller's models are trained: `RemoteServer` (default) or `OwnComputer` |
+| `GET /computers`, `POST /computers` `{name, place}`, `DELETE /computers/{id}` | Connected computers. The key is returned once, on creation. Only an admin connects a `RemoteServer` |
+| `/computer/jobs/...` | For the program on a connected computer (`Authorization: Computer <key>`): next job, its state, manifest and photos, progress, model files, result |
 
 ## Flow
 
@@ -21,9 +24,11 @@ ml-worker ──TrainingStarted / TrainingProgress / TrainingSucceeded | Trainin
 TrainingSucceeded ──► model version N+1 (unpublished) ──admin publishes──► ModelPublished (training.model-events) ──► packager
 ```
 
-- `IComputeProvider` is the seam for where training runs. The local-worker adapter only writes a Kafka request
-  (through the outbox), so any ml-worker that can reach Kafka and storage can take it: the GTX 1050 PC, a pod,
-  a rented GPU. Cloud adapters can start a machine first.
+- Where a job goes: to the user's own computer if that is chosen in the settings; else to a connected server
+  computer; else, when `Compute:ClusterWorkers` is on, to ml-worker in the cluster over Kafka (`IComputeProvider`,
+  through the outbox). Without any of them it waits for a server computer.
+- Connected computers ask for work over HTTPS and never see Kafka or storage keys ([ADR-0009](../../docs/adr/0009-connected-training-computers.md)).
+  A computer gets one job at a time and only the photos of that job; after a crash it gets the same job again.
 - Worker reports are handled through the inbox and are safe to repeat: duplicates are dropped by event id, and
   news about a job that already ended (cancelled, failed, succeeded) changes nothing.
 - The worker reads the dataset manifest that catalog writes on approval (`exports/<dataset>/manifest.json`) and
