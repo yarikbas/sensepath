@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 import { passwordLink } from './mailpit';
 
 /**
- * One new user goes through the main flows in the browser, in order: register, set a password
- * through the letter, create a dataset, pay for a month with the test payment page, ask support.
+ * One new user goes through the main flows in the browser, in order: register, confirm the email
+ * from the letter, create a dataset, pay for a month with the test payment page, ask support.
  */
 test.describe.configure({ mode: 'serial' });
 
