@@ -25,12 +25,24 @@ jobs:
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
       # Integration tests start Kafka and SeaweedFS in Docker (Testcontainers). PyTorch is not
-      # installed here; the YOLOX adapter is checked on the GPU machine.
+      # installed here, so the YOLOX tests are skipped; the next job runs them.
       - name: Test
         run: uv run pytest
 
+  # Trains the real detector for two epochs on the CPU: the same code the GPU PC runs.
+  train:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/ml-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --extra train
+      - run: uv run --no-sync pytest tests/test_yolox_trainer.py
+
   image:
-    needs: test
+    needs: [test, train]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -54,3 +54,17 @@ def test_names_the_missing_setting():
 def test_unknown_trainer_is_refused():
     with pytest.raises(ValueError, match="Worker__Trainer"):
         Config.from_env({**REQUIRED, "Worker__Trainer": "magic"})
+
+
+def test_a_connected_computer_needs_only_the_site_and_its_key():
+    config = Config.from_env({"Site__Url": "https://sensepath.example.com", "Site__Key": "k", "Worker__Device": "cpu"})
+
+    assert (config.site_url, config.site_key, config.device) == ("https://sensepath.example.com", "k", "cpu")
+    with pytest.raises(ValueError, match="Site__Key"):
+        Config.from_env({"Site__Url": "https://sensepath.example.com"})
+
+
+def test_uses_the_gpu_when_there_is_one_unless_told_otherwise():
+    assert Config.from_env(REQUIRED).device == "auto"
+    with pytest.raises(ValueError, match="Worker__Device"):
+        Config.from_env({**REQUIRED, "Worker__Device": "tpu"})
