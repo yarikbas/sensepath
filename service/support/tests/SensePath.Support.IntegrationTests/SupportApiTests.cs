@@ -43,6 +43,20 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         (await factory.CreateClientFor().PostAsync("/tickets", content, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    [Theory]
+    [InlineData("POST", "/tickets", "{bad json")]
+    [InlineData("POST", "/tickets", "")]
+    public async Task A_body_that_cannot_be_read_gets_a_400_with_an_explanation(string method, string path, string body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Parse(method), path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+
+        var response = await factory.CreateClientFor().SendAsync(request, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidRequest");
+    }
+
     [Fact]
     public async Task A_user_opens_a_ticket_and_sees_it_in_their_list()
     {

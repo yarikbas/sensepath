@@ -272,6 +272,36 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         (await factory.CreateClientFor().PostAsync(path, content, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    [Theory]
+    [InlineData("PUT", "/config", "{bad json")]
+    [InlineData("PUT", "/config", "")]
+    public async Task A_body_that_cannot_be_read_gets_a_400_with_an_explanation(string method, string path, string body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Parse(method), path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+
+        var response = await factory.CreateClientFor().SendAsync(request, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidRequest");
+    }
+
+    [Theory]
+    [InlineData("uncertainty", "\"zzz\"")]
+    [InlineData("direction", "\"zzz\"")]
+    [InlineData("direction", "99")]
+    public async Task An_unknown_choice_in_the_settings_is_refused(string setting, string value)
+    {
+        var settings = JsonSerializer.SerializeToNode(DeviceSettings.Default, Json)!;
+        settings[setting].ShouldNotBeNull();
+        settings[setting] = System.Text.Json.Nodes.JsonNode.Parse(value);
+
+        var response = await factory.CreateClientFor().PutAsJsonAsync("/config", settings, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidRequest");
+    }
+
     [Fact]
     public async Task A_model_its_owner_does_not_share_is_only_for_them()
     {
