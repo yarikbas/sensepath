@@ -13,7 +13,7 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TrainingApi } from '../../core/training/training-api';
-import { trainingErrorKey } from '../../core/training/training-errors';
+import { jobFailureKey, trainingErrorKey } from '../../core/training/training-errors';
 import { TrainingJob, isActive } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
@@ -49,6 +49,7 @@ export class JobPage implements OnInit {
     const job = this.job();
     return job !== null && isActive(job);
   });
+  protected readonly failureKey = computed(() => jobFailureKey(this.job()?.error ?? null));
 
   /** Points for the SVG chart: mAP on a 0..1 scale, loss scaled to its own maximum. */
   protected readonly lines = computed(() => {

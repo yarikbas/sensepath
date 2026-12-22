@@ -66,7 +66,7 @@ public sealed class ComputersService(ITrainingStore store, TimeProvider clock)
         computer.Disconnect(now);
         foreach (var job in await store.RunningJobsOnAsync(id, ct))
         {
-            job.Fail("The computer was disconnected.", now);
+            job.Fail(FailureCodes.ComputerDisconnected, now);
         }
 
         await store.SaveChangesAsync(ct);

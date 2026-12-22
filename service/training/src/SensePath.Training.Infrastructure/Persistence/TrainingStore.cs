@@ -77,6 +77,14 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<IReadOnlyList<TrainingJob>> RunningJobsOnAsync(Guid computerId, CancellationToken cancellationToken) =>
         await db.Jobs.Where(j => j.ComputerId == computerId && j.Status == JobStatus.Running).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<TrainingJob>> QuietJobsAsync(DateTimeOffset quietSince, DateTimeOffset waitingSince, CancellationToken cancellationToken) =>
+        await db.Jobs
+            .Where(j => (j.Status == JobStatus.Queued && j.CreatedAt < waitingSince)
+                || (j.Status == JobStatus.Running
+                    && (j.LastSignAt ?? j.StartedAt) < quietSince
+                    && !db.Computers.Any(c => c.Id == j.ComputerId && c.LastSeenAt >= quietSince)))
+            .ToListAsync(cancellationToken);
+
     public void Add(TrainingPreference preference) => db.Preferences.Add(preference);
 
     public void Add(TrainingComputer computer) => db.Computers.Add(computer);

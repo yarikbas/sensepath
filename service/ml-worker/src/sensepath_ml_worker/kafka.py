@@ -5,8 +5,9 @@
   ends, so a worker that crashes mid-job leaves it for the next one (at-least-once; the training
   service's inbox drops repeated reports).
 * While a job runs, the consumer is paused but keeps polling so the group does not drop it.
-* Cancels for a running job sit behind it in the same partition, so a separate watcher with its
-  own group reads the topic from "now" and remembers cancelled job ids.
+* The cancel of a job sits behind it in the same partition, so a separate watcher with its own group
+  reads the whole topic ahead of the worker and remembers cancelled job ids. No job starts before the
+  watcher has caught up, so a job cancelled while no worker ran is dropped too.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import threading
 import uuid
 from collections.abc import Callable
 
-from confluent_kafka import Consumer, KafkaError, Producer
+from confluent_kafka import Consumer, KafkaError, Producer, TopicPartition
 
 from .events import REPORT_TOPIC, REQUEST_TOPIC, EventFactory, OutgoingMessage, decode_request, traceparent_of
 from .ports import EpochReport, Metrics, Reporter
@@ -58,29 +59,31 @@ class KafkaReporter:
 
 
 class CancelWatcher:
-    """Remembers which jobs were cancelled while this worker runs."""
+    """Remembers which jobs were cancelled, also before this worker started."""
 
     def __init__(self, brokers: str, group_prefix: str) -> None:
         self._cancelled: set[str] = set()
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._assigned = threading.Event()
+        self._caught_up = threading.Event()
+        self._unread: set[int] = set()
         self._consumer = Consumer(
             {
                 "bootstrap.servers": brokers,
                 "group.id": f"{group_prefix}-cancels-{uuid.uuid4()}",
-                "auto.offset.reset": "latest",
+                "auto.offset.reset": "earliest",
                 "enable.auto.commit": False,
+                "enable.partition.eof": True,
             }
         )
         self._thread = threading.Thread(target=self._run, name="cancel-watcher", daemon=True)
 
     def start(self) -> None:
-        self._consumer.subscribe([REQUEST_TOPIC], on_assign=lambda _c, _p: self._assigned.set())
+        self._consumer.subscribe([REQUEST_TOPIC], on_assign=self._on_assign)
         self._thread.start()
 
-    def wait_until_ready(self, timeout: float) -> bool:
-        return self._assigned.wait(timeout)
+    def wait_until_caught_up(self) -> None:
+        self._caught_up.wait()
 
     def add(self, job_id: str) -> None:
         with self._lock:
@@ -94,11 +97,20 @@ class CancelWatcher:
         self._stop.set()
         self._thread.join(10)
 
+    def _on_assign(self, _consumer: Consumer, partitions: list[TopicPartition]) -> None:
+        self._unread = {p.partition for p in partitions}
+
     def _run(self) -> None:
         try:
             while not self._stop.is_set():
                 message = self._consumer.poll(0.5)
-                if message is None or message.error():
+                if message is None:
+                    continue
+                if message.error():
+                    if message.error().code() == KafkaError._PARTITION_EOF:
+                        self._unread.discard(message.partition())
+                        if not self._unread:
+                            self._caught_up.set()
                     continue
                 decoded = decode_request(message.value())
                 if isinstance(decoded, str):
@@ -155,7 +167,12 @@ class KafkaWorker:
         reporter = KafkaReporter(self._producer, EventFactory(attempt=str(uuid.uuid4()), traceparent=traceparent))
         runner = self._make_runner(reporter, self._cancels.is_cancelled)
         result: list[Outcome] = []
-        thread = threading.Thread(target=lambda: result.append(runner.run(job)), name=f"job-{job.job_id}")
+
+        def run() -> None:
+            self._cancels.wait_until_caught_up()
+            result.append(runner.run(job))
+
+        thread = threading.Thread(target=run, name=f"job-{job.job_id}")
         assignment = self._consumer.assignment()
         self._consumer.pause(assignment)
         thread.start()

@@ -90,6 +90,18 @@ describe('JobPage', () => {
     expect(el.querySelector('[role=alert]')!.textContent).toContain('CUDA out of memory');
   });
 
+  it.each([
+    ['NoSignOfLife', 'понад добу не виходив на зв’язок'],
+    ['NobodyTookIt', 'за тиждень'],
+    ['ComputerDisconnected', 'відключили'],
+  ])('explains %s in plain words', async (error, words) => {
+    const { el } = await setup({ ...JOB, status: 'Failed', error });
+
+    const alert = el.querySelector('[role=alert]')!.textContent!;
+    expect(alert).toContain(words);
+    expect(alert).not.toContain(error);
+  });
+
   it('gives plain advice when there is no technical reason to show', async () => {
     const { el } = await setup({ ...JOB, status: 'Failed', error: null });
 
