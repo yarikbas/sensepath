@@ -53,6 +53,15 @@
 <section aria-labelledby="packages-heading" [attr.aria-busy]="waiting()">
   <h2 id="packages-heading">{{ 'packages.listTitle' | transloco }}</h2>
   <p>{{ 'packages.howToInstall' | transloco }}</p>
+  <p role="status" class="packages-status">
+    @for (n of news(); track n.package.id) {
+      {{
+        n.key
+          | transloco
+            : { name: names().ofModel(n.package.modelName), version: n.package.modelVersion }
+      }}
+    }
+  </p>
   @if (packages().length > 0) {
     <div class="scroll">
       <table class="packages">

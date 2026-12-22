@@ -47,6 +47,7 @@
                 type="button"
                 class="start"
                 [disabled]="busy() !== null"
+                disabledInteractive
                 (click)="start(d)"
               >
                 {{ 'training.start' | transloco }}

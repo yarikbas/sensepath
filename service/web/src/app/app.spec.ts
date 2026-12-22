@@ -108,8 +108,14 @@ describe('App shell', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
     expect(button.getAttribute('aria-label')).toBe('Увімкнути голосове керування');
     button.click();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', altKey: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', altKey: true }));
     expect(voice.toggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('knows the Alt+V key on the Ukrainian layout too, where it types "м"', async () => {
+    await render();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'м', code: 'KeyV', altKey: true }));
+    expect(voice.toggle).toHaveBeenCalledTimes(1);
   });
 
   it('shows who recognises speech and lets the person agree or not', async () => {

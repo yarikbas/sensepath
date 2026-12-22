@@ -138,4 +138,33 @@ describe('LoginPage', () => {
     expect(el.querySelector('[role="status"]')).toBeNull();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('недоступний');
   });
+
+  it.each(['button[type="submit"]', 'button.send-link'])(
+    'keeps the keyboard focus on %s while the answer is on its way, and asks once',
+    async (selector) => {
+      const { fixture, el } = await setup();
+      document.body.append(el);
+      let refuse: (e: unknown) => void = () => undefined;
+      const answer = new Promise<void>((_, reject) => (refuse = reject));
+      auth.login.mockReturnValue(answer);
+      auth.sendLink.mockReturnValue(answer);
+      fill(el, 'email', 'olena@example.com');
+      fill(el, 'password', 'wrong');
+      const button = el.querySelector<HTMLButtonElement>(selector)!;
+
+      button.focus();
+      button.click();
+      fixture.detectChanges();
+      // A really disabled button would lose the focus in a browser.
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      button.click();
+      refuse(new HttpErrorResponse({ status: 401 }));
+      await fixture.whenStable();
+
+      expect(auth.login.mock.calls.length + auth.sendLink.mock.calls.length).toBe(1);
+      expect(document.activeElement).toBe(button);
+      el.remove();
+    },
+  );
 });

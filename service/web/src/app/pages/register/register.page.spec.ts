@@ -74,4 +74,29 @@ describe('RegisterPage', () => {
     await submit();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('InvalidUserName');
   });
+
+  it('continues from the heading when the form gives way to the notice', async () => {
+    const { el, fillValid, accept, submit } = await setup();
+    document.body.append(el);
+    auth.register.mockResolvedValue(undefined);
+    fillValid();
+    accept();
+    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.focus();
+    await submit();
+    expect(document.activeElement).toBe(el.querySelector('h1'));
+    el.remove();
+  });
+
+  it('keeps the button focusable while it waits, and registers once', async () => {
+    const { el, fillValid, accept, submit } = await setup();
+    let done: () => void = () => undefined;
+    auth.register.mockReturnValue(new Promise<void>((r) => (done = r)));
+    fillValid();
+    accept();
+    await submit();
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+    await submit();
+    expect(auth.register).toHaveBeenCalledTimes(1);
+    done();
+  });
 });

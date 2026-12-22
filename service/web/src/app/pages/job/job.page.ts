@@ -16,6 +16,7 @@ import { TrainingApi } from '../../core/training/training-api';
 import { jobFailureKey, trainingErrorKey } from '../../core/training/training-errors';
 import { TrainingJob, isActive } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 
 /** How often a running job is fetched again. */
 export const TRAINING_POLL_MS = new InjectionToken<number>('TRAINING_POLL_MS', {
@@ -34,6 +35,7 @@ const CHART_HEIGHT = 200;
 })
 export class JobPage implements OnInit {
   private readonly api = inject(TrainingApi);
+  private readonly focus = injectFocusAfterRender();
   private readonly pollMs = inject(TRAINING_POLL_MS);
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
@@ -77,6 +79,8 @@ export class JobPage implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       this.show(await this.api.job(this.id()));
+      // The "start" button or the link that led here is gone: continue from the heading.
+      this.focus('h1');
     } catch (e) {
       this.error.set(trainingErrorKey(e));
     }

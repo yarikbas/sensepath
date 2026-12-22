@@ -93,6 +93,8 @@ export class PackagesPage implements OnInit {
   protected readonly packages = signal<DevicePackage[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
+  /** What happened to the packages last, for the status line. */
+  protected readonly news = signal<{ key: string; package: DevicePackage }[]>([]);
   protected readonly waiting = computed(() => this.packages().some(isWaiting));
 
   constructor() {
@@ -132,6 +134,7 @@ export class PackagesPage implements OnInit {
     await this.run(model.id, async () => {
       const requested = await this.api.requestPackage(model.id);
       this.show([requested, ...this.packages().filter((p) => p.id !== requested.id)]);
+      this.tell([requested]);
     });
   }
 
@@ -153,7 +156,13 @@ export class PackagesPage implements OnInit {
 
   /** While a package is being built the list is fetched again; a failed refresh just tries later. */
   private show(packages: DevicePackage[]): void {
+    const wereWaiting = new Set(
+      this.packages()
+        .filter(isWaiting)
+        .map((p) => p.id),
+    );
     this.packages.set(packages);
+    this.tell(packages.filter((p) => wereWaiting.has(p.id) && !isWaiting(p)));
     clearTimeout(this.pollTimer);
     if (this.destroyed || !packages.some(isWaiting)) {
       return;
@@ -170,6 +179,13 @@ export class PackagesPage implements OnInit {
         }
       }
     }, this.pollMs);
+  }
+
+  /** The table changes silently for a screen reader, so the status line says it. */
+  private tell(changed: DevicePackage[]): void {
+    if (changed.length > 0) {
+      this.news.set(changed.map((p) => ({ key: `packages.news.${p.status}`, package: p })));
+    }
   }
 
   private async run(id: string, action: () => Promise<void>): Promise<void> {

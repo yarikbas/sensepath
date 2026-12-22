@@ -38,6 +38,10 @@ export class LoginPage {
   protected readonly sentTo = signal<string | null>(null);
 
   protected async submit(): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy()) {
+      return;
+    }
     this.error.set(null);
     this.sentTo.set(null);
     if (this.form.invalid) {
@@ -62,6 +66,9 @@ export class LoginPage {
 
   /** For a new account without a password, a forgotten password and a locked account alike. */
   protected async sendLink(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
     this.error.set(null);
     this.sentTo.set(null);
     const { email } = this.form.controls;

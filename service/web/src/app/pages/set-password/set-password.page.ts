@@ -46,6 +46,10 @@ export class SetPasswordPage {
   protected readonly busy = signal(false);
 
   protected async submit(): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy()) {
+      return;
+    }
     this.error.set(null);
     if (this.form.invalid) {
       this.showInvalid();

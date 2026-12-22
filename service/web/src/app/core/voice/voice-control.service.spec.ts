@@ -243,6 +243,16 @@ describe('VoiceControlService', () => {
     expect(auth.logout).toHaveBeenCalled();
   });
 
+  it('logs out only when nothing else was said: a screen reader reads the "Вийти" button aloud', () => {
+    voice.start();
+    input.heard.next('Вийти кнопка');
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toContain('скажіть лише «вийти»');
+
+    input.heard.next('Вихід з акаунта.');
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+  });
+
   it('stops listening on "стоп"', () => {
     voice.start();
     input.heard.next('стоп');
