@@ -30,6 +30,12 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
 
     public void Add(TicketMessage message) => db.Messages.Add(message);
 
+    public async Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.Tickets.Where(t => t.OwnerId == userId).ExecuteDeleteAsync(cancellationToken); // messages go with them
+        await db.Messages.Where(m => m.AuthorId == userId).ExecuteUpdateAsync(s => s.SetProperty(m => m.AuthorName, string.Empty), cancellationToken);
+    }
+
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)

@@ -1,7 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
+using Microsoft.Extensions.DependencyInjection;
+using SensePath.Contracts.Common.V1;
+using SensePath.Contracts.Identity.V1;
+using SensePath.Messaging;
 using SensePath.Support.Api.Endpoints;
+using SensePath.Support.Infrastructure.Persistence;
 
 namespace SensePath.Support.IntegrationTests;
 
@@ -132,5 +139,44 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         var after = await ReadAsync<SupportStatsResponse>(await staff.GetAsync("/staff/stats", Ct));
         after.Open.ShouldBe(before.Open + 1);
         after.Total.ShouldBe(before.Total + 1);
+    }
+
+    [Fact]
+    public async Task A_deleted_account_takes_its_tickets_and_its_name_along()
+    {
+        var (userId, staffId) = (Guid.NewGuid(), Guid.NewGuid());
+        var user = factory.CreateClientFor(userId);
+        var staff = factory.CreateClientFor(staffId, "support");
+        var stranger = factory.CreateClientFor();
+        var gone = await ReadAsync<TicketResponse>(await OpenAsync(user));
+        var kept = await ReadAsync<TicketResponse>(await OpenAsync(stranger));
+        (await staff.PostAsJsonAsync($"/tickets/{kept.Id}/messages", new ReplyRequest("Restart it."), Ct)).EnsureSuccessStatusCode();
+
+        await DeleteAsync(userId);
+        await DeleteAsync(staffId);
+
+        (await factory.CreateClientFor(roles: "support").GetAsync($"/tickets/{gone.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var messages = (await ReadAsync<TicketResponse>(await stranger.GetAsync($"/tickets/{kept.Id}", Ct))).Messages;
+        messages.Select(m => (m.Text, m.AuthorName)).ShouldBe([("It stopped speaking.", "Test User"), ("Restart it.", string.Empty)]);
+    }
+
+    private async Task DeleteAsync(Guid userId)
+    {
+        var envelope = new EventEnvelope
+        {
+            EventId = Guid.NewGuid().ToString(),
+            EventType = UserDeleted.Descriptor.FullName,
+            AggregateId = userId.ToString(),
+            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            Payload = Any.Pack(new UserDeleted { UserId = userId.ToString() }),
+        }.ToByteArray();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var processor = new InboxProcessor<SupportDb>(
+            scope.ServiceProvider.GetRequiredService<SupportDb>(),
+            scope.ServiceProvider,
+            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
+            "support",
+            TimeProvider.System);
+        (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
     }
 }

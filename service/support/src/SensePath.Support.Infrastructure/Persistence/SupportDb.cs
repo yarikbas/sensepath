@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SensePath.Messaging;
 using SensePath.Support.Domain;
 
 namespace SensePath.Support.Infrastructure.Persistence;
@@ -12,6 +13,7 @@ public sealed class SupportDb(DbContextOptions<SupportDb> options) : DbContext(o
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
+        modelBuilder.AddInbox();
 
         modelBuilder.Entity<Ticket>(t =>
         {

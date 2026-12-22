@@ -29,6 +29,9 @@ public interface ISupportStore
 
     void Add(TicketMessage message);
 
+    /// <summary>Deletes the user's tickets and their name on the replies they gave as support.</summary>
+    Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+
     Task SaveAsync(CancellationToken cancellationToken);
 
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>

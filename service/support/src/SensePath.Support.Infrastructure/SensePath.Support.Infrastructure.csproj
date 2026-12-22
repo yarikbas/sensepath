@@ -5,6 +5,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SensePath.Support.Application\SensePath.Support.Application.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.Messaging\SensePath.Messaging.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SensePath.Support.IntegrationTests" />

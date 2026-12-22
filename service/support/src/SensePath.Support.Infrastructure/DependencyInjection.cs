@@ -2,7 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SensePath.Contracts.Identity.V1;
+using SensePath.Messaging;
 using SensePath.Support.Application;
+using SensePath.Support.Infrastructure.Events;
 using SensePath.Support.Infrastructure.Persistence;
 
 namespace SensePath.Support.Infrastructure;
@@ -17,6 +20,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ISupportStore, SupportStore>();
         services.AddScoped<SupportService>();
+        services.AddEventInbox<SupportDb>(configuration).Handle<UserDeleted, UserDeletedHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

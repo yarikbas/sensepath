@@ -63,6 +63,9 @@ public sealed class SupportService(ISupportStore store, TimeProvider time)
         return store.StatsAsync(cancellationToken);
     }
 
+    /// <summary>The person's tickets go. What they answered to others as support stays, without their name.</summary>
+    public Task UserDeletedAsync(Guid userId, CancellationToken cancellationToken) => store.DeleteUserAsync(userId, cancellationToken);
+
     private static void RequireStaff(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
