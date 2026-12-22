@@ -228,12 +228,21 @@
             <p class="review-note">{{ 'labeling.note' | transloco: { note: d.reviewNote } }}</p>
           }
           @if (labeling(); as l) {
-            <p>
-              <a class="labeling-link" [href]="l.url" target="_blank" rel="noopener">
-                {{ 'labeling.open' | transloco }}
-                <span class="hint">{{ 'labeling.opensNewTab' | transloco }}</span>
-              </a>
-            </p>
+            @let teamOnly = isTeamOnly(l.url);
+            @if (teamOnly) {
+              <p class="labeling-team">{{ 'labeling.byTeam' | transloco }}</p>
+            }
+            @if (!teamOnly || isAdmin) {
+              <p>
+                <a class="labeling-link" [href]="l.url" target="_blank" rel="noopener">
+                  {{ 'labeling.open' | transloco }}
+                  <span class="hint">{{ 'labeling.opensNewTab' | transloco }}</span>
+                </a>
+              </p>
+            }
+            @if (teamOnly && isAdmin) {
+              <p class="labeling-tunnel hint">{{ 'labeling.tunnel' | transloco }}</p>
+            }
             <p class="labeling-progress">
               {{ 'labeling.progress' | transloco: { done: l.done, total: l.total } }}
             </p>

@@ -266,6 +266,8 @@
     "starting": "Creating the labeling project…",
     "open": "Open labeling in Label Studio",
     "opensNewTab": "(opens in a new tab)",
+    "byTeam": "The SensePath team draws the boxes on the photos. When everything is labelled, press “Send for review”.",
+    "tunnel": "The link works only on a team computer with secure access to Label Studio switched on.",
     "progress": "Labelled {{done}} of {{total}}",
     "submit": "Send for review",
     "incomplete": "Only {{done}} of {{total}} photos are labelled. Label the rest and send again.",
