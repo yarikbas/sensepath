@@ -99,9 +99,10 @@ public sealed record DeviceSettings(
             throw new DomainException("InvalidThreshold", "Confidence threshold must be between 0.2 and 0.95.");
         }
 
-        if (ActiveClasses is null || ActiveClasses.Count > MaxActiveClasses || ActiveClasses.Any(string.IsNullOrWhiteSpace))
+        if (ActiveClasses is null || ActiveClasses.Count > MaxActiveClasses || ActiveClasses.Any(string.IsNullOrWhiteSpace)
+            || ActiveClasses.Distinct(StringComparer.Ordinal).Count() != ActiveClasses.Count)
         {
-            throw new DomainException("InvalidClasses", $"Up to {MaxActiveClasses} class keys, none empty.");
+            throw new DomainException("InvalidClasses", $"Up to {MaxActiveClasses} class keys, none empty or repeated.");
         }
 
         var actionsMatch = Joystick is not null && Joystick.Count == DefaultJoystick.Count && DefaultJoystick.Keys.All(Joystick.ContainsKey);

@@ -28,6 +28,13 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public void Each_class_is_named_once()
+    {
+        Should.Throw<DomainException>((DeviceSettings.Default with { ActiveClasses = ["keys", "phone", "keys"] }).Validate).Code.ShouldBe("InvalidClasses");
+        (DeviceSettings.Default with { ActiveClasses = ["keys", "phone"] }).Validate();
+    }
+
+    [Fact]
     public void Joystick_needs_every_action_on_its_own_known_gesture()
     {
         var swapped = new Dictionary<string, string>(DeviceSettings.Default.Joystick) { ["confirm"] = "up" };
