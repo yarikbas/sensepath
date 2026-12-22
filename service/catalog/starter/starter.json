@@ -1,7 +1,7 @@
 {
  "id": "f89c095c-46d2-5c9d-b283-b3f5137e8e46",
  "name": "Побутові речі",
- "description": "Готовий датасет SensePath: побутові речі з різних боків, уже розмічені. Фото з відкритих наборів Open Images і COCO/LVIS.",
+ "description": "Готовий датасет SensePath: побутові речі з різних боків, уже розмічені. Фото з відкритого набору Open Images.",
  "classes": [
   {
    "key": "keys",
@@ -1484,38 +1484,6 @@
    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
   },
   {
-   "id": "adc51087-c5c6-5c02-a74e-a4d97e5aaf0c",
-   "file": "coco-154241.jpg",
-   "boxes": [
-    {
-     "label": "keys",
-     "x": 0.0694,
-     "y": 0.1181,
-     "width": 0.6278,
-     "height": 0.2954
-    },
-    {
-     "label": "wallet",
-     "x": 0.1107,
-     "y": 0.25,
-     "width": 0.7064,
-     "height": 0.1832
-    },
-    {
-     "label": "phone",
-     "x": 0.0055,
-     "y": 0.407,
-     "width": 0.9205,
-     "height": 0.3156
-    }
-   ],
-   "source": "COCO 2017 / LVIS v1",
-   "author": null,
-   "page": "https://www.flickr.com/photo.gne?id=1484590",
-   "license": "CC BY-SA 2.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
-  },
-  {
    "id": "73f996d7-483e-584d-8daa-ce7b2849c148",
    "file": "oi-154e0e5cff3955ef.jpg",
    "boxes": [
@@ -2535,45 +2503,6 @@
    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
   },
   {
-   "id": "e341012c-798f-5b6f-9f15-634059814d43",
-   "file": "coco-286442.jpg",
-   "boxes": [
-    {
-     "label": "wallet",
-     "x": 0.1128,
-     "y": 0.1183,
-     "width": 0.2743,
-     "height": 0.3311
-    },
-    {
-     "label": "phone",
-     "x": 0.3178,
-     "y": 0.4414,
-     "width": 0.1474,
-     "height": 0.4601
-    },
-    {
-     "label": "glasses",
-     "x": 0.4628,
-     "y": 0.1327,
-     "width": 0.3405,
-     "height": 0.1156
-    },
-    {
-     "label": "keys",
-     "x": 0.5738,
-     "y": 0.6319,
-     "width": 0.1373,
-     "height": 0.2294
-    }
-   ],
-   "source": "COCO 2017 / LVIS v1",
-   "author": null,
-   "page": "https://www.flickr.com/photo.gne?id=892807821",
-   "license": "CC BY-SA 2.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
-  },
-  {
    "id": "089a9955-ec99-5e77-831d-b0210b55effd",
    "file": "oi-28c8b983f383f839.jpg",
    "boxes": [
@@ -3219,56 +3148,6 @@
    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
   },
   {
-   "id": "091deba3-f596-5c2f-a294-b199d2fe6831",
-   "file": "coco-374743.jpg",
-   "boxes": [
-    {
-     "label": "wallet",
-     "x": 0.1445,
-     "y": 0.0519,
-     "width": 0.6823,
-     "height": 0.8971
-    }
-   ],
-   "source": "COCO 2017 / LVIS v1",
-   "author": null,
-   "page": "https://www.flickr.com/photo.gne?id=843845721",
-   "license": "CC BY-SA 2.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
-  },
-  {
-   "id": "2b50ad0d-8d03-5bed-aab8-32af9e59ed38",
-   "file": "coco-37900.jpg",
-   "boxes": [
-    {
-     "label": "wallet",
-     "x": 0.1059,
-     "y": 0.3555,
-     "width": 0.2582,
-     "height": 0.4633
-    },
-    {
-     "label": "keys",
-     "x": 0.3863,
-     "y": 0.6926,
-     "width": 0.2627,
-     "height": 0.1829
-    },
-    {
-     "label": "phone",
-     "x": 0.2617,
-     "y": 0.3886,
-     "width": 0.2016,
-     "height": 0.4441
-    }
-   ],
-   "source": "COCO 2017 / LVIS v1",
-   "author": null,
-   "page": "https://www.flickr.com/photo.gne?id=2514224801",
-   "license": "CC BY-SA 2.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
-  },
-  {
    "id": "a612c856-a254-5287-9d7d-020caf5018af",
    "file": "oi-37ad55d7d5496260.jpg",
    "boxes": [
@@ -3357,31 +3236,6 @@
    "page": "https://www.flickr.com/photos/monana7/363327802",
    "license": "CC BY 2.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
-  },
-  {
-   "id": "41174346-49f6-57b9-9360-8ebcc1555eb3",
-   "file": "coco-3992.jpg",
-   "boxes": [
-    {
-     "label": "phone",
-     "x": 0.1819,
-     "y": 0.1948,
-     "width": 0.2365,
-     "height": 0.3346
-    },
-    {
-     "label": "keys",
-     "x": 0.092,
-     "y": 0.331,
-     "width": 0.105,
-     "height": 0.1706
-    }
-   ],
-   "source": "COCO 2017 / LVIS v1",
-   "author": null,
-   "page": "https://www.flickr.com/photo.gne?id=7424372770",
-   "license": "CC BY-SA 2.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
   },
   {
    "id": "14428134-11ca-5daf-925a-533eaec5debc",

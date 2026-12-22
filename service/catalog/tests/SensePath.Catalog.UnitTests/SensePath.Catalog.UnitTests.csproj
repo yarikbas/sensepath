@@ -16,5 +16,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SensePath.Catalog.Domain\SensePath.Catalog.Domain.csproj" />
+    <ProjectReference Include="..\..\src\SensePath.Catalog.Application\SensePath.Catalog.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The real ready-made dataset, checked by StarterTests. -->
+    <None Include="../../starter/**" LinkBase="starter" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

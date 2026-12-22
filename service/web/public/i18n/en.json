@@ -823,7 +823,7 @@
     "name": "Name of your dataset",
     "copy": "Create my dataset",
     "creditsTitle": "Photo authors",
-    "creditsIntro": "The photos come from the open collections Open Images and COCO. The authors allow using them as long as they are named.",
+    "creditsIntro": "The photos come from the open collection Open Images. The authors allow using them as long as they are named.",
     "showCredits": "Show all photos and authors",
     "authorOnPage": "The author is named on the photo page"
   }

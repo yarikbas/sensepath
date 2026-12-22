@@ -4,11 +4,13 @@ Object classes ("keys", "500 UAH") and datasets (a user's collection of photos f
 
 | Endpoint (behind the gateway at `/api/catalog`) | What |
 |---|---|
-| `GET /classes` | Library classes plus the caller's own, ordered by name |
-| `POST /classes` `{key, name, library?}` | Personal class; `library: true` needs the `admin` role |
+| `GET /classes` | Library classes (each has ready photos) plus the caller's own, ordered by name |
+| `POST /classes` `{key, name}` | Personal class |
 | `DELETE /classes/{id}` | Only if no dataset uses it (`409 ClassInUse`) |
 | `GET /datasets?search=&status=&sort=&page=&pageSize=` | Caller's datasets. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
 | `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
+| `GET /starter`, `GET /starter/photos` | The ready-made dataset: classes with photo counts and previews; every photo with its author and licence |
+| `POST /starter/copy` `{name, classIds}` | The caller's own `Ready` dataset with the ready photos and boxes of these classes |
 | `POST /datasets/{id}/images` `{contentType, fileName?}` | Starts a photo upload: returns a signed `uploadUrl` (15 min) |
 | `POST /datasets/{id}/images/{imageId}/complete` | Checks the file in storage, marks it uploaded, publishes `ImageUploaded` (`409 UploadMissing` if not uploaded) |
 | `GET /datasets/{id}/images`, `DELETE /datasets/{id}/images/{imageId}` | Photos with signed `downloadUrl` and `thumbnailUrl` (10 min), size, blurred faces, `duplicateOf`, `rejection`; delete removes every copy |
@@ -39,13 +41,30 @@ approve → Ready + DatasetReady (outbox → catalog.dataset-events) for trainin
 |---|---|
 | `POST /datasets/{id}/labeling` | Owner: Draft → Labeling. Needs classes and cleaned photos, none still processing (`NoClasses`, `NoPhotos`, `PhotosProcessing`). Returns `{url, done, total}` |
 | `GET /datasets/{id}/labeling` | Owner or admin: link and progress |
-| `POST /datasets/{id}/labeling/submit` | Owner: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left |
+| `POST /datasets/{id}/labeling/submit` | Owner: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left, `409 ClassWithoutPhotos` with `classes` when no box shows a class |
 | `GET /review` | Admin: datasets waiting for review |
 | `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes |
 | `POST /datasets/{id}/review/approve`, `…/reject {note}` | Admin: Ready, or back to Labeling with the note (`reviewNote` on the dataset) |
 
 If Label Studio fails, the answer is `502 LabelingUnavailable` and nothing changes (a half-made project is deleted).
 Deleting a dataset deletes its project too.
+
+### Ready-made dataset
+
+```
+release: starter/starter.json + starter/photos ──StarterImporter──► library classes, dataset, photos ──ImageUploaded──► media
+media: every photo cleaned ──► boxes saved, dataset Ready ──DatasetReady (starter = true)──► training, devices
+person ──POST /starter/copy──► own Ready dataset, its photos point at the same files ──DatasetReady──► training
+```
+
+- A library class exists only together with photos: the classes come from `starter/starter.json`, nobody adds one by
+  hand. A class that leaves the release stays visible only to people whose datasets use it.
+- The import runs after every start until nothing is left to do. A release with other photos, boxes or classes
+  updates the dataset; the same release changes nothing. Without the folder (`Starter:Path`) it does nothing.
+- The dataset belongs to an id no account has (`StarterLibrary.OwnerId`): everyone reads it, nobody changes it.
+- Copies do not copy files, and deleting a copy leaves the files alone. Neither the ready-made dataset nor its
+  copies earn contributor credit.
+- Where the photos come from and how to add some: [starter/README.md](starter/README.md).
 
 ## Files of deleted things
 
@@ -77,9 +96,8 @@ media ──ImageProcessed / ImageRejected──► Kafka media.image-events ─
 Errors are problem details with a stable `code` (e.g. `InvalidClassKey`, `ClassKeyTaken`, `ClassNotFound`) that the web app translates.
 
 Rules worth knowing:
-- A starter library is created by the `StarterLibrary` migration: all hryvnia banknotes (`uah-1` … `uah-1000`) and
-  common household objects (`keys`, `wallet`, `glasses`, …). Their ids are UUIDv5 of the key, the same in every
-  environment. Users bring their own photos; the library holds only the classes.
+- No class without photos: a library class comes with the ready-made dataset, and a dataset goes to review only when
+  every class of it is marked on at least one photo.
 - A class key is a lowercase slug and becomes the model label, so it must be unique among the classes one user can pick (library + own).
 - Another user's dataset or personal class answers `404`, never `403`, so ids cannot be probed.
 - Names sort and search in Ukrainian order, ignoring case (PostgreSQL ICU collation `uk-x-icu`).
