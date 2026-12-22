@@ -13,14 +13,21 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
 
     public async Task<BillingSettings> SettingsAsync(CancellationToken cancellationToken)
     {
-        var settings = await db.Settings.SingleOrDefaultAsync(cancellationToken);
-        if (settings is null)
+        if (await db.Settings.SingleOrDefaultAsync(cancellationToken) is { } settings)
         {
-            settings = BillingSettings.Default;
-            db.Settings.Add(settings);
+            return settings;
         }
 
-        return settings;
+        // The first visitors may come at the same moment: one of them creates the row, the others read it.
+        var defaults = BillingSettings.Default;
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO settings ("Id", "DeviceCents", "MonthlyCents", "TrialDays", "Currency")
+            VALUES ({defaults.Id}, {defaults.DeviceCents}, {defaults.MonthlyCents}, {defaults.TrialDays}, {defaults.Currency})
+            ON CONFLICT DO NOTHING
+            """,
+            cancellationToken);
+        return await db.Settings.SingleAsync(cancellationToken);
     }
 
     public async Task LockAccountsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
@@ -34,6 +41,12 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
         // Always in the same order, so two people who pay for each other never wait for each other forever.
         var ids = userIds.Distinct().ToArray();
         await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM accounts WHERE "UserId" = ANY({ids}) ORDER BY "UserId" FOR UPDATE""", cancellationToken);
+
+        // Someone else may have changed what this request read before it got the lock.
+        foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State == EntityState.Unchanged && e.Entity is Account or Payment).ToList())
+        {
+            await entry.ReloadAsync(cancellationToken);
+        }
     }
 
     public Task<Account?> FindAccountAsync(Guid userId, CancellationToken cancellationToken) =>
