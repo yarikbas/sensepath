@@ -60,6 +60,12 @@ public interface ICatalogStore
     /// <summary>Replaces all boxes of a dataset with <paramref name="annotations"/>.</summary>
     Task ReplaceAnnotationsAsync(Guid datasetId, IReadOnlyList<Annotation> annotations, CancellationToken cancellationToken);
 
+    /// <summary>When this person agreed to the processing of their photos; <c>null</c> if they have not.</summary>
+    Task<DateTimeOffset?> PhotoConsentAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Records the consent at once; one given earlier keeps its date.</summary>
+    Task AddPhotoConsentAsync(PhotoConsent consent, CancellationToken cancellationToken);
+
     void Add(DatasetImage image);
 
     void Remove(DatasetImage image);

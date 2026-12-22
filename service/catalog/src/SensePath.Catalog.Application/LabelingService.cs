@@ -18,14 +18,14 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
         var images = await store.ImagesOfAsync(datasetId, ct);
-        var usable = images.Where(i => i.Status == ImageStatus.Processed && i.CleanKey is not null).ToList();
+        var usable = Usable(images);
         dataset.EnsureCanStartLabeling(usable.Count, images.Count(i => i.Status == ImageStatus.Uploaded));
 
         var classes = await catalog.ClassesOfAsync(dataset, ct);
         var projectId = await tool.CreateProjectAsync(dataset.Name, [.. classes.Select(c => new LabelClass(c.Key, c.Name))], ct);
         try
         {
-            await tool.AddImagesAsync(projectId, [.. usable.Select(i => new LabelingImage(i.Id, i.CleanKey!))], ct);
+            await tool.AddImagesAsync(projectId, ToLabel(usable), ct);
             dataset.StartLabeling(projectId, clock.GetUtcNow());
             await store.SaveChangesAsync(ct);
         }
@@ -60,7 +60,15 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
             throw new DomainException("WrongStatus", "The dataset is not being labeled.");
         }
 
+        var photos = Usable(await store.ImagesOfAsync(datasetId, ct));
         var labels = await tool.GetLabelsAsync(dataset.LabelingProjectId!, ct);
+        if (labels.Count == 0)
+        {
+            // Somebody deleted every task in the tool: send the photos again rather than call it finished.
+            await tool.AddImagesAsync(dataset.LabelingProjectId!, ToLabel(photos), ct);
+            throw new LabelingIncompleteException(0, photos.Count);
+        }
+
         var done = labels.Count(l => l.Done);
         if (done < labels.Count)
         {
@@ -68,7 +76,7 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         }
 
         var classes = (await catalog.ClassesOfAsync(dataset, ct)).ToDictionary(c => c.Key, c => c.Id);
-        var images = (await store.ImagesOfAsync(datasetId, ct)).Select(i => i.Id).ToHashSet();
+        var images = photos.Select(i => i.Id).ToHashSet();
         var boxes = new List<Annotation>();
         foreach (var image in labels.Where(l => images.Contains(l.ImageId)))
         {
@@ -79,6 +87,11 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
                     : throw new DomainException("UnknownLabel", $"Label '{box.ClassKey}' is not a class of this dataset.");
                 boxes.Add(Annotation.Create(datasetId, image.ImageId, classId, box.X, box.Y, box.Width, box.Height));
             }
+        }
+
+        if (boxes.Count == 0)
+        {
+            throw new DomainException("NoBoxes", "Draw at least one box before sending the dataset for review.");
         }
 
         await store.ReplaceAnnotationsAsync(datasetId, boxes, ct);
@@ -158,6 +171,11 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
 
         return count;
     }
+
+    private static List<DatasetImage> Usable(IEnumerable<DatasetImage> images) =>
+        [.. images.Where(i => i.Status == ImageStatus.Processed && i.CleanKey is not null)];
+
+    private static List<LabelingImage> ToLabel(IEnumerable<DatasetImage> photos) => [.. photos.Select(i => new LabelingImage(i.Id, i.CleanKey!))];
 
     private static void RequireAdmin(Caller caller)
     {

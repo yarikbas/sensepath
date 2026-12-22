@@ -34,6 +34,8 @@ export const MODEL: TrainedModel = {
   published: false,
   createdAt: '2026-12-10T11:00:00Z',
   publishedAt: null,
+  mine: true,
+  sharedAt: null,
 };
 
 export const LAPTOP: Computer = {

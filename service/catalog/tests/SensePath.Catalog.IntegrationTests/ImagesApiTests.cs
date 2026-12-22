@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Catalog.Api.Endpoints;
+using SensePath.Catalog.Application;
+using SensePath.Catalog.Domain;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Contracts.Catalog.V1;
 using SensePath.Contracts.Common.V1;
@@ -28,7 +30,7 @@ public sealed class ImagesApiTests(CatalogApiFactory factory)
 
     private async Task<(HttpClient User, DatasetResponse Dataset)> UserWithDatasetAsync()
     {
-        var user = factory.CreateClientFor();
+        var user = await factory.CreateUploaderAsync();
         var created = await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Фото", null, []), Ct);
         return (user, (await created.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!);
     }
@@ -90,6 +92,96 @@ public sealed class ImagesApiTests(CatalogApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("UploadMissing");
         (await user.GetFromJsonAsync<ImageResponse[]>($"/datasets/{dataset.Id}/images", Ct))!.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Photos_are_accepted_only_after_consent()
+    {
+        var user = factory.CreateClientFor();
+        var created = await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Фото", null, []), Ct);
+        var dataset = (await created.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        (await user.GetFromJsonAsync<PhotoConsentResponse>("/photo-consent", Ct))!.GivenAt.ShouldBeNull();
+
+        var refused = await user.PostAsJsonAsync($"/datasets/{dataset.Id}/images", new StartUploadRequest("image/png", "keys.png"), Ct);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await refused.Content.ReadAsStringAsync(Ct)).ShouldContain("ConsentRequired");
+
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        var given = await (await user.PostAsync("/photo-consent", null, Ct)).Content.ReadFromJsonAsync<PhotoConsentResponse>(Ct);
+
+        given!.GivenAt!.Value.ShouldBeGreaterThan(before);
+        await StartAsync(user, dataset.Id);
+        (await factory.CreateClientFor().GetFromJsonAsync<PhotoConsentResponse>("/photo-consent", Ct))!.GivenAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Consent_given_twice_keeps_its_first_date()
+    {
+        var user = factory.CreateClientFor();
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => user.PostAsync("/photo-consent", null, Ct)));
+
+        answers.ShouldAllBe(a => a.StatusCode == HttpStatusCode.OK);
+        var dates = await Task.WhenAll(answers.Select(a => a.Content.ReadFromJsonAsync<PhotoConsentResponse>(Ct)));
+        dates.Select(d => d!.GivenAt).Distinct().Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_finished_photo_cannot_be_replaced_with_its_old_upload_link()
+    {
+        var (user, dataset) = await UserWithDatasetAsync();
+        var upload = await StartAsync(user, dataset.Id);
+        await PutFileAsync(upload.UploadUrl, Png, "image/png");
+        await user.PostAsync($"/datasets/{dataset.Id}/images/{upload.Id}/complete", null, Ct);
+        await SetAsync<DatasetImage>(upload.Id, i => i.MarkProcessed(new ProcessedPhoto("clean", "image/png", 9, 64, 64, "thumb", 1, 0), DateTimeOffset.UtcNow));
+
+        await PutFileAsync(upload.UploadUrl, [.. Png, 5, 6], "image/png");
+        var again = await user.PostAsync($"/datasets/{dataset.Id}/images/{upload.Id}/complete", null, Ct);
+
+        (await again.Content.ReadFromJsonAsync<ImageResponse>(Ct))!.Status.ShouldBe("Processed");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+        (await db.Set<OutboxMessage>().CountAsync(m => m.Key == dataset.Id.ToString(), Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_photo_finished_after_labeling_started_is_refused_and_its_file_deleted()
+    {
+        var (user, dataset) = await UserWithDatasetAsync();
+        var upload = await StartAsync(user, dataset.Id);
+        await PutFileAsync(upload.UploadUrl, Png, "image/png");
+        await SetAsync<Dataset>(dataset.Id, d => d.StartLabeling("p-late", DateTimeOffset.UtcNow));
+
+        var response = await user.PostAsync($"/datasets/{dataset.Id}/images/{upload.Id}/complete", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("DatasetLocked");
+        var blobs = factory.Services.GetRequiredService<IBlobStorage>();
+        (await blobs.GetInfoAsync($"datasets/{dataset.Id}/{upload.Id}", Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_photo_and_the_start_of_labeling_at_the_same_moment_do_not_both_pass()
+    {
+        var (_, dataset) = await UserWithDatasetAsync();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+        var read = await db.Datasets.SingleAsync(d => d.Id == dataset.Id, Ct);
+        await SetAsync<Dataset>(dataset.Id, d => d.StartLabeling("p-race", DateTimeOffset.UtcNow));
+
+        read.AddPhoto(DateTimeOffset.UtcNow);
+
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
+    }
+
+    private async Task SetAsync<T>(Guid id, Action<T> change)
+        where T : class
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+        change((await db.FindAsync<T>([id], Ct))!);
+        await db.SaveChangesAsync(Ct);
     }
 
     [Fact]

@@ -16,9 +16,22 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
     public static readonly TimeSpan UploadLinkLifetime = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan DownloadLinkLifetime = TimeSpan.FromMinutes(10);
 
+    public Task<DateTimeOffset?> ConsentAsync(Caller caller, CancellationToken ct) => store.PhotoConsentAsync(caller.UserId, ct);
+
+    public async Task<DateTimeOffset?> GiveConsentAsync(Caller caller, CancellationToken ct)
+    {
+        await store.AddPhotoConsentAsync(new PhotoConsent(caller.UserId, clock.GetUtcNow()), ct);
+        return await ConsentAsync(caller, ct);
+    }
+
     public async Task<StartedUpload> StartUploadAsync(Caller caller, Guid datasetId, string contentType, string? fileName, CancellationToken ct)
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
+        if (await ConsentAsync(caller, ct) is null)
+        {
+            throw new DomainException("ConsentRequired", "Agree to the processing of your photos first.");
+        }
+
         var now = clock.GetUtcNow();
         var image = DatasetImage.Start(dataset, contentType, fileName, now);
         store.Add(image);
@@ -28,17 +41,20 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
 
     public async Task<DatasetImage> CompleteUploadAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)
     {
+        var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
         var image = await OwnImageAsync(caller, datasetId, imageId, ct);
-        if (image.Status == ImageStatus.Uploaded)
+        if (image.Status != ImageStatus.AwaitingUpload)
         {
-            return image; // a retried request changes nothing
+            return image; // a retried or late request changes nothing: the upload link still works for a while
         }
 
         var stored = await blobs.GetInfoAsync(image.ObjectKey, ct)
             ?? throw new DomainException("UploadMissing", "The file has not been uploaded yet.");
         try
         {
-            image.MarkUploaded(stored.SizeBytes, clock.GetUtcNow());
+            var now = clock.GetUtcNow();
+            dataset.AddPhoto(now);
+            image.MarkUploaded(stored.SizeBytes, now);
         }
         catch (DomainException)
         {

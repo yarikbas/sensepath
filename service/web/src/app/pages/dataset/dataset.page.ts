@@ -1,12 +1,16 @@
 import {
   Component,
   DestroyRef,
+  ElementRef,
   InjectionToken,
+  Injector,
   OnInit,
+  afterNextRender,
   computed,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -47,6 +51,8 @@ export class DatasetPage implements OnInit {
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
   private readonly pollMs = inject(IMAGE_POLL_MS);
+  private readonly injector = inject(Injector);
+  private readonly uploadButton = viewChild('uploadButton', { read: ElementRef<HTMLElement> });
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
@@ -61,6 +67,12 @@ export class DatasetPage implements OnInit {
   protected readonly status = signal<Message | null>(null);
   protected readonly problems = signal<string[]>([]);
   protected readonly uploading = signal(false);
+  /** When the person agreed to the processing of their photos; without it catalog refuses uploads. */
+  protected readonly consentAt = signal<string | null>(null);
+  protected readonly consentBusy = signal(false);
+  protected readonly hasCleanPhotos = computed(() =>
+    this.images().some((i) => i.status === 'Processed'),
+  );
   protected readonly confirmingDelete = signal(false);
   protected readonly labeling = signal<LabelingState | null>(null);
   protected readonly labelingBusy = signal(false);
@@ -77,10 +89,12 @@ export class DatasetPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [dataset, images] = await Promise.all([
+      const [dataset, images, consentAt] = await Promise.all([
         this.api.getDataset(this.id()),
         this.api.listImages(this.id()),
+        this.api.photoConsent(),
       ]);
+      this.consentAt.set(consentAt);
       this.dataset.set(dataset);
       this.showImages(images);
       if (dataset.status === 'Labeling') {
@@ -88,6 +102,23 @@ export class DatasetPage implements OnInit {
       }
     } catch (e) {
       this.loadError.set(catalogErrorKey(e));
+    }
+  }
+
+  protected async giveConsent(): Promise<void> {
+    this.problems.set([]);
+    this.consentBusy.set(true);
+    try {
+      this.consentAt.set(await this.api.givePhotoConsent());
+      this.status.set({ key: 'consent.saved' });
+      // The pressed button is gone: continue from the one that took its place.
+      afterNextRender(() => this.uploadButton()?.nativeElement.focus(), {
+        injector: this.injector,
+      });
+    } catch (e) {
+      this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
+    } finally {
+      this.consentBusy.set(false);
     }
   }
 

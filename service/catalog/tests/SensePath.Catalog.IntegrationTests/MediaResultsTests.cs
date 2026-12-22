@@ -33,7 +33,7 @@ public sealed class MediaResultsTests(CatalogApiFactory factory)
     /// <summary>A user's dataset with one uploaded (not yet processed) photo.</summary>
     private async Task<(HttpClient User, Guid DatasetId, Guid ImageId)> UploadedPhotoAsync(HttpClient? user = null, Guid? datasetId = null)
     {
-        user ??= factory.CreateClientFor();
+        user ??= await factory.CreateUploaderAsync();
         if (datasetId is null)
         {
             var created = await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Ключі", null, []), Ct);

@@ -85,6 +85,9 @@ message ModelPublished {
   string blob_key = 7;
   ModelMetrics metrics = 8;
   google.protobuf.Timestamp published_at = 9;
+  // The owner agreed that everyone may use the model; otherwise only the owner may.
+  // Announced again when the owner changes their mind.
+  bool shared = 10;
 }
 
 // Topic: training.model-events.

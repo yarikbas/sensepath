@@ -81,6 +81,10 @@ export interface TrainedModel {
   published: boolean;
   createdAt: string;
   publishedAt: string | null;
+  /** Trained on the current user's dataset, so sharing it is their choice. */
+  mine: boolean;
+  /** When the owner agreed that everyone may use the model; `null`: only the owner may. */
+  sharedAt: string | null;
 }
 
 /** Defaults and limits of the training service (TrainingService.DefaultEpochs, TrainingJob.MaxEpochs). */

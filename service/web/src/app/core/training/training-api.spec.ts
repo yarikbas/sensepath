@@ -80,6 +80,18 @@ describe('TrainingApi', () => {
     expect((await unpublished).published).toBe(false);
   });
 
+  it('shares a model with everyone and takes it back', async () => {
+    const shared = api.share('m1', true);
+    const request = http.expectOne('/api/training/models/m1/share');
+    expect(request.request.method).toBe('POST');
+    request.flush({ ...MODEL, sharedAt: '2026-12-22T12:00:00Z' });
+    expect((await shared).sharedAt).toBe('2026-12-22T12:00:00Z');
+
+    const unshared = api.share('m1', false);
+    http.expectOne('/api/training/models/m1/unshare').flush(MODEL);
+    expect((await unshared).sharedAt).toBeNull();
+  });
+
   it('reads and saves where models are trained', async () => {
     const place = api.place();
     http.expectOne('/api/training/preferences').flush({ place: 'RemoteServer' });

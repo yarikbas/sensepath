@@ -29,7 +29,7 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 | `gateway` | C# (.NET 10, YARP) | — | Single public entry. JWT validation, routing, rate limiting, CORS, aggregated OpenAPI. |
 | `identity` | C# (ASP.NET Core Identity) | users, roles, refresh tokens, helper links, device credentials | Registration, login, JWT (RS256) + JWKS, refresh tokens, roles. (Device pairing moved to `devices`: a wearable is not a user and gets its own token.) |
 | `catalog` | C# | object classes, datasets, images (metadata), annotations, personal objects | Class library, dataset builder (pick ready-made / compose / import / export), personal items with reference photos, labeling tasks via `ILabelingTool` (Label Studio adapter), label review. |
-| `media` | **Rust** | — (stateless; files in blob storage; no outbox: results are deterministic, published before the offset commit, with event ids derived from the upload event) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
+| `media` | **Rust** | — (stateless; files in blob storage; no outbox: results are deterministic, published before the offset commit, with event ids derived from the upload event) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Photos that would need more memory than the pod has are refused from the file header, before decoding. The cleaned copy is a JPEG (PNG stays PNG). Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
 | `training` | C# | training jobs, runs, metrics, model registry | Queue of training jobs, scheduling to compute providers via `IComputeProvider`, status tracking, model versions and publishing. |
 | `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Outside the cluster (the GTX 1050 PC, the user's laptop) it asks `training` for jobs over HTTPS with its own key (ADR-0009); inside it takes them from Kafka. Detector: YOLOX-Tiny 416×416. In the local cluster it runs a fake trainer (no GPU) so the whole path can be smoke-tested. |
 | `devices` | C# | device configs (versioned), devices, packages (metadata), delivery log | Config profiles (language, voice, volume, speech rate, joystick mapping, active classes), device registry with 6-digit pairing and device tokens, package requests and delivery. |
@@ -54,8 +54,8 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 
 ## 5. Key flows
 
-1. **Upload photo:** web → gateway → catalog (creates record, returns pre-signed URL) → browser uploads to blob → `media` processes → `media.image-processed` → catalog marks image ready.
-2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `DatasetReady` on `catalog.dataset-events` → user requests training → `training` queues job (`TrainingRequested`) → `ml-worker` trains and reports progress → `TrainingSucceeded` with metrics → model version in registry → admin publishes (`ModelPublished`).
+1. **Upload photo:** web → gateway → catalog (refuses without the person's photo consent; creates record, returns pre-signed URL) → browser uploads to blob → `media` processes → `media.image-processed` → catalog marks image ready.
+2. **Dataset → model:** user composes dataset (ready classes + own photos) → labeling tasks in Label Studio → admin review → `DatasetReady` on `catalog.dataset-events` → user requests training → `training` queues job (`TrainingRequested`) → `ml-worker` trains and reports progress → `TrainingSucceeded` with metrics → model version in registry → admin publishes (`ModelPublished`), which means "good enough for devices": the owner can use it → the owner may share it with everyone (`ModelPublished` again, with `shared`).
 3. **Personal item:** user makes a dataset of kind "personal" with one class ("keys") and at least 3 photos of "my keys" → media cleans them → "Item ready" emits `PersonalItemReady` on `catalog.dataset-events` → devices adds the owner's items of the model's classes to every package request → packager puts the photos in the package → the device turns them into reference vectors at start (no retraining, no server-side model).
 4. **Package:** user picks model + config → `devices` requests → `packager` builds and signs → device downloads.
 5. **Device delivery:** (a) online — `device-agent` paired with a 6-digit code polls the API and downloads new packages; (b) offline — user downloads the `.zip` from the site, copies it to the device by cable/USB, agent imports it. Both verify the signature.
@@ -92,9 +92,9 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 - A refresh token works once; a second use ends the session. Browser tabs therefore take turns, and of simultaneous requests one wins while the others get 409 and keep the session.
 - Role-based authorization at gateway and inside each service (defence in depth).
 - Device credentials separate from user tokens; packages signed with Ed25519, device verifies before activation.
-- EXIF/GPS stripped and faces blurred on every image; consent at upload; deleting an account deletes all its photos; sharing with the community only by explicit consent.
+- EXIF/GPS stripped and faces blurred on every image; consent to photo processing is asked once, before the first upload, and kept with its date; deleting an account deletes all its photos; a model is for its owner only until the owner shares it.
 - "Not a medical device" disclaimer at registration and in the device greeting on first start only.
-- Repository is private; the lecturer gets read access.
+- Repository is public (since 2026-12-22): no secrets, private details or steps to exploit an open problem in commits, pull requests or docs.
 - Secrets: Kubernetes secrets locally, Azure Key Vault in the cloud.
 
 ## 9. Observability

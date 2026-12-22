@@ -13,6 +13,18 @@ table {
     border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd);
     vertical-align: middle;
   }
+
+  /* Long labels wrap in the narrow column instead of running out of the button. */
+  button {
+    height: auto;
+    min-height: 40px;
+    padding-block: 6px;
+  }
+
+  .share {
+    display: block;
+    margin-top: 6px;
+  }
 }
 
 .error {

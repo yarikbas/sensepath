@@ -30,6 +30,7 @@ internal sealed class TrainingEvents(IEventOutbox outbox) : ITrainingEvents
                 Recall = model.Metrics.Recall,
             },
             PublishedAt = Timestamp.FromDateTimeOffset(model.PublishedAt ?? DateTimeOffset.UtcNow),
+            Shared = model.IsShared,
         };
         published.Labels.AddRange(model.Labels);
         outbox.Add(ModelTopic, model.Id.ToString(), published);

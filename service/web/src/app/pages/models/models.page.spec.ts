@@ -8,12 +8,13 @@ import { MODEL } from '../../../testing/training';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('ModelsPage', () => {
-  const api = { models: vi.fn(), publish: vi.fn(), unpublish: vi.fn() };
+  const api = { models: vi.fn(), publish: vi.fn(), unpublish: vi.fn(), share: vi.fn() };
 
   async function setup(models: TrainedModel[], admin: boolean) {
     api.models.mockReset().mockResolvedValue(models);
     api.publish.mockReset();
     api.unpublish.mockReset();
+    api.share.mockReset();
     await TestBed.configureTestingModule({
       imports: [ModelsPage, translocoTesting()],
       providers: [
@@ -54,6 +55,35 @@ describe('ModelsPage', () => {
     expect(api.publish).toHaveBeenCalledWith('m1');
     expect(el.querySelector('tbody tr')!.textContent).toContain('Опубліковано');
     expect(el.querySelector('button.unpublish')).not.toBeNull();
+  });
+
+  it('lets the owner allow everyone to use the model and take it back', async () => {
+    const { fixture, el } = await setup([MODEL], false);
+    const access = () => el.querySelector('td.access')!.textContent!;
+    const press = async () => {
+      el.querySelector<HTMLButtonElement>('button.share')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    expect(access()).toContain('Лише ви');
+
+    api.share.mockResolvedValue({ ...MODEL, sharedAt: '2026-12-22T12:00:00Z' });
+    await press();
+    expect(api.share).toHaveBeenLastCalledWith('m1', true);
+    expect(access()).toContain('Усі, з 22 груд. 2026');
+
+    api.share.mockResolvedValue(MODEL);
+    await press();
+    expect(api.share).toHaveBeenLastCalledWith('m1', false);
+    expect(access()).toContain('Лише ви');
+  });
+
+  it('leaves that choice to the owner, even for an admin', async () => {
+    const { el } = await setup([{ ...MODEL, mine: false }], true);
+
+    expect(el.querySelector('td.access')!.textContent).toContain('Лише власник');
+    expect(el.querySelector('button.share')).toBeNull();
+    expect(el.querySelector('button.publish')).not.toBeNull();
   });
 
   it('warns before publishing a model without an OAK blob', async () => {

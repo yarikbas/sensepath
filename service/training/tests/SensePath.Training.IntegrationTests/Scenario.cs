@@ -67,14 +67,16 @@ internal sealed class Scenario(TrainingApiFactory factory)
     }
 
     public async Task<T> OutboxAsync<T>(string topic, string key)
+        where T : IMessage<T>, new() => (await AllOutboxAsync<T>(topic, key)).Last();
+
+    public async Task<List<T>> AllOutboxAsync<T>(string topic, string key)
         where T : IMessage<T>, new()
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TrainingDb>();
         var rows = await db.Set<OutboxMessage>().Where(m => m.Topic == topic && m.Key == key).OrderBy(m => m.OccurredAt).ToListAsync(Ct);
-        return rows.Select(r => EventEnvelope.Parser.ParseFrom(r.Payload).Payload)
+        return [.. rows.Select(r => EventEnvelope.Parser.ParseFrom(r.Payload).Payload)
             .Where(p => p.Is(new T().Descriptor))
-            .Select(p => p.Unpack<T>())
-            .Last();
+            .Select(p => p.Unpack<T>())];
     }
 }

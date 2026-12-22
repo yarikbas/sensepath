@@ -83,6 +83,7 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             m.PrimitiveCollection(x => x.Labels);
             m.OwnsOne(x => x.Metrics, x => x.ToJson());
             m.Ignore(x => x.IsPublished);
+            m.Ignore(x => x.IsShared);
             m.HasIndex(x => new { x.DatasetId, x.Version }).IsUnique();
             m.HasIndex(x => new { x.OwnerId, x.CreatedAt });
         });

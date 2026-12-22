@@ -71,6 +71,18 @@ describe('CatalogApi', () => {
     expect((await created).id).toBe('c2');
   });
 
+  it('asks for the consent to process photos and gives it', async () => {
+    const before = api.photoConsent();
+    http.expectOne('/api/catalog/photo-consent').flush({ givenAt: null });
+    expect(await before).toBeNull();
+
+    const given = api.givePhotoConsent();
+    const request = http.expectOne('/api/catalog/photo-consent');
+    expect(request.request.method).toBe('POST');
+    request.flush({ givenAt: '2026-12-22T12:00:00Z' });
+    expect(await given).toBe('2026-12-22T12:00:00Z');
+  });
+
   it('uploads a photo: asks for a link, puts the file there without our token, then completes', async () => {
     const file = new File(['abc'], 'чашка.jpg', { type: 'image/jpeg' });
     const ticket: UploadTicket = {

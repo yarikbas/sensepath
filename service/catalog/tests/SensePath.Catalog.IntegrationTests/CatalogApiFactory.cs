@@ -109,6 +109,14 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         return client;
     }
 
+    /// <summary>A new user who has already agreed to the processing of their photos.</summary>
+    public async Task<HttpClient> CreateUploaderAsync()
+    {
+        var user = CreateClientFor();
+        (await user.PostAsync("/photo-consent", null)).EnsureSuccessStatusCode();
+        return user;
+    }
+
     private sealed class StaticDocument(string address, string json) : IDocumentRetriever
     {
         public Task<string> GetDocumentAsync(string address1, CancellationToken cancel) =>

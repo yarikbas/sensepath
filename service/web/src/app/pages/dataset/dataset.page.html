@@ -45,30 +45,60 @@
   <h2>{{ 'dataset.photos' | transloco: { count: images().length } }}</h2>
 
   @if (editable()) {
-    <div class="upload">
-      <button
-        mat-flat-button
-        type="button"
-        aria-describedby="photo-hint"
-        [disabled]="uploading()"
-        (click)="fileInput.click()"
-      >
-        <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
-        {{ 'dataset.upload' | transloco }}
-      </button>
-      <!-- The real picker stays out of the tab order; the button above opens it. -->
-      <input
-        #fileInput
-        class="visually-hidden"
-        type="file"
-        multiple
-        tabindex="-1"
-        aria-hidden="true"
-        [accept]="accept"
-        (change)="upload($event)"
-      />
-      <span id="photo-hint" class="hint">{{ 'dataset.uploadHint' | transloco }}</span>
-    </div>
+    @if (consentAt(); as date) {
+      <div class="upload">
+        <button
+          #uploadButton
+          mat-flat-button
+          type="button"
+          class="add-photos"
+          aria-describedby="photo-hint"
+          [disabled]="uploading()"
+          (click)="fileInput.click()"
+        >
+          <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
+          {{ 'dataset.upload' | transloco }}
+        </button>
+        <!-- The real picker stays out of the tab order; the button above opens it. -->
+        <input
+          #fileInput
+          class="visually-hidden"
+          type="file"
+          multiple
+          tabindex="-1"
+          aria-hidden="true"
+          [accept]="accept"
+          (change)="upload($event)"
+        />
+        <span id="photo-hint" class="hint">{{ 'dataset.uploadHint' | transloco }}</span>
+      </div>
+      <p class="hint consent-given">
+        {{ 'consent.given' | transloco: { date: date | localDate } }}
+      </p>
+    } @else {
+      <section class="consent" aria-labelledby="consent-title">
+        <h3 id="consent-title">{{ 'consent.title' | transloco }}</h3>
+        <p>{{ 'consent.intro' | transloco }}</p>
+        <ul>
+          <li>{{ 'consent.cleaning' | transloco }}</li>
+          <li>{{ 'consent.whoSees' | transloco }}</li>
+          <li>{{ 'consent.storage' | transloco }}</li>
+          <li>{{ 'consent.others' | transloco }}</li>
+        </ul>
+        <button
+          mat-flat-button
+          type="button"
+          class="give-consent"
+          [disabled]="consentBusy()"
+          (click)="giveConsent()"
+        >
+          {{ 'consent.agree' | transloco }}
+        </button>
+      </section>
+    }
+    @if (hasCleanPhotos()) {
+      <p class="check-faces">{{ 'dataset.checkFaces' | transloco }}</p>
+    }
   }
 
   <p role="status" class="upload-status">

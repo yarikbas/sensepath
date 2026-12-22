@@ -74,8 +74,8 @@ internal static class DevicesEndpoints
             return Results.NoContent();
         });
 
-        api.MapGet("/models", async (DevicesService devices, CancellationToken ct) =>
-            (await devices.ModelsAsync(ct))
+        api.MapGet("/models", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            (await devices.ModelsAsync(user.ToCaller(), ct))
                 .Select(m => new ModelResponse(m.ModelId, m.DisplayName, m.Version, m.Labels, m.Map50, m.BlobKey is not null, m.PublishedAt)).ToList());
 
         api.MapGet("/personal-items", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>

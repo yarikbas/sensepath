@@ -92,6 +92,28 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         return model;
     }
 
+    /// <summary>The owner lets everyone use the model or takes that back. Packages built before keep working.</summary>
+    public async Task<ModelVersion> ShareAsync(Caller caller, Guid id, bool shared, CancellationToken ct)
+    {
+        var model = await store.FindModelAsync(id, ct);
+        if (model?.OwnerId != caller.UserId)
+        {
+            throw new NotFoundException("Model not found.");
+        }
+
+        if (model.Share(shared, clock.GetUtcNow()))
+        {
+            if (model.IsPublished)
+            {
+                events.ModelPublished(model); // devices replace what they know about the model
+            }
+
+            await store.SaveChangesAsync(ct);
+        }
+
+        return model;
+    }
+
     /// <summary>
     /// The user's choice decides the place. On the remote server a connected computer (the GPU PC) goes first;
     /// without one the job goes to the workers' queue, if the cluster has workers. An admin who trains someone else's dataset always uses the

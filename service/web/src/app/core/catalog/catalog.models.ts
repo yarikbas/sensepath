@@ -84,6 +84,10 @@ export interface CreateClass {
   name: string;
 }
 
+export interface PhotoConsent {
+  givenAt: string | null;
+}
+
 export interface UploadTicket {
   id: string;
   uploadUrl: string;
