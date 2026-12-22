@@ -54,6 +54,9 @@ same transaction. A background job deletes them within a minute and tries again 
 Label Studio is down. An upload link works for 15 minutes, also after the photo was cleaned or deleted, so the
 original is deleted once more an hour after the photo was started.
 
+Every deleted dataset emits `DatasetDeleted` (`catalog.dataset-events`), so other services delete what they made of it.
+`UserDeleted` (`identity.user-events`) deletes the person's datasets the same way, their own classes and photo consent.
+
 An upload that was not cleaned within a day goes: if nobody finished it, without a trace; if media never answered, the
 photo is `Rejected` with `NotProcessed`.
 

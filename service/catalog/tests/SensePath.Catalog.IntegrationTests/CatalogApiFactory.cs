@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -12,6 +14,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
 using SensePath.Catalog.Application;
+using SensePath.Catalog.Infrastructure.Persistence;
+using SensePath.Contracts.Common.V1;
+using SensePath.Messaging;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(SensePath.Catalog.IntegrationTests.CatalogApiFactory))]
@@ -110,11 +115,32 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     }
 
     /// <summary>A new user who has already agreed to the processing of their photos.</summary>
-    public async Task<HttpClient> CreateUploaderAsync()
+    public async Task<HttpClient> CreateUploaderAsync(Guid? userId = null)
     {
-        var user = CreateClientFor();
+        var user = CreateClientFor(userId);
         (await user.PostAsync("/photo-consent", null)).EnsureSuccessStatusCode();
         return user;
+    }
+
+    /// <summary>What the Kafka consumer does with an event of another service.</summary>
+    public async Task<InboxResult> DeliverAsync(IMessage payload, string aggregateId, string? eventId = null)
+    {
+        var envelope = new EventEnvelope
+        {
+            EventId = string.IsNullOrEmpty(eventId) ? Guid.NewGuid().ToString() : eventId,
+            EventType = payload.Descriptor.FullName,
+            AggregateId = aggregateId,
+            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            Payload = Any.Pack(payload),
+        }.ToByteArray();
+        await using var scope = Services.CreateAsyncScope();
+        var processor = new InboxProcessor<CatalogDb>(
+            scope.ServiceProvider.GetRequiredService<CatalogDb>(),
+            scope.ServiceProvider,
+            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
+            "catalog",
+            TimeProvider.System);
+        return await processor.ProcessAsync(envelope, CancellationToken.None);
     }
 
     /// <summary>What the background job does every minute.</summary>

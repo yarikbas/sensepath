@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<BillingService>();
         services.AddEventInbox<BillingDb>(configuration)
             .Handle<UserRegistered, UserEventsHandler>()
+            .Handle<UserDeleted, UserEventsHandler>()
             .Handle<DatasetReady, CatalogEventsHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();

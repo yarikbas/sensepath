@@ -140,6 +140,36 @@ public sealed partial class AuthService(
         }
     }
 
+    /// <summary>
+    /// Deletes the account and tells every service to delete the person's data. Asks for the password again, so a
+    /// session left open on somebody's computer is not enough. An admin gives the role to someone else first, so the
+    /// site is never left without one.
+    /// </summary>
+    public async Task<AuthError> DeleteAccountAsync(Guid userId, string password, CancellationToken cancellationToken)
+    {
+        if (await users.FindByIdAsync(userId, cancellationToken) is not { } account)
+        {
+            return AuthError.AccountNotFound;
+        }
+
+        if (account.Roles.Contains(Roles.Admin))
+        {
+            return AuthError.OwnAdminRole;
+        }
+
+        if (await users.FindByCredentialsAsync(account.Email, password, cancellationToken) is null)
+        {
+            return AuthError.InvalidCredentials;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        await users.DeleteAsync(userId, cancellationToken);
+        events.UserDeleted(userId);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return AuthError.None;
+    }
+
     private async Task SendLinkAsync(UserAccount account, CancellationToken cancellationToken)
     {
         if (!letterQuota.TryTake(account.Id))

@@ -79,26 +79,24 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
 
     /// <summary>
     /// Deletes the dataset with its photos and boxes. Files and the labeling project go right after, in the
-    /// background (<see cref="Leftovers"/>).
+    /// background (<see cref="Leftovers"/>); the event makes other services delete their models and packages.
     /// </summary>
     public async Task DeleteDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
-        var dataset = await OwnDatasetAsync(caller, id, ct);
-        var now = clock.GetUtcNow();
-        if (dataset is { Kind: DatasetKind.Personal, Status: DatasetStatus.Ready })
-        {
-            events.PersonalItemRemoved(dataset, now);
-        }
-
-        store.AddRange((await store.ImagesOfAsync(dataset.Id, ct)).SelectMany(i => i.Leftovers(now)));
-        store.AddRange([Leftover.File(DatasetManifest.KeyFor(dataset.Id), now)]);
-        if (dataset.LabelingProjectId is { } project)
-        {
-            store.AddRange([Leftover.LabelingProject(project, now)]);
-        }
-
-        store.Remove(dataset);
+        await DeleteAsync(await OwnDatasetAsync(caller, id, ct), ct);
         await store.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Deletes everything a person has here. Runs while <c>UserDeleted</c> is handled, in its transaction.</summary>
+    public async Task DeleteUserAsync(Guid userId, CancellationToken ct)
+    {
+        foreach (var dataset in await store.DatasetsOfAsync(userId, ct))
+        {
+            await DeleteAsync(dataset, ct);
+        }
+
+        await store.SaveChangesAsync(ct); // boxes and datasets hold on to the classes
+        await store.DeleteClassesAndConsentAsync(userId, ct);
     }
 
     /// <summary>Personal item: check the photos, mark it ready and announce its reference photos.</summary>
@@ -123,6 +121,20 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
         events.PersonalItemRemoved(item, now);
         await store.SaveChangesAsync(ct);
         return item;
+    }
+
+    private async Task DeleteAsync(Dataset dataset, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        store.AddRange((await store.ImagesOfAsync(dataset.Id, ct)).SelectMany(i => i.Leftovers(now)));
+        store.AddRange([Leftover.File(DatasetManifest.KeyFor(dataset.Id), now)]);
+        if (dataset.LabelingProjectId is { } project)
+        {
+            store.AddRange([Leftover.LabelingProject(project, now)]);
+        }
+
+        store.Remove(dataset);
+        events.DatasetDeleted(dataset, now);
     }
 
     internal async Task<Dataset> OwnDatasetAsync(Caller caller, Guid id, CancellationToken ct)

@@ -39,6 +39,9 @@ public interface ICatalogEvents
     /// <summary>A personal item is ready; devices use its cleaned photos as references.</summary>
     void PersonalItemReady(Domain.Dataset item, Domain.ObjectClass itemClass, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt);
 
-    /// <summary>A personal item was reopened or deleted; devices stop using it.</summary>
+    /// <summary>A personal item was reopened; new packages leave it out until it is ready again.</summary>
     void PersonalItemRemoved(Domain.Dataset item, DateTimeOffset removedAt);
+
+    /// <summary>A dataset or a personal item is gone for good; models and packages made of it go too.</summary>
+    void DatasetDeleted(Domain.Dataset dataset, DateTimeOffset deletedAt);
 }

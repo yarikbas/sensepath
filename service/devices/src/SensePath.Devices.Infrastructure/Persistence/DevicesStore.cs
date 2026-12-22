@@ -81,6 +81,8 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
 
     public void Add(PersonalItem item) => db.PersonalItems.Add(item);
 
+    public void Remove(PersonalItem item) => db.PersonalItems.Remove(item);
+
     public async Task<IReadOnlyList<DevicePackage>> PackagesAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await db.Packages.Where(p => p.OwnerId == ownerId).OrderByDescending(p => p.RequestedAt).Take(MaxRows).ToListAsync(cancellationToken);
 
@@ -90,8 +92,15 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     public async Task<IReadOnlyList<DevicePackage>> UnansweredPackagesAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
         await db.Packages.Where(p => p.Status == PackageStatus.Requested && p.RequestedAt < before).ToListAsync(cancellationToken);
 
-    public Task<DevicePackage?> LatestReadyPackageAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        db.Packages.Where(p => p.OwnerId == ownerId && p.Status == PackageStatus.Ready).OrderByDescending(p => p.ReadyAt).FirstOrDefaultAsync(cancellationToken);
+    public Task<DevicePackage?> LatestFinishedPackageAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.Packages.Where(p => p.OwnerId == ownerId && (p.Status == PackageStatus.Ready || p.Status == PackageStatus.Removed))
+            .OrderByDescending(p => p.RequestedAt).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<DevicePackage>> PackagesWithAsync(Guid itemId, CancellationToken cancellationToken) =>
+        await db.Packages.Where(p => p.PersonalItemIds.Contains(itemId)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<DevicePackage>> PackagesWithFileAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Packages.Where(p => p.OwnerId == ownerId && p.Key != null).ToListAsync(cancellationToken);
 
     public void Add(DevicePackage package) => db.Packages.Add(package);
 
@@ -101,6 +110,17 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
             .OrderByDescending(d => d.At).Take(MaxRows).ToListAsync(cancellationToken);
 
     public void Add(Delivery delivery) => db.Deliveries.Add(delivery);
+
+    public async Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.Deliveries.Where(d => db.Devices.Any(device => device.Id == d.DeviceId && device.OwnerId == userId)).ExecuteDeleteAsync(cancellationToken);
+        await db.Devices.Where(d => d.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.PairingCodes.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Packages.Where(p => p.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Configs.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.PersonalItems.Where(i => i.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Models.Where(m => m.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 

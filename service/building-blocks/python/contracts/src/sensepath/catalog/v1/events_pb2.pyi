@@ -90,3 +90,13 @@ class PersonalItemRemoved(_message.Message):
     owner_id: str
     removed_at: _timestamp_pb2.Timestamp
     def __init__(self, item_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., removed_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
+class DatasetDeleted(_message.Message):
+    __slots__ = ("dataset_id", "owner_id", "deleted_at")
+    DATASET_ID_FIELD_NUMBER: _ClassVar[int]
+    OWNER_ID_FIELD_NUMBER: _ClassVar[int]
+    DELETED_AT_FIELD_NUMBER: _ClassVar[int]
+    dataset_id: str
+    owner_id: str
+    deleted_at: _timestamp_pb2.Timestamp
+    def __init__(self, dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., deleted_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...

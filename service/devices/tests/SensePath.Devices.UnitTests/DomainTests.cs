@@ -120,7 +120,7 @@ public sealed class PackageTests
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
     private static DevicePackage Requested() =>
-        DevicePackage.Request(Guid.NewGuid(), Guid.NewGuid(), 3, "Гроші", 2, Now);
+        DevicePackage.Request(Guid.NewGuid(), Guid.NewGuid(), 3, "Гроші", 2, [], Now);
 
     [Fact]
     public void Built_package_becomes_ready_with_its_file()

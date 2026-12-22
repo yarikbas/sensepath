@@ -5,6 +5,9 @@ public enum PackageStatus
     Requested = 0,
     Ready = 1,
     Failed = 2,
+
+    /// <summary>The file is deleted, because a personal item with photos in it was.</summary>
+    Removed = 3,
 }
 
 /// <summary>A signed bundle (model + labels + config) built by the packager for one user's wearables.</summary>
@@ -28,6 +31,9 @@ public sealed class DevicePackage
 
     public int ConfigVersion { get; private set; }
 
+    /// <summary>Personal items whose photos are inside.</summary>
+    public IReadOnlyList<Guid> PersonalItemIds { get; private set; } = [];
+
     public PackageStatus Status { get; private set; }
 
     public string? Bucket { get; private set; }
@@ -44,7 +50,7 @@ public sealed class DevicePackage
 
     public DateTimeOffset? ReadyAt { get; private set; }
 
-    public static DevicePackage Request(Guid ownerId, Guid modelId, int modelVersion, string modelName, int configVersion, DateTimeOffset now) => new()
+    public static DevicePackage Request(Guid ownerId, Guid modelId, int modelVersion, string modelName, int configVersion, IReadOnlyList<Guid> personalItems, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
         OwnerId = ownerId,
@@ -52,20 +58,26 @@ public sealed class DevicePackage
         ModelVersion = modelVersion,
         ModelName = modelName,
         ConfigVersion = configVersion,
+        PersonalItemIds = personalItems,
         Status = PackageStatus.Requested,
         RequestedAt = now,
     };
 
     /// <summary>The packager finished, perhaps after it was given up. A repeated event changes nothing.</summary>
-    public void Built(string bucket, string key, long sizeBytes, string sha256, DateTimeOffset now)
+    /// <returns><c>false</c> when the package was removed meanwhile, so its file must not stay.</returns>
+    public bool Built(string bucket, string key, long sizeBytes, string sha256, DateTimeOffset now)
     {
-        if (Status == PackageStatus.Ready)
+        if (Status is PackageStatus.Requested or PackageStatus.Failed)
         {
-            return;
+            (Status, Bucket, Key, SizeBytes, Sha256, ReadyAt, Error) = (PackageStatus.Ready, bucket, key, sizeBytes, sha256, now, null);
         }
 
-        (Status, Bucket, Key, SizeBytes, Sha256, ReadyAt, Error) = (PackageStatus.Ready, bucket, key, sizeBytes, sha256, now, null);
+        return Status == PackageStatus.Ready;
     }
+
+    /// <summary>Its file is gone or will be as soon as the packager reports it.</summary>
+    public void Remove() =>
+        (Status, Bucket, Key, SizeBytes, Sha256, Error) = (PackageStatus.Removed, null, null, null, null, null);
 
     public void Fail(string reason, DateTimeOffset now)
     {

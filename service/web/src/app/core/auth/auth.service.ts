@@ -95,6 +95,12 @@ export class AuthService {
     }
   }
 
+  /** Deletes the account and tells every service to delete its data; the session ends here. */
+  async deleteAccount(password: string): Promise<void> {
+    await firstValueFrom(this.http.post(`${IDENTITY_API}/users/me/delete`, { password }));
+    this.forget();
+  }
+
   private async inTurn(action: () => Promise<boolean>): Promise<boolean> {
     // Missing on plain http (except localhost) and in old browsers.
     const locks = navigator.locks as LockManager | undefined;

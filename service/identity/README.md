@@ -13,6 +13,7 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 | POST | `/auth/refresh` | — | Rotate refresh token; reuse of an old token revokes the whole session |
 | POST | `/auth/logout` | — | Revoke the session of a refresh token |
 | GET | `/users/me` | bearer | Current user profile and roles |
+| POST | `/users/me/delete` | bearer | `{password}`: delete the account for good → `204`; wrong password → `400 errors.password` (counts towards the lockout); an admin → `400 errors.roles`: hand the role over first |
 | GET | `/admin/users?search=&page=&pageSize=` | admin, support | Paged user list |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |
 | GET | `/.well-known/jwks.json` | — | Public signing key for other services |
@@ -38,6 +39,10 @@ docker run -d --name mailpit -p 1025:1025 -p 8025:8025 axllent/mailpit:v1.27   #
 In the cloud, point `Email__SmtpHost`/`Email__SmtpPort`/`Email__Security`/`Email__Username`/`Email__Password` at any SMTP relay (e.g. Azure Communication Services Email); no code changes. If sending fails, the error is logged and the person can ask for the letter again.
 
 Tokens: RS256 JWT access token (15 min) with `sub`, `email`, `name`, `lang`, `role` claims; opaque refresh token (30 days, stored as SHA-256 hash, rotated on every use).
+
+## Events
+
+`identity.user-events`, through the transactional outbox: `UserRegistered`, and `UserDeleted` in the same transaction that deletes the account. Every service that holds something about a person deletes it on `UserDeleted`.
 
 ## Structure
 

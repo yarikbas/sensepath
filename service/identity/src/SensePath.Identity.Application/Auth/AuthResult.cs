@@ -16,6 +16,8 @@ public enum AuthError
     RegistrationFailed,
     InvalidLink,
     PasswordRejected,
+    AccountNotFound,
+    OwnAdminRole,
 }
 
 public sealed record AuthResult(TokenPair? Tokens, AuthError Error, IReadOnlyList<string> Details)

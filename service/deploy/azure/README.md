@@ -81,6 +81,19 @@ kubectl -n sensepath scale deployment --all --replicas=1
 
 The smoke test does the same on kind for every pull request.
 
+A copy also brings back what people deleted after that night. For accounts this must not happen, so save the list of
+deleted ones **before** the restore (`identity` keeps it for a week):
+
+```bash
+kubectl -n sensepath exec postgres-0 -- psql -U postgres identity -c "copy (select * from identity.outbox_messages where position('identity.v1.UserDeleted'::bytea in \"Payload\") > 0) to stdout" > deleted-accounts.tsv
+```
+
+and delete them again after it, before the services start (`scale … --replicas=1`). The services then delete the rest:
+
+```bash
+kubectl -n sensepath exec -i postgres-0 -- psql -U postgres identity -v ON_ERROR_STOP=1 -c 'create temp table d (like identity.outbox_messages)' -c 'copy d from stdin' -c 'insert into identity.outbox_messages select "Id","Topic","Key","Payload","OccurredAt",null,0,null from d on conflict do nothing' -c 'delete from identity."AspNetUsers" where "Id"::text in (select "Key" from d)' < deleted-accounts.tsv
+```
+
 ## Label Studio
 
 It shows the photos of all users, so it has no public address. The team opens it through the cluster:

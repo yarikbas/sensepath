@@ -31,15 +31,15 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         return (await response.Content.ReadFromJsonAsync<T>(Json, Ct))!;
     }
 
-    private async Task RegisteredAsync(Guid userId, string email)
+    private async Task DeliverAsync(IMessage payload, Guid aggregateId)
     {
         var envelope = new EventEnvelope
         {
             EventId = Guid.NewGuid().ToString(),
-            EventType = UserRegistered.Descriptor.FullName,
-            AggregateId = userId.ToString(),
+            EventType = payload.Descriptor.FullName,
+            AggregateId = aggregateId.ToString(),
             OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
-            Payload = Any.Pack(new UserRegistered { UserId = userId.ToString(), Email = email, RegisteredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }),
+            Payload = Any.Pack(payload),
         }.ToByteArray();
         await using var scope = factory.Services.CreateAsyncScope();
         var processor = new InboxProcessor<BillingDb>(
@@ -50,6 +50,9 @@ public sealed class BillingApiTests(BillingApiFactory factory)
             TimeProvider.System);
         (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
     }
+
+    private Task RegisteredAsync(Guid userId, string email) =>
+        DeliverAsync(new UserRegistered { UserId = userId.ToString(), Email = email, RegisteredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId);
 
     private static async Task<HttpResponseMessage> CallbackAsync(HttpClient sender, Guid paymentId, string status, string? amount = null, string? currency = null)
     {
@@ -334,9 +337,8 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(15_000, 500, 30), Ct); // restore for other tests
     }
 
-    private async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid adminId, int boxes)
-    {
-        var ready = new SensePath.Contracts.Catalog.V1.DatasetReady
+    private Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid adminId, int boxes) => DeliverAsync(
+        new SensePath.Contracts.Catalog.V1.DatasetReady
         {
             DatasetId = datasetId.ToString(),
             OwnerId = ownerId.ToString(),
@@ -345,24 +347,8 @@ public sealed class BillingApiTests(BillingApiFactory factory)
             AnnotationCount = boxes,
             ApprovedBy = adminId.ToString(),
             ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
-        };
-        var envelope = new EventEnvelope
-        {
-            EventId = Guid.NewGuid().ToString(),
-            EventType = SensePath.Contracts.Catalog.V1.DatasetReady.Descriptor.FullName,
-            AggregateId = datasetId.ToString(),
-            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
-            Payload = Any.Pack(ready),
-        }.ToByteArray();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var processor = new InboxProcessor<BillingDb>(
-            scope.ServiceProvider.GetRequiredService<BillingDb>(),
-            scope.ServiceProvider,
-            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
-            "billing",
-            TimeProvider.System);
-        (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
-    }
+        },
+        datasetId);
 
     [Fact]
     public async Task Nobody_earns_a_discount_by_approving_their_own_dataset()
@@ -394,5 +380,26 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         checkout.Payment.CreditCents.ShouldBe(120);
         checkout.Payment.AmountCents.ShouldBe(500 - 120);
         (await ReadAsync<AccountResponse>(await owner.GetAsync("/account", Ct))).CreditCents.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_deleted_account_leaves_only_the_record_of_paid_money()
+    {
+        var userId = Guid.NewGuid();
+        var email = $"{userId:N}@example.com";
+        await RegisteredAsync(userId, email);
+        await DatasetApprovedAsync(Guid.NewGuid(), userId, 40, Guid.NewGuid(), boxes: 1);
+        var user = factory.CreateClientFor(userId);
+        var paid = (await ReadAsync<CheckoutResponse>(await SubscribeAsync(user, useCredits: false))).Payment.Id;
+        (await CallbackAsync(user, paid, "success")).EnsureSuccessStatusCode();
+        var unpaid = (await ReadAsync<CheckoutResponse>(await SubscribeAsync(user, useCredits: false))).Payment.Id;
+
+        await DeliverAsync(new UserDeleted { UserId = userId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BillingDb>();
+        (await db.Accounts.CountAsync(a => a.UserId == userId || a.Email == email, Ct)).ShouldBe(0);
+        (await db.Contributions.CountAsync(c => c.UserId == userId, Ct)).ShouldBe(0);
+        (await db.Payments.Where(p => p.Id == paid || p.Id == unpaid).Select(p => p.Id).ToListAsync(Ct)).ShouldBe([paid]);
     }
 }

@@ -24,6 +24,12 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public Task<bool> HasActiveJobAsync(Guid datasetId, CancellationToken cancellationToken) =>
         db.Jobs.AnyAsync(j => j.DatasetId == datasetId && (j.Status == JobStatus.Queued || j.Status == JobStatus.Running), cancellationToken);
 
+    public async Task<IReadOnlyList<TrainingJob>> JobsOfDatasetAsync(Guid datasetId, CancellationToken cancellationToken) =>
+        await db.Jobs.Where(j => j.DatasetId == datasetId).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ModelVersion>> ModelsOfDatasetAsync(Guid datasetId, CancellationToken cancellationToken) =>
+        await db.Models.Where(m => m.DatasetId == datasetId).ToListAsync(cancellationToken);
+
     public Task<ModelVersion?> FindModelAsync(Guid id, CancellationToken cancellationToken) =>
         db.Models.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
 
@@ -94,6 +100,18 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public void Add(TrainingJob job) => db.Jobs.Add(job);
 
     public void Add(ModelVersion model) => db.Models.Add(model);
+
+    public void Remove(TrainableDataset dataset) => db.Datasets.Remove(dataset);
+
+    public void Remove(TrainingJob job) => db.Jobs.Remove(job);
+
+    public void Remove(ModelVersion model) => db.Models.Remove(model);
+
+    public async Task DeleteComputersAndPreferenceAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.Computers.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Preferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {

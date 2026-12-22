@@ -316,4 +316,16 @@ public class AuthServiceTests
         var result = await _sut.LoginAsync(Alice.Email, "Secret#123", CancellationToken.None);
         return result.Tokens!;
     }
+
+    [Fact]
+    public async Task Deleting_an_account_removes_it_and_records_the_event_in_one_transaction()
+    {
+        _users.FindByCredentialsAsync(Alice.Email, "right", Arg.Any<CancellationToken>()).Returns(Alice);
+
+        (await _sut.DeleteAccountAsync(Alice.Id, "right", CancellationToken.None)).ShouldBe(AuthError.None);
+
+        await _users.Received(1).DeleteAsync(Alice.Id, Arg.Any<CancellationToken>());
+        _events.Deleted.ShouldBe([Alice.Id]);
+        _unitOfWork.Log.ShouldBe(["begin", "save", "commit"]);
+    }
 }

@@ -18,3 +18,5 @@ envFromSecrets:
   - support-db
 env:
   Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
+  Kafka__BootstrapServers: kafka:9092
+  Kafka__ClientId: support

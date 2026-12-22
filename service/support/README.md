@@ -6,8 +6,8 @@ first message; staff (role `support` or `admin`) see the queue and answer.
 | | |
 |---|---|
 | REST (through the gateway, `/api/support`) | `POST /tickets`, `GET /tickets` (mine), `GET /tickets/{id}`, `POST /tickets/{id}/messages`, `POST /tickets/{id}/close`, `GET /staff/tickets?status=open\|answered\|closed` (staff), `GET /staff/stats` (staff) |
-| Events | none yet |
-| Database | `support` (tickets, ticket_messages) |
+| Consumes | `identity.user-events` (`UserDeleted`: the person's tickets go; their name disappears from answers they gave as staff) |
+| Database | `support` (tickets, ticket_messages, inbox) |
 
 ## Rules
 

@@ -19,3 +19,9 @@ message UserRolesChanged {
   string user_id = 1;
   repeated string roles = 2;
 }
+
+// The person deleted their account. Every service deletes what it keeps about them; the id then belongs to nobody.
+message UserDeleted {
+  string user_id = 1;
+  google.protobuf.Timestamp deleted_at = 2;
+}

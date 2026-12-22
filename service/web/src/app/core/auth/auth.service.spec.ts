@@ -233,6 +233,25 @@ describe('AuthService', () => {
     expect(auth.user()).toBeNull();
   });
 
+  it('ends the session when the account is deleted, but not when the password is wrong', async () => {
+    storage.setRefreshToken('refresh-0');
+    const refused = auth.deleteAccount('wrong');
+    (await nextRequest(http, '/api/identity/users/me/delete')).flush(null, {
+      status: 400,
+      statusText: 'Bad Request',
+    });
+    await expect(refused).rejects.toThrow();
+    expect(storage.getRefreshToken()).toBe('refresh-0');
+
+    const done = auth.deleteAccount('Secret123');
+    const req = await nextRequest(http, '/api/identity/users/me/delete');
+    expect(req.request.body).toEqual({ password: 'Secret123' });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await done;
+    expect(storage.getRefreshToken()).toBeNull();
+    expect(auth.isAuthenticated()).toBe(false);
+  });
+
   it('still logs out locally when the server is unreachable', async () => {
     storage.setRefreshToken('refresh-0');
     const done = auth.logout();

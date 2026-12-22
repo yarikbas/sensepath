@@ -1,10 +1,11 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { passwordLink } from './mailpit';
 
 /**
  * One new user goes through the main flows in the browser, in order: register, confirm the email
  * from the letter, create a dataset, pay for a month with the test payment page, connect a training
- * computer, ask support.
+ * computer, ask support, delete the account.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -96,5 +97,26 @@ test.describe('a new user', () => {
     await expect(page.locator('ol.messages li')).toContainText('Після оновлення не говорить.');
     await page.getByRole('button', { name: 'Закрити звернення' }).click();
     await expect(page.locator('.status')).toHaveText('Закрито');
+    await keepTokens(page);
+  });
+
+  test('deletes the account and cannot sign in any more', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/profile');
+    await page.getByRole('button', { name: 'Видалити акаунт' }).click();
+    const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(accessibility.violations.map((v) => v.id)).toEqual([]);
+    await page.getByLabel('Ваш пароль').fill('не той пароль');
+    await page.getByRole('button', { name: 'Так, видалити назавжди' }).click();
+    await expect(page.getByText('Неправильний пароль')).toBeVisible();
+    await page.getByLabel('Ваш пароль').fill(password);
+    await page.getByRole('button', { name: 'Так, видалити назавжди' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Акаунт видалено' })).toBeVisible();
+
+    await page.goto('/login');
+    await page.getByLabel('Електронна пошта').fill(email);
+    await page.getByLabel('Пароль').fill(password);
+    await page.getByRole('button', { name: 'Увійти' }).click();
+    await expect(page.getByRole('alert')).toContainText('Неправильна пошта або пароль');
   });
 });

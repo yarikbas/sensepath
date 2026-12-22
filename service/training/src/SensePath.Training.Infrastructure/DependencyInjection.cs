@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SensePath.Contracts.Catalog.V1;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Messaging;
 using SensePath.Training.Application;
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.TryAddScoped<IEntitlements, Billing.GrpcEntitlements>();
         services.AddScoped<TrainingService>();
         services.AddScoped<WorkerReports>();
+        services.AddScoped<Deletion>();
         services.AddScoped<ComputersService>();
         services.AddScoped<ComputerJobs>();
         services.Configure<ComputeOptions>(configuration.GetSection(ComputeOptions.SectionName));
@@ -37,6 +39,8 @@ public static class DependencyInjection
         services.AddEventOutbox<TrainingDb>(configuration);
         services.AddEventInbox<TrainingDb>(configuration)
             .Handle<DatasetReady, DatasetReadyHandler>()
+            .Handle<DatasetDeleted, DeletionHandler>()
+            .Handle<UserDeleted, DeletionHandler>()
             .Handle<TrainingStarted, WorkerEventsHandler>()
             .Handle<TrainingProgress, WorkerEventsHandler>()
             .Handle<TrainingSucceeded, WorkerEventsHandler>()

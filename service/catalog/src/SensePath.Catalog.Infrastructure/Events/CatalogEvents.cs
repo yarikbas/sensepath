@@ -80,4 +80,15 @@ internal sealed class CatalogEvents(IEventOutbox outbox, IOptions<StorageOptions
             RemovedAt = Timestamp.FromDateTimeOffset(removedAt),
         });
     }
+
+    public void DatasetDeleted(Dataset dataset, DateTimeOffset deletedAt)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+        outbox.Add(DatasetTopic, dataset.Id.ToString(), new DatasetDeleted
+        {
+            DatasetId = dataset.Id.ToString(),
+            OwnerId = dataset.OwnerId.ToString(),
+            DeletedAt = Timestamp.FromDateTimeOffset(deletedAt),
+        });
+    }
 }

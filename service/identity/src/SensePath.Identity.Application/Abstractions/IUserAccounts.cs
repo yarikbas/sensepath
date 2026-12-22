@@ -40,4 +40,7 @@ public interface IUserAccounts
     /// Fails with the codes of the broken password rules, or with no codes when the token is invalid, used or expired.
     /// </summary>
     Task<AccountResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken);
+
+    /// <summary>Deletes the account with its roles and sessions.</summary>
+    Task DeleteAsync(Guid userId, CancellationToken cancellationToken);
 }

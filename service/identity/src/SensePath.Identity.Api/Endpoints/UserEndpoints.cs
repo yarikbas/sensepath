@@ -1,11 +1,14 @@
 using System.Security.Claims;
 using Microsoft.IdentityModel.JsonWebTokens;
 using SensePath.Identity.Application.Abstractions;
+using SensePath.Identity.Application.Auth;
 using SensePath.Identity.Domain;
 
 namespace SensePath.Identity.Api.Endpoints;
 
 public sealed record UserResponse(Guid Id, string Email, string DisplayName, string PreferredLanguage, IReadOnlyList<string> Roles);
+
+public sealed record DeleteAccountRequest(string? Password = null);
 
 public sealed record SetRolesRequest(IReadOnlyCollection<string> Roles);
 
@@ -22,6 +25,25 @@ internal static class UserEndpoints
 
                 var account = await users.FindByIdAsync(id, ct);
                 return account is null ? Results.NotFound() : Results.Ok(ToResponse(account));
+            })
+            .RequireAuthorization()
+            .WithTags("Users");
+
+        // POST, because the password travels in the body.
+        app.MapPost("/users/me/delete", async (DeleteAccountRequest request, ClaimsPrincipal principal, AuthService auth, CancellationToken ct) =>
+            {
+                if (!Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id))
+                {
+                    return Results.Unauthorized();
+                }
+
+                return await auth.DeleteAccountAsync(id, request.Password ?? string.Empty, ct) switch
+                {
+                    AuthError.None => Results.NoContent(),
+                    AuthError.AccountNotFound => Results.NotFound(),
+                    AuthError.OwnAdminRole => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = [nameof(AuthError.OwnAdminRole)] }),
+                    _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = ["WrongPassword"] }),
+                };
             })
             .RequireAuthorization()
             .WithTags("Users");

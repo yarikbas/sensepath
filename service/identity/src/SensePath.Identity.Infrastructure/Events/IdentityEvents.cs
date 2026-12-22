@@ -22,4 +22,10 @@ internal sealed class IdentityEvents(IEventOutbox outbox, TimeProvider clock) : 
             RegisteredAt = Timestamp.FromDateTimeOffset(clock.GetUtcNow()),
         });
     }
+
+    public void UserDeleted(Guid userId) => outbox.Add(UserEventsTopic, userId.ToString(), new UserDeleted
+    {
+        UserId = userId.ToString(),
+        DeletedAt = Timestamp.FromDateTimeOffset(clock.GetUtcNow()),
+    });
 }

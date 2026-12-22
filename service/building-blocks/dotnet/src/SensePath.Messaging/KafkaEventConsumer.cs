@@ -69,6 +69,9 @@ public sealed partial class KafkaEventConsumer<TDb>(
             GroupId = options.Consumer,
             EnableAutoCommit = false,
             AutoOffsetReset = AutoOffsetReset.Earliest,
+            // On a new cluster a topic appears with its first event, often after this consumer has started. The
+            // default is 5 minutes, and the first photo of a new site would wait that long.
+            TopicMetadataRefreshIntervalMs = 10_000,
         }).Build();
         consumer.Subscribe(options.Topics);
         var delivery = new EventDelivery<TDb>(scopes, registry, options, clock, logger);

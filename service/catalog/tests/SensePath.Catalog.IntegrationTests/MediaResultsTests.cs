@@ -71,25 +71,8 @@ public sealed class MediaResultsTests(CatalogApiFactory factory)
         });
     }
 
-    private async Task<InboxResult> DeliverAsync(string eventId, Guid datasetId, IMessage payload)
-    {
-        var envelope = new EventEnvelope
-        {
-            EventId = string.IsNullOrEmpty(eventId) ? Guid.NewGuid().ToString() : eventId,
-            EventType = payload.Descriptor.FullName,
-            AggregateId = datasetId.ToString(),
-            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
-            Payload = Any.Pack(payload),
-        }.ToByteArray();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var processor = new InboxProcessor<CatalogDb>(
-            scope.ServiceProvider.GetRequiredService<CatalogDb>(),
-            scope.ServiceProvider,
-            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
-            "catalog",
-            TimeProvider.System);
-        return await processor.ProcessAsync(envelope, Ct);
-    }
+    private Task<InboxResult> DeliverAsync(string eventId, Guid datasetId, IMessage payload) =>
+        factory.DeliverAsync(payload, datasetId.ToString(), eventId);
 
     private static async Task<ImageResponse> PhotoAsync(HttpClient user, Guid datasetId, Guid imageId) =>
         (await user.GetFromJsonAsync<ImageResponse[]>($"/datasets/{datasetId}/images", Ct))!.Single(i => i.Id == imageId);

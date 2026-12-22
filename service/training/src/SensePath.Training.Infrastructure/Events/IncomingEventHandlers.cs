@@ -1,4 +1,5 @@
 using SensePath.Contracts.Catalog.V1;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Messaging;
 using SensePath.Training.Application;
@@ -20,6 +21,22 @@ internal sealed class DatasetReadyHandler(WorkerReports reports) : IHandleEvent<
 
         var labels = message.Classes.Select(c => c.Key).ToList();
         return reports.DatasetReadyAsync(datasetId, ownerId, message.Name, labels, message.ImageCount, message.AnnotationCount, message.Bucket, message.ManifestKey, message.ApprovedAt.ToDateTimeOffset(), cancellationToken);
+    }
+}
+
+/// <summary>A dataset or a person is gone: catalog's <c>DatasetDeleted</c> and identity's <c>UserDeleted</c> (topic <c>identity.user-events</c>).</summary>
+internal sealed class DeletionHandler(Deletion deletion) : IHandleEvent<DatasetDeleted>, IHandleEvent<UserDeleted>
+{
+    public Task HandleAsync(DatasetDeleted message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.DatasetId, out var id) ? deletion.DatasetAsync(id, cancellationToken) : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(UserDeleted message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.UserId, out var id) ? deletion.UserAsync(id, cancellationToken) : Task.CompletedTask;
     }
 }
 

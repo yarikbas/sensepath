@@ -5,7 +5,7 @@ export const DEVICES_API = '/api/devices';
 export type Language = 'uk' | 'en';
 export type UncertaintyFormat = 'words' | 'percent';
 export type DirectionFormat = 'sides' | 'clock';
-export type PackageStatus = 'Requested' | 'Ready' | 'Failed';
+export type PackageStatus = 'Requested' | 'Ready' | 'Failed' | 'Removed';
 export type DeliveryKind = 'Downloaded' | 'Installed' | 'Failed';
 
 /** What the wearable does and says (DeviceSettings in the devices service). */

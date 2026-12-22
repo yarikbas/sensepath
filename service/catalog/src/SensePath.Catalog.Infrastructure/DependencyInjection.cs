@@ -7,6 +7,7 @@ using SensePath.Catalog.Infrastructure.Events;
 using SensePath.Catalog.Infrastructure.Labeling;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Catalog.Infrastructure.Storage;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Media.V1;
 using SensePath.Messaging;
 
@@ -30,7 +31,8 @@ public static class DependencyInjection
         services.AddEventOutbox<CatalogDb>(configuration);
         services.AddEventInbox<CatalogDb>(configuration)
             .Handle<ImageProcessed, MediaResultHandler>()
-            .Handle<ImageRejected, MediaResultHandler>();
+            .Handle<ImageRejected, MediaResultHandler>()
+            .Handle<UserDeleted, UserDeletedHandler>();
 
         services.AddPeriodicJob<Leftovers>(TimeSpan.FromMinutes(1), (leftovers, ct) => leftovers.CleanAsync(ct));
         services.AddPeriodicJob<StaleUploads>(TimeSpan.FromHours(1), (uploads, ct) => uploads.CleanAsync(ct));

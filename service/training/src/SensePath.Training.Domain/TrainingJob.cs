@@ -65,9 +65,11 @@ public sealed class TrainingJob
     public bool IsActive => Status is JobStatus.Queued or JobStatus.Running;
 
     /// <summary>Where the worker uploads model files.</summary>
-    public string ArtifactPrefix => $"jobs/{Id}/";
+    public string ArtifactPrefix => ArtifactPrefixOf(Id);
 
     public double ProgressFraction => Status == JobStatus.Succeeded ? 1 : Epochs == 0 ? 0 : (double)Epoch / Epochs;
+
+    public static string ArtifactPrefixOf(Guid jobId) => $"jobs/{jobId}/";
 
     public static TrainingJob Queue(TrainableDataset dataset, int epochs, DateTimeOffset now, TrainingPlace place = TrainingPlace.RemoteServer, bool waitsForComputer = false)
     {

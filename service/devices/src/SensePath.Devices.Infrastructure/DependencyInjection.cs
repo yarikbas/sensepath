@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SensePath.Contracts.Catalog.V1;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Packager.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Devices.Application;
@@ -39,7 +40,9 @@ public static class DependencyInjection
             .Handle<PackageBuilt, PackageEventsHandler>()
             .Handle<PackageFailed, PackageEventsHandler>()
             .Handle<PersonalItemReady, PersonalItemEventsHandler>()
-            .Handle<PersonalItemRemoved, PersonalItemEventsHandler>();
+            .Handle<PersonalItemRemoved, PersonalItemEventsHandler>()
+            .Handle<DatasetDeleted, DeletionHandler>()
+            .Handle<UserDeleted, DeletionHandler>();
         services.AddPeriodicJob<PackageResults>(TimeSpan.FromMinutes(10), (results, ct) => results.GiveUpAsync(ct));
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();

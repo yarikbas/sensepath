@@ -1,12 +1,17 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Catalog.Api.Endpoints;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
 using SensePath.Catalog.Infrastructure.Persistence;
+using SensePath.Contracts.Catalog.V1;
+using SensePath.Contracts.Common.V1;
+using SensePath.Contracts.Identity.V1;
+using SensePath.Messaging;
 
 namespace SensePath.Catalog.IntegrationTests;
 
@@ -43,9 +48,9 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
 
     private async Task<bool> ExistsAsync(string key) => await Blobs.GetInfoAsync(key, Ct) is not null;
 
-    private async Task<(HttpClient User, Guid Dataset, UploadResponse Upload, string Key)> StartedUploadAsync()
+    private async Task<(HttpClient User, Guid Dataset, UploadResponse Upload, string Key)> StartedUploadAsync(Guid? userId = null)
     {
-        var user = await _api.CreateUploaderAsync();
+        var user = await _api.CreateUploaderAsync(userId);
         var created = await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Ключі", null, []), Ct);
         var dataset = (await created.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!.Id;
         var start = await user.PostAsJsonAsync($"/datasets/{dataset}/images", new StartUploadRequest("image/png", "keys.png"), Ct);
@@ -54,9 +59,9 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
         return (user, dataset, upload, $"datasets/{dataset}/{upload.Id}");
     }
 
-    private async Task<(HttpClient User, Guid Dataset, UploadResponse Upload, string Key)> UploadedAsync()
+    private async Task<(HttpClient User, Guid Dataset, UploadResponse Upload, string Key)> UploadedAsync(Guid? userId = null)
     {
-        var photo = await StartedUploadAsync();
+        var photo = await StartedUploadAsync(userId);
         (await photo.User.PostAsync($"/datasets/{photo.Dataset}/images/{photo.Upload.Id}/complete", null, Ct)).EnsureSuccessStatusCode();
         return photo;
     }
@@ -121,6 +126,37 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
         _api.Labeling.Projects.ShouldNotContainKey(project);
         await CleanLeftoversAsync(later: TimeSpan.FromMinutes(61));
         (await LeftoversOfAsync(dataset)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Deleted_account_takes_its_photos_datasets_classes_and_consent_along()
+    {
+        var userId = Guid.NewGuid();
+        var (user, dataset, upload, key) = await UploadedAsync(userId);
+        await CleanedByMediaAsync(dataset, upload.Id, key);
+        var (stranger, strangersDataset, _, _) = await UploadedAsync();
+        foreach (var person in new[] { user, stranger })
+        {
+            var created = await person.PostAsJsonAsync("/classes", new CreateClassRequest("my-keys", "Мої ключі"), Ct);
+            var own = (await created.Content.ReadFromJsonAsync<ClassResponse>(Ct))!.Id;
+            (await person.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Річ", null, [own], "personal"), Ct)).EnsureSuccessStatusCode();
+        }
+
+        await _api.DeliverAsync(new UserDeleted { UserId = userId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId.ToString());
+        await CleanLeftoversAsync();
+
+        (await user.GetFromJsonAsync<DatasetPage>("/datasets", Ct))!.Total.ShouldBe(0);
+        (await ExistsAsync($"{key}.clean")).ShouldBeFalse();
+        await using var scope = _api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
+        (await db.Classes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.PhotoConsents.CountAsync(c => c.UserId == userId, Ct)).ShouldBe(0);
+        (await db.Set<OutboxMessage>().Where(m => m.Topic == "catalog.dataset-events" && m.Key == dataset.ToString()).ToListAsync(Ct))
+            .ShouldContain(m => EventEnvelope.Parser.ParseFrom(m.Payload).Payload.Is(DatasetDeleted.Descriptor));
+
+        (await stranger.GetFromJsonAsync<DatasetPage>("/datasets", Ct))!.Total.ShouldBe(2);
+        (await stranger.GetAsync($"/datasets/{strangersDataset}", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await stranger.GetFromJsonAsync<List<ClassResponse>>("/classes", Ct))!.ShouldContain(c => c.Key == "my-keys");
     }
 
     [Fact]
