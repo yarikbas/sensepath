@@ -3,7 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TrainingPage } from './training.page';
 import { TrainingApi } from '../../core/training/training-api';
-import { TrainableDataset, TrainingJob } from '../../core/training/training.models';
+import { TrainableDataset, TrainingJob, TrainingPlace } from '../../core/training/training.models';
 import { JOB } from '../../../testing/training';
 import { translocoTesting } from '../../../testing/i18n';
 
@@ -17,9 +17,19 @@ const READY: TrainableDataset = {
 };
 
 describe('TrainingPage', () => {
-  const api = { datasets: vi.fn(), jobs: vi.fn(), start: vi.fn() };
+  const api = { datasets: vi.fn(), jobs: vi.fn(), start: vi.fn(), place: vi.fn() };
 
-  async function setup(datasets: TrainableDataset[], jobs: TrainingJob[]) {
+  async function setup(
+    datasets: TrainableDataset[],
+    jobs: TrainingJob[],
+    place: TrainingPlace | null = 'RemoteServer',
+  ) {
+    api.place.mockReset();
+    if (place) {
+      api.place.mockResolvedValue(place);
+    } else {
+      api.place.mockRejectedValue(new Error('boom'));
+    }
     api.datasets.mockReset().mockResolvedValue(datasets);
     api.jobs.mockReset().mockResolvedValue(jobs);
     api.start.mockReset();
@@ -91,5 +101,21 @@ describe('TrainingPage', () => {
     const { el } = await setup([], []);
 
     expect(el.textContent).toContain('Немає перевірених датасетів');
+  });
+
+  it('says where the training will run and links to the choice', async () => {
+    const { el } = await setup([READY], [], 'OwnComputer');
+
+    const place = el.querySelector('.place')!;
+    expect(place.textContent).toContain('на вашому комп’ютері');
+    expect(place.querySelector('a')!.getAttribute('href')).toBe('/settings/training');
+  });
+
+  it('still lists the datasets when the place cannot be read', async () => {
+    const { el } = await setup([READY], [], null);
+
+    expect(el.textContent).toContain('Гроші');
+    expect(el.querySelector('.place')).toBeNull();
+    expect(el.querySelector('[role=alert]')).toBeNull();
   });
 });

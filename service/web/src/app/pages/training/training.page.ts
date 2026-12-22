@@ -12,6 +12,7 @@ import {
   MAX_EPOCHS,
   TrainableDataset,
   TrainingJob,
+  TrainingPlace,
 } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
@@ -42,12 +43,18 @@ export class TrainingPage implements OnInit {
   protected readonly maxEpochs = MAX_EPOCHS;
   protected readonly datasets = signal<TrainableDataset[] | null>(null);
   protected readonly jobs = signal<TrainingJob[]>([]);
+  protected readonly place = signal<TrainingPlace | null>(null);
   protected readonly error = signal<Message | null>(null);
   protected readonly busy = signal<string | null>(null);
   /** Epochs typed for each dataset, by dataset id. */
   protected readonly epochs: Record<string, number> = {};
 
   async ngOnInit(): Promise<void> {
+    // Only a hint: the page works without it.
+    this.api.place().then(
+      (place) => this.place.set(place),
+      () => undefined,
+    );
     try {
       const [datasets, jobs] = await Promise.all([this.api.datasets(), this.api.jobs()]);
       for (const d of datasets) {
