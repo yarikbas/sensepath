@@ -13,6 +13,7 @@ internal sealed class CatalogExceptionHandler(IProblemDetailsService problems) :
     {
         var (status, code) = exception switch
         {
+            DomainException { Code: "NotLabeling" } e => (StatusCodes.Status404NotFound, e.Code),
             DomainException e => (Conflicts.Contains(e.Code) ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, e.Code),
             NotFoundException => (StatusCodes.Status404NotFound, "NotFound"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
