@@ -15,7 +15,7 @@ export function days(values: number[]): DayValue[] {
 export const STATS: AdminStats = {
   services: {
     identity: {
-      counters: { users: 12, confirmed: 10, admins: 1, support: 1, annotators: 2 },
+      counters: { users: 12, confirmed: 10, admins: 1, support: 1 },
       daily: { registrations: days([1, 0, 3]) },
     },
     catalog: null,
@@ -35,6 +35,7 @@ export const USERS: UserPage = {
       displayName: 'Олена',
       preferredLanguage: 'uk',
       roles: ['user'],
+      blocked: false,
     },
     {
       id: 'u2',
@@ -42,6 +43,7 @@ export const USERS: UserPage = {
       displayName: 'Адмін',
       preferredLanguage: 'uk',
       roles: ['user', 'admin'],
+      blocked: false,
     },
   ],
   total: 2,

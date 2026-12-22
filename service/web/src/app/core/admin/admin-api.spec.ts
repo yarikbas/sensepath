@@ -34,12 +34,26 @@ describe('AdminApi', () => {
     http.expectOne('/api/identity/admin/users?page=1&pageSize=20').flush(USERS);
     await all;
 
-    const saved = api.setRoles('u1', ['user', 'annotator']);
+    const saved = api.setRoles('u1', ['user', 'support']);
     const req = http.expectOne('/api/identity/admin/users/u1/roles');
     expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual({ roles: ['user', 'annotator'] });
+    expect(req.request.body).toEqual({ roles: ['user', 'support'] });
     req.flush(null, { status: 204, statusText: 'No Content' });
     await saved;
+  });
+
+  it('blocks a person and takes the block back', async () => {
+    const blocked = api.setBlocked('u1', true);
+    const put = http.expectOne('/api/identity/admin/users/u1/block');
+    expect(put.request.method).toBe('PUT');
+    put.flush(null, { status: 204, statusText: 'No Content' });
+    await blocked;
+
+    const unblocked = api.setBlocked('u1', false);
+    const del = http.expectOne('/api/identity/admin/users/u1/block');
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null, { status: 204, statusText: 'No Content' });
+    await unblocked;
   });
 
   it('summarises a series for people who cannot see the chart', () => {

@@ -29,6 +29,7 @@ export interface AdminUser {
   displayName: string;
   preferredLanguage: string;
   roles: Role[];
+  blocked: boolean;
 }
 
 export interface UserPage {
@@ -39,6 +40,12 @@ export interface UserPage {
 }
 
 export const ALL_ROLES: readonly Role[] = ['user', 'helper', 'annotator', 'support', 'admin'];
+
+/** Roles that nothing on the site uses yet. They are not offered, only taken away from people who have them. */
+const UNUSED_ROLES: readonly Role[] = ['helper', 'annotator'];
+
+export const rolesOffered = (user: AdminUser): Role[] =>
+  ALL_ROLES.filter((r) => !UNUSED_ROLES.includes(r) || user.roles.includes(r));
 
 export const USERS_PAGE_SIZE = 20;
 

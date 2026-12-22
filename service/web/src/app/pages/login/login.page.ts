@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -52,7 +53,8 @@ export class LoginPage {
         safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
       );
     } catch (e) {
-      this.error.set(serviceErrorKey(e) ?? 'auth.invalidCredentials');
+      const blocked = e instanceof HttpErrorResponse && e.status === 403;
+      this.error.set(serviceErrorKey(e) ?? (blocked ? 'auth.blocked' : 'auth.invalidCredentials'));
     } finally {
       this.busy.set(false);
     }
