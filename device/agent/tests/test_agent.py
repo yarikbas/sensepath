@@ -1,8 +1,10 @@
+from dataclasses import replace
+
 import pytest
 from helpers import Key, package, sha256
 
 from sensepath_agent.agent import Agent, Failed, Installed, NothingNew, NotPaired
-from sensepath_agent.api import RemotePackage
+from sensepath_agent.api import RemotePackage, ServiceError
 from sensepath_agent.store import AgentStore
 
 KEY = Key()
@@ -15,6 +17,7 @@ class FakeApi:
         self.reports: list[tuple[str, str, str | None]] = []
         self.keys = {KEY.key_id: KEY.pem}
         self.token: str | None = None
+        self.lost: set[str] = set()
 
     def pair(self, code: str, name: str) -> tuple[str, str]:
         assert code == "123456"
@@ -34,7 +37,11 @@ class FakeApi:
         return self.files[package_id]
 
     def report(self, package_id: str, kind: str, detail: str | None = None) -> None:
+        if kind in self.lost:
+            raise ServiceError("no network")
         self.reports.append((package_id, kind, detail))
+        if kind == "installed" and self.latest_package and self.latest_package.package_id == package_id:
+            self.latest_package = replace(self.latest_package, already_installed=True)  # as the service does
 
 
 @pytest.fixture
@@ -137,3 +144,32 @@ def test_an_import_with_a_bad_signature_is_refused(agent, tmp_path):
 
     assert isinstance(result, Failed)
     assert agent.store.current() is None
+
+
+def test_repeats_the_installed_report_until_the_service_gets_it(agent, api):
+    offer(api, "p1", package(KEY, "p1"))
+    api.lost = {"downloaded", "installed"}
+    assert agent.sync() == Installed("p1")  # the package works even when nobody heard about it
+    assert api.reports == []
+
+    api.lost = set()
+    assert isinstance(agent.sync(), NothingNew)
+    assert api.reports == [("p1", "installed", None)]
+    agent.sync()
+    assert len(api.reports) == 1
+
+
+def test_a_damaged_pairing_file_asks_to_pair_again(agent):
+    (agent.store.root / "device.json").write_text("", encoding="utf-8")
+
+    assert isinstance(agent.sync(), NotPaired)
+
+
+def test_a_damaged_state_file_leads_to_a_new_install(agent, api):
+    offer(api, "p1", package(KEY, "p1"))
+    agent.sync()
+    for name in ("current.json", "history.json"):
+        (agent.store.root / name).write_text("{ half a fi", encoding="utf-8")
+
+    assert agent.sync() == Installed("p1")
+    assert agent.store.current().package_id == "p1"
