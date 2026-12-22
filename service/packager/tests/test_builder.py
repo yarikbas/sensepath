@@ -1,9 +1,10 @@
 import hashlib
 from datetime import UTC, datetime
 
+import pytest
 from helpers import MemoryStorage, request
 
-from sensepath_packager.builder import Built, Failed, PackageBuilder
+from sensepath_packager.builder import Built, Failed, PackageBuilder, StorageError
 from sensepath_packager.package import verify_package
 from sensepath_packager.signing import Signer, generate_private_key_pem
 
@@ -42,6 +43,25 @@ def test_bad_config_fails_the_package():
 
     assert isinstance(result, Failed)
     assert "config" in result.reason
+
+
+def test_a_storage_outage_is_not_the_requests_fault():
+    class Down(MemoryStorage):
+        def read(self, bucket, key):
+            raise StorageError("no connection")
+
+    with pytest.raises(StorageError):
+        builder(Down()).build(request())
+
+
+def test_a_request_that_always_breaks_the_builder_does_not_block_the_queue():
+    class Odd(MemoryStorage):
+        def read(self, bucket, key):
+            raise RuntimeError("something nobody thought of")
+
+    result = builder(Odd()).build(request())
+
+    assert result == Failed("The package could not be built")
 
 
 def test_publishes_the_public_key_for_devices():

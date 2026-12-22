@@ -40,6 +40,7 @@ public static class DependencyInjection
             .Handle<PackageFailed, PackageEventsHandler>()
             .Handle<PersonalItemReady, PersonalItemEventsHandler>()
             .Handle<PersonalItemRemoved, PersonalItemEventsHandler>();
+        services.AddPeriodicJob<PackageResults>(TimeSpan.FromMinutes(10), (results, ct) => results.GiveUpAsync(ct));
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

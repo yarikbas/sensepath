@@ -87,6 +87,9 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     public Task<DevicePackage?> FindPackageAsync(Guid id, CancellationToken cancellationToken) =>
         db.Packages.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<DevicePackage>> UnansweredPackagesAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
+        await db.Packages.Where(p => p.Status == PackageStatus.Requested && p.RequestedAt < before).ToListAsync(cancellationToken);
+
     public Task<DevicePackage?> LatestReadyPackageAsync(Guid ownerId, CancellationToken cancellationToken) =>
         db.Packages.Where(p => p.OwnerId == ownerId && p.Status == PackageStatus.Ready).OrderByDescending(p => p.ReadyAt).FirstOrDefaultAsync(cancellationToken);
 

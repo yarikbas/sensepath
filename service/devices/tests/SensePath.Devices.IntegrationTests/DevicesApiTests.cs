@@ -12,6 +12,7 @@ using SensePath.Contracts.Devices.V1;
 using SensePath.Contracts.Packager.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Devices.Api.Endpoints;
+using SensePath.Devices.Application;
 using SensePath.Devices.Domain;
 using SensePath.Devices.Infrastructure.Persistence;
 using SensePath.Messaging;
@@ -239,6 +240,24 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         listed.Status.ShouldBe("Failed");
         listed.Error.ShouldBeNull("the technical reason is for admins");
         (await owner.GetAsync($"/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Package_the_packager_never_answered_about_fails_after_a_day()
+    {
+        var owner = factory.CreateClientFor();
+        var modelId = await PublishModelAsync();
+        var old = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        var recent = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<DevicesDb>().Packages.Where(p => p.Id == old.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.RequestedAt, DateTimeOffset.UtcNow.AddHours(-25)), Ct);
+
+        await scope.ServiceProvider.GetRequiredService<PackageResults>().GiveUpAsync(Ct);
+
+        var listed = await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct));
+        listed.Single(p => p.Id == old.Id).Status.ShouldBe("Failed");
+        listed.Single(p => p.Id == recent.Id).Status.ShouldBe("Requested");
     }
 
     [Theory]

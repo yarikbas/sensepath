@@ -12,6 +12,7 @@ personal/<id>/<n>.jpg reference photos the device compares a found object with
 ```
 
 The zip is built byte-for-byte the same for the same request, so a retry uploads an identical file.
+Files go from the storage into the zip in small pieces: a package with many photos must not fill the memory.
 """
 
 from __future__ import annotations
@@ -22,10 +23,10 @@ import io
 import json
 import re
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, BinaryIO, Protocol
 
 from .signing import Signer, verify
 
@@ -35,12 +36,14 @@ SIGNATURE = "manifest.sig"
 ONNX_PATH = "model/detector.onnx"
 BLOB_PATH = "model/detector.blob"
 PERSONAL_PATH = "personal.json"
+# Keeps one request from filling the disk; the device has to download and unpack it, too.
+MAX_CONTENT_BYTES = 1 << 30
 # Fixed timestamp inside the zip so the bytes do not depend on when it was built.
 _ZIP_TIME = (2020, 1, 1, 0, 0, 0)
 
 
 class SourceFiles(Protocol):
-    def get(self, bucket: str, key: str) -> bytes: ...
+    def read(self, bucket: str, key: str) -> Iterator[bytes]: ...
 
 
 @dataclass(frozen=True)
@@ -74,51 +77,66 @@ class InvalidPackageError(Exception):
     """The zip is damaged, changed after signing, or signed by a key the device does not trust."""
 
 
-def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, now: datetime) -> bytes:
+class _PackageWriter:
+    """Adds files to the zip piece by piece and remembers their hashes for the manifest."""
+
+    def __init__(self, archive: zipfile.ZipFile) -> None:
+        self._archive = archive
+        self._left = MAX_CONTENT_BYTES
+        self.files: list[dict[str, Any]] = []
+
+    def add(self, path: str, pieces: Iterable[bytes]) -> None:
+        digest = hashlib.sha256()
+        size = 0
+        with self._archive.open(_entry(path), "w") as entry:
+            for piece in pieces:
+                size += len(piece)
+                if size > self._left:
+                    raise ValueError(f"The package would be larger than {MAX_CONTENT_BYTES >> 20} MB")
+                digest.update(piece)
+                entry.write(piece)
+        self._left -= size
+        self.files.append({"path": path, "sha256": digest.hexdigest(), "size": size})
+
+    def sign(self, manifest: dict[str, Any], signer: Signer) -> None:
+        content = _json(manifest)
+        self._archive.writestr(_entry(MANIFEST), content)
+        self._archive.writestr(_entry(SIGNATURE), base64.b64encode(signer.sign(content)))
+
+
+def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, now: datetime, out: BinaryIO) -> None:
+    """Writes the zip to ``out``."""
     if not request.labels:
         raise ValueError("The model has no labels")
     config = _config(request.config_json)
-    content: dict[str, bytes] = {
-        ONNX_PATH: files.get(request.bucket, request.onnx_key),
-        "labels.json": _json(list(request.labels)),
-        "config.json": _json(config),
-    }
-    if request.blob_key:
-        content[BLOB_PATH] = files.get(request.bucket, request.blob_key)
-    if request.personal_items:
-        content[PERSONAL_PATH] = _json(_add_personal(request.personal_items, files, content))
-
-    manifest = {
-        "format": FORMAT,
-        "packageId": request.package_id,
-        "ownerId": request.owner_id,
-        "createdAt": now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "keyId": signer.key_id,
-        "model": {
-            "id": request.model_id,
-            "version": request.model_version,
-            "labels": list(request.labels),
-            "onnx": ONNX_PATH,
-            "blob": BLOB_PATH if request.blob_key else None,
-        },
-        "configVersion": request.config_version,
-        "personal": PERSONAL_PATH if request.personal_items else None,
-        "files": [
-            {"path": path, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
-            for path, data in sorted(content.items())
-        ],
-    }
-    manifest_bytes = _json(manifest)
-    content[MANIFEST] = manifest_bytes
-    content[SIGNATURE] = base64.b64encode(signer.sign(manifest_bytes))
-
-    out = io.BytesIO()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(content):
-            info = zipfile.ZipInfo(path, date_time=_ZIP_TIME)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, content[path])
-    return out.getvalue()
+        package = _PackageWriter(archive)
+        package.add("config.json", [_json(config)])
+        package.add("labels.json", [_json(list(request.labels))])
+        package.add(ONNX_PATH, files.read(request.bucket, request.onnx_key))
+        if request.blob_key:
+            package.add(BLOB_PATH, files.read(request.bucket, request.blob_key))
+        if request.personal_items:
+            package.add(PERSONAL_PATH, [_json(_add_personal(request.personal_items, files, package))])
+
+        manifest = {
+            "format": FORMAT,
+            "packageId": request.package_id,
+            "ownerId": request.owner_id,
+            "createdAt": now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "keyId": signer.key_id,
+            "model": {
+                "id": request.model_id,
+                "version": request.model_version,
+                "labels": list(request.labels),
+                "onnx": ONNX_PATH,
+                "blob": BLOB_PATH if request.blob_key else None,
+            },
+            "configVersion": request.config_version,
+            "personal": PERSONAL_PATH if request.personal_items else None,
+            "files": sorted(package.files, key=lambda f: f["path"]),
+        }
+        package.sign(manifest, signer)
 
 
 def verify_package(data: bytes, trusted_keys: Mapping[str, str]) -> dict[str, Any]:
@@ -147,7 +165,7 @@ def verify_package(data: bytes, trusted_keys: Mapping[str, str]) -> dict[str, An
     return manifest
 
 
-def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, content: dict[str, bytes]) -> list[dict[str, Any]]:
+def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, package: _PackageWriter) -> list[dict[str, Any]]:
     listed = []
     for item in sorted(items, key=lambda i: i.item_id):
         if not _SAFE_ID.match(item.item_id):
@@ -155,10 +173,16 @@ def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, content: 
         photos = []
         for n, key in enumerate(item.photo_keys, start=1):
             path = f"personal/{item.item_id}/{n}.jpg"
-            content[path] = files.get(item.bucket, key)
+            package.add(path, files.read(item.bucket, key))
             photos.append(path)
         listed.append({"id": item.item_id, "name": item.name, "classKey": item.class_key, "photos": photos})
     return listed
+
+
+def _entry(path: str) -> zipfile.ZipInfo:
+    info = zipfile.ZipInfo(path, date_time=_ZIP_TIME)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    return info
 
 
 def _config(config_json: str) -> dict[str, Any]:

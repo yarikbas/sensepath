@@ -56,15 +56,15 @@ public sealed class DevicePackage
         RequestedAt = now,
     };
 
-    /// <summary>The packager finished. Results for a package that already ended are ignored (events can repeat).</summary>
+    /// <summary>The packager finished, perhaps after it was given up. A repeated event changes nothing.</summary>
     public void Built(string bucket, string key, long sizeBytes, string sha256, DateTimeOffset now)
     {
-        if (Status != PackageStatus.Requested)
+        if (Status == PackageStatus.Ready)
         {
             return;
         }
 
-        (Status, Bucket, Key, SizeBytes, Sha256, ReadyAt) = (PackageStatus.Ready, bucket, key, sizeBytes, sha256, now);
+        (Status, Bucket, Key, SizeBytes, Sha256, ReadyAt, Error) = (PackageStatus.Ready, bucket, key, sizeBytes, sha256, now, null);
     }
 
     public void Fail(string reason, DateTimeOffset now)
