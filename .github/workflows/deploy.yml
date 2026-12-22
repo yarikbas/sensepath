@@ -37,7 +37,28 @@ on:
     branches: [main]
     paths: ["service/**"]
 
+# A new push to a pull request makes the running check useless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  cloud-settings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: service/deploy/azure/check.sh
+      - run: az bicep build --file service/deploy/azure/main.bicep --stdout >/dev/null
+      - name: Scripts are readable for bash and PowerShell
+        shell: pwsh
+        run: |
+          bash -n service/deploy/azure/up.sh
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $errors = $null
+          [Management.Automation.Language.Parser]::ParseFile("$PWD/service/deploy/azure/up.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+
   smoke:
     runs-on: ubuntu-latest
     # Building nine images takes 14-20 minutes and `helm --wait` may take up to 10 more, so 30 minutes

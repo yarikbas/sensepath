@@ -32,27 +32,3 @@ jobs:
       # Integration tests start SeaweedFS and Kafka in Docker (Testcontainers).
       - name: Test
         run: cargo test --locked
-
-  image:
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
-        if: github.event_name == 'push'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      # Built on pull requests too: the Rust build in Docker is the part most likely to break.
-      - uses: docker/build-push-action@v6
-        with:
-          context: service
-          file: service/media/Dockerfile
-          push: ${{ github.event_name == 'push' }}
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/sensepath-media:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/sensepath-media:latest
