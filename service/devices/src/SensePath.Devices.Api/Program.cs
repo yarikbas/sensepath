@@ -10,7 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults("devices", "Npgsql");
 builder.Services.AddOpenApi();
 builder.Services.AddExceptionHandler<DevicesExceptionHandler>();
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
 builder.Services.AddDevicesInfrastructure(builder.Configuration);
 builder.Services.AddScoped<DeviceAuthFilter>();
 builder.Services.AddIdentityJwt(builder.Configuration);
