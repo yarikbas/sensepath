@@ -7,4 +7,7 @@ namespace SensePath.Identity.Application.Abstractions;
 public interface IIdentityEvents
 {
     void UserRegistered(UserAccount account);
+
+    /// <summary>Tells every service to delete what it keeps about the person.</summary>
+    void UserDeleted(Guid userId);
 }

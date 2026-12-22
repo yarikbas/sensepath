@@ -43,8 +43,8 @@ public class OutboxTests(IdentityApiFactory factory)
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDb>();
         var count = (await db.Set<OutboxMessage>().ToListAsync(Ct))
-            .Select(m => EventEnvelope.Parser.ParseFrom(m.Payload).Payload.Unpack<UserRegistered>())
-            .Count(r => r.Email == email);
+            .Select(m => EventEnvelope.Parser.ParseFrom(m.Payload).Payload)
+            .Count(p => p.TryUnpack<UserRegistered>(out var registered) && registered.Email == email);
         count.ShouldBe(1);
     }
 }

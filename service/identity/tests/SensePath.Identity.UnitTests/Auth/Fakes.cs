@@ -103,5 +103,9 @@ internal sealed class RecordingIdentityEvents : IIdentityEvents
 {
     public List<UserAccount> Registered { get; } = [];
 
+    public List<Guid> Deleted { get; } = [];
+
     public void UserRegistered(UserAccount account) => Registered.Add(account);
+
+    public void UserDeleted(Guid userId) => Deleted.Add(userId);
 }

@@ -93,6 +93,14 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
             : AccountResult.Failure([.. result.Errors.Select(e => e.Code).Where(c => c.StartsWith("Password", StringComparison.Ordinal))]);
     }
 
+    public async Task DeleteAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (await userManager.FindByIdAsync(userId.ToString()) is { } user && await userManager.DeleteAsync(user) is { Succeeded: false } result)
+        {
+            throw new InvalidOperationException($"User {userId} was not deleted: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
+        }
+    }
+
     private static bool TryDecode(string token, out string decoded)
     {
         try
