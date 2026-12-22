@@ -21,9 +21,10 @@ public sealed class StarterService(IStarterContent source, ICatalogStore store, 
         var classes = (await catalog.ClassesOfAsync(dataset, ct)).Select(c =>
         {
             var mine = boxes.Where(b => b.ClassId == c.Id).ToList();
-            // The clearest preview: nothing else marked on the photo, and the object is big but not cut off.
+            // The clearest preview: nothing blurred or marked besides it, and the object is big but not cut off.
             var best = mine
-                .OrderByDescending(b => perPhoto[b.ImageId].Count() == 1)
+                .OrderByDescending(b => byId[b.ImageId].FacesBlurred is null or 0)
+                .ThenByDescending(b => perPhoto[b.ImageId].Count() == 1)
                 .ThenBy(b => Math.Abs((b.Width * b.Height) - 0.45))
                 .ThenBy(b => b.ImageId)
                 .FirstOrDefault();
