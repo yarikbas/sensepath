@@ -1,24 +1,32 @@
-"""YOLOX-Tiny detector training (PyTorch, CUDA), exported to ONNX for the OAK-D.
+"""YOLOX-Tiny detector training (PyTorch), exported to ONNX for the OAK-D.
 
 Why YOLOX-Tiny: anchor-free, Apache-2.0, small enough (5 M parameters, 416x416 input) to run on the
-OAK's Myriad X at several frames per second and to train on a GTX 1050 (2-4 GB).
+OAK's Myriad X at several frames per second and to train on a GTX 1050 (2-4 GB) or on a laptop's CPU.
 
-Needs the ``train`` extra plus YOLOX itself (see README). Imported only when Worker__Trainer=yolox.
+The network, the augmentation and the learning-rate schedule are YOLOX's. The loop is ours, because
+YOLOX's own ``Trainer`` works only with CUDA: this way the GPU and the CPU run the same code, and
+tests can train for real without a GPU.
+
+Needs the ``train`` extra (see README). Imported only when Worker__Trainer=yolox.
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import logging
-from argparse import Namespace
+import math
+import random
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import torch
-from yolox.core import Trainer as YoloxTrainer
-from yolox.evaluators import COCOEvaluator
+from pycocotools.cocoeval import COCOeval
 from yolox.exp import Exp
+from yolox.utils import ModelEMA, load_ckpt, postprocess
 
 from ..dataset import PreparedDataset
 from ..metrics import precision_recall
@@ -27,31 +35,26 @@ from ..ports import EpochReport, Metrics, TrainedModel
 log = logging.getLogger(__name__)
 
 INPUT_SIZE = (416, 416)
+RESIZE_EVERY = 10  # iterations
 
 
-class _RecordingEvaluator(COCOEvaluator):
-    """Keeps the last validation detections so precision and recall can be computed."""
-
-    last_predictions: list[dict[str, Any]] = []
-
-    def evaluate(self, *args: Any, **kwargs: Any):  # type: ignore[override]
-        self.last_predictions = []
-        return super().evaluate(*args, **kwargs)
-
-    def convert_to_coco_format(self, outputs, info_imgs, ids):  # type: ignore[override]
-        data = super().convert_to_coco_format(outputs, info_imgs, ids)
-        self.last_predictions.extend(data)
-        return data
+def pick_device(name: str) -> torch.device:
+    """``auto`` takes the GPU when there is one; ``cuda`` insists on it."""
+    has_gpu = torch.cuda.is_available()
+    if name == "cuda" and not has_gpu:
+        raise RuntimeError("Worker__Device is 'cuda' but PyTorch sees no CUDA GPU")
+    return torch.device("cuda" if has_gpu and name != "cpu" else "cpu")
 
 
 class _TinyExp(Exp):
-    def __init__(self, dataset: PreparedDataset, epochs: int, output_dir: Path) -> None:
+    def __init__(self, dataset: PreparedDataset, epochs: int, multiscale: bool) -> None:
         super().__init__()
         # YOLOX-Tiny sizes.
         self.depth, self.width = 0.33, 0.375
         self.input_size = self.test_size = INPUT_SIZE
         self.mosaic_scale = (0.5, 1.5)
-        self.random_size = (10, 20)
+        # Side of the training picture in steps of 32 pixels. The CPU keeps one size: bigger ones are too slow there.
+        self.random_size = (10, 20) if multiscale else (13, 13)
         self.enable_mixup = False
         # Our data.
         self.num_classes = len(dataset.labels)
@@ -60,104 +63,142 @@ class _TinyExp(Exp):
         self.max_epoch = epochs
         self.no_aug_epochs = min(15, max(1, epochs // 5))
         self.warmup_epochs = min(5, max(1, epochs // 10))
-        self.eval_interval = 1  # validate every epoch so the web page can draw the curve
-        self.print_interval = 1
         self.data_num_workers = 2
-        self.save_history_ckpt = False
-        self.output_dir = str(output_dir)
-        self.exp_name = "sensepath"
-
-    def get_evaluator(self, batch_size, is_distributed, testdev=False, legacy=False):
-        loader = self.get_eval_loader(batch_size, is_distributed, testdev, legacy)
-        return _RecordingEvaluator(
-            dataloader=loader,
-            img_size=self.test_size,
-            confthre=self.test_conf,
-            nmsthre=self.nmsthre,
-            num_classes=self.num_classes,
-            testdev=testdev,
-        )
 
 
-class _ReportingTrainer(YoloxTrainer):
-    def __init__(self, exp: _TinyExp, args: Namespace, on_epoch: Callable[[EpochReport], None]) -> None:
-        super().__init__(exp, args)
-        self._on_epoch = on_epoch
-        self.last_ap50 = 0.0
-        self.last_ap50_95 = 0.0
+@dataclass(frozen=True)
+class _Scores:
+    """How the model did on the validation photos."""
 
-    def evaluate_and_save_model(self) -> None:
-        original = self.exp.eval
-
-        def recording_eval(*a: Any, **kw: Any):
-            ap50_95, ap50, summary = original(*a, **kw)
-            self.last_ap50_95, self.last_ap50 = float(ap50_95), float(ap50)
-            return ap50_95, ap50, summary
-
-        self.exp.eval = recording_eval  # type: ignore[method-assign]
-        try:
-            super().evaluate_and_save_model()
-        finally:
-            self.exp.eval = original  # type: ignore[method-assign]
-
-    def after_epoch(self) -> None:
-        super().after_epoch()
-        loss = self.meter["total_loss"].global_avg if "total_loss" in self.meter else 0.0
-        self._on_epoch(EpochReport(epoch=self.epoch + 1, epochs=self.max_epoch, loss=float(loss), map50=self.last_ap50))
+    ap50_95: float = 0.0
+    ap50: float = 0.0
+    predictions: list[dict[str, Any]] = field(default_factory=list)
 
 
 class YoloxTrainer:
-    def __init__(self, pretrained: Path | None = None, batch_size: int = 8, fp16: bool = True) -> None:
-        if not torch.cuda.is_available():
-            raise RuntimeError("YOLOX training needs a CUDA GPU; none is visible")
+    def __init__(self, pretrained: Path | None = None, device: str = "auto", batch_size: int = 8) -> None:
         self._pretrained = pretrained
+        self._device = pick_device(device)
         self._batch = batch_size
-        self._fp16 = fp16
+        log.info("Training on %s", torch.cuda.get_device_name() if self._device.type == "cuda" else "the CPU")
 
     def train(
         self, dataset: PreparedDataset, epochs: int, work_dir: Path, on_epoch: Callable[[EpochReport], None]
     ) -> TrainedModel:
-        exp = _TinyExp(dataset, epochs, work_dir / "yolox")
-        args = Namespace(
-            experiment_name="sensepath",
-            batch_size=min(self._batch, max(1, dataset.train_count)),
-            fp16=self._fp16,
-            # Start from COCO weights when given: layers whose shape differs (the class head) are skipped.
-            ckpt=str(self._pretrained) if self._pretrained else None,
-            resume=False,
-            start_epoch=None,
-            cache=False,
-            occupy=False,
-            logger="tensorboard",
-            opts=[],
-        )
-        trainer = _ReportingTrainer(exp, args, on_epoch)
-        trainer.train()
+        batch = min(self._batch, max(1, dataset.train_count))
+        while True:
+            try:
+                return self._train_once(dataset, epochs, work_dir, on_epoch, batch)
+            except torch.OutOfMemoryError:
+                if batch == 1:
+                    raise
+                batch //= 2
+                log.warning("Not enough GPU memory; starting over with %d photos at a time", batch)
+            torch.cuda.empty_cache()
 
-        best = Path(trainer.file_name) / "best_ckpt.pth"
-        model = exp.get_model()
-        model.load_state_dict(torch.load(best, map_location="cpu")["model"])
-        metrics = self._metrics(trainer, dataset)
+    def _train_once(
+        self, dataset: PreparedDataset, epochs: int, work_dir: Path, on_epoch: Callable[[EpochReport], None], batch: int
+    ) -> TrainedModel:
+        on_gpu = self._device.type == "cuda"
+        exp = _TinyExp(dataset, epochs, multiscale=on_gpu)
+        model = exp.get_model().to(self._device)
+        optimizer = exp.get_optimizer(batch)
+        if self._pretrained:
+            # Layers whose shape differs (the class head) keep their fresh weights.
+            load_ckpt(model, torch.load(self._pretrained, map_location=self._device, weights_only=True)["model"])
+
+        loader = exp.get_data_loader(batch, is_distributed=False, no_aug=exp.no_aug_epochs >= epochs)
+        batches = iter(loader)  # endless
+        per_epoch = len(loader)
+        schedule = exp.get_lr_scheduler(exp.basic_lr_per_img * batch, per_epoch)
+        scaler = torch.amp.GradScaler(self._device.type, enabled=on_gpu)
+        average = ModelEMA(model, 0.9998)
+        best, best_weights = _Scores(), None
+
+        size, step = INPUT_SIZE, 0
+        for epoch in range(epochs):
+            if epoch == max(0, epochs - exp.no_aug_epochs):
+                # The last epochs see whole photos, not mosaics, and polish the boxes.
+                loader.close_mosaic()
+                model.head.use_l1 = True
+
+            total = 0.0
+            for _ in range(per_epoch):
+                photos, targets, *_ = next(batches)
+                photos, targets = photos.to(self._device, torch.float32), targets.to(self._device, torch.float32)
+                photos, targets = exp.preprocess(photos, targets, size)
+                with torch.amp.autocast(self._device.type, enabled=on_gpu, dtype=torch.float16):
+                    loss = model(photos, targets)["total_loss"]
+                optimizer.zero_grad()
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+                average.update(model)
+                total += loss.item()
+                step += 1
+                rate = schedule.update_lr(step)
+                for group in optimizer.param_groups:
+                    group["lr"] = rate
+                if step % RESIZE_EVERY == 0:
+                    side = 32 * random.randint(*exp.random_size)
+                    size = (side, side)
+
+            if not math.isfinite(total):
+                raise ValueError("Training diverged: the loss is not a number any more")
+            scores = self._evaluate(average.ema, exp, dataset, batch)
+            if best_weights is None or scores.ap50_95 >= best.ap50_95:
+                best = scores
+                best_weights = {name: value.detach().cpu().clone() for name, value in average.ema.state_dict().items()}
+            on_epoch(EpochReport(epoch=epoch + 1, epochs=epochs, loss=total / per_epoch, map50=scores.ap50))
+
+        model.load_state_dict(best_weights)
         onnx_path = work_dir / "model.onnx"
-        self._export(model, onnx_path)
-        return TrainedModel(onnx_path=onnx_path, metrics=metrics)
-
-    @staticmethod
-    def _metrics(trainer: _ReportingTrainer, dataset: PreparedDataset) -> Metrics:
+        self._export(model.cpu(), onnx_path)
         truth = json.loads(dataset.val_annotations.read_text())["annotations"]
-        predictions = getattr(trainer.evaluator, "last_predictions", [])
-        precision, recall = precision_recall(predictions, truth)
-        return Metrics(
-            map50=float(trainer.last_ap50),
-            map50_95=float(trainer.best_ap),
-            precision=precision,
-            recall=recall,
-        )
+        precision, recall = precision_recall(best.predictions, truth)
+        return TrainedModel(onnx_path, Metrics(map50=best.ap50, map50_95=best.ap50_95, precision=precision, recall=recall))
+
+    @torch.no_grad()
+    def _evaluate(self, model: torch.nn.Module, exp: _TinyExp, dataset: PreparedDataset, batch: int) -> _Scores:
+        if dataset.val_count == 0:
+            return _Scores()
+        loader = exp.get_eval_loader(batch, is_distributed=False)
+        predictions: list[dict[str, Any]] = []
+        for photos, _, (heights, widths), ids in loader:
+            outputs = model(photos.to(self._device, torch.float32))
+            found = postprocess(outputs, exp.num_classes, exp.test_conf, exp.nmsthre)
+            for detections, height, width, photo_id in zip(found, heights, widths, ids, strict=True):
+                if detections is None:
+                    continue
+                scale = min(INPUT_SIZE[0] / float(height), INPUT_SIZE[1] / float(width))
+                for x1, y1, x2, y2, objectness, class_score, label in detections.cpu().tolist():
+                    predictions.append(
+                        {
+                            "image_id": int(photo_id),
+                            "category_id": int(label),
+                            "bbox": [x1 / scale, y1 / scale, (x2 - x1) / scale, (y2 - y1) / scale],
+                            "score": objectness * class_score,
+                        }
+                    )
+        if not predictions:
+            return _Scores()
+
+        with contextlib.redirect_stdout(io.StringIO()):  # pycocotools prints its tables
+            truth = loader.dataset.coco
+            result = COCOeval(truth, truth.loadRes(predictions), "bbox")
+            result.evaluate()
+            result.accumulate()
+            result.summarize()
+        # -1 means "nothing to measure", e.g. no boxes on the validation photos.
+        return _Scores(max(0.0, float(result.stats[0])), max(0.0, float(result.stats[1])), predictions)
 
     @staticmethod
     def _export(model: torch.nn.Module, path: Path) -> None:
         """Raw head output (no decoding): the OAK pipeline decodes YOLOX boxes itself."""
         model.eval()
         model.head.decode_in_inference = False
-        dummy = torch.randn(1, 3, *INPUT_SIZE)
-        torch.onnx.export(model, dummy, str(path), input_names=["images"], output_names=["output"], opset_version=11)
+        dummy = torch.zeros(1, 3, *INPUT_SIZE)
+        # The older exporter: the new one does not write opset 11, which the OAK compiler needs.
+        torch.onnx.export(
+            model, (dummy,), str(path), input_names=["images"], output_names=["output"], opset_version=11, dynamo=False
+        )
