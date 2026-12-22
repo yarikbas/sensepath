@@ -49,7 +49,7 @@
                       type="checkbox"
                       [value]="role"
                       [checked]="rolesOf(u).includes(role)"
-                      [disabled]="!canEdit"
+                      [disabled]="!canEdit || (role === 'admin' && u.id === me)"
                       (change)="toggle(u, role, $event)"
                     />
                     {{ 'roles.' + role | transloco }}

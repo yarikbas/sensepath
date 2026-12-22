@@ -17,6 +17,7 @@ public class AuthServiceTests
     private readonly IAccessTokenIssuer _accessTokens = Substitute.For<IAccessTokenIssuer>();
     private readonly InMemoryRefreshTokens _refreshTokens = new();
     private readonly RecordingEmailSender _email = new();
+    private readonly ILetterQuota _letterQuota = Substitute.For<ILetterQuota>();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly RecordingIdentityEvents _events = new();
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
@@ -26,31 +27,33 @@ public class AuthServiceTests
     {
         _accessTokens.Issue(Arg.Any<UserAccount>())
             .Returns(call => new AccessToken($"jwt-for-{call.Arg<UserAccount>().Id}", _clock.GetUtcNow().AddMinutes(15)));
+        _letterQuota.TryTake(Arg.Any<Guid>()).Returns(true);
         _users.FindByIdAsync(Alice.Id, Arg.Any<CancellationToken>()).Returns(Alice);
-        _users.CreateEmailConfirmationTokenAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns("tok+en/1");
+        _users.CreatePasswordTokenAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns("tok+en/1");
         _sut = new AuthService(
             _users,
             _accessTokens,
             new SequentialSecrets(),
             _refreshTokens,
             _email,
+            _letterQuota,
             _unitOfWork,
             _events,
             _clock,
             Options.Create(new AuthOptions
             {
                 RefreshTokenLifetime = TimeSpan.FromDays(30),
-                ConfirmEmailUrl = new Uri("https://app.example/confirm-email"),
+                SetPasswordUrl = new Uri("https://app.example/set-password"),
                 AdminEmails = { "Owner@Example.com" },
             }),
             NullLogger<AuthService>.Instance);
     }
 
     [Fact]
-    public async Task Register_assigns_user_role_sends_confirmation_letter_and_issues_no_tokens()
+    public async Task Register_assigns_user_role_sends_the_letter_and_issues_no_tokens()
     {
-        var newUser = new NewUser("bob@example.com", "Secret#123", "Bob", "en");
-        _users.RegisterAsync(newUser, Roles.User, Arg.Any<CancellationToken>()).Returns(RegistrationResult.Success(Bob));
+        var newUser = new NewUser("bob@example.com", "Bob", "en");
+        _users.RegisterAsync(newUser, Roles.User, Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
 
         var result = await _sut.RegisterAsync(newUser, CancellationToken.None);
 
@@ -58,14 +61,14 @@ public class AuthServiceTests
         _refreshTokens.Items.ShouldBeEmpty();
         var letter = _email.Sent.ShouldHaveSingleItem();
         letter.To.ShouldBe("bob@example.com");
-        letter.TextBody.ShouldContain($"https://app.example/confirm-email?userId={Bob.Id}&token=tok%2Ben%2F1");
+        letter.TextBody.ShouldContain($"https://app.example/set-password?userId={Bob.Id}&token=tok%2Ben%2F1");
     }
 
     [Fact]
     public async Task An_email_from_the_admin_list_registers_as_admin_so_a_new_site_has_its_first_admin()
     {
-        var owner = new NewUser("owner@example.com", "Secret#123", "Owner", "uk");
-        _users.RegisterAsync(owner, Roles.Admin, Arg.Any<CancellationToken>()).Returns(RegistrationResult.Success(Bob));
+        var owner = new NewUser("owner@example.com", "Owner", "uk");
+        _users.RegisterAsync(owner, Roles.Admin, Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
 
         (await _sut.RegisterAsync(owner, CancellationToken.None)).Succeeded.ShouldBeTrue();
 
@@ -75,9 +78,9 @@ public class AuthServiceTests
     [Fact]
     public async Task Registration_publishes_UserRegistered_in_the_same_committed_transaction()
     {
-        _users.RegisterAsync(Arg.Any<NewUser>(), Roles.User, Arg.Any<CancellationToken>()).Returns(RegistrationResult.Success(Bob));
+        _users.RegisterAsync(Arg.Any<NewUser>(), Roles.User, Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
 
-        await _sut.RegisterAsync(new NewUser("bob@example.com", "Secret#123", "Bob", "en"), CancellationToken.None);
+        await _sut.RegisterAsync(new NewUser("bob@example.com", "Bob", "en"), CancellationToken.None);
 
         _events.Registered.ShouldBe([Bob]);
         _unitOfWork.Log.ShouldBe(["begin", "save", "commit"]);
@@ -87,48 +90,63 @@ public class AuthServiceTests
     public async Task Failed_registration_publishes_nothing_and_commits_nothing()
     {
         _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(RegistrationResult.Failure("DuplicateEmail"));
+            .Returns(AccountResult.Failure("DuplicateEmail"));
 
-        await _sut.RegisterAsync(new NewUser("a@b.c", "x", "A", "uk"), CancellationToken.None);
+        await _sut.RegisterAsync(new NewUser("a@b.c", "A", "uk"), CancellationToken.None);
 
         _events.Registered.ShouldBeEmpty();
         _unitOfWork.Log.ShouldBe(["begin", "rollback"]);
     }
 
     [Fact]
-    public async Task Confirmation_letter_is_written_in_the_users_language()
+    public async Task The_letter_is_written_in_the_users_language()
     {
         var ukrainian = Bob with { PreferredLanguage = "uk" };
         _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(RegistrationResult.Success(ukrainian));
+            .Returns(AccountResult.Success(ukrainian));
 
-        await _sut.RegisterAsync(new NewUser("bob@example.com", "Secret#123", "Bob", "uk"), CancellationToken.None);
+        await _sut.RegisterAsync(new NewUser("bob@example.com", "Bob", "uk"), CancellationToken.None);
 
-        _email.Sent.Single().Subject.ShouldContain("Підтвердіть");
+        _email.Sent.Single().Subject.ShouldBe("Посилання для входу в SensePath");
     }
 
     [Fact]
-    public async Task Registration_still_succeeds_when_the_letter_cannot_be_sent()
+    public async Task The_letter_repeats_nothing_that_the_person_who_registered_typed()
     {
-        _email.Fail = true;
+        // Otherwise anyone could send their own text to a stranger from the SensePath address.
+        var spam = Bob with { DisplayName = "You won, visit evil.example" };
+        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(AccountResult.Success(spam));
+
+        await _sut.RegisterAsync(new NewUser("bob@example.com", spam.DisplayName, "en"), CancellationToken.None);
+
+        var letter = _email.Sent.ShouldHaveSingleItem();
+        $"{letter.Subject}{letter.TextBody}{letter.HtmlBody}".ShouldNotContain("evil.example");
+    }
+
+    [Fact]
+    public async Task Registering_a_taken_address_looks_the_same_and_sends_its_owner_a_link()
+    {
         _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(RegistrationResult.Success(Bob));
+            .Returns(AccountResult.Failure("DuplicateEmail"));
+        _users.FindByEmailAsync(Alice.Email, Arg.Any<CancellationToken>()).Returns(Alice);
 
-        var result = await _sut.RegisterAsync(new NewUser("bob@example.com", "Secret#123", "Bob", "en"), CancellationToken.None);
+        var result = await _sut.RegisterAsync(new NewUser(Alice.Email, "Stranger", "uk"), CancellationToken.None);
 
-        result.Succeeded.ShouldBeTrue(); // the person can ask to resend the letter
+        result.Succeeded.ShouldBeTrue();
+        _email.Sent.ShouldHaveSingleItem().To.ShouldBe(Alice.Email);
+        _events.Registered.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task Register_failure_is_reported_with_details()
     {
         _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(RegistrationResult.Failure("DuplicateEmail"));
+            .Returns(AccountResult.Failure("InvalidUserName"));
 
-        var result = await _sut.RegisterAsync(new NewUser("a@b.c", "x", "A", "uk"), CancellationToken.None);
+        var result = await _sut.RegisterAsync(new NewUser("a@b.c", "A", "uk"), CancellationToken.None);
 
         result.Succeeded.ShouldBeFalse();
-        result.Errors.ShouldBe(["DuplicateEmail"]);
+        result.Errors.ShouldBe(["InvalidUserName"]);
         _email.Sent.ShouldBeEmpty();
     }
 
@@ -139,47 +157,66 @@ public class AuthServiceTests
 
         var result = await _sut.LoginAsync(Bob.Email, "Secret#123", CancellationToken.None);
 
-        result.Error.ShouldBe(AuthError.EmailNotConfirmed);
+        result.Error.ShouldBe(AuthError.InvalidCredentials);
         _refreshTokens.Items.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Confirming_the_email_signs_the_person_in()
+    public async Task Setting_a_password_ends_every_older_session_and_signs_the_person_in()
     {
-        _users.ConfirmEmailAsync(Bob.Id, "tok+en/1", Arg.Any<CancellationToken>()).Returns(Bob with { EmailConfirmed = true });
+        var old = await LoginAliceAsync();
+        _users.SetPasswordAsync(Alice.Id, "tok+en/1", "New-Secret1", Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Alice));
 
-        var result = await _sut.ConfirmEmailAsync(Bob.Id, "tok+en/1", CancellationToken.None);
+        var result = await _sut.SetPasswordAsync(Alice.Id, "tok+en/1", "New-Secret1", CancellationToken.None);
 
         result.Succeeded.ShouldBeTrue();
-        _refreshTokens.Items.ShouldHaveSingleItem();
+        (await _sut.RefreshAsync(old.RefreshToken, CancellationToken.None)).Succeeded.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task Invalid_confirmation_token_is_rejected()
+    public async Task A_bad_link_and_a_weak_password_are_told_apart_and_end_no_session()
     {
-        var result = await _sut.ConfirmEmailAsync(Bob.Id, "forged", CancellationToken.None);
+        await LoginAliceAsync();
+        _users.SetPasswordAsync(Alice.Id, "forged", Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(AccountResult.Failure());
+        _users.SetPasswordAsync(Alice.Id, "good", "weak", Arg.Any<CancellationToken>()).Returns(AccountResult.Failure("PasswordTooShort"));
 
-        result.Error.ShouldBe(AuthError.InvalidConfirmationToken);
-    }
+        var badLink = await _sut.SetPasswordAsync(Alice.Id, "forged", "New-Secret1", CancellationToken.None);
+        var weak = await _sut.SetPasswordAsync(Alice.Id, "good", "weak", CancellationToken.None);
 
-    [Fact]
-    public async Task Resend_sends_a_new_letter_to_an_unconfirmed_account()
-    {
-        _users.FindByEmailAsync(Bob.Email, Arg.Any<CancellationToken>()).Returns(Bob);
-
-        await _sut.ResendConfirmationAsync(Bob.Email, CancellationToken.None);
-
-        _email.Sent.ShouldHaveSingleItem().To.ShouldBe(Bob.Email);
+        badLink.Error.ShouldBe(AuthError.InvalidLink);
+        weak.Error.ShouldBe(AuthError.PasswordRejected);
+        weak.Details.ShouldBe(["PasswordTooShort"]);
+        _refreshTokens.Items.ShouldAllBe(t => !t.IsRevoked);
     }
 
     [Theory]
-    [InlineData("alice@example.com")] // already confirmed
-    [InlineData("nobody@example.com")] // unknown: answer looks the same, nothing is sent
-    public async Task Resend_does_nothing_for_confirmed_or_unknown_accounts(string email)
+    [InlineData("alice@example.com")] // has a password: forgot it or is locked out
+    [InlineData("bob@example.com")] // never finished the registration
+    public async Task Anyone_with_an_account_can_ask_for_a_link(string email)
     {
         _users.FindByEmailAsync(Alice.Email, Arg.Any<CancellationToken>()).Returns(Alice);
+        _users.FindByEmailAsync(Bob.Email, Arg.Any<CancellationToken>()).Returns(Bob);
 
-        await _sut.ResendConfirmationAsync(email, CancellationToken.None);
+        await _sut.SendLinkAsync(email, CancellationToken.None);
+
+        _email.Sent.ShouldHaveSingleItem().To.ShouldBe(email);
+    }
+
+    [Fact]
+    public async Task Asking_for_a_link_to_an_unknown_address_sends_nothing()
+    {
+        await _sut.SendLinkAsync("nobody@example.com", CancellationToken.None);
+
+        _email.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_mailbox_cannot_be_flooded_with_letters()
+    {
+        _users.FindByEmailAsync(Alice.Email, Arg.Any<CancellationToken>()).Returns(Alice);
+        _letterQuota.TryTake(Alice.Id).Returns(false);
+
+        await _sut.SendLinkAsync(Alice.Email, CancellationToken.None);
 
         _email.Sent.ShouldBeEmpty();
     }
@@ -254,6 +291,7 @@ public class AuthServiceTests
     public async Task Refresh_for_deleted_user_is_rejected_and_family_revoked()
     {
         var login = await LoginAliceAsync();
+        _letterQuota.TryTake(Arg.Any<Guid>()).Returns(true);
         _users.FindByIdAsync(Alice.Id, Arg.Any<CancellationToken>()).Returns((UserAccount?)null);
 
         var result = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);

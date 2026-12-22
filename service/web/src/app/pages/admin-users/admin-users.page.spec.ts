@@ -8,7 +8,7 @@ import { translocoTesting } from '../../../testing/i18n';
 
 describe('AdminUsersPage', () => {
   const api = { users: vi.fn(), setRoles: vi.fn() };
-  const auth = { hasAnyRole: vi.fn() };
+  const auth = { hasAnyRole: vi.fn(), user: () => ({ id: 'u2' }) };
 
   async function setup(admin = true, page = USERS) {
     Object.values(api).forEach((f) => f.mockReset());
@@ -35,6 +35,12 @@ describe('AdminUsersPage', () => {
     expect(rows[0].textContent).toContain('olena@example.com');
     const adminBox = rows[1].querySelector<HTMLInputElement>('input[value=admin]')!;
     expect(adminBox.checked).toBe(true);
+  });
+
+  it('does not let an admin give up the own admin role', async () => {
+    const { el } = await setup();
+    const adminBoxes = el.querySelectorAll<HTMLInputElement>('input[value=admin]');
+    expect([...adminBoxes].map((box) => box.disabled)).toEqual([false, true]);
   });
 
   it('searches', async () => {

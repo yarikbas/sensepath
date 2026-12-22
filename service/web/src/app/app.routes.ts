@@ -20,10 +20,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/register/register.page').then((m) => m.RegisterPage),
   },
   {
-    path: 'confirm-email',
-    title: 'pages.confirmEmail',
+    path: 'set-password',
+    title: 'pages.setPassword',
     loadComponent: () =>
-      import('./pages/confirm-email/confirm-email.page').then((m) => m.ConfirmEmailPage),
+      import('./pages/set-password/set-password.page').then((m) => m.SetPasswordPage),
   },
   {
     path: 'profile',

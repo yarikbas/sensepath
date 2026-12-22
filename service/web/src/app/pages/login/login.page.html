@@ -4,13 +4,8 @@
   @if (error(); as key) {
     <p class="form-error" role="alert">{{ key | transloco }}</p>
   }
-  @if (unconfirmed()) {
-    <button mat-stroked-button type="button" class="resend" (click)="resend()">
-      {{ 'auth.resend' | transloco }}
-    </button>
-  }
-  @if (resent()) {
-    <p role="status">{{ 'auth.resent' | transloco }}</p>
+  @if (sentTo(); as email) {
+    <p role="status">{{ 'auth.linkSent' | transloco: { email } }}</p>
   }
 
   <form #formEl [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -42,6 +37,16 @@
       {{ 'auth.submitLogin' | transloco }}
     </button>
   </form>
+
+  <button
+    mat-stroked-button
+    type="button"
+    class="send-link"
+    [disabled]="busy()"
+    (click)="sendLink()"
+  >
+    {{ 'auth.sendLink' | transloco }}
+  </button>
 
   <a routerLink="/register">{{ 'auth.noAccount' | transloco }}</a>
 </section>

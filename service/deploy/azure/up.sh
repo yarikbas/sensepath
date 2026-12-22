@@ -85,7 +85,7 @@ helm upgrade --install sensepath service/deploy/helm/sensepath --namespace "$NAM
   --set ingress.host="$HOST" \
   --set labelStudio.publicUrl="$LABELS" \
   --set labelStudio.serviceAnnotations."service\.beta\.kubernetes\.io/azure-dns-label-name"="$NAME-labels" \
-  --set identity.env.Auth__ConfirmEmailUrl="https://$HOST/confirm-email" \
+  --set identity.env.Auth__SetPasswordUrl="https://$HOST/set-password" \
   --set-string identity.env.Auth__AdminEmails__0="$ADMIN_EMAIL" \
   --set catalog.env.Storage__PublicUrl="https://$HOST" \
   --set catalog.env.LabelStudio__PublicUrl="$LABELS" \

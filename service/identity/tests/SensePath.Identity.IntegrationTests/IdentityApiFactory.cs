@@ -56,23 +56,23 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Mailbox));
     }
 
-    /// <summary>Registers an account without confirming the email.</summary>
-    public async Task<HttpResponseMessage> RegisterOnlyAsync(HttpClient client, string email, string password = "Password123") =>
+    /// <summary>Registers an account; it has no password until the link in the letter is opened.</summary>
+    public async Task<HttpResponseMessage> RegisterOnlyAsync(HttpClient client, string email, string displayName = "Test User") =>
         await client.PostAsJsonAsync(
             "/auth/register",
-            new RegisterRequest(email, password, "Test User", "uk"),
+            new RegisterRequest(email, displayName, "uk"),
             TestContext.Current.CancellationToken);
 
-    /// <summary>Registers, follows the confirmation link from the letter and returns the issued tokens.</summary>
+    /// <summary>Registers, sets a password through the link in the letter and returns the issued tokens.</summary>
     public async Task<TokenResponse> RegisterAsync(HttpClient client, string? email = null, string password = "Password123")
     {
         email ??= $"user-{Guid.NewGuid():N}@example.com";
-        (await RegisterOnlyAsync(client, email, password)).EnsureSuccessStatusCode();
+        (await RegisterOnlyAsync(client, email)).EnsureSuccessStatusCode();
 
-        var (userId, token) = Mailbox.LastConfirmationLink(email);
+        var (userId, token) = Mailbox.LastLink(email);
         var confirmed = await client.PostAsJsonAsync(
-            "/auth/confirm-email",
-            new ConfirmEmailRequest(userId, token),
+            "/auth/set-password",
+            new SetPasswordRequest(userId, token, password),
             TestContext.Current.CancellationToken);
         confirmed.EnsureSuccessStatusCode();
         return (await confirmed.Content.ReadFromJsonAsync<TokenResponse>(TestContext.Current.CancellationToken))!;

@@ -27,23 +27,6 @@
         }
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
-        <mat-label>{{ 'auth.password' | transloco }}</mat-label>
-        <input
-          matInput
-          type="password"
-          formControlName="password"
-          autocomplete="new-password"
-          required
-        />
-        <mat-hint>{{ 'auth.passwordRules' | transloco }}</mat-hint>
-        @if (form.controls.password.hasError('required')) {
-          <mat-error>{{ 'auth.required' | transloco }}</mat-error>
-        } @else if (form.controls.password.hasError('pattern')) {
-          <mat-error>{{ 'auth.passwordRules' | transloco }}</mat-error>
-        }
-      </mat-form-field>
-
       <mat-checkbox formControlName="disclaimer" aria-describedby="disclaimer-error">
         {{ 'auth.disclaimer' | transloco }}
       </mat-checkbox>

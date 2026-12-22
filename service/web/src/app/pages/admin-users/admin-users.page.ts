@@ -16,9 +16,11 @@ import { isNetworkError } from '../form-utils';
 })
 export class AdminUsersPage implements OnInit {
   private readonly api = inject(AdminApi);
+  private readonly auth = inject(AuthService);
 
   protected readonly roles = ALL_ROLES;
-  protected readonly canEdit = inject(AuthService).hasAnyRole(['admin']);
+  protected readonly canEdit = this.auth.hasAnyRole(['admin']);
+  protected readonly me = this.auth.user()?.id;
   protected readonly search = signal('');
   protected readonly page = signal(1);
   protected readonly result = signal<UserPage | null>(null);

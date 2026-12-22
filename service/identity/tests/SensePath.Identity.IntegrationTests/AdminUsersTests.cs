@@ -45,6 +45,20 @@ public class AdminUsersTests(IdentityApiFactory factory)
     }
 
     [Fact]
+    public async Task Admin_cannot_give_up_the_own_admin_role_so_the_site_always_has_an_admin()
+    {
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+        var me = await admin.GetFromJsonAsync<UserResponse>("/users/me", Ct);
+
+        var change = await admin.PutAsJsonAsync($"/admin/users/{me!.Id}/roles", new SetRolesRequest(["user"]), Ct);
+        change.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await change.Content.ReadAsStringAsync(Ct)).ShouldContain("OwnAdminRole");
+
+        (await admin.PutAsJsonAsync($"/admin/users/{me.Id}/roles", new SetRolesRequest(["admin", "annotator"]), Ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task Unknown_role_is_rejected()
     {
         var target = await RegisterTargetAsync("bad-role");

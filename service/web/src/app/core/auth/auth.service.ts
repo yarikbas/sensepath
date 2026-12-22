@@ -38,23 +38,27 @@ export class AuthService {
     await this.loadProfile();
   }
 
-  /** Creates the account; the identity service then emails a confirmation link. */
+  /** Creates the account; the identity service then emails a link that sets the password. */
   async register(request: RegisterRequest): Promise<void> {
     await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/register`, request));
   }
 
-  /** Called from the link in the confirmation letter; a confirmed account is signed in at once. */
-  async confirmEmail(userId: string, token: string): Promise<void> {
+  /** Called from the link in a letter (new account or forgotten password); signs the person in. */
+  async setPassword(userId: string, token: string, password: string): Promise<void> {
     const tokens = await firstValueFrom(
-      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/confirm-email`, { userId, token }),
+      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/set-password`, {
+        userId,
+        token,
+        password,
+      }),
     );
     this.accept(tokens);
     await this.loadProfile();
   }
 
   /** The server answers the same way whether or not the address exists (no account enumeration). */
-  async resendConfirmation(email: string): Promise<void> {
-    await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/resend-confirmation`, { email }));
+  async sendLink(email: string): Promise<void> {
+    await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/send-link`, { email }));
   }
 
   /**

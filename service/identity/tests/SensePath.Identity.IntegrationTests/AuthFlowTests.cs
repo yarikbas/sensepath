@@ -24,21 +24,34 @@ public class AuthFlowTests(IdentityApiFactory factory)
     }
 
     [Fact]
-    public async Task Duplicate_email_is_rejected()
+    public async Task Registering_a_taken_address_gets_the_same_answer_and_changes_nothing()
     {
         var client = factory.CreateClient();
-        await factory.RegisterAsync(client, "dup@example.com");
+        var owner = await factory.RegisterAsync(client, "dup@example.com");
 
-        var response = await client.PostAsJsonAsync("/auth/register", new RegisterRequest("dup@example.com", "Password123", "Dup", "uk"), Ct);
+        var response = await factory.RegisterOnlyAsync(client, "dup@example.com", "Stranger");
 
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldBeEmpty();
+        factory.Mailbox.LettersTo("dup@example.com").Count.ShouldBe(2);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", owner.AccessToken);
+        (await client.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.DisplayName.ShouldBe("Test User");
+    }
+
+    [Fact]
+    public async Task An_address_with_an_apostrophe_can_register()
+    {
+        var response = await factory.RegisterOnlyAsync(factory.CreateClient(), "o'neil@example.com");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        factory.Mailbox.LettersTo("o'neil@example.com").ShouldHaveSingleItem();
     }
 
     [Fact]
     public async Task Invalid_registration_input_returns_validation_problem()
     {
         var response = await factory.CreateClient()
-            .PostAsJsonAsync("/auth/register", new RegisterRequest("not-an-email", "Password123", "", "xx"), Ct);
+            .PostAsJsonAsync("/auth/register", new RegisterRequest("not-an-email", "", "xx"), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync(Ct);

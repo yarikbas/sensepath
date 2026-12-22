@@ -10,6 +10,9 @@ export function billingErrorKey(error: unknown): string {
     return 'common.networkError';
   }
   if (error instanceof HttpErrorResponse) {
+    if (error.status === 429) {
+      return 'billingErrors.TooManyAttempts';
+    }
     const code = (error.error as { code?: unknown } | null)?.code;
     if (typeof code === 'string' && KNOWN.has(code)) {
       return `billingErrors.${code}`;

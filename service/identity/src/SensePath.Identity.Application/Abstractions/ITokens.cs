@@ -28,6 +28,9 @@ public interface IRefreshTokenRepository
     /// <summary>Ends every session token that descends from the same login. Takes effect at once.</summary>
     Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken);
 
+    /// <summary>Ends every session of the person. Takes effect at once.</summary>
+    Task RevokeAllAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 
     /// <summary>Saves a rotation; false when another request has used or revoked the same token first.</summary>

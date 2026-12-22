@@ -130,6 +130,24 @@ public sealed class BillingApiTests(BillingApiFactory factory)
     }
 
     [Fact]
+    public async Task Checkouts_are_limited_per_person_so_nobody_can_test_a_list_of_addresses()
+    {
+        await using var strict = factory.WithWebHostBuilder(b => b.UseSetting("Checkout:AttemptsPerHour", "2"));
+        async Task<HttpStatusCode> GuessAsync(HttpClient as_, string email)
+        {
+            using var client = strict.CreateClient();
+            client.DefaultRequestHeaders.Authorization = as_.DefaultRequestHeaders.Authorization;
+            return (await client.PostAsJsonAsync("/subscription", new SubscribeRequest(1, false, email), Ct)).StatusCode;
+        }
+
+        var curious = factory.CreateClientFor();
+        (await GuessAsync(curious, "a@example.com")).ShouldBe(HttpStatusCode.BadRequest);
+        (await GuessAsync(curious, "b@example.com")).ShouldBe(HttpStatusCode.BadRequest);
+        (await GuessAsync(curious, "c@example.com")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await GuessAsync(factory.CreateClientFor(), "a@example.com")).ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Other_services_ask_for_the_entitlement_over_grpc()
     {
         var userId = Guid.NewGuid();

@@ -49,7 +49,7 @@ Delete everything: `az group delete -n sensepath`.
 
 ## Inside the cluster
 
-- Letters (registration confirmations) stay in Mailpit: `kubectl -n sensepath port-forward svc/mailpit 8025`.
+- Letters (links that set a password) stay in Mailpit: `kubectl -n sensepath port-forward svc/mailpit 8025`.
   For real email, set `identity.env.Email__SmtpHost`, `Email__SmtpPort`, `Email__Username`,
   `Email__Password` and `Email__Security`.
 - Grafana: `kubectl -n sensepath port-forward svc/lgtm 3000`.

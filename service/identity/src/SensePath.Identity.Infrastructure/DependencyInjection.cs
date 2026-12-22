@@ -30,6 +30,7 @@ public static class DependencyInjection
             .AddIdentityCore<ApplicationUser>(options =>
             {
                 options.User.RequireUniqueEmail = true;
+                options.User.AllowedUserNameCharacters += "!#$%&'*/=?^`{|}~"; // the user name is the email: o'neil@…
                 options.Password.RequiredLength = 8;
                 options.Password.RequireNonAlphanumeric = false;
                 options.Lockout.MaxFailedAccessAttempts = 5;
@@ -39,7 +40,7 @@ public static class DependencyInjection
             .AddEntityFrameworkStores<IdentityDb>()
             .AddDefaultTokenProviders();
 
-        // Confirmation links stay valid for 2 days; the token also dies once the email is confirmed.
+        // Links in letters stay valid for 2 days; they also die once a password is set.
         services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromDays(2));
         services.AddDataProtection()
             .SetApplicationName("sensepath-identity")
@@ -51,7 +52,11 @@ public static class DependencyInjection
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IUserAccounts, UserAccounts>();
         services.AddScoped<IUserDirectory, UserDirectory>();
-        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<SmtpEmailSender>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<EmailQueue>(sp, sp.GetRequiredService<SmtpEmailSender>()));
+        services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddHostedService(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddSingleton<ILetterQuota, LetterQuota>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IIdentityEvents, IdentityEvents>();
         services.AddEventOutbox<IdentityDb>(configuration);
