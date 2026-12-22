@@ -17,9 +17,9 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 | Role | Can do |
 |---|---|
 | `user` | Own account, own datasets, personal objects, trainings, configs, devices, packages; voice control on configuration pages. |
-| `helper` | Same as `user`, on behalf of a linked user (relative/assistant). |
-| `annotator` | Invited only. Labels images in assigned tasks. |
-| `admin` | Everything: users/roles, label review, trainings, model publishing, devices, tickets, statistics. |
+| `helper` | Planned, does nothing yet and is not offered: same as `user`, on behalf of a linked user (relative/assistant). |
+| `annotator` | Planned, does nothing yet and is not offered: invited only, labels images in assigned tasks. |
+| `admin` | Everything: users/roles, blocking an account, label review, trainings, model publishing, devices, tickets, statistics. |
 | `support` | Tickets, read-only view of users/devices/trainings. |
 
 ## 3. Services
@@ -36,7 +36,7 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 | `packager` | Python | — | Builds the device package (detector as OAK `.blob` **and** ONNX, personal-item reference photos, labels, config, the names the device speaks, manifest) and signs it (Ed25519). Consumes `devices.package-requested`, writes `device-packages/packages/<id>.zip`, answers on `packager.package-events`. The signature covers `manifest.json`, which holds a SHA-256 of every other file. The same request always gives the same bytes. |
 | `support` | C# | tickets, messages | Support tickets between users and support/admin. A ticket is open (waiting for support), answered (waiting for the user) or closed; the owner's reply reopens it. Staff (role `support` or `admin`) see the queue and counts by status. Consumes `identity.user-events` to forget a deleted user. |
 | `billing` | C# | plans, subscriptions, trials, payments, contribution credits | One-time device purchase, monthly subscription (create/change/download configurations), free trial, sponsored subscriptions (a foundation pays for other users), contributor discounts (1 cent per uploaded labelled photo, 1 cent per verified annotation, transferable to someone else's subscription), payments through `IPaymentProvider` (LiqPay/WayForPay sandbox first). Other services ask `billing` for entitlements via gRPC (`EntitlementsService/Check`, port 8081). Prices in US cents; trial 30 days by default. |
-| `web` | TypeScript, Angular 22 + Angular Material | — | Responsive site + installable PWA for phones (TalkBack/VoiceOver). Ukrainian UI via i18n (more languages later). **For blind users the whole site is fully voice-controlled** (navigation, forms, actions, spoken feedback) through `ISpeechInput`/`ISpeechOutput` (Web Speech API adapters first). |
+| `web` | TypeScript, Angular 22 + Angular Material | — | Responsive site + installable PWA for phones (TalkBack/VoiceOver). Ukrainian UI via i18n (more languages later). Voice control through the ports `SpeechInput`/`SpeechOutput` (Web Speech API adapters first): moving between pages, reading them aloud and every device setting work by voice. **The goal is the whole site**: filling in forms by voice is not built yet, and the site says so. |
 
 Contributions: uploads and verified annotations emit Kafka events that `billing` turns into contribution credits. Only photos that look like no approved photo count, and nobody earns by approving their own dataset.
 Money: every change first locks the accounts it touches (`IBillingStore.LockAccountsAsync`), so simultaneous checkouts and provider notices wait for each other. A checkout nobody paid for a day is closed and its discount comes back the next time the payer opens billing; a later success still counts. A success with another amount or currency does not. A refund is recorded and shown to an admin; it does not end the subscription by itself.
