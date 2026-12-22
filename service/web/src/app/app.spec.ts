@@ -14,7 +14,13 @@ describe('App shell', () => {
     hasAnyRole: (roles: string[]) => roles.some((r) => auth.roles().includes(r)),
     logout: vi.fn(async () => undefined),
   };
-  const voice = { active: signal(false), toggle: vi.fn() };
+  const voice = {
+    active: signal(false),
+    notice: signal(false),
+    reading: signal(false),
+    toggle: vi.fn(),
+    silence: vi.fn(),
+  };
 
   async function render() {
     await TestBed.configureTestingModule({
@@ -33,7 +39,10 @@ describe('App shell', () => {
   beforeEach(() => {
     auth.isAuthenticated.set(false);
     auth.roles.set([]);
+    voice.notice.set(false);
+    voice.reading.set(false);
     voice.toggle.mockClear();
+    voice.silence.mockClear();
   });
 
   it('starts with a skip link to the main content', async () => {
@@ -82,5 +91,48 @@ describe('App shell', () => {
     button.click();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', altKey: true }));
     expect(voice.toggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows who recognises speech and lets the person agree or not', async () => {
+    voice.notice.set(true);
+    const { el } = await render();
+    const notice = el.querySelector('.voice-notice')!;
+    expect(notice.textContent).toContain('Google');
+    notice.querySelector<HTMLButtonElement>('button.agree')!.click();
+    expect(voice.toggle).toHaveBeenCalledTimes(1);
+    notice.querySelector<HTMLButtonElement>('button.refuse')!.click();
+    expect(voice.silence).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the keyboard focus when the panel with the pressed button disappears', async () => {
+    voice.notice.set(true);
+    const { el } = await render();
+    document.body.appendChild(el);
+    const refuse = el.querySelector<HTMLButtonElement>('button.refuse')!;
+    refuse.focus();
+    refuse.click();
+    expect(document.activeElement).toBe(el.querySelector('button.voice-toggle'));
+
+    const brand = el.querySelector<HTMLElement>('a.brand')!;
+    brand.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.activeElement).toBe(brand);
+  });
+
+  it('does not offer to stop reading next to the notice, which has its own buttons', async () => {
+    voice.notice.set(true);
+    voice.reading.set(true);
+    const { el } = await render();
+    expect(el.querySelector('button.stop-reading')).toBeNull();
+  });
+
+  it('stops reading with a button and with Escape', async () => {
+    const { fixture, el } = await render();
+    expect(el.querySelector('button.stop-reading')).toBeNull();
+    voice.reading.set(true);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.stop-reading')!.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(voice.silence).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,13 +4,15 @@ import { Observable } from 'rxjs';
 /** Port: turns the microphone into a stream of final transcripts. Unsubscribing stops listening. */
 export interface SpeechInput {
   readonly supported: boolean;
+  /** Fails when there is no access to the microphone or when recognition keeps failing. */
   listen(lang: string): Observable<string>;
 }
 
 /** Port: reads text aloud. */
 export interface SpeechOutput {
   readonly supported: boolean;
-  speak(text: string, lang: string): void;
+  /** Replaces what is being read now. Resolves when the text has been read, cancelled or could not be read. */
+  speak(text: string, lang: string): Promise<void>;
   cancel(): void;
   /** True while something is being read, so the microphone can ignore our own voice. */
   isSpeaking(): boolean;
