@@ -25,9 +25,10 @@ or download packages. Without a subscription the device keeps working with its l
 
 ## Payment providers (`IPaymentProvider`)
 
-- `Fake` (default, local cluster and tests): the checkout form points at the web app's test page,
-  which posts `order_id` and `status=success|failure` back to the callback. No signature, so never
-  use it in production.
+- `Fake` (default): no money moves. The checkout form points at the web app's test page, which posts
+  `order_id` and `status=success|failure` back to the callback. There is no signature, so the callback
+  accepts it only from the signed-in payer. Everyone can still choose "paid" for themselves: switch to
+  LiqPay before selling anything.
 - `LiqPay`: API v3 checkout. Set `Payments__Provider=LiqPay`, `Payments__LiqPayPublicKey`,
   `Payments__LiqPayPrivateKey` and a public `Payments__CallbackUrl`. Sandbox mode is on unless
   `Payments__LiqPaySandbox=false`.

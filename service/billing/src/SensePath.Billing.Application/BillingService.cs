@@ -64,8 +64,11 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         return await StartAsync(Payment.Device(payer.UserId, prices, clock.GetUtcNow()), "SensePath device", payer, ct);
     }
 
-    /// <summary>The provider's callback. Unknown, forged or repeated notices change nothing.</summary>
-    public async Task<bool> NoticeAsync(IReadOnlyDictionary<string, string> form, CancellationToken ct)
+    /// <summary>
+    /// The provider's callback. Unknown, forged or repeated notices change nothing. A provider proves itself with a
+    /// signature and has no <paramref name="sender"/>; without a provider only the payer may report the result.
+    /// </summary>
+    public async Task<bool> NoticeAsync(Caller? sender, IReadOnlyDictionary<string, string> form, CancellationToken ct)
     {
         var notice = provider.Read(form);
         if (notice is null || notice.Result == PaymentResult.Processing)
@@ -74,6 +77,11 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         }
 
         if (await store.FindPartiesAsync(notice.PaymentId, ct) is not { } parties)
+        {
+            return false;
+        }
+
+        if (provider.PayerReports && sender?.UserId != parties.PayerId)
         {
             return false;
         }

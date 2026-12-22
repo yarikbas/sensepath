@@ -24,6 +24,8 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
 
     public string Name => "LiqPay";
 
+    public bool PayerReports => false;
+
     private PaymentOptions Options => options.Value;
 
     public CheckoutForm Checkout(Payment payment, string description)

@@ -51,7 +51,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
     }
 
-    private async Task<HttpResponseMessage> CallbackAsync(Guid paymentId, string status, string? amount = null, string? currency = null)
+    private static async Task<HttpResponseMessage> CallbackAsync(HttpClient sender, Guid paymentId, string status, string? amount = null, string? currency = null)
     {
         var form = new Dictionary<string, string> { ["order_id"] = paymentId.ToString(), ["status"] = status };
         if (amount is not null)
@@ -60,7 +60,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
             form["currency"] = currency ?? "USD";
         }
 
-        return await factory.CreateClient().PostAsync("/payments/callback", new FormUrlEncodedContent(form), Ct);
+        return await sender.PostAsync("/payments/callback", new FormUrlEncodedContent(form), Ct);
     }
 
     private static Task<HttpResponseMessage> SubscribeAsync(HttpClient client, bool useCredits, string? beneficiary = null) =>
@@ -105,13 +105,30 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         checkout.Payment.AmountCents.ShouldBe(1000);
         checkout.Checkout.ShouldNotBeNull().Fields["order_id"].ShouldBe(checkout.Payment.Id.ToString());
 
-        (await CallbackAsync(checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await CallbackAsync(checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK); // resent: applied once
+        (await CallbackAsync(me, checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await CallbackAsync(me, checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK); // resent: applied once
 
         var account = await ReadAsync<AccountResponse>(await me.GetAsync("/account", Ct));
         account.PaidUntil.ShouldNotBeNull().ShouldBe(account.TrialEndsAt.AddMonths(2), TimeSpan.FromSeconds(1));
         var payments = await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct));
         payments.ShouldHaveSingleItem().Status.ShouldBe("succeeded");
+    }
+
+    [Fact]
+    public async Task Only_the_payer_can_report_the_result_of_a_test_payment()
+    {
+        var friendId = Guid.NewGuid();
+        await RegisteredAsync(friendId, $"friend-{friendId:N}@example.com");
+        var friend = factory.CreateClientFor(friendId);
+        var me = factory.CreateClientFor();
+        var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, false, $"friend-{friendId:N}@example.com"));
+
+        (await CallbackAsync(factory.CreateClient(), checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await CallbackAsync(friend, checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.BadRequest, "the friend sees the payment, but did not pay");
+        (await AccountAsync(friend)).PaidUntil.ShouldBeNull();
+
+        (await CallbackAsync(me, checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AccountAsync(friend)).PaidUntil.ShouldNotBeNull();
     }
 
     [Fact]
@@ -121,9 +138,9 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         var checkout = await ReadAsync<CheckoutResponse>(await me.PostAsync("/device", null, Ct));
         checkout.Payment.AmountCents.ShouldBe(15_000);
 
-        (await CallbackAsync(checkout.Payment.Id, "failure")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await CallbackAsync(Guid.NewGuid(), "success")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        var garbage = await factory.CreateClient().PostAsync("/payments/callback", new FormUrlEncodedContent(new Dictionary<string, string> { ["x"] = "y" }), Ct);
+        (await CallbackAsync(me, checkout.Payment.Id, "failure")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await CallbackAsync(me, Guid.NewGuid(), "success")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var garbage = await me.PostAsync("/payments/callback", new FormUrlEncodedContent(new Dictionary<string, string> { ["x"] = "y" }), Ct);
         garbage.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         var account = await ReadAsync<AccountResponse>(await me.GetAsync("/account", Ct));
@@ -155,14 +172,15 @@ public sealed class BillingApiTests(BillingApiFactory factory)
     {
         var userId = Guid.NewGuid();
         await RegisteredAsync(userId, $"many-{userId:N}@example.com");
-        var ids = new List<Guid>();
+        var orders = new List<(HttpClient Payer, Guid Id)>();
         for (var i = 0; i < 4; i++)
         {
-            ids.Add((await ReadAsync<CheckoutResponse>(await SubscribeAsync(factory.CreateClientFor(), false, $"many-{userId:N}@example.com"))).Payment.Id);
+            var payer = factory.CreateClientFor();
+            orders.Add((payer, (await ReadAsync<CheckoutResponse>(await SubscribeAsync(payer, false, $"many-{userId:N}@example.com"))).Payment.Id));
         }
 
         // Each notice twice, as providers do.
-        var answers = await Task.WhenAll(ids.Concat(ids).Select(id => CallbackAsync(id, "success")));
+        var answers = await Task.WhenAll(orders.Concat(orders).Select(o => CallbackAsync(o.Payer, o.Id, "success")));
 
         answers.ShouldAllBe(a => a.StatusCode == HttpStatusCode.OK);
         var account = await AccountAsync(factory.CreateClientFor(userId));
@@ -203,9 +221,9 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         var me = await ContributorAsync(300);
         var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, useCredits: true));
 
-        (await CallbackAsync(checkout.Payment.Id, "failure")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await CallbackAsync(me, checkout.Payment.Id, "failure")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await AccountAsync(me)).CreditCents.ShouldBe(300);
-        (await CallbackAsync(checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await CallbackAsync(me, checkout.Payment.Id, "success")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var account = await AccountAsync(me);
         account.PaidUntil.ShouldNotBeNull();
@@ -221,10 +239,10 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         var me = factory.CreateClientFor();
         var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, useCredits: false));
 
-        await CallbackAsync(checkout.Payment.Id, "success", amount, currency);
+        await CallbackAsync(me, checkout.Payment.Id, "success", amount, currency);
         (await AccountAsync(me)).PaidUntil.ShouldBeNull();
 
-        await CallbackAsync(checkout.Payment.Id, "success", "5.00", "USD");
+        await CallbackAsync(me, checkout.Payment.Id, "success", "5.00", "USD");
         (await AccountAsync(me)).PaidUntil.ShouldNotBeNull();
     }
 
@@ -236,9 +254,9 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         var before = await RefundedAsync();
         var me = factory.CreateClientFor();
         var checkout = await ReadAsync<CheckoutResponse>(await me.PostAsync("/device", null, Ct));
-        await CallbackAsync(checkout.Payment.Id, "success");
+        await CallbackAsync(me, checkout.Payment.Id, "success");
 
-        (await CallbackAsync(checkout.Payment.Id, "reversed")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await CallbackAsync(me, checkout.Payment.Id, "reversed")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct))).Single().Status.ShouldBe("refunded");
         (await RefundedAsync()).ShouldBe(before + 15_000);
@@ -263,7 +281,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var checkout = await ReadAsync<CheckoutResponse>(
             await sponsor.PostAsJsonAsync("/subscription", new SubscribeRequest(1, false, $"USER-{beneficiaryId:N}@example.com"), Ct));
-        await CallbackAsync(checkout.Payment.Id, "success");
+        await CallbackAsync(sponsor, checkout.Payment.Id, "success");
 
         var beneficiary = await ReadAsync<AccountResponse>(await factory.CreateClientFor(beneficiaryId).GetAsync("/account", Ct));
         beneficiary.PaidUntil.ShouldNotBeNull();
