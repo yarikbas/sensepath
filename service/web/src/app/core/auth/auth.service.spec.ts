@@ -77,12 +77,28 @@ describe('AuthService', () => {
       email: 'a@example.com',
       displayName: 'А',
       preferredLanguage: 'uk',
+      roles: ['user'],
     });
     const req = http.expectOne('/api/identity/auth/register');
     expect(req.request.body.preferredLanguage).toBe('uk');
     req.flush(null, { status: 202, statusText: 'Accepted' });
     await done;
     expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('takes new tokens and the new profile after the person chose other roles', async () => {
+    storage.setRefreshToken('refresh-1');
+    const done = auth.chooseRoles(['user', 'helper']);
+    const req = http.expectOne('/api/identity/users/me/roles');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ roles: ['user', 'helper'] });
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((r) => setTimeout(r, 0));
+    http.expectOne('/api/identity/auth/refresh').flush(tokens(2));
+    await flushProfile();
+    await done;
+    expect(storage.getRefreshToken()).toBe('refresh-2');
+    expect(auth.user()?.displayName).toBe('Олена');
   });
 
   it('sets the password from the letter and signs in with the returned tokens', async () => {

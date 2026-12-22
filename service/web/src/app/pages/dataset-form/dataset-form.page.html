@@ -1,7 +1,9 @@
-<h1>{{ (id() ? 'datasetForm.titleEdit' : 'datasetForm.titleNew') | transloco }}</h1>
+<h1>{{ words + (id() ? '.titleEdit' : '.titleNew') | transloco }}</h1>
 
 <form #formEl [formGroup]="form" (ngSubmit)="submit()" novalidate>
-  @if (!id()) {
+  @if (itemsOnly) {
+    <p class="kind-hint">{{ 'datasetForm.kindPersonalHint' | transloco }}</p>
+  } @else if (!id() && canChooseKind) {
     <fieldset class="kind">
       <legend>{{ 'datasetForm.kind' | transloco }}</legend>
       <label>
@@ -48,7 +50,7 @@
         <legend>
           {{ ($index === 0 ? 'datasetForm.library' : 'datasetForm.own') | transloco }}
         </legend>
-        @if ($index === 0) {
+        @if ($index === 0 && !itemsOnly) {
           <p class="library-hint">
             {{ 'datasetForm.libraryHint' | transloco }}
             <a routerLink="/datasets/starter">{{ 'datasetForm.libraryLink' | transloco }}</a>

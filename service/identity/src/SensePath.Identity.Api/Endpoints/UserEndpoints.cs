@@ -29,6 +29,19 @@ internal static class UserEndpoints
             .RequireAuthorization()
             .WithTags("Users");
 
+        // The new roles are in the next access token, so the web app refreshes its tokens right after.
+        app.MapPut("/users/me/roles", async (SetRolesRequest request, ClaimsPrincipal principal, IUserDirectory directory, CancellationToken ct) =>
+            {
+                if (!Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id))
+                {
+                    return Results.Unauthorized();
+                }
+
+                return ToResult(await directory.ChooseRolesAsync(id, request.Roles, ct));
+            })
+            .RequireAuthorization()
+            .WithTags("Users");
+
         // POST, because the password travels in the body.
         app.MapPost("/users/me/delete", async (DeleteAccountRequest request, ClaimsPrincipal principal, AuthService auth, CancellationToken ct) =>
             {
@@ -71,12 +84,7 @@ internal static class UserEndpoints
                     return Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = ["OwnAdminRole"] });
                 }
 
-                return await directory.SetRolesAsync(id, request.Roles, ct) switch
-                {
-                    SetRolesOutcome.Updated => Results.NoContent(),
-                    SetRolesOutcome.UserNotFound => Results.NotFound(),
-                    _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = ["UnknownRole"] }),
-                };
+                return ToResult(await directory.SetRolesAsync(id, request.Roles, ct));
             })
             .RequireAuthorization(Policies.Admin);
 
@@ -115,6 +123,14 @@ internal static class UserEndpoints
         AuthError.None => Results.NoContent(),
         AuthError.OwnAccount => Results.ValidationProblem(new Dictionary<string, string[]> { ["user"] = [nameof(AuthError.OwnAccount)] }),
         _ => Results.NotFound(),
+    };
+
+    private static IResult ToResult(SetRolesOutcome outcome) => outcome switch
+    {
+        SetRolesOutcome.Updated => Results.NoContent(),
+        SetRolesOutcome.UserNotFound => Results.NotFound(),
+        SetRolesOutcome.Conflict => Results.Conflict(),
+        _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = [outcome.ToString()] }),
     };
 
     private static UserResponse ToResponse(UserAccount a) => new(a.Id, a.Email, a.DisplayName, a.PreferredLanguage, a.Roles, a.Blocked);

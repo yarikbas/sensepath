@@ -2,8 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { DatasetFormPage } from './dataset-form.page';
+import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { Dataset, ObjectClass } from '../../core/catalog/catalog.models';
+import { fakeAuth } from '../../../testing/auth';
+import { Role } from '../../core/auth/auth.models';
 import { translocoTesting } from '../../../testing/i18n';
 
 const classes: ObjectClass[] = [
@@ -31,13 +34,17 @@ describe('DatasetFormPage', () => {
     createClass: vi.fn(),
   };
 
-  async function setup(id?: string) {
+  async function setup(id?: string, roles: Role[] = ['user', 'helper']) {
     Object.values(api).forEach((f) => f.mockReset());
     api.listClasses.mockResolvedValue(classes);
     api.getDataset.mockResolvedValue(kitchen);
     await TestBed.configureTestingModule({
       imports: [DatasetFormPage, translocoTesting()],
-      providers: [provideRouter([]), { provide: CatalogApi, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: CatalogApi, useValue: api },
+        { provide: AuthService, useValue: fakeAuth(...roles) },
+      ],
     }).compileComponents();
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -98,6 +105,25 @@ describe('DatasetFormPage', () => {
       kind: 'training',
     });
     expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd9']);
+  });
+
+  it('makes a personal item for a person who only uses a device, without asking', async () => {
+    const { fixture, el } = await setup(undefined, ['user']);
+    expect(el.querySelector('h1')?.textContent).toContain('Нова річ');
+    expect(el.querySelector('fieldset.kind')).toBeNull();
+    expect(el.querySelector('a[href="/datasets/starter"]')).toBeNull();
+    api.createDataset.mockResolvedValue(kitchen);
+    fill(el, 'name', 'Моя чашка');
+    checkbox(el, 'Чашка').click();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(api.createDataset.mock.lastCall![0].kind).toBe('personal');
+  });
+
+  it('offers a helper no personal items', async () => {
+    const { el } = await setup(undefined, ['helper']);
+    expect(el.querySelector('h1')?.textContent).toContain('Новий датасет');
+    expect(el.querySelector('fieldset.kind')).toBeNull();
   });
 
   it('edits an existing dataset', async () => {

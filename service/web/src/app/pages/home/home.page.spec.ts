@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { HomePage } from './home.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { News } from '../../core/news/news.service';
@@ -8,11 +9,19 @@ import { SUMMARY } from '../../../testing/support';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('HomePage', () => {
-  async function setup(answers: unknown[], returned: unknown[]) {
+  async function setup(
+    answers: unknown[],
+    returned: unknown[],
+    query: Record<string, string> = {},
+  ) {
     await TestBed.configureTestingModule({
       imports: [HomePage, translocoTesting()],
       providers: [
         provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: of(convertToParamMap(query)) },
+        },
         { provide: AuthService, useValue: { user: signal({ displayName: 'Олена' }) } },
         { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
       ],
@@ -34,5 +43,11 @@ describe('HomePage', () => {
     const el = await setup([], []);
     expect(el.textContent).toContain('Вітаємо, Олена');
     expect(el.querySelector('.news')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('explains why another page did not open', async () => {
+    const el = await setup([], [], { closed: 'true' });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('у профілі');
   });
 });

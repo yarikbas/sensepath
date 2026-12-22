@@ -8,6 +8,8 @@ import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/materi
 import { MatSortModule, Sort, SortDirection } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { keepsOnlyItems } from '../../core/auth/access';
+import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import {
   DATASET_STATUSES,
@@ -30,7 +32,7 @@ const SORTS: readonly DatasetSort[] = [
 ];
 
 /**
- * "My datasets": a table with search, status filter, sorting and paging.
+ * "My datasets" ("My things" for people who only use a device): a table with search, status filter, sorting and paging.
  * The filters live in the address bar, so a reload, a bookmark or the Back button keep them.
  */
 @Component({
@@ -56,8 +58,14 @@ export class DatasetsPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly statuses = DATASET_STATUSES;
-  protected readonly columns = ['name', 'status', 'classCount', 'updatedAt'];
+  protected readonly itemsOnly = keepsOnlyItems(inject(AuthService));
+  protected readonly words = this.itemsOnly ? 'items' : 'datasets';
+  protected readonly statuses: readonly DatasetStatus[] = this.itemsOnly
+    ? ['Draft', 'Ready']
+    : DATASET_STATUSES;
+  protected readonly columns = this.itemsOnly
+    ? ['name', 'status', 'updatedAt']
+    : ['name', 'status', 'classCount', 'updatedAt'];
   protected readonly pageSizes = [10, 20, 50];
 
   protected readonly query = signal<

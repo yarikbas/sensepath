@@ -6,13 +6,14 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/auth/register` | — | `{email, displayName, preferredLanguage?}`: create an account without a password (role `user`) and email a link → `202`; an address that is already taken gets the same answer and its owner a letter |
+| POST | `/auth/register` | — | `{email, displayName, preferredLanguage?, roles?}`: create an account without a password (`roles`: `user` and/or `helper`, `user` by default) and email a link → `202`; an address that is already taken gets the same answer and its owner a letter |
 | POST | `/auth/set-password` | — | `{userId, token, password}` from the link → tokens (the person is signed in, older sessions end); broken rules → `400 errors.password`; invalid/used/expired link → `400 errors.link` |
 | POST | `/auth/send-link` | — | `{email}` → `202` always; a letter only if the account exists (new account, forgotten password, lockout), at most 3 an hour |
 | POST | `/auth/login` | — | Email + password → tokens (lockout for 15 minutes after 5 failures); the right password of a blocked account → `403`; anything else → `401` |
 | POST | `/auth/refresh` | — | Rotate refresh token; reuse of an old token revokes the whole session |
 | POST | `/auth/logout` | — | Revoke the session of a refresh token |
 | GET | `/users/me` | bearer | Current user profile and roles |
+| PUT | `/users/me/roles` | bearer | `{roles}`: choose `user` and/or `helper` → `204`; staff roles stay as they are; another role → `400 UnknownRole`, no role at all → `400 NoRole`. New tokens carry the change |
 | POST | `/users/me/delete` | bearer | `{password}`: delete the account for good → `204`; wrong password → `400 errors.password` (counts towards the lockout); an admin → `400 errors.roles`: hand the role over first |
 | GET | `/admin/users?search=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |

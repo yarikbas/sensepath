@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
@@ -12,7 +13,7 @@ internal static class ClassEndpoints
 {
     public static void MapClassEndpoints(this IEndpointRouteBuilder app)
     {
-        var classes = app.MapGroup("/classes").RequireAuthorization().WithTags("Classes");
+        var classes = app.MapGroup("/classes").RequireAnyRole(SiteRoles.User, SiteRoles.Helper, SiteRoles.Admin).WithTags("Classes");
 
         classes.MapGet("/", async (ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
             (await catalog.ListClassesAsync(user.ToCaller(), ct)).Select(ToResponse));

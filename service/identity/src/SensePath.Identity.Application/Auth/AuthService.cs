@@ -33,8 +33,11 @@ public sealed partial class AuthService(
         AccountResult registration;
         await using (var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken))
         {
-            var role = _options.AdminEmails.Contains(newUser.Email.Trim(), StringComparer.OrdinalIgnoreCase) ? Roles.Admin : Roles.User;
-            registration = await users.RegisterAsync(newUser, role, cancellationToken);
+            var chosen = newUser.Roles ?? [];
+            string[] roles = _options.AdminEmails.Contains(newUser.Email.Trim(), StringComparer.OrdinalIgnoreCase) ? [Roles.Admin, .. chosen]
+                : chosen.Count > 0 ? [.. chosen]
+                : [Roles.User];
+            registration = await users.RegisterAsync(newUser, roles, cancellationToken);
             if (registration.Succeeded)
             {
                 events.UserRegistered(registration.Account!);

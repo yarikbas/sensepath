@@ -4,9 +4,12 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { BillingPage, OPEN_CHECKOUT } from './billing.page';
+import { AuthService } from '../../core/auth/auth.service';
+import { Role } from '../../core/auth/auth.models';
 import { BillingApi } from '../../core/billing/billing-api';
 import { Payment, PaymentStatus, Prices, formatMoney } from '../../core/billing/billing.models';
 import { ACCOUNT, PAYMENT } from '../../../testing/billing';
+import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 
 const usd = (cents: number) => formatMoney(cents, 'USD', 'uk');
@@ -27,6 +30,7 @@ describe('BillingPage', () => {
     query: Record<string, string> = {},
     payment = PAYMENT,
     confirm: () => Promise<Payment> = () => Promise.reject(new Error('nothing to confirm')),
+    roles: Role[] = ['user', 'helper'],
   ) {
     Object.values(api).forEach((f) => f.mockReset());
     api.confirmPayment.mockImplementation(confirm);
@@ -47,6 +51,7 @@ describe('BillingPage', () => {
       providers: [
         provideRouter([]),
         { provide: BillingApi, useValue: api },
+        { provide: AuthService, useValue: fakeAuth(...roles) },
         { provide: OPEN_CHECKOUT, useValue: openCheckout },
         {
           provide: ActivatedRoute,
@@ -76,6 +81,17 @@ describe('BillingPage', () => {
     expect(el.querySelector('table.payments tbody tr')?.textContent).toContain('3 міс.');
     expect(el.querySelector('table.payments tbody tr')?.textContent).toContain(usd(1380));
     expect(el.querySelector('.contributions')?.textContent).toContain('120');
+  });
+
+  it.each([
+    ['user' as Role, true, false, 'збирати й завантажувати пакети'],
+    ['helper' as Role, false, true, 'навчати моделі'],
+  ])('shows a %s only what they pay for and earn', async (role, device, earns, intro) => {
+    const { el } = await setup(ACCOUNT, {}, PAYMENT, undefined, [role]);
+    expect(el.querySelector('#device-heading') !== null).toBe(device);
+    expect(el.querySelector('#contributions-heading') !== null).toBe(earns);
+    expect(api.contributions).toHaveBeenCalledTimes(earns ? 1 : 0);
+    expect(el.textContent).toContain(intro);
   });
 
   it('says that the money was returned', async () => {

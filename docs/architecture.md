@@ -14,13 +14,17 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 
 ## 2. Roles
 
-| Role | Can do |
-|---|---|
-| `user` | Own account, own datasets, personal objects, trainings, configs, devices, packages; voice control on configuration pages. |
-| `helper` | Planned, does nothing yet and is not offered: same as `user`, on behalf of a linked user (relative/assistant). |
-| `annotator` | Planned, does nothing yet and is not offered: invited only, labels images in assigned tasks. |
-| `admin` | Everything: users/roles, blocking an account, label review, trainings, model publishing, devices, tickets, statistics. |
-| `support` | Tickets, read-only view of users/devices/trainings. |
+A person may have several roles, and the site shows only what those roles work with.
+
+| Role | Given by | Can do |
+|---|---|---|
+| `user` | chosen by the person | Uses a device: personal items, device settings (also by voice), devices, packages, buying the device, subscription, own tickets. |
+| `helper` | chosen by the person | A sighted helper or volunteer: training datasets, the ready-made dataset, labeling, trainings, models, where to train, subscription and contributions, own tickets. |
+| `annotator` | admin | Everybody's datasets that wait for boxes (`/labeling`), own tickets. |
+| `support` | admin | Ticket queue, read-only list of users. |
+| `admin` | admin | Users and roles, blocking an account, labeling, label review, trainings (no subscription needed), model publishing, ticket queue, statistics. |
+
+`user` and `helper` are ticked at registration (`user` by default) and in the profile later; staff roles only by an admin. Taking a role away hides its data and deletes nothing. The split is checked three times: the web app (`core/auth/access.ts`: menu, routes, voice commands), the gateway (a policy per service) and each service (`SiteRoles`, per endpoint and per kind of dataset). Not built: acting on behalf of a linked blind person.
 
 ## 3. Services
 

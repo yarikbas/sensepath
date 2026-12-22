@@ -11,6 +11,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { canOpen } from '../../core/auth/access';
+import { AuthService } from '../../core/auth/auth.service';
 import { BillingApi } from '../../core/billing/billing-api';
 import { billingErrorKey } from '../../core/billing/billing-errors';
 import {
@@ -85,6 +87,17 @@ export class BillingPage implements OnInit {
   private readonly i18n = inject(TranslocoService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+
+  private readonly auth = inject(AuthService);
+  protected readonly usesDevice = this.auth.hasAnyRole(['user']);
+  /** Helpers earn a discount with their photos, admins with their reviews. */
+  protected readonly earns = this.auth.hasAnyRole(['helper', 'admin']);
+  private readonly trains = canOpen(this.auth, 'training');
+  protected readonly intro = !this.trains
+    ? 'billing.payIntroDevice'
+    : this.usesDevice
+      ? 'billing.payIntro'
+      : 'billing.payIntroTraining';
 
   protected readonly monthChoices = MONTH_CHOICES;
   protected readonly account = signal<BillingAccount | null>(null);
@@ -180,7 +193,7 @@ export class BillingPage implements OnInit {
       const [account, payments, contributions] = await Promise.all([
         this.api.account(),
         this.api.payments(),
-        this.api.contributions(),
+        this.earns ? this.api.contributions() : [],
       ]);
       this.account.set(account);
       this.payments.set(payments);

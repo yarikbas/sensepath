@@ -53,7 +53,7 @@ public class AuthServiceTests
     public async Task Register_assigns_user_role_sends_the_letter_and_issues_no_tokens()
     {
         var newUser = new NewUser("bob@example.com", "Bob", "en");
-        _users.RegisterAsync(newUser, Roles.User, Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
+        _users.RegisterAsync(newUser, Is(Roles.User), Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
 
         var result = await _sut.RegisterAsync(newUser, CancellationToken.None);
 
@@ -68,17 +68,30 @@ public class AuthServiceTests
     public async Task An_email_from_the_admin_list_registers_as_admin_so_a_new_site_has_its_first_admin()
     {
         var owner = new NewUser("owner@example.com", "Owner", "uk");
-        _users.RegisterAsync(owner, Roles.Admin, Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
+        _users.RegisterAsync(owner, Is(Roles.Admin), Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
 
         (await _sut.RegisterAsync(owner, CancellationToken.None)).Succeeded.ShouldBeTrue();
 
-        await _users.Received(1).RegisterAsync(owner, Roles.Admin, Arg.Any<CancellationToken>());
+        await _users.Received(1).RegisterAsync(owner, Is(Roles.Admin), Arg.Any<CancellationToken>());
+    }
+
+    private static IReadOnlyCollection<string> Is(params string[] roles) => Arg.Is<IReadOnlyCollection<string>>(r => r.SequenceEqual(roles));
+
+    [Theory]
+    [InlineData("bob@example.com", "helper")]
+    [InlineData("owner@example.com", "admin", "helper")]
+    public async Task A_new_person_gets_the_roles_they_chose(string email, params string[] expected)
+    {
+        var newUser = new NewUser(email, "Bob", "en", [Roles.Helper]);
+        _users.RegisterAsync(newUser, Is(expected), Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
+
+        (await _sut.RegisterAsync(newUser, CancellationToken.None)).Succeeded.ShouldBeTrue();
     }
 
     [Fact]
     public async Task Registration_publishes_UserRegistered_in_the_same_committed_transaction()
     {
-        _users.RegisterAsync(Arg.Any<NewUser>(), Roles.User, Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
+        _users.RegisterAsync(Arg.Any<NewUser>(), Is(Roles.User), Arg.Any<CancellationToken>()).Returns(AccountResult.Success(Bob));
 
         await _sut.RegisterAsync(new NewUser("bob@example.com", "Bob", "en"), CancellationToken.None);
 
@@ -89,7 +102,7 @@ public class AuthServiceTests
     [Fact]
     public async Task Failed_registration_publishes_nothing_and_commits_nothing()
     {
-        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(AccountResult.Failure("DuplicateEmail"));
 
         await _sut.RegisterAsync(new NewUser("a@b.c", "A", "uk"), CancellationToken.None);
@@ -102,7 +115,7 @@ public class AuthServiceTests
     public async Task The_letter_is_written_in_the_users_language()
     {
         var ukrainian = Bob with { PreferredLanguage = "uk" };
-        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(AccountResult.Success(ukrainian));
 
         await _sut.RegisterAsync(new NewUser("bob@example.com", "Bob", "uk"), CancellationToken.None);
@@ -115,7 +128,7 @@ public class AuthServiceTests
     {
         // Otherwise anyone could send their own text to a stranger from the SensePath address.
         var spam = Bob with { DisplayName = "You won, visit evil.example" };
-        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(AccountResult.Success(spam));
+        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>()).Returns(AccountResult.Success(spam));
 
         await _sut.RegisterAsync(new NewUser("bob@example.com", spam.DisplayName, "en"), CancellationToken.None);
 
@@ -126,7 +139,7 @@ public class AuthServiceTests
     [Fact]
     public async Task Registering_a_taken_address_looks_the_same_and_sends_its_owner_a_link()
     {
-        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(AccountResult.Failure("DuplicateEmail"));
         _users.FindByEmailAsync(Alice.Email, Arg.Any<CancellationToken>()).Returns(Alice);
 
@@ -140,7 +153,7 @@ public class AuthServiceTests
     [Fact]
     public async Task Register_failure_is_reported_with_details()
     {
-        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _users.RegisterAsync(Arg.Any<NewUser>(), Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns(AccountResult.Failure("InvalidUserName"));
 
         var result = await _sut.RegisterAsync(new NewUser("a@b.c", "A", "uk"), CancellationToken.None);

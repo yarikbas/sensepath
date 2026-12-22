@@ -39,10 +39,10 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         return new LabelingProgress(tool.ProjectUrl(projectId), 0, usable.Count);
     }
 
-    /// <summary>Owner or admin: where to label and how far it has got.</summary>
+    /// <summary>Owner, annotator or admin: where to label and how far it has got.</summary>
     public async Task<LabelingProgress> ProgressAsync(Caller caller, Guid datasetId, CancellationToken ct)
     {
-        var dataset = await catalog.GetDatasetAsync(caller, datasetId, ct);
+        var dataset = await FindInLabelingAsync(caller, datasetId, ct) ?? await catalog.GetDatasetAsync(caller, datasetId, ct);
         var projectId = dataset.LabelingProjectId ?? throw new DomainException("NotLabeling", "Labeling has not started.");
         var labels = await tool.GetLabelsAsync(projectId, ct);
         return new LabelingProgress(tool.ProjectUrl(projectId), labels.Count(l => l.Done), labels.Count);
@@ -54,7 +54,7 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
     /// </summary>
     public async Task SubmitAsync(Caller caller, Guid datasetId, CancellationToken ct)
     {
-        var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
+        var dataset = await FindInLabelingAsync(caller, datasetId, ct) ?? await catalog.OwnDatasetAsync(caller, datasetId, ct);
         if (dataset.Status != DatasetStatus.Labeling)
         {
             throw new DomainException("WrongStatus", "The dataset is not being labeled.");
@@ -105,10 +105,19 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         await store.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Annotator or admin: every dataset that is being labelled. There is no assignment to one person: the open-source
+    /// labeling tool shows every project to everyone with an account in it anyway.
+    /// </summary>
+    public async Task<IReadOnlyList<Dataset>> LabelingQueueAsync(Caller caller, CancellationToken ct) =>
+        LabelsForOthers(caller)
+            ? await store.TrainingDatasetsAsync(DatasetStatus.Labeling, ct)
+            : throw new ForbiddenException("Only annotators label other people's photos.");
+
     public async Task<IReadOnlyList<Dataset>> ReviewQueueAsync(Caller caller, CancellationToken ct)
     {
         RequireAdmin(caller);
-        return await store.DatasetsInReviewAsync(ct);
+        return await store.TrainingDatasetsAsync(DatasetStatus.InReview, ct);
     }
 
     /// <summary>Owner or admin: the labelled photos with their boxes.</summary>
@@ -176,6 +185,14 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         [.. images.Where(i => i.Status == ImageStatus.Processed && i.CleanKey is not null)];
 
     private static List<LabelingImage> ToLabel(IEnumerable<DatasetImage> photos) => [.. photos.Select(i => new LabelingImage(i.Id, i.CleanKey!))];
+
+    private static bool LabelsForOthers(Caller caller) => caller.IsAnnotator || caller.IsAdmin;
+
+    /// <summary>The dataset if the caller labels for others and it is being labelled now; annotators see nothing else.</summary>
+    private async Task<Dataset?> FindInLabelingAsync(Caller caller, Guid datasetId, CancellationToken ct) =>
+        LabelsForOthers(caller) && await store.FindDatasetAsync(datasetId, ct) is { Status: DatasetStatus.Labeling, Kind: DatasetKind.Training } dataset
+            ? dataset
+            : null;
 
     private static void RequireAdmin(Caller caller)
     {

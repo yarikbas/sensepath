@@ -15,6 +15,8 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { keepsOnlyItems } from '../../core/auth/access';
+import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { DatasetKind, ObjectClass } from '../../core/catalog/catalog.models';
@@ -46,13 +48,19 @@ export class DatasetFormPage implements OnInit {
   /** Route parameter; empty for a new dataset. */
   readonly id = input<string>();
 
+  private readonly auth = inject(AuthService);
+  protected readonly itemsOnly = keepsOnlyItems(this.auth);
+  protected readonly words = this.itemsOnly ? 'items' : 'datasetForm';
+  /** Personal items are for the person's own device. */
+  protected readonly canChooseKind = this.auth.hasAnyRole(['user']);
+
   protected readonly maxName = MAX_NAME;
   protected readonly maxDescription = MAX_DESCRIPTION;
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(MAX_NAME)]],
     description: ['', Validators.maxLength(MAX_DESCRIPTION)],
-    kind: 'training' as DatasetKind,
+    kind: (this.itemsOnly ? 'personal' : 'training') as DatasetKind,
     newClass: inject(FormBuilder).nonNullable.group({ className: '', classKey: '' }),
   });
 

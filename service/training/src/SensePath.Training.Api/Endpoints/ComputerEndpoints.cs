@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using SensePath.Training.Application;
 using SensePath.Training.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Training.Api.Endpoints;
 
@@ -30,7 +31,7 @@ internal static class ComputerEndpoints
 {
     public static void MapComputerEndpoints(this IEndpointRouteBuilder app)
     {
-        MapPeople(app.MapGroup("/").RequireAuthorization().WithTags("Computers"));
+        MapPeople(app.MapGroup("/").RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin).WithTags("Computers"));
 
         // The program on the computer has a key, not a user account, so it has its own check instead of the JWT.
         MapProgram(app.MapGroup("/computer").AllowAnonymous().AddEndpointFilter<ComputerAuthFilter>().WithTags("Computer program"));

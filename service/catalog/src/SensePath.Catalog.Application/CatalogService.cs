@@ -40,19 +40,24 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
         await store.SaveChangesAsync(ct);
     }
 
+    /// <summary>The caller's datasets of the kinds their roles keep.</summary>
     public Task<Page<Dataset>> ListDatasetsAsync(Caller caller, DatasetQuery query, CancellationToken ct) =>
-        store.ListDatasetsAsync(caller.UserId, query, ct);
+        store.ListDatasetsAsync(caller.UserId, [.. Enum.GetValues<DatasetKind>().Where(caller.Keeps)], query, ct);
 
     public async Task<Dataset> GetDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var dataset = await store.FindDatasetAsync(id, ct);
-        return dataset is not null && (dataset.OwnerId == caller.UserId || dataset.IsStarter || caller.IsAdmin)
-            ? dataset
-            : throw new NotFoundException("Dataset not found.");
+        if (dataset is not null && (caller.IsAdmin || (dataset.IsStarter && caller.IsHelper)))
+        {
+            return dataset;
+        }
+
+        return Own(caller, dataset);
     }
 
     public async Task<Dataset> CreateDatasetAsync(Caller caller, string name, string? description, IReadOnlyCollection<Guid> classIds, CancellationToken ct, DatasetKind kind = DatasetKind.Training)
     {
+        RequireKeeps(caller, kind);
         var dataset = Dataset.Create(caller.UserId, name, description, await ClassesAsync(classIds, ct), clock.GetUtcNow(), kind);
         store.Add(dataset);
         await store.SaveChangesAsync(ct);
@@ -131,10 +136,28 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
         events.DatasetDeleted(dataset, now);
     }
 
-    internal async Task<Dataset> OwnDatasetAsync(Caller caller, Guid id, CancellationToken ct)
+    internal async Task<Dataset> OwnDatasetAsync(Caller caller, Guid id, CancellationToken ct) =>
+        Own(caller, await store.FindDatasetAsync(id, ct));
+
+    private static Dataset Own(Caller caller, Dataset? dataset)
     {
-        var dataset = await store.FindDatasetAsync(id, ct);
-        return dataset?.OwnerId == caller.UserId ? dataset : throw new NotFoundException("Dataset not found.");
+        if (dataset is null || dataset.OwnerId != caller.UserId)
+        {
+            throw new NotFoundException("Dataset not found.");
+        }
+
+        RequireKeeps(caller, dataset.Kind);
+        return dataset;
+    }
+
+    private static void RequireKeeps(Caller caller, DatasetKind kind)
+    {
+        if (!caller.Keeps(kind))
+        {
+            throw new ForbiddenException(kind == DatasetKind.Personal
+                ? "Personal items are for people who use a device."
+                : "Training datasets are for helpers.");
+        }
     }
 
     private async Task<IReadOnlyList<ObjectClass>> ClassesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)

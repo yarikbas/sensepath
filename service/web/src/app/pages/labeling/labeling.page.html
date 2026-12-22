@@ -1,0 +1,56 @@
+<h1 tabindex="-1">{{ 'pages.labeling' | transloco }}</h1>
+<p>{{ 'labelingTasks.intro' | transloco }}</p>
+
+<p role="status">
+  @if (sent(); as name) {
+    {{ 'labelingTasks.sent' | transloco: { name } }}
+  }
+</p>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (tasks(); as items) {
+  @for (t of items; track t.id) {
+    <section class="task" [attr.aria-labelledby]="'task-' + t.id">
+      <h2 [id]="'task-' + t.id">{{ t.name }}</h2>
+      <p>{{ 'labelingTasks.since' | transloco: { date: t.updatedAt | localDate } }}</p>
+      @if (t.note) {
+        <p class="review-note">{{ 'labeling.note' | transloco: { note: t.note } }}</p>
+      }
+      @if (states()[t.id]; as s) {
+        <p class="progress">
+          {{ 'labeling.progress' | transloco: { done: s.done, total: s.total } }}
+        </p>
+        <p>
+          <a class="labeling-link" [href]="s.url" target="_blank" rel="noopener">
+            {{ 'labeling.open' | transloco }}
+            <span class="cdk-visually-hidden">«{{ t.name }}»</span>
+            {{ 'labeling.opensNewTab' | transloco }}
+          </a>
+        </p>
+        @if (teamOnly(s)) {
+          <p class="labeling-tunnel">{{ 'labeling.tunnel' | transloco }}</p>
+        }
+      }
+      <button
+        mat-flat-button
+        type="button"
+        class="submit-labeling"
+        [disabled]="busy() !== null"
+        disabledInteractive
+        [attr.aria-label]="'labelingTasks.submitNamed' | transloco: { name: t.name }"
+        (click)="submit(t)"
+      >
+        {{ 'labeling.submit' | transloco }}
+      </button>
+      @if (problems()[t.id]; as p) {
+        <p role="alert" class="error">{{ p.key | transloco: p.params }}</p>
+      }
+    </section>
+  } @empty {
+    <p class="empty">{{ 'labelingTasks.empty' | transloco }}</p>
+  }
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

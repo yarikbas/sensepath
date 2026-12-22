@@ -1,5 +1,7 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
@@ -10,6 +12,9 @@ import { News } from '../../core/news/news.service';
   imports: [RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'home.title' | transloco }}</h1>
+    @if (closed()) {
+      <p role="alert" class="closed">{{ 'home.closed' | transloco }}</p>
+    }
     @if (auth.user(); as user) {
       <p>{{ 'home.user' | transloco: { name: user.displayName } }}</p>
       @if (news.answers().length + news.returned().length > 0) {
@@ -51,6 +56,10 @@ import { News } from '../../core/news/news.service';
   `,
 })
 export class HomePage {
+  /** The person asked for a page that their roles do not open. */
+  protected readonly closed = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.has('closed'))),
+  );
   protected readonly auth = inject(AuthService);
   protected readonly news = inject(News);
 }

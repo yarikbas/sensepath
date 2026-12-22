@@ -2,6 +2,7 @@ import { InjectionToken, Injectable, computed, effect, inject, signal } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
+import { canOpen } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DatasetSummary } from '../catalog/catalog.models';
@@ -63,8 +64,11 @@ export class News {
     }
     this.askedAt = Date.now();
     const [tickets, datasets] = await Promise.allSettled([
-      this.support.mine(),
-      this.catalog.listDatasets({ status: 'Labeling', pageSize: PAGE }),
+      canOpen(this.auth, 'support') ? this.support.mine() : [],
+      // Only training datasets are ever sent back.
+      canOpen(this.auth, 'starter')
+        ? this.catalog.listDatasets({ status: 'Labeling', pageSize: PAGE })
+        : { items: [] },
     ]);
     if (this.userId() !== user) {
       return;

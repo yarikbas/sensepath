@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
@@ -39,7 +40,7 @@ internal static class DatasetEndpoints
 
     public static void MapDatasetEndpoints(this IEndpointRouteBuilder app)
     {
-        var datasets = app.MapGroup("/datasets").RequireAuthorization().WithTags("Datasets");
+        var datasets = app.MapGroup("/datasets").RequireAnyRole(SiteRoles.User, SiteRoles.Helper, SiteRoles.Admin).WithTags("Datasets");
 
         datasets.MapGet("/", async (string? search, string? status, string? sort, int? page, int? pageSize, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
         {

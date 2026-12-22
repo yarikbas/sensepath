@@ -28,6 +28,8 @@ test.describe('a new user', () => {
     await page.goto('/register');
     await page.getByLabel("Ім'я").fill('Тест E2E');
     await page.getByLabel('Електронна пошта').fill(email);
+    await expect(page.getByRole('checkbox', { name: 'Користуюся пристроєм SensePath' })).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Допомагаю навчати моделі' }).check();
     await page.getByRole('checkbox', { name: /не є медичним виробом/ }).check();
     await page.getByRole('button', { name: 'Зареєструватися' }).click();
     await expect(page.getByRole('status').filter({ hasText: email })).toBeVisible();
@@ -117,6 +119,23 @@ test.describe('a new user', () => {
     await expect(page.locator('ol.messages li')).toContainText('Після оновлення не говорить.');
     await page.getByRole('button', { name: 'Закрити звернення' }).click();
     await expect(page.locator('.status')).toHaveText('Закрито');
+    await keepTokens(page);
+  });
+
+  test('hides training after choosing only the device, and brings it back', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/profile');
+    const training = page.getByRole('navigation').getByRole('link', { name: 'Навчання' });
+    const helper = page.getByRole('checkbox', { name: 'Допомагаю навчати моделі' });
+    const save = page.getByRole('button', { name: 'Зберегти', exact: true });
+    await expect(training).toBeVisible();
+    await helper.uncheck();
+    await save.click();
+    await expect(training).toHaveCount(0);
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Мої речі' })).toBeVisible();
+    await helper.check();
+    await save.click();
+    await expect(training).toBeVisible();
     await keepTokens(page);
   });
 

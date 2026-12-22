@@ -39,9 +39,10 @@ approve → Ready + DatasetReady (outbox → catalog.dataset-events) for trainin
 
 | Endpoint | What |
 |---|---|
+| `GET /labeling` | Annotator or admin: all datasets that are being labelled, `{id, name, updatedAt, note}`, longest-waiting first |
 | `POST /datasets/{id}/labeling` | Owner: Draft → Labeling. Needs classes and cleaned photos, none still processing (`NoClasses`, `NoPhotos`, `PhotosProcessing`). Returns `{url, done, total}` |
-| `GET /datasets/{id}/labeling` | Owner or admin: link and progress |
-| `POST /datasets/{id}/labeling/submit` | Owner: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left, `409 ClassWithoutPhotos` with `classes` when no box shows a class |
+| `GET /datasets/{id}/labeling` | Owner, annotator or admin: link and progress |
+| `POST /datasets/{id}/labeling/submit` | Owner, annotator or admin: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left, `409 ClassWithoutPhotos` with `classes` when no box shows a class |
 | `GET /review` | Admin: datasets waiting for review |
 | `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes |
 | `POST /datasets/{id}/review/approve`, `…/reject {note}` | Admin: Ready, or back to Labeling with the note (`reviewNote` on the dataset) |

@@ -2,10 +2,11 @@ import { Component, computed, inject } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { DeleteAccount } from './delete-account';
+import { OwnRoles } from './own-roles';
 
 @Component({
   selector: 'app-profile-page',
-  imports: [TranslocoPipe, DeleteAccount],
+  imports: [TranslocoPipe, DeleteAccount, OwnRoles],
   template: `
     <h1>{{ 'profile.title' | transloco }}</h1>
     @if (auth.user(); as user) {
@@ -20,6 +21,7 @@ import { DeleteAccount } from './delete-account';
         <dd>{{ roles() }}</dd>
       </dl>
     }
+    <app-own-roles />
     <app-delete-account />
   `,
   styles: `

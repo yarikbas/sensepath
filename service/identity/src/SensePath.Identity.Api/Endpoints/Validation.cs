@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using SensePath.Identity.Domain;
 
 namespace SensePath.Identity.Api.Endpoints;
 
@@ -22,6 +23,11 @@ internal static class Validation
         if (request.PreferredLanguage is not null && !SupportedLanguages.Contains(request.PreferredLanguage))
         {
             errors["preferredLanguage"] = ["UnsupportedLanguage"];
+        }
+
+        if (request.Roles is not null && (request.Roles.Count == 0 || request.Roles.Any(r => !Roles.SelfChosen.Contains(r))))
+        {
+            errors["roles"] = ["InvalidRoles"];
         }
 
         return errors;

@@ -52,7 +52,7 @@ describe('route guards', () => {
     auth.isAuthenticated.set(true);
     auth.roles = ['support'];
     expect(run(() => roleGuard('admin', 'support')(route, state))).toBe(true);
-    expect(serialize(run(() => roleGuard('admin')(route, state)))).toBe('/');
+    expect(serialize(run(() => roleGuard('admin')(route, state)))).toBe('/?closed=true');
   });
 
   it('roleGuard sends guests to login', () => {

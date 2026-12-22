@@ -23,7 +23,10 @@
     "supportQueue": "Tickets",
     "admin": "Administration",
     "answersCount": "new answers: {{count}}",
-    "returnedCount": "sent back for changes: {{count}}"
+    "returnedCount": "sent back for changes: {{count}}",
+    "items": "My things",
+    "labeling": "Labeling",
+    "users": "Users"
   },
   "pages": {
     "home": "Home page",
@@ -52,16 +55,22 @@
     "supportQueue": "User tickets",
     "admin": "Administration",
     "adminUsers": "Users and roles",
-    "starter": "Ready-made dataset"
+    "starter": "Ready-made dataset",
+    "items": "My things",
+    "itemNew": "New thing",
+    "itemEdit": "Edit thing",
+    "item": "My thing",
+    "labeling": "Labeling tasks"
   },
   "home": {
     "title": "Welcome to SensePath",
     "guest": "SensePath helps blind people teach a wearable device to recognise their own things. Log in or sign up to start.",
-    "user": "Welcome, {{name}}! Your datasets, model training and device settings are in the site menu.",
+    "user": "Welcome, {{name}}! Everything you need is in the site menu. If something is missing, add it in your profile.",
     "answers": "Support has answered: {{subject}}",
     "returned": "A dataset was sent back for changes: {{name}}",
     "newsTitle": "Waiting for you",
-    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer."
+    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer.",
+    "closed": "This page is not part of what you do on the site. You can change that in your profile."
   },
   "auth": {
     "email": "Email",
@@ -115,9 +124,9 @@
     "done": "The account is deleted. Photos and other data will be gone in a few minutes."
   },
   "roles": {
-    "user": "User",
-    "helper": "Helper (no functions yet)",
-    "annotator": "Annotator (no functions yet)",
+    "user": "Device user",
+    "helper": "Helper",
+    "annotator": "Annotator",
     "admin": "Administrator",
     "support": "Support"
   },
@@ -139,7 +148,7 @@
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, billing, support, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save. To interrupt the reading, press Escape.",
+    "help": "Commands: {{commands}}.",
     "commands": {
       "home": ["home", "go home"],
       "profile": ["profile", "my profile"],
@@ -149,7 +158,7 @@
       "readPage": ["read page", "read"],
       "logout": ["log out", "logout"],
       "stop": ["stop", "voice off"],
-      "datasets": ["datasets", "my datasets"],
+      "datasets": ["datasets", "my datasets", "my things", "personal things"],
       "training": ["training", "train a model"],
       "models": ["models", "my models"],
       "settings": ["settings", "device settings"],
@@ -157,7 +166,11 @@
       "packages": ["packages", "my packages"],
       "billing": ["subscription", "billing", "payment"],
       "support": ["support", "contact support", "write to support"]
-    }
+    },
+    "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
+    "helpStop": "To interrupt the reading, press Escape.",
+    "itemsCommand": "my things",
+    "notForYou": "“{{page}}” is not one of your pages. You can add it in your profile."
   },
   "common": {
     "networkError": "The service is temporarily unavailable. Please try again later.",
@@ -687,7 +700,9 @@
       "cancelled": "The payment was not finished and no money was charged. If you used your discount, it comes back within a day.",
       "processing": "Stripe is still processing the payment. Reload the page in a minute."
     },
-    "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card."
+    "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card.",
+    "payIntroDevice": "The subscription lets you change device settings and build packages. A month costs {{price}}.",
+    "payIntroTraining": "The subscription lets you train models. A month costs {{price}}."
   },
   "testPayment": {
     "title": "Test payment",
@@ -847,5 +862,35 @@
     "creditsIntro": "The photos come from the open collection Open Images. The authors allow using them as long as they are named.",
     "showCredits": "Show all photos and authors",
     "authorOnPage": "The author is named on the photo page"
+  },
+  "roleChoice": {
+    "title": "What will you do on the site?",
+    "user": "I use a SensePath device",
+    "userHint": "My things, device settings and packages for it.",
+    "helper": "I help to train models",
+    "helperHint": "Datasets with photos, labeling objects and training models. Needs sight.",
+    "required": "Choose at least one.",
+    "profileTitle": "What I do on the site",
+    "profileIntro": "The site shows only what you need. If you take something off, its data stays and comes back with the tick.",
+    "saved": "Saved. The site menu is updated.",
+    "failed": "Could not save. Try again."
+  },
+  "items": {
+    "title": "My things",
+    "create": "Add a thing",
+    "found": "Things found: {{count}}",
+    "empty": "No things yet. Add your keys, for example: the device will say \"my keys\", not just \"keys\".",
+    "titleNew": "New thing",
+    "titleEdit": "Edit thing",
+    "back": "To the list of things",
+    "delete": "Delete the thing"
+  },
+  "labelingTasks": {
+    "intro": "Draw a box around every object on every photo. When everything is labelled, send the task for review.",
+    "since": "Waiting since {{date}}",
+    "sent": "“{{name}}” was sent for review.",
+    "submitNamed": "Send “{{name}}” for review",
+    "empty": "Nothing to label now. New tasks will appear here.",
+    "noProgress": "Label Studio does not answer, so there is no link or progress. Reload the page in a few minutes."
   }
 }

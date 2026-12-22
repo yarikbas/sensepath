@@ -34,7 +34,7 @@ done
 echo "2. Register $EMAIL"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/register" \
   -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\"}")
+  -d "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\",\"roles\":[\"user\",\"helper\"]}")
 [[ $status == 202 ]] || { echo "register returned $status" >&2; exit 1; }
 
 echo "3. Login before a password is set is refused"

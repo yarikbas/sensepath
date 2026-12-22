@@ -160,6 +160,14 @@ export interface ImageItem {
 }
 
 /** Where to label (Label Studio project) and how many photos are done. */
+/** A dataset of somebody else that waits for boxes; `note` says why an admin sent it back. */
+export interface LabelingTask {
+  id: string;
+  name: string;
+  updatedAt: string;
+  note: string | null;
+}
+
 export interface LabelingState {
   url: string;
   done: number;

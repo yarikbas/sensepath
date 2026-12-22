@@ -22,6 +22,8 @@ export interface RegisterRequest {
   email: string;
   displayName: string;
   preferredLanguage: string;
+  /** What the person will do on the site. */
+  roles: readonly Role[];
 }
 
 /** All identity calls go through the gateway prefix. */

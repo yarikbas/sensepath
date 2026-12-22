@@ -1,11 +1,13 @@
 <h1>{{ 'pages.settings' | transloco }}</h1>
 <p>{{ 'settings.intro' | transloco }}</p>
 <p>{{ 'settings.voiceHint' | transloco }}</p>
-<p>
-  <a class="training-place" routerLink="/settings/training">{{
-    'pages.trainingPlace' | transloco
-  }}</a>
-</p>
+@if (trains) {
+  <p>
+    <a class="training-place" routerLink="/settings/training">{{
+      'pages.trainingPlace' | transloco
+    }}</a>
+  </p>
+}
 
 @if (loadError(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>

@@ -50,7 +50,7 @@ public interface ICatalogStore
     /// <summary>Every dataset and personal item of the user.</summary>
     Task<IReadOnlyList<Dataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken);
 
-    Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, DatasetQuery query, CancellationToken cancellationToken);
+    Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, IReadOnlyCollection<DatasetKind> kinds, DatasetQuery query, CancellationToken cancellationToken);
 
     Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken);
 
@@ -60,8 +60,8 @@ public interface ICatalogStore
     /// <summary>Hashes of the photos in every approved training dataset except this one, whoever owns it.</summary>
     Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken);
 
-    /// <summary>Datasets of every owner waiting for an admin, oldest change first.</summary>
-    Task<IReadOnlyList<Dataset>> DatasetsInReviewAsync(CancellationToken cancellationToken);
+    /// <summary>Training datasets of every owner with this status, oldest change first.</summary>
+    Task<IReadOnlyList<Dataset>> TrainingDatasetsAsync(DatasetStatus status, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Annotation>> AnnotationsOfAsync(Guid datasetId, CancellationToken cancellationToken);
 

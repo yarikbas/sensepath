@@ -2,8 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { DatasetsPage } from './dataset-list.page';
+import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DatasetPage } from '../../core/catalog/catalog.models';
+import { fakeAuth } from '../../../testing/auth';
+import { Role } from '../../core/auth/auth.models';
 import { translocoTesting } from '../../../testing/i18n';
 
 const twoDatasets: DatasetPage = {
@@ -22,6 +25,7 @@ describe('DatasetsPage', () => {
   async function setup(
     query: Record<string, string> = {},
     result: Promise<DatasetPage> = Promise.resolve(twoDatasets),
+    roles: Role[] = ['helper'],
   ) {
     api.listDatasets.mockReset().mockReturnValue(result);
     await TestBed.configureTestingModule({
@@ -29,6 +33,7 @@ describe('DatasetsPage', () => {
       providers: [
         provideRouter([]),
         { provide: CatalogApi, useValue: api },
+        { provide: AuthService, useValue: fakeAuth(...roles) },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
@@ -111,6 +116,15 @@ describe('DatasetsPage', () => {
     const { el } = await setup({}, Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }));
     expect(el.textContent).toContain('Датасетів ще немає');
     expect(el.querySelector('table')).toBeNull();
+  });
+
+  it('speaks of things, not datasets, to a person who only uses a device', async () => {
+    const { el } = await setup({}, undefined, ['user']);
+    expect(el.querySelector('h1')?.textContent).toContain('Мої речі');
+    expect(el.textContent).not.toMatch(/датасет/i);
+    expect(el.querySelector('a.starter')).toBeNull();
+    const statuses = [...el.querySelectorAll('option')].map((o) => o.getAttribute('value'));
+    expect(statuses).toEqual(['', 'Draft', 'Ready']);
   });
 
   it('reports a failure as an alert', async () => {

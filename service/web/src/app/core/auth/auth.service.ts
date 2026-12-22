@@ -95,6 +95,18 @@ export class AuthService {
     }
   }
 
+  /** What the person does on the site; it decides what the site shows them from now on. */
+  async chooseRoles(roles: readonly Role[]): Promise<void> {
+    await firstValueFrom(this.http.put(`${IDENTITY_API}/users/me/roles`, { roles }));
+    await this.reloadRoles();
+  }
+
+  /** After the own roles changed: new tokens for the services, the new profile for the menu. */
+  async reloadRoles(): Promise<void> {
+    await this.refresh();
+    await this.loadProfile();
+  }
+
   /** Deletes the account and tells every service to delete its data; the session ends here. */
   async deleteAccount(password: string): Promise<void> {
     await firstValueFrom(this.http.post(`${IDENTITY_API}/users/me/delete`, { password }));

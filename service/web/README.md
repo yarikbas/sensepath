@@ -6,7 +6,7 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 
 | Folder | What it does |
 |---|---|
-| `src/app/core/auth` | Session: access token in memory, refresh token behind the `TokenStorage` port (localStorage adapter). `authInterceptor` adds `Bearer` to `/api/*` calls and refreshes once on `401`. Guards: `authGuard`, `guestGuard`, `roleGuard(...roles)`. |
+| `src/app/core/auth` | Session: access token in memory, refresh token behind the `TokenStorage` port (localStorage adapter). `authInterceptor` adds `Bearer` to `/api/*` calls and refreshes once on `401`. Guards: `authGuard`, `guestGuard`, `roleGuard(...roles)`, `areaGuard(area)`. `access.ts` says which roles see which part of the site; the menu, the routes and the voice commands all ask it. |
 | `src/app/core/voice` | Voice control for blind users. Ports `SpeechInput` / `SpeechOutput` with Web Speech API adapters; `VoiceCommandMatcher` maps a transcript to a command using phrase lists from the language file; `VoiceControlService` runs the commands and answers through the screen reader (aria-live) and speech. |
 | `src/app/core/news` | `News`: what waits for the person (unread answers from support, datasets an admin sent back). The menu shows the number and the home page the links. It asks again when a page opens, at most every 30 seconds. |
 | `src/app/core/ui` | `Confirm` asks before a step that is hard to take back; `injectFocusAfterRender` moves the keyboard focus when the pressed button disappears. |
@@ -32,7 +32,7 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 
 ## Identity API used
 
-Through the gateway (`/api/identity`): `POST auth/register` (202, sends a letter with a link), `POST auth/set-password` (tokens), `POST auth/send-link`, `POST auth/login`, `POST auth/refresh`, `POST auth/logout`, `GET users/me`.
+Through the gateway (`/api/identity`): `POST auth/register` (202, sends a letter with a link), `POST auth/set-password` (tokens), `POST auth/send-link`, `POST auth/login`, `POST auth/refresh`, `POST auth/logout`, `GET users/me`, `PUT users/me/roles`.
 
 ## Run and test
 

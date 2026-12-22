@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SensePath.Devices.Application;
+using SensePath.ServiceDefaults;
 using SensePath.Devices.Domain;
 
 namespace SensePath.Devices.Api.Endpoints;
@@ -47,7 +48,7 @@ internal static class DevicesEndpoints
 
     public static void MapDevicesEndpoints(this IEndpointRouteBuilder app)
     {
-        var api = app.MapGroup("/").RequireAuthorization().WithTags("Devices");
+        var api = app.MapGroup("/").RequireAnyRole(SiteRoles.User).WithTags("Devices");
 
         api.MapGet("/config", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             ToResponse(await devices.ConfigAsync(user.ToCaller(), ct)));
