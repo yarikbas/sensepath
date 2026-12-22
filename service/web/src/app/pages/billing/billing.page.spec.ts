@@ -20,11 +20,11 @@ describe('BillingPage', () => {
   };
   const openCheckout = vi.fn();
 
-  async function setup(account = ACCOUNT, query: Record<string, string> = {}) {
+  async function setup(account = ACCOUNT, query: Record<string, string> = {}, payment = PAYMENT) {
     Object.values(api).forEach((f) => f.mockReset());
     openCheckout.mockReset();
     api.account.mockResolvedValue(account);
-    api.payments.mockResolvedValue([PAYMENT]);
+    api.payments.mockResolvedValue([payment]);
     api.contributions.mockResolvedValue([
       {
         datasetId: 'd1',
@@ -68,6 +68,12 @@ describe('BillingPage', () => {
     expect(el.querySelector('table.payments tbody tr')?.textContent).toContain('3 міс.');
     expect(el.querySelector('table.payments tbody tr')?.textContent).toContain(usd(1380));
     expect(el.querySelector('.contributions')?.textContent).toContain('120');
+  });
+
+  it('says that the money was returned', async () => {
+    const { el } = await setup(ACCOUNT, {}, { ...PAYMENT, status: 'refunded' });
+
+    expect(el.querySelector('table.payments tbody tr')?.textContent).toContain('Гроші повернено');
   });
 
   it('explains what stops working when the subscription has ended', async () => {
