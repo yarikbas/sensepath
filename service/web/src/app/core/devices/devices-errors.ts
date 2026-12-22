@@ -24,6 +24,10 @@ export function devicesErrorKey(error: unknown): string {
     if (error.status === 404 || error.status === 403) {
       return 'common.notFound';
     }
+    // The answer to a file download is a blob, so its code cannot be read here.
+    if (error.status === 402) {
+      return 'devicesErrors.SubscriptionRequired';
+    }
     const code = (error.error as { code?: unknown } | null)?.code;
     if (typeof code === 'string' && KNOWN.has(code)) {
       return `devicesErrors.${code}`;
