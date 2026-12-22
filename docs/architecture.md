@@ -48,7 +48,8 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 - **Browser → gateway:** REST/JSON over HTTPS, OpenAPI documented.
 - **Service → service (queries/commands that need an answer):** **gRPC** (HTTP/2, Protobuf) — faster and strictly typed.
 - **Events (something happened):** **Kafka**. Example topics: `media.image-processed`, `catalog.dataset-ready`, `training.job-requests`, `training.worker-events`, `training.model-events`, `devices.package-requested`, `packager.package-built`.
-- **Reliability:** transactional **outbox** in each producing service (event written in the same DB transaction, relayed to Kafka), **idempotent consumers** (processed-message table), retries with dead-letter topics.
+- **Reliability:** transactional **outbox** in each producing service (event written in the same DB transaction, relayed to Kafka), **idempotent consumers** (processed-message table). While something around is down, an event waits; one that fails by itself 5 times is set aside in the service's `dead_letters` table, so it does not stop the events behind it (how to send it again: `service/building-blocks/dotnet/README.md`). Sent events are deleted after 7 days, handled ones and dead letters after 30.
+- **Nothing hangs for ever:** a training without a finished epoch or a sign from its computer for a day, a request nobody took for a week and a package without an answer for a day fail by themselves.
 - **Contracts:** all Protobuf files (gRPC + event payloads) live in `service/contracts/`, generated for C#, Python and Rust; `buf breaking` in CI prevents breaking changes.
 - **Big files** (images, models, packages) never go through Kafka/gRPC — only blob references; clients up/download via short-lived pre-signed URLs.
 
@@ -92,7 +93,7 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 - A refresh token works once; a second use ends the session. Browser tabs therefore take turns, and of simultaneous requests one wins while the others get 409 and keep the session.
 - Role-based authorization at gateway and inside each service (defence in depth).
 - Device credentials separate from user tokens; packages signed with Ed25519, device verifies before activation.
-- EXIF/GPS stripped and faces blurred on every image; consent to photo processing is asked once, before the first upload, and kept with its date; deleting an account deletes all its photos; a model is for its owner only until the owner shares it.
+- EXIF/GPS stripped and faces blurred on every image; consent to photo processing is asked once, before the first upload, and kept with its date; an upload that was not cleaned lives for a day at most; files of deleted photos and datasets are deleted in the background, again and again until storage confirms; deleting an account deletes all its photos; a model is for its owner only until the owner shares it.
 - "Not a medical device" disclaimer at registration and in the device greeting on first start only.
 - Repository is public (since 2026-12-22): no secrets, private details or steps to exploit an open problem in commits, pull requests or docs.
 - Secrets: Kubernetes secrets, generated on the first install or typed by the person who installs. Each part gets only what it needs: Label Studio's storage key only reads photos, the backup key cannot delete.
