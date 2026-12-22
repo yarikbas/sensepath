@@ -3,18 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using SensePath.Messaging;
 
 namespace SensePath.Training.Infrastructure.Persistence;
-
-/// <summary>Set once the database schema is up to date.</summary>
-public sealed class MigrationState
-{
-    private volatile bool _completed;
-
-    public bool Completed => _completed;
-
-    public void MarkCompleted() => _completed = true;
-}
 
 /// <summary>Readiness: no traffic until migrations are applied.</summary>
 public sealed class MigrationHealthCheck(MigrationState state) : IHealthCheck

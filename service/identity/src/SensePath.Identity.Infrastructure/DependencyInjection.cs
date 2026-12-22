@@ -47,9 +47,7 @@ public static class DependencyInjection
 
         // Links in letters stay valid for 2 days; they also die once a password is set.
         services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromDays(2));
-        services.AddDataProtection()
-            .SetApplicationName("sensepath-identity")
-            .PersistKeysToDbContext<IdentityDb>();
+        services.AddLinkKeys(configuration);
 
         services.AddSingleton<SigningKeys>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();

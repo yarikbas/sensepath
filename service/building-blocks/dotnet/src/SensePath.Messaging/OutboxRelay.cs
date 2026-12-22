@@ -115,10 +115,11 @@ public sealed partial class OutboxRelayWorker<TDb>(
     private static partial void LogRefused(ILogger logger, Exception exception, string eventType, string topic, Guid letterId);
 }
 
-/// <summary>Hosts <see cref="OutboxRelayWorker{TDb}"/>: relays while there is work, otherwise sleeps for <c>PollInterval</c>.</summary>
+/// <summary>Hosts <see cref="OutboxRelayWorker{TDb}"/>: relays while there is work, otherwise sleeps for <c>PollInterval</c>. Starts after the migrations.</summary>
 public sealed partial class OutboxRelayService<TDb>(
     IServiceScopeFactory scopes,
     IMessagePublisher publisher,
+    MigrationState migrations,
     IOptions<OutboxOptions> options,
     TimeProvider clock,
     ILogger<OutboxRelayService<TDb>> logger) : BackgroundService
@@ -130,6 +131,8 @@ public sealed partial class OutboxRelayService<TDb>(
         {
             return;
         }
+
+        await migrations.WaitAsync(stoppingToken); // before them there is no table to read
 
         while (!stoppingToken.IsCancellationRequested)
         {

@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using SensePath.Catalog.Infrastructure.Persistence;
+using SensePath.Messaging;
 
 namespace SensePath.Catalog.IntegrationTests;
 

@@ -117,6 +117,17 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task Before_labeling_starts_there_is_nothing_to_find()
+    {
+        var s = await DatasetWithPhotosAsync();
+
+        var response = await s.Owner.GetAsync($"/datasets/{s.DatasetId}/labeling", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("NotLabeling", customMessage: "a missing dataset says NotFound");
+    }
+
+    [Fact]
     public async Task Labeling_waits_until_every_photo_is_cleaned()
     {
         var s = await DatasetWithPhotosAsync(oneStillProcessing: true);

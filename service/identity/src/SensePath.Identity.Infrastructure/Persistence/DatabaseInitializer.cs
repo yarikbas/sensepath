@@ -1,14 +1,16 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SensePath.Identity.Domain;
+using SensePath.Messaging;
 
 namespace SensePath.Identity.Infrastructure.Persistence;
 
 /// <summary>
-/// Applies migrations and makes sure every known role exists, in the background, retrying while the
+/// Applies migrations and makes sure every known role and a key for links exist, in the background, retrying while the
 /// database is unreachable (e.g. PostgreSQL still starting). The process stays live meanwhile, so
 /// Kubernetes does not restart it halfway through a migration; readiness turns green only when done.
 /// </summary>
@@ -56,6 +58,9 @@ internal sealed partial class DatabaseInitializer(IServiceScopeFactory scopes, M
                 await roles.CreateAsync(new IdentityRole<Guid>(role) { Id = Guid.CreateVersion7() });
             }
         }
+
+        // Reads the keys or makes the first one, so the first letter does not wait for it.
+        scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("start").Protect([]);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Preparing the database failed (attempt {Attempt}); retrying in {Delay}")]
