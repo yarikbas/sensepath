@@ -1,0 +1,22 @@
+{
+  "labels": [
+    "bag",
+    "bottle",
+    "chair",
+    "cup",
+    "door",
+    "glasses",
+    "headphones",
+    "keys",
+    "phone",
+    "plate",
+    "remote-control",
+    "table",
+    "wallet"
+  ],
+  "epochs": 60,
+  "map50": 0.6846,
+  "precision": 0.7373,
+  "recall": 0.6304,
+  "map50To95": 0.444
+}
