@@ -56,7 +56,9 @@ public static class DependencyInjection
         services.AddScoped<IIdentityEvents, IdentityEvents>();
         services.AddEventOutbox<IdentityDb>(configuration);
         services.AddScoped<AuthService>();
+        services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseInitializer>();
+        services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
         return services;
     }
 }
