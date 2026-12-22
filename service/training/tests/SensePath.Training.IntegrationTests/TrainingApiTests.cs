@@ -51,6 +51,20 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
         request.ArtifactPrefix.ShouldBe($"jobs/{job.Id}/");
     }
 
+    [Theory]
+    [InlineData("POST", "/jobs", "{bad json")]
+    [InlineData("POST", "/jobs", "")]
+    public async Task A_body_that_cannot_be_read_gets_a_400_with_an_explanation(string method, string path, string body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Parse(method), path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+
+        var response = await factory.CreateClientFor().SendAsync(request, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidRequest");
+    }
+
     [Fact]
     public async Task One_training_at_a_time_per_dataset()
     {
