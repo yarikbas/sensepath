@@ -42,6 +42,9 @@ public interface ICatalogStore
 
     Task<Dataset?> FindDatasetAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Every dataset and personal item of the user.</summary>
+    Task<IReadOnlyList<Dataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken);
+
     Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, DatasetQuery query, CancellationToken cancellationToken);
 
     Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken);
@@ -65,6 +68,9 @@ public interface ICatalogStore
 
     /// <summary>Records the consent at once; one given earlier keeps its date.</summary>
     Task AddPhotoConsentAsync(PhotoConsent consent, CancellationToken cancellationToken);
+
+    /// <summary>Deletes the user's own classes, which no dataset may use any more, and the consent.</summary>
+    Task DeleteClassesAndConsentAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Photos of every owner that were started or uploaded before <paramref name="before"/> and are still not cleaned.</summary>
     Task<IReadOnlyList<DatasetImage>> UncleanedImagesAsync(DateTimeOffset before, CancellationToken cancellationToken);

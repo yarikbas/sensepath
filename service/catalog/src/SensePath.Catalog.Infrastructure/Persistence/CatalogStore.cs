@@ -24,6 +24,9 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public Task<Dataset?> FindDatasetAsync(Guid id, CancellationToken cancellationToken) =>
         db.Datasets.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Dataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.OwnerId == ownerId).ToListAsync(cancellationToken);
+
     public async Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, DatasetQuery query, CancellationToken cancellationToken)
     {
         var datasets = db.Datasets.Where(d => d.OwnerId == ownerId);
@@ -62,6 +65,12 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
         db.Database.ExecuteSqlAsync(
             $"""INSERT INTO photo_consents ("UserId", "GivenAt") VALUES ({consent.UserId}, {consent.GivenAt}) ON CONFLICT DO NOTHING""",
             cancellationToken);
+
+    public async Task DeleteClassesAndConsentAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await db.Classes.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.PhotoConsents.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
 
     public Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken) =>
         db.Set<DatasetImage>().FirstOrDefaultAsync(i => i.Id == imageId && i.DatasetId == datasetId, cancellationToken);

@@ -110,8 +110,10 @@ public sealed class PersonalItemsApiTests(CatalogApiFactory factory)
         reopened.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await reopened.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!.Status.ShouldBe("Draft");
         (await OutboxEventAsync<PersonalItemRemoved>(item.Id)).ShouldNotBeNull();
+        (await OutboxEventAsync<DatasetDeleted>(item.Id)).ShouldBeNull();
 
         (await owner.DeleteAsync($"/datasets/{item.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await OutboxEventAsync<DatasetDeleted>(item.Id)).ShouldNotBeNull();
     }
 
     [Fact]
