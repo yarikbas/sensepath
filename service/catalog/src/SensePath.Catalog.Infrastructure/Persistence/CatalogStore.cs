@@ -55,6 +55,14 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
         return new Page<Dataset>(items, total);
     }
 
+    public Task<DateTimeOffset?> PhotoConsentAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.PhotoConsents.Where(c => c.UserId == userId).Select(c => (DateTimeOffset?)c.GivenAt).SingleOrDefaultAsync(cancellationToken);
+
+    public Task AddPhotoConsentAsync(PhotoConsent consent, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync(
+            $"""INSERT INTO photo_consents ("UserId", "GivenAt") VALUES ({consent.UserId}, {consent.GivenAt}) ON CONFLICT DO NOTHING""",
+            cancellationToken);
+
     public Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken) =>
         db.Set<DatasetImage>().FirstOrDefaultAsync(i => i.Id == imageId && i.DatasetId == datasetId, cancellationToken);
 

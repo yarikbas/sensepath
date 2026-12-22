@@ -240,6 +240,19 @@ namespace SensePath.Catalog.Infrastructure.Persistence.Migrations
                     b.ToTable("object_classes", (string)null);
                 });
 
+            modelBuilder.Entity("SensePath.Catalog.Domain.PhotoConsent", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("GivenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("photo_consents", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Messaging.InboxMessage", b =>
                 {
                     b.Property<string>("Consumer")

@@ -13,6 +13,8 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
 
     public DbSet<Dataset> Datasets => Set<Dataset>();
 
+    public DbSet<PhotoConsent> PhotoConsents => Set<PhotoConsent>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ObjectClass>(c =>
@@ -58,6 +60,13 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             i.Property(x => x.PerceptualHash).HasConversion(h => h.HasValue ? (long?)unchecked((long)h.Value) : null, v => v.HasValue ? (ulong?)unchecked((ulong)v.Value) : null);
             i.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             i.HasIndex(x => new { x.DatasetId, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<PhotoConsent>(c =>
+        {
+            c.ToTable("photo_consents");
+            c.HasKey(x => x.UserId);
+            c.Property(x => x.UserId).ValueGeneratedNever();
         });
 
         modelBuilder.AddOutbox();

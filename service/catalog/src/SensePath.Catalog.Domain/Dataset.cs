@@ -71,6 +71,24 @@ public sealed class Dataset
         Apply(name, description, classes, now);
     }
 
+    /// <summary>
+    /// Photos join only a draft: nobody reviews one that appears later. The date changes so that the save also checks
+    /// the status, in case labeling started at the same moment.
+    /// </summary>
+    public void AddPhoto(DateTimeOffset now)
+    {
+        EnsureAcceptsPhotos();
+        UpdatedAt = now;
+    }
+
+    public void EnsureAcceptsPhotos()
+    {
+        if (Status != DatasetStatus.Draft)
+        {
+            throw new DomainException("DatasetLocked", "Photos can be added only to a draft dataset.");
+        }
+    }
+
     /// <summary>Checks before anything is created in the labeling tool.</summary>
     public void EnsureCanStartLabeling(int photos, int processing)
     {

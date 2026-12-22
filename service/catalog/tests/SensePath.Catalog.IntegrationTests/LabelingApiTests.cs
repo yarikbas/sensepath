@@ -181,6 +181,36 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task A_project_whose_tasks_were_deleted_gets_the_photos_back_instead_of_passing_as_done()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var project = ProjectOf(await StartAsync(s));
+        Tool.Projects[project].Labels.Clear();
+
+        var response = await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling/submit", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct);
+        problem.GetProperty("code").GetString().ShouldBe("LabelingIncomplete");
+        (problem.GetProperty("done").GetInt32(), problem.GetProperty("total").GetInt32()).ShouldBe((0, 2));
+        Tool.Projects[project].Labels.Keys.ShouldBe(s.Images, ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task A_dataset_without_a_single_box_is_not_ready_for_review()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var project = ProjectOf(await StartAsync(s));
+        Array.ForEach(s.Images, i => Tool.Label(project, i));
+
+        var response = await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling/submit", null, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await CodeOf(response)).ShouldBe("NoBoxes");
+        (await s.Owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{s.DatasetId}", Ct))!.Status.ShouldBe("Labeling");
+    }
+
+    [Fact]
     public async Task Submitted_labels_are_copied_and_wait_for_an_admin()
     {
         var s = await InReviewAsync();

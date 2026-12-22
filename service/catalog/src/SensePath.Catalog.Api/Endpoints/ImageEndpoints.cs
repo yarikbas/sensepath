@@ -28,10 +28,19 @@ public sealed record ImageResponse(
     string? Rejection,
     DateTimeOffset CreatedAt);
 
+/// <summary><c>GivenAt</c>: when the caller agreed to the processing of their photos; uploads are refused until then.</summary>
+public sealed record PhotoConsentResponse(DateTimeOffset? GivenAt);
+
 internal static class ImageEndpoints
 {
     public static void MapImageEndpoints(this IEndpointRouteBuilder app)
     {
+        var consent = app.MapGroup("/photo-consent").RequireAuthorization().WithTags("Images");
+        consent.MapGet("/", async (ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
+            new PhotoConsentResponse(await service.ConsentAsync(user.ToCaller(), ct)));
+        consent.MapPost("/", async (ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
+            new PhotoConsentResponse(await service.GiveConsentAsync(user.ToCaller(), ct)));
+
         var images = app.MapGroup("/datasets/{datasetId:guid}/images").RequireAuthorization().WithTags("Images");
 
         images.MapGet("/", async (Guid datasetId, ClaimsPrincipal user, ImageService service, CancellationToken ct) =>

@@ -108,11 +108,7 @@ public sealed class DatasetImage
     public static DatasetImage Start(Dataset dataset, string contentType, string? fileName, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(dataset);
-        if (dataset.Status != DatasetStatus.Draft)
-        {
-            throw new DomainException("DatasetLocked", "Photos can be added only to a draft dataset.");
-        }
-
+        dataset.EnsureAcceptsPhotos();
         if (string.IsNullOrEmpty(contentType) || !AllowedContentTypes.Contains(contentType))
         {
             throw new DomainException("UnsupportedImageType", "Only JPEG, PNG and WebP photos are accepted.");
