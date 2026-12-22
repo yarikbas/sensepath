@@ -58,6 +58,38 @@ public sealed class KafkaInboxTests(Containers containers)
         failuresLeft.ShouldBeLessThan(0);
     }
 
+    [Fact]
+    public async Task Topic_that_appears_after_the_consumer_has_started_is_read_soon()
+    {
+        var (existing, later) = ($"test-{Guid.NewGuid():N}", $"test-{Guid.NewGuid():N}");
+        var newDb = await containers.NewDatabaseAsync();
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Kafka:BootstrapServers"] = containers.Kafka.GetBootstrapAddress(),
+            ["Inbox:Consumer"] = $"late-{Guid.NewGuid():N}",
+            ["Inbox:Topics:0"] = existing,
+            ["Inbox:Topics:1"] = later,
+        });
+        builder.Services.AddScoped(_ => newDb());
+        builder.Services.AddSingleton(new NoteWriter.Callback((_, _) => { }));
+        builder.Services.AddEventInbox<TestDb>(builder.Configuration).Handle<UserRegistered, NoteWriter>();
+        using var host = builder.Build();
+        using var publisher = new KafkaMessagePublisher(Options.Create(new KafkaOptions { BootstrapServers = containers.Kafka.GetBootstrapAddress() }));
+        async Task Publish(string topic, string email) => await publisher.PublishAsync(
+            new OutgoingMessage(topic, "user-1", InboxTests.Envelope(email, new UserRegistered { UserId = "user-1", Email = email }), new Dictionary<string, string>()),
+            Ct);
+
+        await Publish(existing, "first@example.com");
+        await host.StartAsync(Ct);
+        await WaitForNotesAsync(newDb, count: 1);
+        await Publish(later, "second@example.com"); // the broker creates the topic with its first message
+        var notes = await WaitForNotesAsync(newDb, count: 2);
+        await host.StopAsync(Ct);
+
+        notes.ShouldBe(["first@example.com", "second@example.com"], ignoreOrder: true);
+    }
+
     private static async Task<List<string>> WaitForNotesAsync(Func<TestDb> newDb, int count)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
