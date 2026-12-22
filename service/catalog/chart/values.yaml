@@ -14,11 +14,13 @@ resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 384Mi }
 # catalog-db: ConnectionStrings__CatalogDb; storage-credentials: Storage__AccessKey/SecretKey;
-# labelstudio-api: LabelStudio__Token (umbrella chart locally, Key Vault in Azure).
+# labelstudio-api: LabelStudio__Token; labelstudio-storage: LabelStudio__StorageAccessKey/StorageSecretKey
+# (all from the umbrella chart).
 envFromSecrets:
   - catalog-db
   - storage-credentials
   - labelstudio-api
+  - labelstudio-storage
 env:
   Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
   Kafka__BootstrapServers: kafka:9092

@@ -26,6 +26,14 @@ public sealed class LabelStudioOptions
 
     /// <summary>S3 endpoint as Label Studio reaches it, e.g. <c>http://seaweedfs:8333</c>.</summary>
     public string StorageUrl { get; set; } = "http://seaweedfs:8333";
+
+    /// <summary>
+    /// Label Studio's own storage key. It can only read the photo bucket: every project keeps the key, and catalog's
+    /// key can delete and replace the files of all services.
+    /// </summary>
+    public string StorageAccessKey { get; set; } = string.Empty;
+
+    public string StorageSecretKey { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -68,8 +76,8 @@ public sealed class LabelStudioTool : ILabelingTool
                 use_blob_urls = true,
                 presign = false,
                 s3_endpoint = _options.StorageUrl,
-                aws_access_key_id = _storage.AccessKey,
-                aws_secret_access_key = _storage.SecretKey,
+                aws_access_key_id = _options.StorageAccessKey,
+                aws_secret_access_key = _options.StorageSecretKey,
                 region_name = _storage.Region,
             }, cancellationToken);
         }
