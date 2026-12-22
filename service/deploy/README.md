@@ -46,7 +46,7 @@ Tilt rebuilds and redeploys a service when you change its files; its dashboard (
 service/deploy/smoke-test.sh
 ```
 
-This registers a user through the web origin, reads the letter from Mailpit, sets a password through its link, reads the profile, and checks that gateway and identity traces reached Tempo. CI runs the same script (`.github/workflows/deploy.yml`).
+This registers a user through the web origin, reads the letter from Mailpit, sets a password through its link, reads the profile, uploads and labels a photo, tries the other services, checks that their traces reached Tempo, and puts data back from a backup. The backup step restarts every service. CI runs the same script (`.github/workflows/deploy.yml`).
 
 ### Stop / remove
 
@@ -63,7 +63,6 @@ kind delete cluster --name sensepath
 | `identity` | `service/identity` | Accounts, tokens, passwords set through a letter |
 | `postgres` | `postgres:17-alpine` | One database + login per service; passwords generated on first install (`postgres-credentials` Secret) |
 | `kafka` | `apache/kafka` | Events between services (single node, KRaft) |
-| `valkey` | `valkey/valkey` | Redis-compatible cache |
 | `mailpit` | `axllent/mailpit` | Fake mail server with a web UI |
 | `lgtm` | `grafana/otel-lgtm` | OTel Collector + Prometheus + Loki + Tempo + Grafana |
 

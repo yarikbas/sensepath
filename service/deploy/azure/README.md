@@ -1,23 +1,26 @@
 # Azure (AKS)
 
 The cloud copy of the local cluster: one small AKS cluster runs the same umbrella chart with
-`values-azure.yaml`. Images come from `ghcr.io/yarikbas/sensepath-*` (pushed by each service's CI on
-`main`), the site is public over HTTPS, and nothing else changes.
+`values-azure.yaml`. Images come from `ghcr.io/yarikbas/sensepath-*`, built for every commit on `main`
+by the `images` workflow. Why it looks like this: [ADR-0010](../../../docs/adr/0010-small-public-cluster.md).
 
 ```
-Internet ──HTTPS──> managed NGINX (application routing add-on, <name>.<region>.cloudapp.azure.com)
+Internet ──HTTPS──> Traefik (<name>.<region>.cloudapp.azure.com, certificate from Let's Encrypt)
                       └─> web (nginx: app, /api -> gateway, photo links -> storage) -> services
-          ──HTTP:8080─> Label Studio (own public name <name>-labels.<region>.cloudapp.azure.com)
+team     ──kubectl port-forward──> Label Studio (not public)
+every night: databases and files ──> a storage account outside the cluster
 ```
 
 ## What you need once
 
 1. **Azure for Students** activated, then `az login` (Azure CLI with Bicep: `az bicep install`),
    plus `kubectl` (`az aks install-cli`) and `helm`.
-2. **A GitHub token that can read the images** (the repository is private, so its packages are too):
-   GitHub → Settings → Developer settings → Personal access tokens (classic) → `read:packages`.
-3. Images on `main`: merge the PRs first, so every service's CI has pushed `:latest`
-   (or pass `TAG=<commit sha>`).
+2. **A GitHub token that can read the images**: GitHub → Settings → Developer settings → Personal access
+   tokens (classic) → `read:packages`.
+3. **A mailbox that sends the letters.** For Gmail: turn on two-step verification, then create an app password
+   (Google Account → Security → App passwords). The script asks for it and keeps it only in the cluster.
+   Never put it into a file of the repository or into a chat. [Gmail sends at most 500 letters a day](https://support.google.com/mail/answer/22839).
+4. A green `images` workflow for the newest commit on `main`.
 
 ## Create or update
 
@@ -30,32 +33,63 @@ $env:GHCR_USER='yarikbas'; $env:GHCR_TOKEN='<token>'; $env:ACME_EMAIL='<your ema
 ./service/deploy/azure/up.ps1
 ```
 
-The script creates the resource group and cluster (`main.bicep`), gives the ingress a public name,
-installs cert-manager with a Let's Encrypt issuer, stores the GHCR token as a pull secret and installs
-the chart. The random public name is kept in `service/deploy/azure/.name` (not committed) so later
-runs update the same site. Running it again is safe.
+The script creates the resource group, the cluster and the storage account for backups (`main.bicep`),
+asks for the mailbox (first run only), installs Traefik and cert-manager, and installs the chart. The random
+public name is kept in `service/deploy/azure/.name` (not committed) so later runs update the same site.
+Running it again is safe and renews the key for the backups, which is valid for a year.
 
-## Cost (student credit)
+- **The first admin:** register on the site with `ADMIN_EMAIL` (defaults to `ACME_EMAIL`); that account gets the
+  `admin` role and can hand out roles on `/admin/users`.
+- **Another mailbox:** run the script with `SMTP_USER` (and `SMTP_PASSWORD`, or type it when asked).
+- **Back to an older version:** `TAG=<commit on main>`. The database keeps its newer tables, so go back only over
+  commits without migrations.
 
-One `Standard_B2ms` node (2 vCPU, 8 GB) runs the whole stack; the AKS control plane is the free
-tier. Stop the cluster when you do not need it, and start it before the demo:
+## Save the keys
+
+After the first run put these secrets into a password manager. They are not in the backups on purpose:
+whoever steals a copy of the data must not get the keys too. Without `packager-signing` paired wearables refuse
+packages from a new cluster; without the `labelstudio-*` ones labeling does not work after a restore.
 
 ```bash
-az aks stop  -g sensepath -n sensepath
-az aks start -g sensepath -n sensepath
+kubectl -n sensepath get secret packager-signing labelstudio-admin labelstudio-api labelstudio-storage -o yaml
 ```
 
-Delete everything: `az group delete -n sensepath`.
+To use them in a new cluster, delete the `resourceVersion`, `uid` and `creationTimestamp` lines, then
+`kubectl create namespace sensepath` and `kubectl apply -f <file>` before you run `up.sh`.
 
-## Inside the cluster
+## Backups
 
-- Letters (links that set a password) stay in Mailpit: `kubectl -n sensepath port-forward svc/mailpit 8025`.
-  For real email, set `identity.env.Email__SmtpHost`, `Email__SmtpPort`, `Email__Username`,
-  `Email__Password` and `Email__Security`.
-- Grafana: `kubectl -n sensepath port-forward svc/lgtm 3000`.
-- Label Studio admin password: `kubectl -n sensepath get secret labelstudio-admin -o jsonpath='{.data.password}' | base64 -d`.
-- The first admin: register on the site with `ADMIN_EMAIL` (defaults to `ACME_EMAIL`); that account
-  gets the `admin` role and can hand out roles on `/admin/users`.
+Every night at 01:00 UTC the CronJob `backup` copies all databases and files to the container `backups` of the
+storage account, one folder per date. Azure deletes copies after 14 days. That is also how long a photo can
+survive there after a person deleted it. The key in the cluster can add copies but not delete them.
+
+```bash
+kubectl -n sensepath get jobs                                              # did the last nights succeed?
+kubectl -n sensepath create job backup-now --from=cronjob/backup           # before something risky
+```
+
+Put a copy back (replaces **all** databases with that night's state; files are added back, none are deleted):
+
+```bash
+kubectl -n sensepath scale deployment --all --replicas=0
+helm template sensepath service/deploy/helm/sensepath -f service/deploy/helm/sensepath/values-azure.yaml --set-string global.imageTag=none --set-string backup.restoreFrom=2026-12-31 -s templates/restore.yaml | kubectl -n sensepath apply -f -
+kubectl -n sensepath wait job/restore --for=condition=complete --timeout=30m
+kubectl -n sensepath delete job restore
+kubectl -n sensepath scale deployment --all --replicas=1
+```
+
+The smoke test does the same on kind for every pull request.
+
+## Label Studio
+
+It shows the photos of all users, so it has no public address. The team opens it through the cluster:
+
+```bash
+kubectl -n sensepath port-forward svc/label-studio 8090:8080      # then http://localhost:8090
+kubectl -n sensepath get secret labelstudio-admin -o jsonpath='{.data.password}' | base64 -d
+```
+
+Sign in as `admin@sensepath.local`. Owners of datasets see on the site how many photos are labelled.
 
 ## Training models
 
@@ -63,8 +97,31 @@ The cloud has no GPU and no pretend trainer: trainings wait for a connected comp
 Settings → "Where to train models", connect the GPU PC as a server and run the shown command on it
 ([ml-worker](../../ml-worker/README.md#connected-computer)).
 
+## Cost and memory (student credit)
+
+One `Standard_B2ms` node (2 vCPU, 8 GB, about 7 GB of it for pods) runs the whole stack; the AKS control plane is
+the free tier. Stop the cluster when you do not need it, and start it before the demo:
+
+```bash
+az aks stop  -g sensepath -n sensepath
+az aks start -g sensepath -n sensepath
+```
+
+While it is stopped no backups are made. Delete everything, **the backups too**: `az group delete -n sensepath`.
+
+Grafana is off because it may take 2 GB. To look into a problem, run the last `helm upgrade` of `up.sh` with
+`--set observability.enabled=true --set global.otelEndpoint=http://lgtm:4317`, then
+`kubectl -n sensepath port-forward svc/lgtm 3000`.
+
+## Checks without a cloud
+
+`service/deploy/azure/check.sh` renders the chart as the script does. The chart itself refuses to install a
+public site with the test mailbox, the pretend trainer, a public Label Studio, mixed versions or no backups
+(`helm/sensepath/templates/public-site-checks.yaml`).
+
 ## Not done yet (on purpose)
 
-- Managed PostgreSQL, Event Hubs (Kafka) and Blob Storage: the adapters allow it, but the in-cluster
-  versions cost nothing extra on the student credit.
+- Managed PostgreSQL, Event Hubs (Kafka) and Blob Storage for live data: the adapters allow it, but the
+  in-cluster versions cost nothing extra on the student credit.
 - Key Vault for secrets: the chart's generated Kubernetes secrets are used, as on kind.
+- Payments are a test: no money is taken (decision of 2026-12-22).
