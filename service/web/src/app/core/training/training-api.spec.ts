@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TrainingApi } from './training-api';
 import { TrainableDataset } from './training.models';
-import { JOB, MODEL } from '../../../testing/training';
+import { JOB, LAPTOP, MODEL } from '../../../testing/training';
 
 describe('TrainingApi', () => {
   let api: TrainingApi;
@@ -78,5 +78,37 @@ describe('TrainingApi', () => {
     const unpublished = api.unpublish('m1');
     http.expectOne('/api/training/models/m1/unpublish').flush(MODEL);
     expect((await unpublished).published).toBe(false);
+  });
+
+  it('reads and saves where models are trained', async () => {
+    const place = api.place();
+    http.expectOne('/api/training/preferences').flush({ place: 'RemoteServer' });
+    expect(await place).toBe('RemoteServer');
+
+    const saved = api.choosePlace('OwnComputer');
+    const request = http.expectOne('/api/training/preferences');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ place: 'OwnComputer' });
+    request.flush({ place: 'OwnComputer' });
+    await saved;
+  });
+
+  it('lists, connects and disconnects computers', async () => {
+    const list = api.computers();
+    http.expectOne('/api/training/computers').flush([LAPTOP]);
+    expect(await list).toEqual([LAPTOP]);
+
+    const connected = api.connectComputer('Ноутбук', 'OwnComputer');
+    const post = http.expectOne('/api/training/computers');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({ name: 'Ноутбук', place: 'OwnComputer' });
+    post.flush({ id: 'c1', name: 'Ноутбук', place: 'OwnComputer', key: 'abc' });
+    expect((await connected).key).toBe('abc');
+
+    const gone = api.disconnectComputer('c1');
+    const remove = http.expectOne('/api/training/computers/c1');
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(null);
+    await gone;
   });
 });

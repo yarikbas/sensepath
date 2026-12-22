@@ -3,7 +3,8 @@ import { confirmationLink } from './mailpit';
 
 /**
  * One new user goes through the main flows in the browser, in order: register, confirm the email
- * from the letter, create a dataset, pay for a month with the test payment page, ask support.
+ * from the letter, create a dataset, pay for a month with the test payment page, connect a training
+ * computer, ask support.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -61,6 +62,22 @@ test.describe('a new user', () => {
     await expect(page).toHaveURL(/\/billing\?paid=success/);
     await expect(page.getByRole('status').filter({ hasText: 'Оплата пройшла' })).toBeVisible();
     await expect(page.locator('table.payments tbody tr').first()).toContainText('Оплачено');
+    await keepTokens(page);
+  });
+
+  test('chooses to train on the own computer and gets the command for it', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/settings');
+    await page.getByRole('link', { name: 'Де навчати моделі' }).click();
+    await page.getByRole('radio', { name: 'на моєму комп’ютері' }).check();
+    await expect(page.getByText('Збережено.')).toBeVisible();
+    await page.getByLabel('Назва комп’ютера').fill('Ноутбук');
+    await page.getByRole('button', { name: 'Підключити', exact: true }).click();
+    await expect(page.locator('.command code').first()).toContainText('connect.ps1 -Site http');
+    await expect(page.locator('.computers li')).toContainText('Не на зв’язку');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await keepTokens(page);
   });
 

@@ -31,6 +31,11 @@ mat-toolbar {
   flex: 1;
 }
 
+nav {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 nav .active {
   text-decoration: underline;
   text-underline-offset: 4px;

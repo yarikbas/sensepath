@@ -1,4 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DevicesApi } from '../../core/devices/devices-api';
@@ -32,7 +33,7 @@ interface Message {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [MatButtonModule, TranslocoPipe],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
 })

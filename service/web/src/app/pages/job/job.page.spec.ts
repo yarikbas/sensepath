@@ -89,4 +89,12 @@ describe('JobPage', () => {
 
     expect(el.querySelector('[role=alert]')!.textContent).toContain('CUDA out of memory');
   });
+
+  it('says to start the program when the job waits for the own computer', async () => {
+    const waiting: TrainingJob = { ...JOB, status: 'Queued', worker: null, place: 'OwnComputer' };
+    const { fixture, el } = await setup(waiting);
+    fixture.destroy();
+
+    expect(el.textContent).toContain('Чекає на ваш комп’ютер');
+  });
 });

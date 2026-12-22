@@ -20,7 +20,10 @@
     @if (j.worker) {
       {{ 'training.worker' | transloco: { worker: j.worker } }}
     } @else if (j.status === 'Queued') {
-      {{ 'training.waitingWorker' | transloco }}
+      {{
+        (j.place === 'OwnComputer' ? 'training.waitingOwnComputer' : 'training.waitingWorker')
+          | transloco
+      }}
     }
     · {{ j.createdAt | localDate }}
   </p>

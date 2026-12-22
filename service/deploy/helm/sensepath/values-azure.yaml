@@ -20,6 +20,8 @@ catalog:
   image: { repository: ghcr.io/yarikbas/sensepath-catalog, tag: latest, pullPolicy: Always }
 training:
   image: { repository: ghcr.io/yarikbas/sensepath-training, tag: latest, pullPolicy: Always }
+  env:
+    Compute__ClusterWorkers: "false"
 media:
   image: { repository: ghcr.io/yarikbas/sensepath-media, tag: latest, pullPolicy: Always }
 devices:
@@ -28,8 +30,10 @@ billing:
   image: { repository: ghcr.io/yarikbas/sensepath-billing, tag: latest, pullPolicy: Always }
 support:
   image: { repository: ghcr.io/yarikbas/sensepath-support, tag: latest, pullPolicy: Always }
+# No pretend trainer in the cloud: it would hand out placeholder models as real ones. Trainings wait for the
+# server computer that an admin connects (service/ml-worker/README.md).
 ml-worker:
-  image: { repository: ghcr.io/yarikbas/sensepath-ml-worker, tag: latest, pullPolicy: Always }
+  enabled: false
 packager:
   image: { repository: ghcr.io/yarikbas/sensepath-packager, tag: latest, pullPolicy: Always }
 gateway:

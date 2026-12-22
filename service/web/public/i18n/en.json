@@ -40,6 +40,7 @@
     "trainingJob": "Training run",
     "models": "Models",
     "settings": "Device settings",
+    "trainingPlace": "Where to train models",
     "devices": "Devices",
     "packages": "Packages",
     "billing": "Subscription",
@@ -283,6 +284,12 @@
     "back": "Back to training",
     "worker": "Running on: {{worker}}",
     "waitingWorker": "Waiting for a free training machine.",
+    "waitingOwnComputer": "Waiting for your computer. Start the training program on it.",
+    "runsOn": {
+      "RemoteServer": "Models are trained on the remote server.",
+      "OwnComputer": "Models are trained on your computer."
+    },
+    "changePlace": "Change where to train",
     "progress": "Training progress",
     "chartTitle": "How the model learned",
     "chartHint": "Loss should fall and mAP rise. The same numbers are in the table below.",
@@ -320,11 +327,55 @@
     "caption": "Trained models"
   },
   "trainingErrors": {
+    "NoComputer": "You chose to train on your own computer, but none is connected yet. Connect it in the settings.",
+    "TooManyComputers": "Up to 10 computers can be connected. Disconnect the ones you do not use.",
+    "InvalidComputerName": "Enter a computer name, up to 50 characters.",
     "AlreadyTraining": "This dataset is already training. Wait for it to finish or cancel it.",
     "InvalidEpochs": "Epochs must be between 1 and 300.",
     "WrongStatus": "That is no longer possible: the state has changed. Reload the page.",
     "Unknown": "Could not complete the action. Please try again.",
     "SubscriptionRequired": "The trial or subscription has ended. To start a training, pay on the Subscription page."
+  },
+  "trainingPlace": {
+    "intro": "Training a model needs a powerful computer and takes from a few minutes to a few hours.",
+    "choice": "Train my models",
+    "places": {
+      "RemoteServer": "on the remote server",
+      "OwnComputer": "on my computer"
+    },
+    "hints": {
+      "RemoteServer": "A shared computer with a graphics card. Trainings wait in one queue with everyone else’s.",
+      "OwnComputer": "Your laptop or PC. It works without an NVIDIA card too, only slower."
+    },
+    "saved": "Saved.",
+    "offline": "None of your computers is online now. A new training will wait until you start the program on one.",
+    "computers": "Connected computers",
+    "none": "No computers connected yet.",
+    "online": "Online",
+    "offlineState": "Offline",
+    "roles": {
+      "RemoteServer": "server for everyone",
+      "OwnComputer": "only for me"
+    },
+    "lastSeen": "last seen {{time}}",
+    "disconnect": "Disconnect",
+    "disconnectNamed": "Disconnect computer {{name}}",
+    "connectTitle": "Connect a computer",
+    "connectHelp": "It needs the uv program and the folder with the SensePath code. After connecting, the site shows the command to run.",
+    "name": "Computer name",
+    "nameHint": "For example, “Laptop”.",
+    "server": "This is the remote server: it trains models for all users",
+    "connected": "The computer is connected. Now run the command shown below on it.",
+    "connect": "Connect",
+    "commandTitle": "Run this on the computer “{{name}}”",
+    "commandHelp": "Open a terminal in the folder with the SensePath code, paste the command and keep the window open. The command contains a secret key, so do not show it to anyone. The site shows it only once.",
+    "windows": "Windows",
+    "linux": "Linux or macOS",
+    "copy": "Copy",
+    "copyFor": "Copy the command for {{system}}",
+    "copied": "Copied.",
+    "localAddress": "The address {{origin}} opens only on this computer. For another computer the site needs an https address: service/ml-worker/README.md explains how to get one.",
+    "plainAddress": "The site is open without encryption, so the program will refuse to work. Open the site at an https address."
   },
   "settings": {
     "intro": "How the device speaks and how the joystick works. Changes reach the device with the next package.",

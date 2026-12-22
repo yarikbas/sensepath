@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
 import { SettingsPage } from './settings.page';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
@@ -30,6 +31,7 @@ describe('SettingsPage', () => {
     await TestBed.configureTestingModule({
       imports: [SettingsPage, translocoTesting()],
       providers: [
+        provideRouter([]),
         { provide: DevicesApi, useValue: api },
         { provide: VoiceControlService, useValue: voice },
       ],
@@ -139,5 +141,11 @@ describe('SettingsPage', () => {
     fixture.destroy();
 
     expect(removed).toHaveBeenCalled();
+  });
+
+  it('links to the choice of the training computer', async () => {
+    const { el } = await setup();
+
+    expect(el.querySelector('a.training-place')!.getAttribute('href')).toBe('/settings/training');
   });
 });

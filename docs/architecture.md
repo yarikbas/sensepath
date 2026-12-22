@@ -31,7 +31,7 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 | `catalog` | C# | object classes, datasets, images (metadata), annotations, personal objects | Class library, dataset builder (pick ready-made / compose / import / export), personal items with reference photos, labeling tasks via `ILabelingTool` (Label Studio adapter), label review. |
 | `media` | **Rust** | — (stateless; files in blob storage; no outbox: results are deterministic, published before the offset commit, with event ids derived from the upload event) | Image pipeline: validate, strip EXIF/GPS, **automatic face blurring**, thumbnails, perceptual hash for duplicates. Rust is justified: CPU-heavy, high volume, small memory in Kubernetes. |
 | `training` | C# | training jobs, runs, metrics, model registry | Queue of training jobs, scheduling to compute providers via `IComputeProvider`, status tracking, model versions and publishing. |
-| `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Runs anywhere: the user's PC (GTX 1050), cloud GPU, Kaggle/Colab. Detector: YOLOX-Tiny 416×416. In the local cluster it runs a fake trainer (no GPU) so the whole path can be smoke-tested. |
+| `ml-worker` | Python 3.12 | — | Pulls a job, downloads dataset, trains detector, evaluates, exports ONNX → OAK `.blob` (RVC2), uploads artifacts. Outside the cluster (the GTX 1050 PC, the user's laptop) it asks `training` for jobs over HTTPS with its own key (ADR-0009); inside it takes them from Kafka. Detector: YOLOX-Tiny 416×416. In the local cluster it runs a fake trainer (no GPU) so the whole path can be smoke-tested. |
 | `devices` | C# | device configs (versioned), devices, packages (metadata), delivery log | Config profiles (language, voice, volume, speech rate, joystick mapping, active classes), device registry with 6-digit pairing and device tokens, package requests and delivery. |
 | `packager` | Python | — | Builds the device package (detector as OAK `.blob` **and** ONNX, personal-item reference photos, labels, config, manifest) and signs it (Ed25519). Consumes `devices.package-requested`, writes `device-packages/packages/<id>.zip`, answers on `packager.package-events`. The signature covers `manifest.json`, which holds a SHA-256 of every other file. |
 | `support` | C# | tickets, messages | Support tickets between users and support/admin. A ticket is open (waiting for support), answered (waiting for the user) or closed; the owner's reply reopens it. Staff (role `support` or `admin`) see the queue and counts by status. No events yet. |
@@ -69,7 +69,7 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 | Starter classes | — | Common household objects + **UAH banknotes** (own photos) | Banknote recognition is a top need for blind users. |
 | Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
-| Compute | `IComputeProvider` | Local worker (GTX 1050) | Later: Azure GPU VM, RunPod, Kaggle. |
+| Compute | `IComputeProvider` + connected computers (ADR-0009) | A server computer (GTX 1050 PC) or the user's own, chosen in the settings | Later: Azure GPU VM, RunPod, Kaggle. |
 | Labeling | `ILabelingTool` | Label Studio (Apache-2.0) via API | One project per dataset, created by `catalog`; photos streamed by Label Studio from our S3 storage; labels copied back on submit. Annotator accounts are made by an admin in Label Studio for now (no single sign-on in the open-source edition). |
 | Face blurring | `FaceDetector` (Rust trait in `media`) | YuNet (OpenCV Zoo, MIT, 230 KB ONNX) run by `tract` (pure Rust) | No native ONNX runtime in the container. Faces are pixelated in coarse blocks, which cannot be undone. |
 
@@ -134,6 +134,6 @@ sensepath/
 
 ## 13. Resolved / open questions
 
-- Laptop RAM: 32 GB — the full stack (kind + Kafka + PostgreSQL + Grafana) runs locally on the HP 250 G10. Training runs on the GTX 1050 PC.
+- Laptop RAM: 32 GB — the full stack (kind + Kafka + PostgreSQL + Grafana) runs locally on the HP 250 G10. Training runs on the GTX 1050 PC or, if chosen in the settings, on the laptop's CPU.
 - `prior-work/` is excluded from git via `.gitignore`.
 - Open: which Azure services the student subscription covers — check after activation.

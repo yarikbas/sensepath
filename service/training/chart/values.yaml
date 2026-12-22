@@ -13,11 +13,15 @@ probes:
 resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 256Mi }
-# training-db: ConnectionStrings__TrainingDb (umbrella chart locally, Key Vault in Azure).
+# training-db: ConnectionStrings__TrainingDb; storage-credentials: Storage__AccessKey/SecretKey
+# (umbrella chart locally, Key Vault in Azure).
 envFromSecrets:
   - training-db
+  - storage-credentials
 env:
   Jwt__JwksUrl: http://identity:8080/.well-known/jwks.json
   Kafka__BootstrapServers: kafka:9092
   Kafka__ClientId: training
+  Storage__ServiceUrl: http://seaweedfs:8333
+  Storage__ModelBucket: training-artifacts
   Billing__GrpcUrl: http://billing:8081

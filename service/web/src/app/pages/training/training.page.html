@@ -7,6 +7,12 @@
 <section aria-labelledby="ready-heading">
   <h2 id="ready-heading">{{ 'training.ready' | transloco }}</h2>
   <p>{{ 'training.readyIntro' | transloco }}</p>
+  @if (place(); as p) {
+    <p class="place">
+      {{ 'training.runsOn.' + p | transloco }}
+      <a routerLink="/settings/training">{{ 'training.changePlace' | transloco }}</a>
+    </p>
+  }
 
   @if (datasets(); as items) {
     @if (items.length > 0) {

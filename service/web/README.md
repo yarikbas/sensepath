@@ -9,7 +9,7 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 | `src/app/core/auth` | Session: access token in memory, refresh token behind the `TokenStorage` port (localStorage adapter). `authInterceptor` adds `Bearer` to `/api/*` calls and refreshes once on `401`. Guards: `authGuard`, `guestGuard`, `roleGuard(...roles)`. |
 | `src/app/core/voice` | Voice control for blind users. Ports `SpeechInput` / `SpeechOutput` with Web Speech API adapters; `VoiceCommandMatcher` maps a transcript to a command using phrase lists from the language file; `VoiceControlService` runs the commands and answers through the screen reader (aria-live) and speech. |
 | `src/app/core/i18n` | Translation loader and a title strategy that translates page titles and announces every navigation. |
-| `src/app/core/training` | `TrainingApi` (ready datasets, jobs, cancel, models, publish) and error-code mapping for the training service. |
+| `src/app/core/training` | `TrainingApi` (ready datasets, jobs, cancel, models, publish, where to train, connected computers) and error-code mapping for the training service. |
 | `src/app/core/devices` | `DevicesApi` (settings, pairing codes, devices, published models, packages, zip download), error-code mapping, and `parseSettingsCommand`, which turns phrases like «гучність 60» or «повільніше» into a settings change. |
 | `src/app/pages` | Login, registration (with the "not a medical device" consent), email confirmation, home, profile, 404. Pages are lazy-loaded. |
 

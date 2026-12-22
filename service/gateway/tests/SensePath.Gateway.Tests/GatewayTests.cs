@@ -75,6 +75,20 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
     }
 
     [Fact]
+    public async Task Training_computer_reaches_its_endpoints_with_its_own_key_and_nothing_else()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Computer some-key");
+
+        var program = await client.PostAsync("/api/training/computer/jobs/next", null, Ct);
+        var computers = await client.GetAsync("/api/training/computers", Ct);
+
+        program.StatusCode.ShouldBe(HttpStatusCode.OK);
+        factory.Identity.Requests.ShouldContain(r => r.Path == "/computer/jobs/next" && r.Authorization == "Computer some-key");
+        computers.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Billing_prices_and_the_payment_callback_are_public_but_accounts_need_a_token()
     {
         var client = factory.CreateClient();
