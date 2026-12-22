@@ -1,0 +1,86 @@
+<p>
+  <a routerLink="/datasets">{{ 'dataset.back' | transloco }}</a>
+</p>
+<h1>{{ 'pages.starter' | transloco }}</h1>
+
+@if (loadError(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+} @else if (starter(); as s) {
+  @if (!s.ready) {
+    <p>{{ 'starter.preparing' | transloco }}</p>
+  } @else {
+    <p>
+      {{ 'starter.intro' | transloco: { photos: s.photos, classes: s.classes.length } }}
+    </p>
+
+    <form #formEl [formGroup]="form" (ngSubmit)="copy(s)" novalidate>
+      <fieldset>
+        <legend>{{ 'starter.choose' | transloco }}</legend>
+        <ul class="classes">
+          @for (c of s.classes; track c.id) {
+            <li>
+              @if (c.previewUrl; as url) {
+                <img [src]="url" alt="" loading="lazy" />
+              }
+              <mat-checkbox
+                [checked]="selected().has(c.id)"
+                (change)="toggle(c.id, $event.checked)"
+              >
+                {{ c.name }}
+                <span class="count">{{ 'starter.photos' | transloco: { count: c.photos } }}</span>
+              </mat-checkbox>
+            </li>
+          }
+        </ul>
+      </fieldset>
+
+      <mat-form-field>
+        <mat-label>{{ 'starter.name' | transloco }}</mat-label>
+        <input matInput formControlName="name" required [maxlength]="maxName" autocomplete="off" />
+        @if (form.controls.name.hasError('required')) {
+          <mat-error>{{ 'datasetForm.required' | transloco }}</mat-error>
+        }
+      </mat-form-field>
+
+      @if (error(); as e) {
+        <p role="alert" class="error">{{ e | transloco }}</p>
+      }
+      <button mat-flat-button type="submit" class="copy" [disabled]="busy()">
+        {{ 'starter.copy' | transloco }}
+      </button>
+    </form>
+
+    <section aria-labelledby="credits-title">
+      <h2 id="credits-title">{{ 'starter.creditsTitle' | transloco }}</h2>
+      <p>{{ 'starter.creditsIntro' | transloco }}</p>
+      @if (credits(); as list) {
+        <ul class="credits">
+          @for (p of list; track p.id) {
+            <li>
+              @if (p.thumbnailUrl; as url) {
+                <img [src]="url" [alt]="shows(p)" loading="lazy" />
+              }
+              <a [href]="p.page" target="_blank" rel="noopener">{{
+                p.author ?? ('starter.authorOnPage' | transloco)
+              }}</a>
+              <a [href]="p.licenseUrl" target="_blank" rel="noopener">{{ p.license }}</a>
+              <span>{{ p.source }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <button
+          mat-stroked-button
+          type="button"
+          class="show-credits"
+          [disabled]="busy()"
+          (click)="showCredits()"
+        >
+          {{ 'starter.showCredits' | transloco }}
+        </button>
+      }
+    </section>
+  }
+} @else {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

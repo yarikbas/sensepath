@@ -48,6 +48,12 @@
         <legend>
           {{ ($index === 0 ? 'datasetForm.library' : 'datasetForm.own') | transloco }}
         </legend>
+        @if ($index === 0) {
+          <p class="library-hint">
+            {{ 'datasetForm.libraryHint' | transloco }}
+            <a routerLink="/datasets/starter">{{ 'datasetForm.libraryLink' | transloco }}</a>
+          </p>
+        }
         @for (c of group; track c.id) {
           <mat-checkbox [checked]="selected().has(c.id)" (change)="toggle(c.id, $event.checked)">
             {{ c.name }}

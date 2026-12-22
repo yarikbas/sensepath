@@ -369,6 +369,21 @@ describe('DatasetPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Розмічено лише 1 з 2');
   });
 
+  it('names the classes no photo shows', async () => {
+    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
+    api.submitLabeling.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 409,
+        error: { code: 'ClassWithoutPhotos', classes: ['Гаманець', 'Ключі'] },
+      }),
+    );
+
+    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
+    await settle(fixture);
+
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Гаманець, Ключі');
+  });
+
   it('says so when nobody has drawn a single box', async () => {
     const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
     api.submitLabeling.mockRejectedValue(

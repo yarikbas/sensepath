@@ -55,6 +55,8 @@ export interface PublishedModel {
   map50: number;
   hasBlob: boolean;
   publishedAt: string;
+  /** Trained on the ready-made dataset: the model everyone can start with. */
+  starter?: boolean;
 }
 
 export interface DevicePackage {

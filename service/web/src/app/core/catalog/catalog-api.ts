@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   AnnotatedImage,
   CATALOG_API,
+  CopyStarter,
   CreateClass,
   Dataset,
   DatasetPage,
@@ -14,6 +15,8 @@ import {
   ObjectClass,
   PhotoConsent,
   SaveDataset,
+  Starter,
+  StarterPhoto,
   UploadTicket,
 } from './catalog.models';
 
@@ -54,6 +57,20 @@ export class CatalogApi {
 
   createClass(body: CreateClass): Promise<ObjectClass> {
     return firstValueFrom(this.http.post<ObjectClass>(`${CATALOG_API}/classes`, body));
+  }
+
+  starter(): Promise<Starter> {
+    return firstValueFrom(this.http.get<Starter>(`${CATALOG_API}/starter`));
+  }
+
+  /** Every photo of the ready-made dataset with its author and licence. */
+  starterPhotos(): Promise<StarterPhoto[]> {
+    return firstValueFrom(this.http.get<StarterPhoto[]>(`${CATALOG_API}/starter/photos`));
+  }
+
+  /** The person's own dataset with the ready-made photos of these classes; it can be trained at once. */
+  copyStarter(body: CopyStarter): Promise<Dataset> {
+    return firstValueFrom(this.http.post<Dataset>(`${CATALOG_API}/starter/copy`, body));
   }
 
   listImages(datasetId: string): Promise<ImageItem[]> {

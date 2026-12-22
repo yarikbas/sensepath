@@ -247,6 +247,11 @@ export class DatasetPage implements OnInit {
           params: { done: body.done, total: body.total },
         });
         this.labeling.update((l) => (l ? { ...l, done: body.done, total: body.total } : l));
+      } else if (body?.code === 'ClassWithoutPhotos') {
+        this.labelingError.set({
+          key: 'labeling.classWithoutPhotos',
+          params: { classes: body.classes.join(', ') },
+        });
       } else {
         this.labelingError.set({ key: catalogErrorKey(e) });
       }

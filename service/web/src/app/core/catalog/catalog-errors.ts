@@ -21,6 +21,7 @@ const KNOWN = new Set([
   'PersonalItemNeedsOneClass',
   'ConsentRequired',
   'NoBoxes',
+  'StarterNotReady',
 ]);
 
 /** i18n key of the message to show for a failed catalog call. */
