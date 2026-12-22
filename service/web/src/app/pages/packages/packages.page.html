@@ -71,6 +71,9 @@
                     p.error ?? ('packages.failedHint' | transloco)
                   }}</span>
                 }
+                @if (p.status === 'Removed') {
+                  <br /><span>{{ 'packages.removedHint' | transloco }}</span>
+                }
               </td>
               <td>
                 @if (p.sizeBytes !== null) {

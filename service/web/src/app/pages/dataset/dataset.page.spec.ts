@@ -231,6 +231,7 @@ describe('DatasetPage', () => {
     el.querySelector<HTMLButtonElement>('button.delete')!.click();
     fixture.detectChanges();
     expect(api.deleteDataset).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('моделями');
     expect(el.textContent).toContain('Цю дію не можна скасувати');
 
     el.querySelector<HTMLButtonElement>('button.confirm-delete')!.click();

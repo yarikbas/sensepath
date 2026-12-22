@@ -99,6 +99,14 @@ describe('PackagesPage', () => {
     expect(el.querySelector('button.download')).toBeNull();
   });
 
+  it('says why a package is gone and offers no download', async () => {
+    const { el } = await setup([{ ...PACKAGE, status: 'Removed', sizeBytes: null }]);
+    const row = el.querySelector('table.packages tbody tr')!;
+    expect(row.textContent).toContain('Видалено');
+    expect(row.textContent).toContain('Зберіть новий');
+    expect(row.querySelector('button.download')).toBeNull();
+  });
+
   it('gives plain advice when there is no technical reason to show', async () => {
     const { fixture, el } = await setup([{ ...PACKAGE, status: 'Failed', error: null }]);
     fixture.destroy();

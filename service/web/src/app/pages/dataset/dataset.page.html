@@ -272,7 +272,12 @@
 
   <section class="danger">
     @if (confirmingDelete()) {
-      <p>{{ 'dataset.confirmDelete' | transloco: { name: d.name } }}</p>
+      <p>
+        {{
+          (personal() ? 'dataset.confirmDeletePersonal' : 'dataset.confirmDelete')
+            | transloco: { name: d.name }
+        }}
+      </p>
       <button mat-flat-button type="button" class="confirm-delete" (click)="deleteDataset()">
         {{ 'dataset.confirm' | transloco }}
       </button>

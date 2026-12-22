@@ -1,0 +1,53 @@
+<section aria-labelledby="delete-account-title">
+  <h2 id="delete-account-title">{{ 'deleteAccount.title' | transloco }}</h2>
+
+  <div role="status">
+    @if (state() === 'deleted') {
+      <p class="done">{{ 'deleteAccount.done' | transloco }}</p>
+    }
+  </div>
+
+  @if (state() !== 'deleted') {
+    <p>{{ 'deleteAccount.what' | transloco }}</p>
+    <p>{{ 'deleteAccount.stays' | transloco }}</p>
+  }
+
+  @if (state() === 'asking') {
+    @if (error(); as key) {
+      <p class="error" role="alert">{{ key | transloco }}</p>
+    }
+    <form #formEl [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'deleteAccount.password' | transloco }}</mat-label>
+        <input
+          matInput
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          required
+        />
+        @if (form.controls.password.hasError('required')) {
+          <mat-error>{{ 'auth.required' | transloco }}</mat-error>
+        } @else if (form.controls.password.hasError('wrong')) {
+          <mat-error>{{ 'deleteAccount.wrongPassword' | transloco }}</mat-error>
+        }
+      </mat-form-field>
+      <div class="actions">
+        <button mat-flat-button type="submit" class="confirm" [disabled]="busy()">
+          {{ 'deleteAccount.confirm' | transloco }}
+        </button>
+        <button mat-button type="button" class="cancel" [disabled]="busy()" (click)="close()">
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </form>
+  } @else if (state() === 'closed') {
+    @if (isAdmin) {
+      <p>{{ 'deleteAccount.adminFirst' | transloco }}</p>
+    } @else {
+      <button mat-stroked-button type="button" class="open" (click)="open()">
+        {{ 'deleteAccount.open' | transloco }}
+      </button>
+    }
+  }
+</section>

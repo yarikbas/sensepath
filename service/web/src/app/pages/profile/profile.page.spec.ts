@@ -16,7 +16,7 @@ describe('ProfilePage', () => {
     });
     TestBed.configureTestingModule({
       imports: [ProfilePage, translocoTesting()],
-      providers: [{ provide: AuthService, useValue: { user } }],
+      providers: [{ provide: AuthService, useValue: { user, hasAnyRole: () => false } }],
     });
     const fixture = TestBed.createComponent(ProfilePage);
     await fixture.whenStable();
@@ -24,5 +24,6 @@ describe('ProfilePage', () => {
     expect(text).toContain('olena@example.com');
     expect(text).toContain('Олена');
     expect(text).toContain('Користувач, Розмітник');
+    expect(text).toContain('Видалити акаунт');
   });
 });

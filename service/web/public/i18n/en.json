@@ -96,6 +96,17 @@
     "language": "Language",
     "roles": "Roles"
   },
+  "deleteAccount": {
+    "title": "Deleting the account",
+    "what": "Your photos, datasets, models, packages, settings, paired devices, subscription with the discount and support tickets go for good together with the account.",
+    "stays": "Only the amounts and dates of payments stay for the books, without your name or email. The data leaves the backups after 14 days.",
+    "adminFirst": "Give the administrator role to another person first. The site cannot be left without an administrator.",
+    "open": "Delete the account",
+    "password": "Your password",
+    "wrongPassword": "Wrong password. After 5 failed attempts you have to wait 15 minutes.",
+    "confirm": "Yes, delete for good",
+    "done": "The account is deleted. Photos and other data will be gone in a few minutes."
+  },
   "roles": {
     "user": "User",
     "helper": "Helper",
@@ -218,7 +229,8 @@
   "dataset": {
     "edit": "Edit",
     "delete": "Delete dataset",
-    "confirmDelete": "Delete “{{name}}” with all its photos? This cannot be undone.",
+    "confirmDelete": "Delete “{{name}}” with all its photos, trainings and models? Packages already built with these models keep working. This cannot be undone.",
+    "confirmDeletePersonal": "Delete “{{name}}” with all its photos and the built packages that contain them? The device keeps working with what it has until you build a new package. This cannot be undone.",
     "confirm": "Yes, delete",
     "deleted": "Dataset “{{name}}” deleted",
     "status": "Status",
@@ -541,6 +553,7 @@
   "packages": {
     "intro": "A package holds the model and your settings, signed by SensePath. The device checks the signature before installing.",
     "failedHint": "Please build it again. If it happens again, write to support.",
+    "removedHint": "It contained photos of an item you deleted. Build a new one.",
     "modelsTitle": "Published models",
     "modelSummary": "Classes: {{classes}} · mAP@0.5: {{map}}%",
     "build": "Build package",
@@ -562,7 +575,8 @@
   "packageStatus": {
     "Requested": "Building",
     "Ready": "Ready",
-    "Failed": "Build failed"
+    "Failed": "Build failed",
+    "Removed": "Deleted"
   },
   "devicesErrors": {
     "InvalidLanguage": "The device does not support this language yet.",
