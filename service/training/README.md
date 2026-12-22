@@ -22,6 +22,8 @@ catalog ──DatasetReady (catalog.dataset-events)──► training: trainable
 user ──POST /jobs──► training: job Queued ──IComputeProvider──► TrainingRequested (training.job-requests) ──► ml-worker
 ml-worker ──TrainingStarted / TrainingProgress / TrainingSucceeded | TrainingFailed (training.worker-events)──► training
 TrainingSucceeded ──► model version N+1 (unpublished) ──admin publishes──► ModelPublished (training.model-events) ──► packager
+catalog ──DatasetDeleted──► its trainings stop, their files and models go (ModelUnpublished)
+identity ──UserDeleted (identity.user-events)──► the same for everything of that person, and their connected computers
 ```
 
 - Where a job goes: to the user's own computer if that is chosen in the settings; else to a connected server
@@ -35,6 +37,8 @@ TrainingSucceeded ──► model version N+1 (unpublished) ──admin publishe
   (`NoSignOfLife`), or when nobody took it for a week (`NobodyTookIt`). The dataset can then be trained again.
 - The worker reads the dataset manifest that catalog writes on approval (`exports/<dataset>/manifest.json`) and
   uploads `model.onnx` (and `model.blob` for OAK) under the job's `artifact_prefix`.
+- Deletion removes files first and rows last. While storage is down the event waits. A model that arrives for a
+  training that is already gone is deleted at once.
 
 ```bash
 dotnet test                                      # unit + integration (PostgreSQL in Testcontainers)

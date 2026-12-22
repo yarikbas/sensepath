@@ -127,6 +127,12 @@ public sealed class TrainingApiFactory : WebApplicationFactory<Program>, IAsyncL
 
         public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Models { get; } = new();
 
+        /// <summary>Storage does not answer.</summary>
+        public bool IsDown { get; set; }
+
+        /// <summary>Happens once in the middle of the next upload.</summary>
+        public Func<Task>? WhileSaving { get; set; }
+
         public Task<Stream?> OpenImageAsync(string bucket, string key, CancellationToken cancellationToken) =>
             Task.FromResult<Stream?>(Images.TryGetValue($"{bucket}/{key}", out var bytes) ? new MemoryStream(bytes) : null);
 
@@ -134,9 +140,27 @@ public sealed class TrainingApiFactory : WebApplicationFactory<Program>, IAsyncL
         {
             using var copy = new MemoryStream();
             await content.CopyToAsync(copy, cancellationToken);
+            var during = WhileSaving;
+            WhileSaving = null;
+            await (during?.Invoke() ?? Task.CompletedTask);
             Models[key] = copy.ToArray();
         }
 
         public Task<bool> ModelExistsAsync(string key, CancellationToken cancellationToken) => Task.FromResult(Models.ContainsKey(key));
+
+        public Task DeleteModelsAsync(string prefix, CancellationToken cancellationToken)
+        {
+            if (IsDown)
+            {
+                throw new HttpRequestException("Storage is down.");
+            }
+
+            foreach (var key in Models.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                Models.TryRemove(key, out _);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 }

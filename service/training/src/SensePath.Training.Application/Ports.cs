@@ -20,6 +20,11 @@ public interface ITrainingStore
 
     Task<bool> HasActiveJobAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    /// <summary>Everything trained or being trained on the dataset.</summary>
+    Task<IReadOnlyList<TrainingJob>> JobsOfDatasetAsync(Guid datasetId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ModelVersion>> ModelsOfDatasetAsync(Guid datasetId, CancellationToken cancellationToken);
+
     Task<ModelVersion?> FindModelAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>Models of one owner, or of everyone when <paramref name="ownerId"/> is <c>null</c>; newest first.</summary>
@@ -66,6 +71,15 @@ public interface ITrainingStore
 
     void Add(ModelVersion model);
 
+    void Remove(TrainableDataset dataset);
+
+    void Remove(TrainingJob job);
+
+    void Remove(ModelVersion model);
+
+    /// <summary>Deletes the user's connected and disconnected computers and the chosen place.</summary>
+    Task DeleteComputersAndPreferenceAsync(Guid userId, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
@@ -99,6 +113,10 @@ public interface ITrainingFiles
     Task SaveModelAsync(string key, Stream content, CancellationToken cancellationToken);
 
     Task<bool> ModelExistsAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Deletes every model file whose key starts with <paramref name="prefix"/>; none is fine too.</summary>
+    /// <exception cref="HttpRequestException">Storage does not answer; try again later.</exception>
+    Task DeleteModelsAsync(string prefix, CancellationToken cancellationToken);
 }
 
 /// <summary>Events training announces (outbox adapter in Infrastructure).</summary>

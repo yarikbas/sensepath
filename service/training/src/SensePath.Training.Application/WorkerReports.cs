@@ -6,7 +6,7 @@ namespace SensePath.Training.Application;
 /// Applies what catalog and the worker report. Runs inside the inbox transaction (the caller saves),
 /// and every step is safe to repeat: unknown jobs and late news are ignored.
 /// </summary>
-public sealed class WorkerReports(ITrainingStore store)
+public sealed class WorkerReports(ITrainingStore store, ITrainingFiles files)
 {
     public async Task DatasetReadyAsync(Guid datasetId, Guid ownerId, string name, IReadOnlyList<string> labels, int images, int annotations, string bucket, string manifestKey, DateTimeOffset at, CancellationToken ct)
     {
@@ -30,7 +30,14 @@ public sealed class WorkerReports(ITrainingStore store)
     public async Task SucceededAsync(Guid jobId, ModelMetrics metrics, string onnxKey, string? blobKey, DateTimeOffset at, CancellationToken ct)
     {
         var job = await store.FindJobAsync(jobId, ct);
-        if (job is null || !job.IsActive)
+        if (job is null)
+        {
+            // Its dataset was deleted while the worker finished: the model must not stay either.
+            await files.DeleteModelsAsync(TrainingJob.ArtifactPrefixOf(jobId), ct);
+            return;
+        }
+
+        if (!job.IsActive)
         {
             return;
         }

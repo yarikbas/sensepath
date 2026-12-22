@@ -85,6 +85,26 @@ public sealed class S3TrainingFiles : ITrainingFiles, IDisposable
         }
     }
 
+    public async Task DeleteModelsAsync(string prefix, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var files = await _client.ListObjectsV2Async(new ListObjectsV2Request { BucketName = _modelBucket, Prefix = prefix }, cancellationToken);
+            foreach (var file in files.S3Objects ?? [])
+            {
+                await _client.DeleteObjectAsync(_modelBucket, file.Key, cancellationToken);
+            }
+        }
+        catch (AmazonS3Exception e) when (e.ErrorCode == "NoSuchBucket")
+        {
+            // Nothing was trained yet.
+        }
+        catch (AmazonServiceException e) when (e.StatusCode is 0 or >= HttpStatusCode.InternalServerError)
+        {
+            throw new HttpRequestException("Storage does not answer.", e);
+        }
+    }
+
     public void Dispose() => _client.Dispose();
 
     /// <summary>Without a worker in the cluster nobody else has created the bucket.</summary>

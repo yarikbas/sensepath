@@ -66,6 +66,12 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         }
 
         await files.SaveModelAsync(job.ArtifactPrefix + file, content, ct);
+        if (await store.FindJobAsync(jobId, ct) is null)
+        {
+            // The dataset was deleted during the upload.
+            await files.DeleteModelsAsync(job.ArtifactPrefix, ct);
+            throw new NotFoundException("Training not found.");
+        }
     }
 
     public async Task ProgressAsync(TrainingComputer computer, Guid jobId, int epoch, int epochs, double loss, double map50, CancellationToken ct)
