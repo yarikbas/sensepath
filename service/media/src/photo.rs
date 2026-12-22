@@ -274,7 +274,9 @@ fn jpeg_scan_memory(file: &[u8], pixels: u64) -> Option<u64> {
                     return Some(0);
                 }
                 let factors = colours
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|c| (u64::from(c[1] >> 4), u64::from(c[1] & 0xF)));
                 let (mut across, mut down, mut samples) = (1, 1, 0);
                 for (h, v) in factors {
