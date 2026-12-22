@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Identity.Application.Abstractions;
@@ -23,8 +24,12 @@ public static class DependencyInjection
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
 
+        // The history of migrations needs its schema named. In the cluster the database role is called "identity" like the
+        // schema of the tables, so PostgreSQL would look for the history there as soon as that schema exists.
         services.AddDbContext<IdentityDb>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("IdentityDb")));
+            options.UseNpgsql(
+                configuration.GetConnectionString("IdentityDb"),
+                postgres => postgres.MigrationsHistoryTable(HistoryRepository.DefaultTableName, "public")));
 
         services
             .AddIdentityCore<ApplicationUser>(options =>
