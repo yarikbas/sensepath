@@ -1,10 +1,20 @@
-import { Component, DOCUMENT, ElementRef, inject, viewChild } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  effect,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from './core/auth/auth.service';
+import { Narrator } from './core/narrator/narrator';
 import { News } from './core/news/news.service';
 import { VoiceControlService } from './core/voice/voice-control.service';
 
@@ -24,13 +34,16 @@ import { VoiceControlService } from './core/voice/voice-control.service';
   host: {
     // The key itself, not its letter: on the Ukrainian layout the same key types "м".
     '(document:keydown.code.alt.keyv)': 'toggleVoice($event)',
-    '(document:keydown.escape)': 'silence()',
+    '(document:keydown.code.alt.keyo)': 'toggleNarration($event)',
+    '(document:keydown.tab)': 'narrator.invite()',
+    '(document:keydown.escape)': 'escape()',
   },
 })
 export class App {
   protected readonly auth = inject(AuthService);
   protected readonly news = inject(News);
   protected readonly voice = inject(VoiceControlService);
+  protected readonly narrator = inject(Narrator);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly voiceButton = viewChild.required<string, ElementRef<HTMLElement>>(
@@ -39,6 +52,46 @@ export class App {
       read: ElementRef,
     },
   );
+
+  constructor() {
+    // Loaded only for those who need it; from then on it follows the narrator and the page itself.
+    const injector = inject(Injector);
+    const destroyRef = inject(DestroyRef);
+    effect(() => {
+      if (this.narrator.on()) {
+        void import('./core/narrator/page-narrator').then(
+          (m) => destroyRef.destroyed || injector.get(m.PageNarrator),
+        );
+      }
+    });
+  }
+
+  protected toggleNarration(event?: Event): void {
+    event?.preventDefault();
+    this.keepFocus(() => {
+      if (this.narrator.on()) {
+        this.narrator.turnOff();
+      } else {
+        void this.narrator.turnOn();
+      }
+    });
+  }
+
+  protected useOwnReader(): void {
+    this.keepFocus(() => this.narrator.useOwnReader());
+  }
+
+  protected refuseNarration(): void {
+    this.keepFocus(() => this.narrator.turnOff());
+  }
+
+  /** Stops the voice; Escape is also the answer "no" to the offer to read the site aloud. */
+  protected escape(): void {
+    if (this.narrator.inviting()) {
+      this.refuseNarration();
+    }
+    this.silence();
+  }
 
   protected toggleVoice(event?: Event): void {
     event?.preventDefault();

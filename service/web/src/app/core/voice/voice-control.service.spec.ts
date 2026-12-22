@@ -5,6 +5,7 @@ import { DOCUMENT, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { VoiceControlService } from './voice-control.service';
 import { SPEECH_INPUT, SPEECH_OUTPUT, SpeechInput, SpeechOutput } from './speech';
+import { Narrator } from '../narrator/narrator';
 import { AuthService } from '../auth/auth.service';
 import { translocoTesting } from '../../../testing/i18n';
 
@@ -36,6 +37,9 @@ class FakeOutput implements SpeechOutput {
   isSpeaking() {
     return this.speaking;
   }
+  async hasVoice() {
+    return true;
+  }
 }
 
 describe('VoiceControlService', () => {
@@ -51,6 +55,7 @@ describe('VoiceControlService', () => {
     output = new FakeOutput();
     announced = [];
     auth.logout.mockClear();
+    localStorage.clear();
     localStorage.setItem('sensepath.voiceNotice', 'seen');
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
@@ -203,8 +208,7 @@ describe('VoiceControlService', () => {
     input.heard.next('прочитай сторінку');
     expect(voice.reading()).toBe(true);
     output.finish();
-    await Promise.resolve();
-    expect(voice.reading()).toBe(false);
+    await vi.waitFor(() => expect(voice.reading()).toBe(false));
     main.remove();
   });
 
@@ -325,5 +329,25 @@ describe('VoiceControlService', () => {
     expect(voice.active()).toBe(false);
     expect(output.said.at(-1)).toContain('мікрофон');
     expect(output.said.at(-1)).toContain('інтернет');
+  });
+
+  it('leaves the talking to the own screen reader of the person', () => {
+    TestBed.inject(Narrator).useOwnReader();
+    const main = pageWith('Вітаємо в SensePath');
+    voice.start();
+    input.heard.next('прочитай сторінку');
+    expect(output.said).toEqual([]);
+    expect(announced).toEqual(['Слухаю', 'Вітаємо в SensePath']);
+    expect(voice.reading()).toBe(false);
+    main.remove();
+  });
+
+  it('turns reading of the site on and off by voice', async () => {
+    const narrator = TestBed.inject(Narrator);
+    voice.start();
+    input.heard.next('читай уголос');
+    expect(narrator.on()).toBe(true);
+    input.heard.next('не читай уголос');
+    expect(narrator.on()).toBe(false);
   });
 });

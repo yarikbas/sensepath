@@ -4,6 +4,7 @@ import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { Narrator } from '../narrator/narrator';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
@@ -22,6 +23,8 @@ export type VoiceCommandId =
   | 'register'
   | 'help'
   | 'readPage'
+  | 'narrationOn'
+  | 'narrationOff'
   | 'logout'
   | 'stop';
 
@@ -59,6 +62,7 @@ export type PageVoiceHandler = (transcript: string) => string | null;
 export class VoiceControlService {
   private readonly input = inject(SPEECH_INPUT);
   private readonly output = inject(SPEECH_OUTPUT);
+  private readonly narrator = inject(Narrator);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
@@ -107,7 +111,7 @@ export class VoiceControlService {
   silence(): void {
     this.isNotice.set(false);
     this.isReading.set(false);
-    this.output.cancel();
+    this.narrator.stop();
   }
 
   start(): void {
@@ -168,6 +172,12 @@ export class VoiceControlService {
       case 'readPage':
         this.readPage();
         break;
+      case 'narrationOn':
+        void this.narrator.turnOn();
+        break;
+      case 'narrationOff':
+        this.narrator.turnOff();
+        break;
       case 'logout':
         // The microphone may hear a screen reader say "Вийти, кнопка", so only the bare command counts.
         if (!phrases.logout.includes(normalizeTranscript(transcript))) {
@@ -194,7 +204,7 @@ export class VoiceControlService {
       .replace(/\s+/g, ' ')
       // The name of a list and its chosen option stand on separate lines but belong together.
       .replace(/\. ?: /g, ': ');
-    if (this.output.supported) {
+    if (this.output.supported && !this.narrator.ownReader()) {
       this.speak(text);
     } else {
       this.say(text);
@@ -226,14 +236,19 @@ export class VoiceControlService {
   }
 
   private say(text: string): void {
+    this.narrator.willBeAnnounced(text);
     void this.announcer.announce(text);
     this.speak(text);
   }
 
+  /** A screen reader reads the announcement, so the site itself keeps silent next to it. */
   private speak(text: string): void {
+    if (this.narrator.ownReader()) {
+      return;
+    }
     const phrase = ++this.phrase;
     this.isReading.set(this.output.supported && text.length > LONG_TEXT);
-    void this.output.speak(text, this.lang()).then(() => {
+    void this.narrator.say(text).then(() => {
       if (phrase === this.phrase) {
         this.isReading.set(false);
       }

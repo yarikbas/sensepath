@@ -85,4 +85,12 @@ describe('DeleteAccount', () => {
     expect(el.textContent).toContain('роль адміністратора');
     expect(el.querySelector('button.open')).toBeNull();
   });
+
+  it('ties what will be lost to the button, for those who hear only the button', async () => {
+    const { el } = await setup();
+    const ids = el.querySelector('button.open')!.getAttribute('aria-describedby')!.split(' ');
+    expect(ids.map((id) => el.querySelector(`#${id}`)?.textContent?.trim()).every(Boolean)).toBe(
+      true,
+    );
+  });
 });
