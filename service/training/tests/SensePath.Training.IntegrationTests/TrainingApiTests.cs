@@ -209,6 +209,46 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
     }
 
     [Fact]
+    public async Task Only_the_owner_decides_whether_others_may_use_the_model()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var job = await Scenario.StartAsync(owner, dataset);
+        await _scenario.DeliverAsync(new TrainingSucceeded { JobId = job.Id.ToString(), Metrics = Metrics(), OnnxKey = "m.onnx", FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, job.Id.ToString());
+        var model = (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single();
+        (model.Mine, model.SharedAt).ShouldBe((true, null));
+        var admin = factory.CreateClientFor(roles: "admin");
+
+        (await admin.PostAsync($"/models/{model.Id}/share", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await admin.PostAsync($"/models/{model.Id}/publish", null, Ct);
+        (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Select(e => e.Shared).ShouldBe([false]);
+
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        var shared = await (await owner.PostAsync($"/models/{model.Id}/share", null, Ct)).Content.ReadFromJsonAsync<ModelResponse>(Ct);
+        shared!.SharedAt!.Value.ShouldBeGreaterThan(before);
+        (await admin.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single(m => m.Id == model.Id).Mine.ShouldBeFalse();
+
+        var withdrawn = await (await owner.PostAsync($"/models/{model.Id}/unshare", null, Ct)).Content.ReadFromJsonAsync<ModelResponse>(Ct);
+        withdrawn!.SharedAt.ShouldBeNull();
+        withdrawn.Published.ShouldBeTrue();
+        (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Select(e => e.Shared).ShouldBe([false, true, false]);
+    }
+
+    [Fact]
+    public async Task Consent_given_before_publishing_is_announced_with_the_model()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var job = await Scenario.StartAsync(owner, dataset);
+        await _scenario.DeliverAsync(new TrainingSucceeded { JobId = job.Id.ToString(), Metrics = Metrics(), OnnxKey = "m.onnx", FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, job.Id.ToString());
+        var model = (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single();
+
+        await owner.PostAsync($"/models/{model.Id}/share", null, Ct);
+        (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).ShouldBeEmpty();
+        await factory.CreateClientFor(roles: "admin").PostAsync($"/models/{model.Id}/publish", null, Ct);
+
+        (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Single().Shared.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Admin_sees_every_training()
     {
         var (owner, dataset) = await _scenario.ReadyDatasetAsync();

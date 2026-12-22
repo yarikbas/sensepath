@@ -51,8 +51,8 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
 
     public void Add(Device device) => db.Devices.Add(device);
 
-    public async Task<IReadOnlyList<PublishedModel>> PublishedModelsAsync(CancellationToken cancellationToken) =>
-        await db.Models.OrderByDescending(m => m.PublishedAt).Take(MaxRows).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<PublishedModel>> PublishedModelsAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.Models.Where(m => m.Shared || m.OwnerId == userId).OrderByDescending(m => m.PublishedAt).Take(MaxRows).ToListAsync(cancellationToken);
 
     public Task<PublishedModel?> FindModelAsync(Guid modelId, CancellationToken cancellationToken) =>
         db.Models.SingleOrDefaultAsync(m => m.ModelId == modelId, cancellationToken);

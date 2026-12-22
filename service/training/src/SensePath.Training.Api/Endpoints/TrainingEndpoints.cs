@@ -40,7 +40,9 @@ public sealed record ModelResponse(
     bool HasBlob,
     bool Published,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? PublishedAt);
+    DateTimeOffset? PublishedAt,
+    bool Mine,
+    DateTimeOffset? SharedAt);
 
 internal static class TrainingEndpoints
 {
@@ -69,13 +71,19 @@ internal static class TrainingEndpoints
             ToResponse(await training.CancelAsync(user.ToCaller(), id, ct), user));
 
         api.MapGet("/models", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            (await training.ModelsAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
+            (await training.ModelsAsync(user.ToCaller(), ct)).Select(m => ToResponse(m, user)).ToList());
 
         api.MapPost("/models/{id:guid}/publish", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            ToResponse(await training.PublishAsync(user.ToCaller(), id, ct)));
+            ToResponse(await training.PublishAsync(user.ToCaller(), id, ct), user));
 
         api.MapPost("/models/{id:guid}/unpublish", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            ToResponse(await training.UnpublishAsync(user.ToCaller(), id, ct)));
+            ToResponse(await training.UnpublishAsync(user.ToCaller(), id, ct), user));
+
+        api.MapPost("/models/{id:guid}/share", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
+            ToResponse(await training.ShareAsync(user.ToCaller(), id, true, ct), user));
+
+        api.MapPost("/models/{id:guid}/unshare", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
+            ToResponse(await training.ShareAsync(user.ToCaller(), id, false, ct), user));
     }
 
     private static MetricsResponse ToResponse(ModelMetrics m) => new(m.Map50, m.Map50To95, m.Precision, m.Recall);
@@ -102,7 +110,7 @@ internal static class TrainingEndpoints
         j.StartedAt,
         j.FinishedAt);
 
-    private static ModelResponse ToResponse(ModelVersion m) => new(
+    private static ModelResponse ToResponse(ModelVersion m, ClaimsPrincipal user) => new(
         m.Id,
         m.DatasetId,
         m.DatasetName,
@@ -112,5 +120,7 @@ internal static class TrainingEndpoints
         m.BlobKey is not null,
         m.IsPublished,
         m.CreatedAt,
-        m.PublishedAt);
+        m.PublishedAt,
+        m.OwnerId == user.ToCaller().UserId,
+        m.SharedAt);
 }

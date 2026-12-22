@@ -56,14 +56,16 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         return rows.Select(r => EventEnvelope.Parser.ParseFrom(r.Payload).Payload).Single(p => p.Is(new T().Descriptor)).Unpack<T>();
     }
 
-    private async Task<Guid> PublishModelAsync(params string[] labels)
+    private Task<Guid> PublishModelAsync(params string[] labels) => PublishModelAsync(Guid.NewGuid(), Guid.NewGuid(), true, labels);
+
+    private async Task<Guid> PublishModelAsync(Guid id, Guid ownerId, bool shared, params string[] labels)
     {
-        var id = Guid.NewGuid();
         var published = new ModelPublished
         {
             ModelId = id.ToString(),
             DatasetId = Guid.NewGuid().ToString(),
-            OwnerId = Guid.NewGuid().ToString(),
+            OwnerId = ownerId.ToString(),
+            Shared = shared,
             Version = 3,
             OnnxKey = $"jobs/{id}/model.onnx",
             BlobKey = $"jobs/{id}/model.blob",
@@ -249,6 +251,23 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
 
         (await factory.CreateClientFor().PostAsync(path, content, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task A_model_its_owner_does_not_share_is_only_for_them()
+    {
+        var ownerId = Guid.NewGuid();
+        var (owner, other) = (factory.CreateClientFor(ownerId), factory.CreateClientFor());
+        var modelId = await PublishModelAsync(Guid.NewGuid(), ownerId, shared: false);
+
+        (await ReadAsync<List<ModelResponse>>(await owner.GetAsync("/models", Ct))).ShouldContain(m => m.Id == modelId);
+        (await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await ReadAsync<List<ModelResponse>>(await other.GetAsync("/models", Ct))).ShouldNotContain(m => m.Id == modelId);
+        (await other.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // The owner changed their mind: the same model is announced again.
+        await PublishModelAsync(modelId, ownerId, shared: true);
+        (await ReadAsync<List<ModelResponse>>(await other.GetAsync("/models", Ct))).ShouldContain(m => m.Id == modelId);
     }
 
     [Fact]

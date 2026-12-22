@@ -2,7 +2,7 @@ namespace SensePath.Training.Domain;
 
 /// <summary>
 /// A trained detector in the model registry. Versions count up per dataset. Only a published model
-/// can go into device packages; an admin decides.
+/// can go into device packages; an admin decides. Whether other people get it is up to the owner.
 /// </summary>
 public sealed class ModelVersion
 {
@@ -37,6 +37,11 @@ public sealed class ModelVersion
 
     public bool IsPublished => PublishedAt is not null;
 
+    /// <summary>When the owner agreed that everyone may use the model; until then only the owner may.</summary>
+    public DateTimeOffset? SharedAt { get; private set; }
+
+    public bool IsShared => SharedAt is not null;
+
     internal static ModelVersion Create(TrainingJob job, int version, ModelMetrics metrics, string onnxKey, string? blobKey, string datasetName, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
@@ -61,6 +66,18 @@ public sealed class ModelVersion
         }
 
         PublishedAt = now;
+        return true;
+    }
+
+    /// <returns><c>false</c> when nothing changed.</returns>
+    public bool Share(bool shared, DateTimeOffset now)
+    {
+        if (IsShared == shared)
+        {
+            return false;
+        }
+
+        SharedAt = shared ? now : null;
         return true;
     }
 

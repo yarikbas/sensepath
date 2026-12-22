@@ -106,12 +106,17 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     // ---- Models and packages ----
 
-    public Task<IReadOnlyList<PublishedModel>> ModelsAsync(CancellationToken ct) => store.PublishedModelsAsync(ct);
+    public Task<IReadOnlyList<PublishedModel>> ModelsAsync(Caller caller, CancellationToken ct) => store.PublishedModelsAsync(caller.UserId, ct);
 
     public async Task<DevicePackage> RequestPackageAsync(Caller caller, Guid modelId, CancellationToken ct)
     {
         await RequireSubscriptionAsync(caller, ct);
-        var model = await store.FindModelAsync(modelId, ct) ?? throw new NotFoundException("Model not found or not published.");
+        var model = await store.FindModelAsync(modelId, ct);
+        if (model is null || !model.IsVisibleTo(caller.UserId))
+        {
+            throw new NotFoundException("Model not found or not published.");
+        }
+
         var config = await store.LatestConfigAsync(caller.UserId, ct);
         if (config is null)
         {

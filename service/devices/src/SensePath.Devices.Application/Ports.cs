@@ -29,7 +29,8 @@ public interface IDevicesStore
 
     void Add(Device device);
 
-    Task<IReadOnlyList<PublishedModel>> PublishedModelsAsync(CancellationToken cancellationToken);
+    /// <summary>The user's own published models and those their owners share with everyone.</summary>
+    Task<IReadOnlyList<PublishedModel>> PublishedModelsAsync(Guid userId, CancellationToken cancellationToken);
 
     Task<PublishedModel?> FindModelAsync(Guid modelId, CancellationToken cancellationToken);
 
