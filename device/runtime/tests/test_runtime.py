@@ -1,3 +1,4 @@
+import pytest
 from helpers import SETTINGS, install_package
 
 from sensepath_runtime.package import load_current
@@ -41,8 +42,8 @@ class FakeListener:
         return self.heard
 
 
-def make(tmp_path, listener=None, settings=None):
-    install_package(tmp_path, settings=settings)
+def make(tmp_path, listener=None, settings=None, **package):
+    install_package(tmp_path, settings=settings, **package)
     camera, speaker = FakeCamera(), FakeSpeaker()
     runtime = Runtime(load_current(tmp_path), camera, speaker, listener, tmp_path)
     return runtime, camera, speaker
@@ -130,6 +131,92 @@ def test_voice_find_by_class_name(tmp_path):
     runtime.gesture("hold-center")
 
     assert speaker.said[-1] == "Ключі праворуч, 0,5 метра."
+
+
+STARTER = (
+    *(f"uah-{n}" for n in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)),
+    *("keys", "wallet", "phone", "glasses", "bank-card", "cup", "plate", "bottle"),
+    *("remote-control", "headphones", "bag", "door", "chair", "table", "my-cup"),
+)
+
+
+@pytest.mark.parametrize(
+    ("heard", "label"),
+    [
+        ("знайди сумку", "bag"),
+        ("де моя сумка", "bag"),
+        ("знайди будь ласка гаманець", "wallet"),
+        ("знайди ключа", "keys"),
+        ("де мої ключі", "keys"),
+        ("знайди чашку", "cup"),
+        ("знайди мою чашку", "my-cup"),
+        ("де моя чашка", "my-cup"),
+        ("знайди стілець", "chair"),
+        ("знайди стіл", "table"),
+        ("знайди двері", "door"),
+        ("де пляшка", "bottle"),
+        ("знайди тарілку", "plate"),
+        ("де окуляри", "glasses"),
+        ("де навушники", "headphones"),
+        ("знайди пульт", "remote-control"),
+        ("знайди телефон", "phone"),
+        ("знайди банківську картку", "bank-card"),
+        ("знайди картку", "bank-card"),
+        ("знайди сто гривень", "uah-100"),
+        ("знайди п'ятсот гривень", "uah-500"),
+        ("знайди п’ятсот", "uah-500"),
+        ("знайди п'ять гривень", "uah-5"),
+        ("знайди п'ятдесят гривень", "uah-50"),
+        ("знайди двадцять гривень", "uah-20"),
+        ("знайди тисячу гривень", "uah-1000"),
+        ("знайди одну гривню", "uah-1"),
+        ("знайди дві гривні", "uah-2"),
+        ("де двісті гривень", "uah-200"),
+        ("знайди 100 гривень", "uah-100"),
+    ],
+)
+def test_understands_how_people_say_it(tmp_path, heard, label):
+    runtime, camera, speaker = make(
+        tmp_path, listener=FakeListener(heard), labels=STARTER, names={"my-cup": "Моя чашка", "bag": "Сумка"}
+    )
+    camera.seen = [Detection(label, 0.95, 0.1, None)]
+
+    runtime.gesture("hold-center")
+
+    assert speaker.said[-1].endswith("ліворуч."), speaker.said[-1]
+
+
+@pytest.mark.parametrize(
+    "heard", ["знайди мою парасольку", "знайди гривні", "знайди три гривні", "де двадцять п'ять гривень", "знайди", "де мої"]
+)
+def test_does_not_look_for_something_else_instead(tmp_path, heard):
+    runtime, _, speaker = make(tmp_path, listener=FakeListener(heard), labels=STARTER, names={"my-cup": "Моя чашка"})
+
+    runtime.gesture("hold-center")
+
+    assert speaker.said[-1] == "Не зрозумів команду."
+
+
+@pytest.mark.parametrize(
+    ("heard", "label"),
+    [
+        ("find the keys", "keys"),
+        ("where is my key", "keys"),
+        ("find the bank card", "bank-card"),
+        ("find five hundred hryvnias", "uah-500"),
+        ("find one hundred", "uah-100"),
+        ("find five hryvnias", "uah-5"),
+    ],
+)
+def test_understands_english(tmp_path, heard, label):
+    runtime, camera, speaker = make(
+        tmp_path, listener=FakeListener(heard), settings=dict(SETTINGS, language="en"), labels=STARTER
+    )
+    camera.seen = [Detection(label, 0.95, 0.1, None)]
+
+    runtime.gesture("hold-center")
+
+    assert speaker.said[-1].endswith("on the left."), speaker.said[-1]
 
 
 def test_unknown_voice_command_and_no_microphone(tmp_path):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -51,6 +51,8 @@ class Package:
     blob_path: Path | None
     #: personal.json with the user's own items, or None when the package has none.
     personal_path: Path | None = None
+    #: Class key -> what its owner called it; empty in packages made before names were added.
+    names: dict[str, str] = field(default_factory=dict)
 
 
 def load_current(home: Path) -> Package:
@@ -62,6 +64,7 @@ def load_current(home: Path) -> Package:
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     model = manifest.get("model", {})
     blob = folder / model["blob"] if model.get("blob") else None
+    names = folder / "names.json"
     return Package(
         package_id=pointer["packageId"],
         folder=folder,
@@ -72,4 +75,5 @@ def load_current(home: Path) -> Package:
         onnx_path=folder / "model" / "detector.onnx",
         blob_path=blob,
         personal_path=folder / manifest["personal"] if manifest.get("personal") else None,
+        names=json.loads(names.read_text(encoding="utf-8")) if names.exists() else {},
     )

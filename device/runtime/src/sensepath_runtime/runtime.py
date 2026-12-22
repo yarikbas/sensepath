@@ -14,6 +14,7 @@ from .package import Package
 from .personal import PersonalItems
 from .ports import Camera, CameraUnavailableError, Detection, Listener, Speaker
 from .speech_text import Phrases
+from .spoken_names import SpokenNames
 
 MODES = ("find", "around", "settings")
 VOLUME_STEP = 10
@@ -29,7 +30,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "status": ("стан", "статус"),
         "cancel": ("стоп", "замовкни"),
         "powerOff": ("вимкнись", "вимкнути"),
-        "find": ("знайди", "де", "шукай"),
+        "find": ("знайди", "знайти", "де", "шукай"),
     },
     "en": {
         "around": ("what is around", "what do you see", "describe"),
@@ -56,7 +57,8 @@ class Runtime:
     ) -> None:
         self.package = package
         self.settings = package.settings
-        self.phrases = Phrases(self.settings.language)
+        self.phrases = Phrases(self.settings.language, package.names)
+        self._spoken = SpokenNames(self.phrases.language, {label: self.phrases.name(label) for label in self._targets()})
         self._camera = camera
         self._speaker = speaker
         self._listener = listener
@@ -159,7 +161,7 @@ class Runtime:
         commands = VOICE_COMMANDS.get(self.phrases.language, VOICE_COMMANDS["uk"])
         for word in commands["find"]:
             if f" {word} " in text:
-                label = self._label_named(text.split(f" {word} ", 1)[1])
+                label = self._spoken.find(text.split(f" {word} ", 1)[1])
                 if label is not None:
                     self._find(label)
                     return
@@ -171,13 +173,6 @@ class Runtime:
                     self.action(action)
                 return
         self._say(self.phrases.text("notUnderstood"))
-
-    def _label_named(self, words: str) -> str | None:
-        words = words.strip()
-        for label in self._targets():
-            if self.phrases.name(label).lower() in words or label in words:
-                return label
-        return None
 
     def _targets(self) -> tuple[str, ...]:
         active = self.settings.active_classes
