@@ -6,7 +6,7 @@ using SensePath.Identity.Domain;
 
 namespace SensePath.Identity.Api.Endpoints;
 
-public sealed record UserResponse(Guid Id, string Email, string DisplayName, string PreferredLanguage, IReadOnlyList<string> Roles);
+public sealed record UserResponse(Guid Id, string Email, string DisplayName, string PreferredLanguage, IReadOnlyList<string> Roles, bool Blocked = false);
 
 public sealed record DeleteAccountRequest(string? Password = null);
 
@@ -80,6 +80,16 @@ internal static class UserEndpoints
             })
             .RequireAuthorization(Policies.Admin);
 
+        admin.MapPut("/{id:guid}/block", async (Guid id, ClaimsPrincipal caller, AuthService auth, CancellationToken ct) =>
+                Guid.TryParse(caller.FindFirstValue(JwtRegisteredClaimNames.Sub), out var me)
+                    ? ToResult(await auth.BlockAsync(me, id, ct))
+                    : Results.Unauthorized())
+            .RequireAuthorization(Policies.Admin);
+
+        admin.MapDelete("/{id:guid}/block", async (Guid id, AuthService auth, CancellationToken ct) =>
+                ToResult(await auth.UnblockAsync(id, ct)))
+            .RequireAuthorization(Policies.Admin);
+
         app.MapGet("/admin/stats", async (IUserDirectory directory, TimeProvider clock, CancellationToken ct) =>
             {
                 var now = clock.GetUtcNow();
@@ -101,7 +111,14 @@ internal static class UserEndpoints
             .WithTags("Admin");
     }
 
-    private static UserResponse ToResponse(UserAccount a) => new(a.Id, a.Email, a.DisplayName, a.PreferredLanguage, a.Roles);
+    private static IResult ToResult(AuthError error) => error switch
+    {
+        AuthError.None => Results.NoContent(),
+        AuthError.OwnAccount => Results.ValidationProblem(new Dictionary<string, string[]> { ["user"] = [nameof(AuthError.OwnAccount)] }),
+        _ => Results.NotFound(),
+    };
+
+    private static UserResponse ToResponse(UserAccount a) => new(a.Id, a.Email, a.DisplayName, a.PreferredLanguage, a.Roles, a.Blocked);
 }
 
 internal static class Policies

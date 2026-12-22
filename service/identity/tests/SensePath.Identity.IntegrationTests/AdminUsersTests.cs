@@ -69,6 +69,52 @@ public class AdminUsersTests(IdentityApiFactory factory)
         change.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task Admin_blocks_a_person_who_is_then_out_until_unblocked()
+    {
+        var email = $"block-me-{Guid.NewGuid():N}@example.com";
+        var client = factory.CreateClient();
+        var tokens = await factory.RegisterAsync(client, email);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
+        var target = (await client.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.Id;
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+
+        (await admin.PutAsync($"/admin/users/{target}/block", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(tokens.RefreshToken), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await LoginAsync(email, "Password123")).ShouldBe(HttpStatusCode.Forbidden);
+        (await LoginAsync(email, "Wrong-password-1")).ShouldBe(HttpStatusCode.Unauthorized);
+        (await SearchAsync(admin, email)).Blocked.ShouldBeTrue();
+
+        (await admin.DeleteAsync($"/admin/users/{target}/block", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await LoginAsync(email, "Password123")).ShouldBe(HttpStatusCode.OK);
+        (await SearchAsync(admin, email)).Blocked.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Only_an_admin_blocks_and_never_the_own_account()
+    {
+        var target = await RegisterTargetAsync("not-blocked");
+        var support = await factory.CreateClientWithRoleAsync("support");
+        (await support.PutAsync($"/admin/users/{target}/block", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await support.DeleteAsync($"/admin/users/{target}/block", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+        var me = await admin.GetFromJsonAsync<UserResponse>("/users/me", Ct);
+        var own = await admin.PutAsync($"/admin/users/{me!.Id}/block", null, Ct);
+        own.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await own.Content.ReadAsStringAsync(Ct)).ShouldContain("OwnAccount");
+
+        (await admin.PutAsync($"/admin/users/{Guid.NewGuid()}/block", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private async Task<HttpStatusCode> LoginAsync(string email, string password) =>
+        (await factory.CreateClient().PostAsJsonAsync("/auth/login", new LoginRequest(email, password), Ct)).StatusCode;
+
+    private static async Task<UserResponse> SearchAsync(HttpClient admin, string email) =>
+        (await admin.GetFromJsonAsync<UserPageResponse>($"/admin/users?search={email}", Ct))!.Items.Single();
+
     private async Task<Guid> RegisterTargetAsync(string prefix)
     {
         var client = factory.CreateClient();

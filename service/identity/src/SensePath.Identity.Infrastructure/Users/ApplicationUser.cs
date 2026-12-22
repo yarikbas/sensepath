@@ -10,4 +10,10 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public string PreferredLanguage { get; set; } = "uk";
 
     public DateTimeOffset RegisteredAt { get; set; }
+
+    /// <summary>
+    /// When an admin blocked the account; null for everybody else. Not the lockout of ASP.NET Core Identity, which
+    /// comes from wrong passwords and which a new password lifts.
+    /// </summary>
+    public DateTimeOffset? BlockedAt { get; set; }
 }

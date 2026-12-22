@@ -68,7 +68,12 @@ internal static class AuthEndpoints
         group.MapPost("/login", async (LoginRequest request, AuthService auth, CancellationToken ct) =>
         {
             var result = await auth.LoginAsync(request.Email.Trim(), request.Password, ct);
-            return result.Succeeded ? Results.Ok(ToResponse(result.Tokens!)) : Results.Unauthorized();
+            return result.Error switch
+            {
+                AuthError.None => Results.Ok(ToResponse(result.Tokens!)),
+                AuthError.AccountBlocked => Results.StatusCode(StatusCodes.Status403Forbidden),
+                _ => Results.Unauthorized(),
+            };
         });
 
         group.MapPost("/refresh", async (RefreshRequest request, AuthService auth, CancellationToken ct) =>
