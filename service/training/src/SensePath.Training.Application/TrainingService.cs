@@ -29,9 +29,14 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
             throw new DomainException("AlreadyTraining", "This dataset is already being trained.");
         }
 
-        var job = TrainingJob.Queue(dataset, epochs ?? DefaultEpochs, clock.GetUtcNow());
+        var (place, waitsForComputer) = await RouteAsync(caller, dataset, ct);
+        var job = TrainingJob.Queue(dataset, epochs ?? DefaultEpochs, clock.GetUtcNow(), place, waitsForComputer);
         store.Add(job);
-        compute.Submit(job, dataset);
+        if (!job.WaitsForComputer)
+        {
+            compute.Submit(job, dataset);
+        }
+
         await store.SaveChangesAsync(ct);
         return job;
     }
@@ -51,7 +56,11 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
     {
         var job = await JobAsync(caller, id, ct);
         job.Cancel(clock.GetUtcNow());
-        compute.Cancel(job);
+        if (!job.WaitsForComputer)
+        {
+            compute.Cancel(job);
+        }
+
         await store.SaveChangesAsync(ct);
         return job;
     }
@@ -81,6 +90,24 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         }
 
         return model;
+    }
+
+    /// <summary>
+    /// The user's choice decides the place. On the remote server a connected computer (the GPU PC) goes first;
+    /// without one the job goes to the workers' queue, if the cluster has workers. An admin who trains someone else's dataset always uses the
+    /// server: other people's photos must not end up on the admin's laptop.
+    /// </summary>
+    private async Task<(TrainingPlace Place, bool WaitsForComputer)> RouteAsync(Caller caller, TrainableDataset dataset, CancellationToken ct)
+    {
+        var preference = dataset.OwnerId == caller.UserId ? await store.FindPreferenceAsync(caller.UserId, ct) : null;
+        if (preference is not { Place: TrainingPlace.OwnComputer })
+        {
+            return (TrainingPlace.RemoteServer, !compute.HasWorkers || await store.HasServerComputerAsync(ct));
+        }
+
+        return await store.HasOwnComputerAsync(caller.UserId, ct)
+            ? (TrainingPlace.OwnComputer, true)
+            : throw new DomainException("NoComputer", "Connect a computer before training on it.");
     }
 
     private async Task<ModelVersion> AdminModelAsync(Caller caller, Guid id, CancellationToken ct)

@@ -32,6 +32,7 @@ dependencies:
   - name: ml-worker
     version: 0.1.0
     repository: file://../../../ml-worker/chart
+    condition: ml-worker.enabled
   - name: packager
     version: 0.1.0
     repository: file://../../../packager/chart

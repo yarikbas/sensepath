@@ -83,6 +83,13 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage),
   },
   {
+    path: 'settings/training',
+    title: 'pages.trainingPlace',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/training-place/training-place.page').then((m) => m.TrainingPlacePage),
+  },
+  {
     path: 'devices',
     title: 'pages.devices',
     canActivate: [authGuard],

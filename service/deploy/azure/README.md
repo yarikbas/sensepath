@@ -57,6 +57,12 @@ Delete everything: `az group delete -n sensepath`.
 - The first admin: register on the site with `ADMIN_EMAIL` (defaults to `ACME_EMAIL`); that account
   gets the `admin` role and can hand out roles on `/admin/users`.
 
+## Training models
+
+The cloud has no GPU and no pretend trainer: trainings wait for a connected computer. As an admin open
+Settings → "Where to train models", connect the GPU PC as a server and run the shown command on it
+([ml-worker](../../ml-worker/README.md#connected-computer)).
+
 ## Not done yet (on purpose)
 
 - Managed PostgreSQL, Event Hubs (Kafka) and Blob Storage: the adapters allow it, but the in-cluster

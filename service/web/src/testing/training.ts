@@ -1,4 +1,4 @@
-import { TrainedModel, TrainingJob } from '../app/core/training/training.models';
+import { Computer, TrainedModel, TrainingJob } from '../app/core/training/training.models';
 
 /** Sample training service answers shared by the tests. */
 export const JOB: TrainingJob = {
@@ -9,6 +9,7 @@ export const JOB: TrainingJob = {
   epoch: 2,
   epochs: 10,
   progress: 0.2,
+  place: 'RemoteServer',
   worker: 'local-gtx1050',
   error: null,
   metrics: null,
@@ -33,4 +34,13 @@ export const MODEL: TrainedModel = {
   published: false,
   createdAt: '2026-12-10T11:00:00Z',
   publishedAt: null,
+};
+
+export const LAPTOP: Computer = {
+  id: 'c1',
+  name: 'Ноутбук',
+  place: 'OwnComputer',
+  online: true,
+  connectedAt: '2026-12-22T10:00:00Z',
+  lastSeenAt: '2026-12-22T11:00:00Z',
 };

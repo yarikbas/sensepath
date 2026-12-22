@@ -14,6 +14,13 @@ describe('trainingErrorKey', () => {
     expect(trainingErrorKey(problem(402, 'SubscriptionRequired'))).toBe(
       'trainingErrors.SubscriptionRequired',
     );
+    expect(trainingErrorKey(problem(409, 'NoComputer'))).toBe('trainingErrors.NoComputer');
+    expect(trainingErrorKey(problem(409, 'TooManyComputers'))).toBe(
+      'trainingErrors.TooManyComputers',
+    );
+    expect(trainingErrorKey(problem(400, 'InvalidComputerName'))).toBe(
+      'trainingErrors.InvalidComputerName',
+    );
   });
 
   it('treats missing and forbidden alike, and network errors separately', () => {

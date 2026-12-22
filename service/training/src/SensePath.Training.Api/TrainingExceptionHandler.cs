@@ -7,7 +7,7 @@ namespace SensePath.Training.Api;
 /// <summary>Turns business errors into problem details with a stable <c>code</c> the web app translates.</summary>
 internal sealed class TrainingExceptionHandler(IProblemDetailsService problems) : IExceptionHandler
 {
-    private static readonly HashSet<string> Conflicts = new(StringComparer.Ordinal) { "AlreadyTraining", "WrongStatus" };
+    private static readonly HashSet<string> Conflicts = new(StringComparer.Ordinal) { "AlreadyTraining", "WrongStatus", "NoComputer", "TooManyComputers", "ModelMissing" };
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {

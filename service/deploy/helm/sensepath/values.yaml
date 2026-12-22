@@ -56,6 +56,8 @@ support:
     tag: dev
 
 ml-worker:
+  # A pretend trainer for the smoke test. A connected server computer goes first (Settings -> Where to train).
+  enabled: true
   image:
     repository: sensepath-ml-worker
     tag: dev

@@ -4,6 +4,27 @@ export const TRAINING_API = '/api/training';
 
 export type JobStatus = 'Queued' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled';
 
+/** `RemoteServer` is connected by an admin and trains for everyone; `OwnComputer` trains only for its owner. */
+export type TrainingPlace = 'RemoteServer' | 'OwnComputer';
+
+/** A computer that runs the training program and takes jobs from the site. */
+export interface Computer {
+  id: string;
+  name: string;
+  place: TrainingPlace;
+  online: boolean;
+  connectedAt: string;
+  lastSeenAt: string | null;
+}
+
+/** The key is shown only once: the service keeps just its hash. */
+export interface ConnectedComputer {
+  id: string;
+  name: string;
+  place: TrainingPlace;
+  key: string;
+}
+
 /** A dataset an admin approved; it can be trained on. */
 export interface TrainableDataset {
   id: string;
@@ -37,6 +58,7 @@ export interface TrainingJob {
   epochs: number;
   /** 0..1 */
   progress: number;
+  place: TrainingPlace;
   worker: string | null;
   error: string | null;
   metrics: ModelMetrics | null;

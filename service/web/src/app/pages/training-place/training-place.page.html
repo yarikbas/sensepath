@@ -1,0 +1,134 @@
+<h1>{{ 'pages.trainingPlace' | transloco }}</h1>
+<p>{{ 'trainingPlace.intro' | transloco }}</p>
+
+<div role="status">
+  @if (status(); as s) {
+    {{ s | transloco }}
+  }
+</div>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (place(); as current) {
+  <form>
+    <fieldset>
+      <legend>{{ 'trainingPlace.choice' | transloco }}</legend>
+      @for (p of places; track p) {
+        <label class="choice">
+          <input
+            #option
+            type="radio"
+            name="place"
+            [value]="p"
+            [checked]="current === p"
+            [attr.aria-describedby]="'hint-' + p"
+            (change)="choose(p, option)"
+          />
+          {{ 'trainingPlace.places.' + p | transloco }}
+        </label>
+        <p class="hint" [id]="'hint-' + p">{{ 'trainingPlace.hints.' + p | transloco }}</p>
+      }
+    </fieldset>
+  </form>
+  @if (willWait()) {
+    <p class="offline">{{ 'trainingPlace.offline' | transloco }}</p>
+  }
+
+  <section aria-labelledby="computers-heading">
+    <h2 id="computers-heading">{{ 'trainingPlace.computers' | transloco }}</h2>
+    @if (computers().length > 0) {
+      <ul class="computers">
+        @for (c of computers(); track c.id) {
+          <li>
+            <div>
+              <strong>{{ c.name }}</strong> · {{ 'trainingPlace.roles.' + c.place | transloco }}
+              <br />
+              {{ (c.online ? 'trainingPlace.online' : 'trainingPlace.offlineState') | transloco }}
+              @if (!c.online && c.lastSeenAt) {
+                · {{ 'trainingPlace.lastSeen' | transloco: { time: (c.lastSeenAt | localDate) } }}
+              }
+            </div>
+            <button
+              mat-stroked-button
+              type="button"
+              class="disconnect"
+              [disabled]="busy()"
+              [attr.aria-label]="'trainingPlace.disconnectNamed' | transloco: { name: c.name }"
+              (click)="disconnect(c)"
+            >
+              {{ 'trainingPlace.disconnect' | transloco }}
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ 'trainingPlace.none' | transloco }}</p>
+    }
+  </section>
+
+  <section aria-labelledby="connect-heading">
+    <h2 id="connect-heading">{{ 'trainingPlace.connectTitle' | transloco }}</h2>
+    <p>{{ 'trainingPlace.connectHelp' | transloco }}</p>
+    <form class="connect" (submit)="connect($event)">
+      <label class="field">
+        <span>{{ 'trainingPlace.name' | transloco }}</span>
+        <input
+          type="text"
+          name="computerName"
+          maxlength="50"
+          autocomplete="off"
+          aria-describedby="name-hint"
+          [value]="name()"
+          (input)="name.set($any($event.target).value)"
+        />
+      </label>
+      <p class="hint" id="name-hint">{{ 'trainingPlace.nameHint' | transloco }}</p>
+      @if (isAdmin) {
+        <label class="choice">
+          <input
+            type="checkbox"
+            name="server"
+            [checked]="server()"
+            (change)="server.set($any($event.target).checked)"
+          />
+          {{ 'trainingPlace.server' | transloco }}
+        </label>
+      }
+      <button mat-flat-button type="submit" [disabled]="busy()">
+        {{ 'trainingPlace.connect' | transloco }}
+      </button>
+    </form>
+
+    @if (connected(); as c) {
+      <div class="command">
+        <h3>{{ 'trainingPlace.commandTitle' | transloco: { name: c.name } }}</h3>
+        <p>{{ 'trainingPlace.commandHelp' | transloco }}</p>
+        @if (addressProblem; as problem) {
+          <p class="address">{{ problem | transloco: { origin } }}</p>
+        }
+        @for (command of commands(); track command.system) {
+          <h4>{{ command.system | transloco }}</h4>
+          <pre tabindex="0"><code>{{ command.text }}</code></pre>
+          <button
+            mat-stroked-button
+            type="button"
+            [attr.aria-label]="
+              'trainingPlace.copyFor' | transloco: { system: command.system | transloco }
+            "
+            (click)="copy(command)"
+          >
+            {{ 'trainingPlace.copy' | transloco }}
+          </button>
+          <span role="status">
+            @if (copied() === command.system) {
+              {{ 'trainingPlace.copied' | transloco }}
+            }
+          </span>
+        }
+      </div>
+    }
+  </section>
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

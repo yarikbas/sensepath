@@ -30,6 +30,54 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken) =>
         (await db.Models.Where(m => m.DatasetId == datasetId).MaxAsync(m => (int?)m.Version, cancellationToken) ?? 0) + 1;
 
+    public Task<TrainingPreference?> FindPreferenceAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.Preferences.SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+
+    public async Task<IReadOnlyList<TrainingComputer>> ComputersOfAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Computers.Where(c => c.OwnerId == ownerId && c.DisconnectedAt == null).OrderByDescending(c => c.ConnectedAt).ToListAsync(cancellationToken);
+
+    public Task<TrainingComputer?> FindComputerAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Computers.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public Task<TrainingComputer?> FindComputerByKeyAsync(string keyHash, CancellationToken cancellationToken) =>
+        db.Computers.SingleOrDefaultAsync(c => c.KeyHash == keyHash, cancellationToken);
+
+    public Task<bool> HasServerComputerAsync(CancellationToken cancellationToken) =>
+        db.Computers.AnyAsync(c => c.Place == TrainingPlace.RemoteServer && c.DisconnectedAt == null, cancellationToken);
+
+    public Task<bool> HasOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.Computers.AnyAsync(c => c.Place == TrainingPlace.OwnComputer && c.OwnerId == ownerId && c.DisconnectedAt == null, cancellationToken);
+
+    public async Task<TrainingJob?> TakeNextJobAsync(TrainingComputer computer, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Requests of one computer wait for each other here, so it never takes two jobs at once.
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM training_computers WHERE "Id" = {computer.Id} FOR UPDATE""", cancellationToken);
+        var place = computer.Place.ToString();
+        var anyOwner = computer.Place == TrainingPlace.RemoteServer;
+        var job = (await db.Jobs.FromSql($"""
+            SELECT * FROM training_jobs
+            WHERE "WaitsForComputer"
+              AND (("Status" = 'Running' AND "ComputerId" = {computer.Id})
+                OR ("Status" = 'Queued' AND "Place" = {place} AND ({anyOwner} OR "OwnerId" = {computer.OwnerId})))
+            ORDER BY "Status" = 'Running' DESC, "CreatedAt"
+            LIMIT 1
+            FOR UPDATE SKIP LOCKED
+            """).ToListAsync(cancellationToken)).SingleOrDefault();
+        job?.TakenBy(computer, now);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return job;
+    }
+
+    public async Task<IReadOnlyList<TrainingJob>> RunningJobsOnAsync(Guid computerId, CancellationToken cancellationToken) =>
+        await db.Jobs.Where(j => j.ComputerId == computerId && j.Status == JobStatus.Running).ToListAsync(cancellationToken);
+
+    public void Add(TrainingPreference preference) => db.Preferences.Add(preference);
+
+    public void Add(TrainingComputer computer) => db.Computers.Add(computer);
+
     public void Add(TrainableDataset dataset) => db.Datasets.Add(dataset);
 
     public void Add(TrainingJob job) => db.Jobs.Add(job);
