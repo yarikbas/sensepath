@@ -11,6 +11,7 @@ sensepath-agent watch ──▶ GET  /device/signing-keys   (keys first: a rotat
                       ──▶ GET  /device/packages/<id>/file
                           check SHA-256 → report "downloaded" → verify signature and every file → install → report "installed"
                           anything wrong → report "failed" with the reason; the current package keeps running
+                          a lost "installed" report → sent again by the next check
 ```
 
 Offline: download the zip on the website (Packages page), copy it to the device by cable or USB stick,

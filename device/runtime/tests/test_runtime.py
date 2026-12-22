@@ -1,15 +1,18 @@
 from helpers import SETTINGS, install_package
 
 from sensepath_runtime.package import load_current
-from sensepath_runtime.ports import Detection
+from sensepath_runtime.ports import CameraUnavailableError, Detection
 from sensepath_runtime.runtime import Runtime
 
 
 class FakeCamera:
     def __init__(self) -> None:
         self.seen: list[Detection] = []
+        self.problem: str | None = None
 
     def latest(self) -> list[Detection]:
+        if self.problem:
+            raise CameraUnavailableError(self.problem)
         return self.seen
 
 
@@ -137,3 +140,41 @@ def test_unknown_voice_command_and_no_microphone(tmp_path):
     runtime2, _, speaker2 = make(tmp_path / "other")
     runtime2.gesture("hold-center")
     assert speaker2.said[-1] == "Голосові команди вимкнено."
+
+
+def test_says_that_the_camera_does_not_work_instead_of_i_see_nothing(tmp_path):
+    runtime, camera, speaker = make(tmp_path, listener=FakeListener("знайди ключі"))
+    camera.seen = [Detection("keys", 0.95, 0.5, None)]
+    camera.problem = "cameraLost"
+
+    runtime.gesture("center")  # find
+    assert speaker.said[-1] == "Камера не працює. Перевірте кабель і перезапустіть пристрій."
+    runtime.gesture("down")
+    runtime.gesture("center")  # around
+    assert speaker.said[-1].startswith("Камера не працює.")
+    runtime.gesture("hold-center")  # by voice
+    assert speaker.said[-1].startswith("Камера не працює.")
+
+    camera.problem = "cameraStarting"
+    runtime.gesture("center")
+    assert speaker.said[-1] == "Камера ще вмикається. Спробуйте за кілька секунд."
+
+
+def test_volume_never_goes_silent(tmp_path):
+    runtime, _, speaker = make(tmp_path, settings=dict(SETTINGS, volume=0))
+    runtime.start()
+    assert speaker.volume == 20
+
+    runtime.gesture("hold-down")
+
+    assert speaker.volume == 20
+    assert speaker.said[-1] == "Гучність 20."
+
+
+def test_the_menu_has_only_modes_that_work(tmp_path):
+    runtime, _, speaker = make(tmp_path)
+
+    for _ in range(3):
+        runtime.gesture("down")
+
+    assert speaker.said == ["Що навколо.", "Налаштування.", "Пошук речей."]

@@ -7,7 +7,6 @@ from the website by cable or USB stick; the same signature check applies.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import logging
 from dataclasses import dataclass
@@ -64,18 +63,22 @@ class Agent:
         self.store.save_keys(api.signing_keys())
         remote = api.latest()
         current = self.store.current()
-        if remote is None or (current is not None and current.package_id == remote.package_id):
+        if remote is None:
+            return NothingNew()
+        if current is not None and current.package_id == remote.package_id:
+            if not remote.already_installed:  # an earlier report was lost, or the package came from a USB stick
+                self._report(api, remote.package_id, "installed")
             return NothingNew()
 
         data = api.download(remote.package_id)
         if remote.sha256 and hashlib.sha256(data).hexdigest() != remote.sha256:
             return self._fail(api, remote.package_id, "download checksum does not match")
-        api.report(remote.package_id, "downloaded")
+        self._report(api, remote.package_id, "downloaded")
         try:
             installed = self.store.install(data)
         except InvalidPackageError as error:
             return self._fail(api, remote.package_id, str(error))
-        api.report(installed.package_id, "installed")
+        self._report(api, installed.package_id, "installed")
         log.info(
             "installed package %s (model v%s, settings v%s)",
             installed.package_id,
@@ -95,6 +98,13 @@ class Agent:
 
     def _fail(self, api: ServiceApi, package_id: str, reason: str) -> Failed:
         log.warning("package %s refused: %s", package_id, reason)
-        with contextlib.suppress(ServiceError):
-            api.report(package_id, "failed", reason[:500])
+        self._report(api, package_id, "failed", reason[:500])
         return Failed(reason)
+
+    @staticmethod
+    def _report(api: ServiceApi, package_id: str, kind: str, detail: str | None = None) -> None:
+        """Reports only inform the website: a lost one must not stop the installation. "installed" is repeated by sync."""
+        try:
+            api.report(package_id, kind, detail)
+        except ServiceError as error:
+            log.info("could not report %s for package %s: %s", kind, package_id, error)

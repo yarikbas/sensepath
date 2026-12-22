@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .adapters.fake_camera import FakeCamera
 from .adapters.keyboard import run_keyboard
-from .adapters.piper import PiperSpeaker, PrintSpeaker
+from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .package import NoPackageError, load_current
 from .personal import ColorHistogramEmbedder, PersonalItems
 from .ports import Camera, Listener, Speaker
@@ -35,6 +35,14 @@ def main(argv: list[str] | None = None) -> int:
         print(error)
         return 2
 
+    speaker: Speaker = PrintSpeaker()
+    if args.speech == "piper":
+        try:
+            speaker = PiperSpeaker(package.settings.voice, args.voices, home / "speech")
+        except NoVoiceError as error:
+            print(error)
+            return 2
+
     camera: Camera
     if args.camera == "oak":
         from .adapters.oak import OakCamera
@@ -50,7 +58,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         camera = FakeCamera(package.labels)
 
-    speaker: Speaker = PiperSpeaker(package.settings.voice, args.voices) if args.speech == "piper" else PrintSpeaker()
     listener: Listener | None = None
     if args.vosk:
         from .adapters.vosk_listener import VoskListener

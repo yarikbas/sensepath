@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..latest_frame import LatestFrame
 from ..personal import crop_rgb
 from ..ports import Detection
 from ..yolox import decode_yolox
@@ -24,8 +25,7 @@ class OakCamera:  # pragma: no cover - needs an OAK device
 
         self._labels = labels
         self._threshold = score_threshold
-        self._latest: list[Detection] = []
-        self._lock = threading.Lock()
+        self._latest = LatestFrame()
 
         pipeline = dai.Pipeline()
         camera = pipeline.create(dai.node.ColorCamera)
@@ -62,8 +62,7 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         threading.Thread(target=self._run, name="oak", daemon=True).start()
 
     def latest(self) -> list[Detection]:
-        with self._lock:
-            return list(self._latest)
+        return self._latest.get()
 
     def _run(self) -> None:
         depth = None
@@ -82,8 +81,7 @@ class OakCamera:  # pragma: no cover - needs an OAK device
             for label, score, x, box in decode_yolox(output, INPUT_SIZE, score_threshold=self._threshold):
                 crop = crop_rgb(picture, box) if picture is not None else None
                 found.append(Detection(self._labels[label], score, x, _distance(depth, box), crop=crop))
-            with self._lock:
-                self._latest = found
+            self._latest.put(found)
 
 
 def _distance(depth: np.ndarray | None, box: tuple[float, float, float, float]) -> float | None:
