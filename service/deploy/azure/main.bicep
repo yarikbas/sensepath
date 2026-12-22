@@ -62,7 +62,8 @@ resource backups 'Microsoft.Storage/storageAccounts@2024-01-01' = {
   }
   kind: 'StorageV2'
   properties: {
-    accessTier: 'Cool'
+    // Not Cool: it bills every file for at least 30 days, and ours are deleted sooner.
+    accessTier: 'Hot'
     allowBlobPublicAccess: false
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true

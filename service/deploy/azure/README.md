@@ -60,7 +60,8 @@ To use them in a new cluster, delete the `resourceVersion`, `uid` and `creationT
 ## Backups
 
 Every night at 01:00 UTC the CronJob `backup` copies all databases and files to the container `backups` of the
-storage account, one folder per date. Azure deletes copies after 14 days. That is also how long a photo can
+storage account, one folder per date. Every copy is a full one, so the account holds about 14 times the size of the
+data. Azure deletes copies after 14 days. That is also how long a photo can
 survive there after a person deleted it. The key in the cluster can add copies but not delete them.
 
 ```bash
