@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
-# -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo.
-# Needs: curl, jq, kubectl.
+# -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo
+# -> everything comes back from a backup.
+# Needs: curl, jq, kubectl, helm.
 set -euo pipefail
 
 WEB=${WEB:-http://localhost:8080}
@@ -103,6 +104,21 @@ link=$(ls_api "/api/tasks/$task" | jq -r .data.image | sed -E 's#^https?://[^/]+
 [[ $(ls_api "$link" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "Label Studio cannot read the photo" >&2; exit 1; }
 kill $ls_pf 2>/dev/null || true
 
+echo "9a. Label Studio's own storage key reads photos and cannot change them"
+kubectl -n "$NAMESPACE" port-forward svc/seaweedfs 18333:8333 >/dev/null 2>&1 &
+pids=($!)
+trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
+secret() { kubectl -n "$NAMESPACE" get secret "$1" -o jsonpath="{.data.$2}" | base64 -d; }
+storage() { # storage <user:key> <path> [curl arguments...] -> HTTP status
+  curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 --user "$1" "http://localhost:18333$2" "${@:3}"
+}
+label_studio="$(secret labelstudio-storage LabelStudio__StorageAccessKey):$(secret labelstudio-storage LabelStudio__StorageSecretKey)"
+photo_path=$(jq -r .downloadUrl <<<"$p" | sed -E 's#^https?://[^/]+##; s#[?].*##')
+reads_photo() { [[ $(storage "$label_studio" "$photo_path") == 200 ]]; }
+retry 30 reads_photo
+[[ $(storage "$label_studio" "$photo_path" -X DELETE) == 403 && $(storage "$label_studio" /catalog-images/smoke.txt -X PUT -d x) == 403 ]] \
+  || { echo "Label Studio could change photos" >&2; exit 1; }
+
 echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
 [[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
 
@@ -171,13 +187,55 @@ echo "10h. admin statistics are for admins only"
 
 echo "11. Traces of gateway, identity, catalog, media, training, devices, billing and support reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &
-pf=$!
-trap 'kill $pf 2>/dev/null || true' EXIT
+pids+=($!)
 has_traces() {
   for svc in gateway identity catalog media training devices billing support; do
     curl -sf "http://localhost:3200/api/search?tags=service.name%3D$svc&limit=1" | jq -e '.traces | length > 0' >/dev/null || return 1
   done
 }
 retry 90 has_traces
+
+echo "12. The nightly backup brings lost data back (here it goes to another bucket of the same storage)"
+main_key="$(secret storage-credentials Storage__AccessKey):$(secret storage-credentials Storage__SecretKey)"
+kubectl -n "$NAMESPACE" apply -f - <<YAML
+apiVersion: v1
+kind: Secret
+metadata: { name: backup-target }
+stringData:
+  RCLONE_CONFIG_TARGET_TYPE: s3
+  RCLONE_CONFIG_TARGET_PROVIDER: Other
+  RCLONE_CONFIG_TARGET_ENDPOINT: http://seaweedfs:8333
+  RCLONE_CONFIG_TARGET_ACCESS_KEY_ID: "${main_key%%:*}"
+  RCLONE_CONFIG_TARGET_SECRET_ACCESS_KEY: "${main_key#*:}"
+YAML
+render() { helm template sensepath "$(dirname "$0")/helm/sensepath" --set backup.enabled=true "$@"; }
+finish() { # finish <job>
+  kubectl -n "$NAMESPACE" wait "job/$1" --for=condition=complete --timeout=5m \
+    || { kubectl -n "$NAMESPACE" logs "job/$1" --all-containers --prefix >&2; return 1; }
+  kubectl -n "$NAMESPACE" delete job "$1"
+}
+render -s templates/backup.yaml | kubectl -n "$NAMESPACE" apply -f -
+kubectl -n "$NAMESPACE" create job backup-now --from=cronjob/backup
+finish backup-now
+kubectl -n "$NAMESPACE" delete cronjob backup
+
+[[ $(storage "$main_key" "$photo_path" -X DELETE) == 204 ]] || { echo "could not delete the photo" >&2; exit 1; }
+kubectl -n "$NAMESPACE" exec postgres-0 -- psql -U postgres -qc 'DROP DATABASE support WITH (FORCE)'
+
+# The same steps as in azure/README.md.
+kubectl -n "$NAMESPACE" scale deployment --all --replicas=0
+render --set-string backup.restoreFrom="$(date -u +%F)" -s templates/restore.yaml | kubectl -n "$NAMESPACE" apply -f -
+finish restore
+kubectl -n "$NAMESPACE" scale deployment --all --replicas=1
+kubectl -n "$NAMESPACE" rollout status deployment --timeout=5m
+
+[[ $(storage "$main_key" "$photo_path") == 200 ]] || { echo "the photo did not come back" >&2; exit 1; }
+sign_in() {
+  access=$(curl -sf -X POST "$WEB/api/identity/auth/login" -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
+}
+retry 60 sign_in
+ticket_is_back() { curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id)' >/dev/null; }
+retry 60 ticket_is_back
 
 echo "Smoke test passed."

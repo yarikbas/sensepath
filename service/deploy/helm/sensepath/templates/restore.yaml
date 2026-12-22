@@ -1,0 +1,56 @@
+{{- if .Values.backup.restoreFrom }}
+{{- /*
+Puts one night's copy back over the current data. Never part of an install: you render only this file with
+backup.restoreFrom=<date> while the services are stopped (steps: service/deploy/azure/README.md).
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: restore
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      initContainers:
+        - name: fetch
+          image: {{ .Values.backup.image }}
+          envFrom:
+            - secretRef: { name: backup-target }
+          env:
+            {{- include "sensepath.rclone-cluster" . | nindent 12 }}
+          command: ["sh", "-euc"]
+          args:
+            - |
+              source="target:{{ .Values.backup.path }}/{{ .Values.backup.restoreFrom }}"
+              rclone copy "$source/databases" /backup
+              for bucket in $(rclone lsf --dirs-only "$source/files" | tr -d /); do
+                rclone copy "$source/files/$bucket" "cluster:$bucket"
+              done
+          volumeMounts:
+            - { name: backup, mountPath: /backup }
+      containers:
+        - name: restore-databases
+          image: {{ .Values.postgres.image }}
+          env:
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: postgres-credentials, key: postgres } }
+          command: ["sh", "-euc"]
+          args:
+            - |
+              for db in {{ join " " .Values.postgres.databases }}; do
+                test -s "/backup/$db.dump"
+              done
+              for db in {{ join " " .Values.postgres.databases }}; do
+                # A new, empty database: tables made after the copy would break the services' migrations.
+                psql -h postgres -U postgres -v ON_ERROR_STOP=1 -qc "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)"
+                pg_restore -h postgres -U postgres --create --exit-on-error --dbname=postgres "/backup/$db.dump"
+                echo "$db is back"
+              done
+          volumeMounts:
+            - { name: backup, mountPath: /backup, readOnly: true }
+      volumes:
+        - name: backup
+          emptyDir: { sizeLimit: 2Gi }
+{{- end }}

@@ -14,7 +14,7 @@ resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 256Mi }
 # devices-db: ConnectionStrings__DevicesDb; storage-credentials: Storage__AccessKey/SecretKey
-# (umbrella chart locally, Key Vault in Azure).
+# (from the umbrella chart).
 envFromSecrets:
   - devices-db
   - storage-credentials

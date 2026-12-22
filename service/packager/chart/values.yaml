@@ -14,7 +14,7 @@ resources:
   requests: { cpu: 50m, memory: 96Mi }
   limits: { memory: 512Mi }
 # storage-credentials: Storage__AccessKey/SecretKey; packager-signing: Signing__PrivateKey (Ed25519, PEM).
-# Both come from the umbrella chart locally and from Key Vault in Azure.
+# Both come from the umbrella chart.
 envFromSecrets:
   - storage-credentials
   - packager-signing

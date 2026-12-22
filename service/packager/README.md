@@ -28,8 +28,7 @@ Personal-item embeddings join the package when catalog has personal items (plann
 ## Signing key
 
 The private key comes from `Signing__PrivateKey` (PEM). Locally Helm makes one Ed25519 key per cluster
-(Secret `packager-signing`, kept on upgrades). In the cloud it comes from Key Vault; `uv run packager-keygen`
-prints a new one. On start the packager uploads its public key to `device-packages/keys/<key id>.pem`.
+(Secret `packager-signing`, kept on upgrades), in the cloud too; `uv run packager-keygen` prints a new one. On start the packager uploads its public key to `device-packages/keys/<key id>.pem`.
 
 ## Failures
 

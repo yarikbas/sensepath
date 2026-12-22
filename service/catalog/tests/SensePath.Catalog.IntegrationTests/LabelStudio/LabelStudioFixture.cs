@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
@@ -21,6 +22,13 @@ public sealed class LabelStudioFixture : IAsyncLifetime
     private const string Bucket = "labeling-test";
     private const string AccessKey = "labeling";
     private const string SecretKey = "labeling-secret";
+    private const string ReadAccessKey = "label-studio";
+    private const string ReadSecretKey = "label-studio-secret";
+
+    /// <summary>The same rights as in the cluster (service/deploy/helm/sensepath/templates/seaweedfs.yaml).</summary>
+    private const string StorageUsers = $$"""
+        {"identities":[{"name":"label-studio","credentials":[{"accessKey":"{{ReadAccessKey}}","secretKey":"{{ReadSecretKey}}"}],"actions":["Read:{{Bucket}}","List:{{Bucket}}"]}]}
+        """;
 
     private readonly INetwork _network = new NetworkBuilder().Build();
     private IContainer _storage = null!;
@@ -38,7 +46,8 @@ public sealed class LabelStudioFixture : IAsyncLifetime
         _storage = new ContainerBuilder("chrislusf/seaweedfs:4.54")
             .WithNetwork(_network)
             .WithNetworkAliases("seaweedfs")
-            .WithCommand("server", "-s3", "-dir=/data")
+            .WithResourceMapping(Encoding.UTF8.GetBytes(StorageUsers), FilePath.Of("/etc/seaweedfs/s3.json"))
+            .WithCommand("server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data")
             .WithEnvironment("AWS_ACCESS_KEY_ID", AccessKey)
             .WithEnvironment("AWS_SECRET_ACCESS_KEY", SecretKey)
             .WithPortBinding(8333, true)
@@ -69,7 +78,7 @@ public sealed class LabelStudioFixture : IAsyncLifetime
         Api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Token", Token);
         Tool = new LabelStudioTool(
             new HttpClient(),
-            Options.Create(new LabelStudioOptions { Url = url.ToString(), PublicUrl = "http://localhost:8090", Token = Token, StorageUrl = "http://seaweedfs:8333" }),
+            Options.Create(new LabelStudioOptions { Url = url.ToString(), PublicUrl = "http://localhost:8090", Token = Token, StorageUrl = "http://seaweedfs:8333", StorageAccessKey = ReadAccessKey, StorageSecretKey = ReadSecretKey }),
             Options.Create(new StorageOptions { Bucket = Bucket, AccessKey = AccessKey, SecretKey = SecretKey }));
     }
 

@@ -9,7 +9,7 @@ The local stack must start with one command on a Windows laptop (Docker Desktop 
 - The umbrella chart `service/deploy/helm/sensepath` contains small, readable manifests for local infrastructure, each switchable with `<component>.enabled`:
   - PostgreSQL 17 (official image), one database + login + `<service>-db` Secret per service, passwords generated once and kept. A `postgres-setup-<revision>` Job creates missing databases idempotently on every install and upgrade, so adding a service to an existing cluster needs no reset.
   - Kafka 4.x (official `apache/kafka` image), single node, KRaft mode.
-  - Valkey (BSD-licensed Redis fork) instead of Redis.
+  - Valkey (BSD-licensed Redis fork) instead of Redis. *Removed on 2026-12-22: no service used it.*
   - Mailpit as the SMTP server; letters visible at http://localhost:8025.
   - `grafana/otel-lgtm`: OTel Collector + Prometheus + Loki + Tempo + Grafana in one container.
 - Every service has its own chart `service/<name>/chart`, built on the library chart `sensepath-lib` (Deployment + Service + probes + OTLP settings).

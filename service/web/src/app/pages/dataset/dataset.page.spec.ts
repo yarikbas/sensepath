@@ -5,7 +5,8 @@ import { DatasetPage } from './dataset.page';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
-import { IMAGE_POLL_MS } from './dataset.page';
+import { IMAGE_POLL_MS, SITE_HOST } from './dataset.page';
+import { AuthService } from '../../core/auth/auth.service';
 
 const draft: Dataset = {
   id: 'd1',
@@ -69,6 +70,7 @@ describe('DatasetPage', () => {
     dataset: Dataset | HttpErrorResponse = draft,
     images: ImageItem[] = [photo('i1', 'чашка.jpg')],
     consentAt: string | null = '2026-12-01T10:00:00Z',
+    { site = 'localhost', admin = false } = {},
   ) {
     Object.values(api).forEach((f) => f.mockReset());
     if (dataset instanceof HttpErrorResponse) {
@@ -85,6 +87,8 @@ describe('DatasetPage', () => {
         provideRouter([]),
         { provide: CatalogApi, useValue: api },
         { provide: IMAGE_POLL_MS, useValue: 5 },
+        { provide: SITE_HOST, useValue: site },
+        { provide: AuthService, useValue: { hasAnyRole: () => admin } },
       ],
     }).compileComponents();
     const router = TestBed.inject(Router);
@@ -302,6 +306,21 @@ describe('DatasetPage', () => {
     // Photos are fixed from now on.
     expect(el.querySelector('input[type="file"]')).toBeNull();
   });
+
+  it.each([false, true])(
+    'on a public site only the team reaches Label Studio (admin: %s)',
+    async (admin) => {
+      const { el } = await setup({ ...draft, status: 'Labeling' }, undefined, undefined, {
+        site: 'sensepath.example',
+        admin,
+      });
+
+      expect(el.querySelector('.labeling-team')?.textContent).toContain('команда SensePath');
+      expect(el.querySelector('.labeling-progress')).not.toBeNull();
+      expect(el.querySelector('a.labeling-link') !== null).toBe(admin);
+      expect(el.querySelector('.labeling-tunnel') !== null).toBe(admin);
+    },
+  );
 
   it('explains why labeling cannot start yet', async () => {
     const { fixture, el } = await setup();

@@ -1,5 +1,6 @@
 import {
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   InjectionToken,
@@ -16,6 +17,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import {
@@ -34,6 +36,13 @@ export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
   factory: () => 3000,
 });
 
+/** Where the web app itself is open. */
+export const SITE_HOST = new InjectionToken<string>('SITE_HOST', {
+  factory: () => inject(DOCUMENT).location.hostname,
+});
+
+const isLocal = (host: string) => host === 'localhost' || host === '127.0.0.1';
+
 interface Message {
   key: string;
   params?: Record<string, unknown>;
@@ -51,6 +60,7 @@ export class DatasetPage implements OnInit {
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
   private readonly pollMs = inject(IMAGE_POLL_MS);
+  private readonly siteHost = inject(SITE_HOST);
   private readonly injector = inject(Injector);
   private readonly uploadButton = viewChild('uploadButton', { read: ElementRef<HTMLElement> });
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -78,6 +88,7 @@ export class DatasetPage implements OnInit {
   protected readonly labelingBusy = signal(false);
   protected readonly labelingError = signal<Message | null>(null);
   protected readonly minPersonalPhotos = MIN_PERSONAL_PHOTOS;
+  protected readonly isAdmin = inject(AuthService).hasAnyRole(['admin']);
   protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
 
   constructor() {
@@ -85,6 +96,11 @@ export class DatasetPage implements OnInit {
       this.destroyed = true;
       clearTimeout(this.pollTimer);
     });
+  }
+
+  /** A public site has no public Label Studio: it holds the photos of all users, so the team opens it through a tunnel. */
+  protected isTeamOnly(labelingUrl: string): boolean {
+    return isLocal(new URL(labelingUrl).hostname) && !isLocal(this.siteHost);
   }
 
   async ngOnInit(): Promise<void> {

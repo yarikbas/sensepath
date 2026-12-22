@@ -1,0 +1,53 @@
+name: images
+
+# Every commit on main gets a complete set of images with one tag, the commit. A release is that tag, so the
+# services on the server always come from the same version of the code (service/deploy/azure/up.sh).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [billing, catalog, devices, identity, media, ml-worker, packager, support, training]
+        # These services also need building-blocks and contracts.
+        context: [service]
+        include:
+          - { service: gateway, context: service/gateway }
+          - { service: web, context: service/web }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: service/${{ matrix.service }}/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/sensepath-${{ matrix.service }}:${{ github.sha }}
+
+  latest:
+    # Moves only when the whole set is there.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          for service in billing catalog devices gateway identity media ml-worker packager support training web; do
+            image=ghcr.io/${{ github.repository_owner }}/sensepath-$service
+            docker buildx imagetools create --tag "$image:latest" "$image:${{ github.sha }}"
+          done

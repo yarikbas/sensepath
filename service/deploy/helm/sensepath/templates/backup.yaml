@@ -1,0 +1,68 @@
+{{- if .Values.backup.enabled }}
+{{- /*
+Every night: a dump of each database and a copy of the files into <path>/<date>/ outside the cluster.
+The target is any storage rclone knows; Secret "backup-target" describes it (RCLONE_CONFIG_TARGET_*).
+Old copies are removed by the target itself (in Azure a rule on the storage account), so the key here
+does not need the right to delete. Restore: service/deploy/azure/README.md.
+*/ -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 7200
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          initContainers:
+            - name: dump-databases
+              image: {{ .Values.postgres.image }}
+              env:
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: postgres-credentials, key: postgres } }
+              command: ["sh", "-euc"]
+              args:
+                - |
+                  for db in {{ join " " .Values.postgres.databases }}; do
+                    pg_dump -h postgres -U postgres --format=custom --file="/backup/$db.dump" "$db"
+                  done
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+          containers:
+            - name: copy
+              image: {{ .Values.backup.image }}
+              envFrom:
+                - secretRef: { name: backup-target }
+              env:
+                {{- include "sensepath.rclone-cluster" . | nindent 16 }}
+              command: ["sh", "-euc"]
+              args:
+                - |
+                  target="target:{{ .Values.backup.path }}/$(date -u +%F)"
+                  rclone copy /backup "$target/databases"
+                  existing=$(rclone lsf --dirs-only cluster:)
+                  for bucket in {{ join " " .Values.backup.buckets }}; do
+                    # A bucket appears with its first file.
+                    if echo "$existing" | grep -qx "$bucket/"; then rclone copy "cluster:$bucket" "$target/files/$bucket"; fi
+                  done
+                  rclone size "$target"
+              volumeMounts:
+                - { name: backup, mountPath: /backup, readOnly: true }
+              resources:
+                requests: { cpu: 10m, memory: 64Mi }
+                limits: { memory: 256Mi }
+          volumes:
+            - name: backup
+              emptyDir: { sizeLimit: 2Gi }
+{{- end }}

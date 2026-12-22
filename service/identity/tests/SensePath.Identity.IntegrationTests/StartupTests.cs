@@ -25,11 +25,33 @@ public sealed class StartupTests(IdentityApiFactory factory)
         // On a busy cluster PostgreSQL can start after identity. Kubernetes restarts a pod that is not
         // live, and a restart in the middle of a migration left half a schema behind; so the host must
         // answer liveness right away and only hold back readiness until migrations are applied.
-        await using var offline = new OfflineDatabaseFactory();
+        // Nothing listens on port 1, so every connection attempt fails at once.
+        await using var offline = new SeparateDatabaseFactory("Host=127.0.0.1;Port=1;Database=identity;Username=x;Password=x;Timeout=1");
         var client = offline.CreateClient();
 
         (await client.GetAsync("/health/live", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await client.GetAsync("/health/ready", Ct)).StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
+    public async Task Service_starts_again_on_a_database_it_has_already_migrated()
+    {
+        // In the cluster the role is called "identity", like the schema of the tables. PostgreSQL looks for a table
+        // without a schema in the schema named like the role first, so the second start found no migration history there
+        // and tried to create every table again.
+        var database = await factory.CreateDatabaseLikeInTheClusterAsync(Ct);
+
+        for (var start = 1; start <= 2; start++)
+        {
+            await using var service = new SeparateDatabaseFactory(database);
+            var client = service.CreateClient();
+            var deadline = DateTime.UtcNow.AddSeconds(20);
+            while ((await client.GetAsync("/health/ready", Ct)).StatusCode != HttpStatusCode.OK)
+            {
+                DateTime.UtcNow.ShouldBeLessThan(deadline, $"start {start} did not become ready");
+                await Task.Delay(100, Ct);
+            }
+        }
     }
 
     [Fact]
@@ -43,13 +65,12 @@ public sealed class StartupTests(IdentityApiFactory factory)
         (await check.CheckHealthAsync(new HealthCheckContext(), Ct)).Status.ShouldBe(HealthStatus.Healthy);
     }
 
-    private sealed class OfflineDatabaseFactory : WebApplicationFactory<Program>
+    private sealed class SeparateDatabaseFactory(string connectionString) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
-            // Nothing listens on port 1, so every connection attempt fails at once.
-            builder.UseSetting("ConnectionStrings:IdentityDb", "Host=127.0.0.1;Port=1;Database=identity;Username=x;Password=x;Timeout=1");
+            builder.UseSetting("ConnectionStrings:IdentityDb", connectionString);
             builder.UseSetting("Outbox:Enabled", "false");
         }
     }

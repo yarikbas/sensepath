@@ -78,7 +78,7 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 
 - PostgreSQL 17, one database per service (EF Core migrations in C#, Alembic not needed — Python services are stateless).
 - Blob: `IBlobStorage` — S3 adapter first, SeaweedFS (S3 API) locally; Azure Blob Storage adapter for the cloud (decision 2026-12-02, MinIO stopped publishing community images).
-- Redis protocol (Valkey locally): caching, rate limiting, pairing codes TTL.
+- Backups (cloud): every night all databases and files go to a storage account outside the cluster, kept for 14 days (ADR-0010).
 - Kafka: single-node KRaft broker locally (ADR-0008); in Azure Strimzi or Event Hubs (Kafka protocol), chosen by budget.
 
 ## 8. Security
@@ -95,7 +95,8 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 - EXIF/GPS stripped and faces blurred on every image; consent to photo processing is asked once, before the first upload, and kept with its date; deleting an account deletes all its photos; a model is for its owner only until the owner shares it.
 - "Not a medical device" disclaimer at registration and in the device greeting on first start only.
 - Repository is public (since 2026-12-22): no secrets, private details or steps to exploit an open problem in commits, pull requests or docs.
-- Secrets: Kubernetes secrets locally, Azure Key Vault in the cloud.
+- Secrets: Kubernetes secrets, generated on the first install or typed by the person who installs. Each part gets only what it needs: Label Studio's storage key only reads photos, the backup key cannot delete.
+- A public site refuses to install with stand-ins (test mailbox, pretend trainer, public Label Studio), mixed versions or without backups (ADR-0010).
 
 ## 9. Observability
 
@@ -104,7 +105,8 @@ OpenTelemetry SDKs in every service → OTel Collector → Prometheus (metrics),
 ## 10. Deployment
 
 - **Kubernetes everywhere.** Local: `kind` cluster + Helm charts + Tilt for fast rebuilds. Cloud: **AKS** (Azure for Students), images in GitHub Container Registry.
-- Managed Azure services are used where the student subscription covers them (Blob Storage, possibly PostgreSQL Flexible Server free tier); otherwise the same component runs in-cluster. Swapping is configuration only, thanks to adapters.
+- In Azure everything still runs in the cluster, on one 8 GB node behind Traefik; only the backups use a managed service (ADR-0010). Swapping a component for a managed one is configuration only, thanks to adapters.
+- Every commit on `main` gets a complete set of images with the commit as the tag; a release is one such tag.
 - One Helm umbrella chart `service/deploy/helm/sensepath` (local infrastructure inside it, ADR-0008); each service has its own chart in `service/<name>/chart` built on the `sensepath-lib` library chart; values per environment (`local` = defaults, `azure`).
 - The web pod (nginx) serves the PWA and proxies `/api` to the gateway, so the browser talks to one origin. It also sends the security headers: a Content-Security-Policy that allows only our own scripts, fonts and pictures, no framing by other sites, HTTPS only. Fonts and icons are part of the build, so the site asks no other company for them and opens without a network.
 

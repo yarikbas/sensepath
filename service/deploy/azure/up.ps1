@@ -3,11 +3,19 @@
 #
 #   $env:GHCR_USER = '<github login>'; $env:GHCR_TOKEN = '<token with read:packages>'
 #   $env:ACME_EMAIL = '<your email>'; ./service/deploy/azure/up.ps1
+#
+# The first run asks for the Gmail address that sends the letters and its app password.
+# Optional variables are the same as in up.sh.
 $ErrorActionPreference = 'Stop'
 
 function Run($exe, [string[]]$arguments) {
   & $exe @arguments
-  if ($LASTEXITCODE -ne 0) { throw "$exe $($arguments -join ' ') failed ($LASTEXITCODE)" }
+  if ($LASTEXITCODE -ne 0) { throw "$exe $($arguments[0..2] -join ' ') failed ($LASTEXITCODE)" }
+}
+
+function Apply($what, $yaml) {
+  $yaml | kubectl apply -f -
+  if ($LASTEXITCODE -ne 0) { throw "kubectl apply $what failed" }
 }
 
 foreach ($name in 'GHCR_USER', 'GHCR_TOKEN', 'ACME_EMAIL') {
@@ -16,39 +24,73 @@ foreach ($name in 'GHCR_USER', 'GHCR_TOKEN', 'ACME_EMAIL') {
 $resourceGroup = if ($env:RESOURCE_GROUP) { $env:RESOURCE_GROUP } else { 'sensepath' }
 $location = if ($env:LOCATION) { $env:LOCATION } else { 'westeurope' }
 $cluster = if ($env:CLUSTER) { $env:CLUSTER } else { 'sensepath' }
-$tag = if ($env:TAG) { $env:TAG } else { 'latest' }
 $adminEmail = if ($env:ADMIN_EMAIL) { $env:ADMIN_EMAIL } else { $env:ACME_EMAIL }
 $namespace = 'sensepath'
 $state = 'service/deploy/azure/.name'
 if ($env:NAME) { $name = $env:NAME } else {
+  # Public names must be unique in the region; keep the first random one for later runs.
   if (-not (Test-Path $state)) { 'sensepath-' + (-join ((48..57) + (97..102) | Get-Random -Count 6 | ForEach-Object { [char]$_ })) | Set-Content $state }
   $name = (Get-Content $state).Trim()
 }
 $hostName = "$name.$location.cloudapp.azure.com"
-$labels = "http://$name-labels.$location.cloudapp.azure.com:8080"
+if ($env:TAG) { $tag = $env:TAG } else {
+  Run git @('fetch', '--quiet', 'origin', 'main')
+  $tag = Run git @('rev-parse', 'origin/main')
+}
+Write-Host "Version $tag (its `"images`" workflow on GitHub must be green)"
 
 Run az @('group', 'create', '--name', $resourceGroup, '--location', $location, '--output', 'none')
-Run az @('deployment', 'group', 'create', '--resource-group', $resourceGroup, '--template-file', 'service/deploy/azure/main.bicep',
-  '--parameters', "clusterName=$cluster", '--output', 'none')
+$account = Run az @('deployment', 'group', 'create', '--resource-group', $resourceGroup,
+  '--template-file', 'service/deploy/azure/main.bicep', '--parameters', "clusterName=$cluster",
+  '--query', 'properties.outputs.backupAccount.value', '--output', 'tsv')
 Run az @('aks', 'get-credentials', '--resource-group', $resourceGroup, '--name', $cluster, '--overwrite-existing')
+Apply 'namespace' (Run kubectl @('create', 'namespace', $namespace, '--dry-run=client', '-o', 'yaml'))
 
-@"
-apiVersion: approuting.kubernetes.azure.com/v1alpha1
-kind: NginxIngressController
-metadata:
-  name: default
-spec:
-  ingressClassName: webapprouting.kubernetes.azure.com
-  controllerNamePrefix: nginx
-  loadBalancerAnnotations:
-    service.beta.kubernetes.io/azure-dns-label-name: "$name"
-"@ | kubectl apply -f -
-if ($LASTEXITCODE -ne 0) { throw 'kubectl apply NginxIngressController failed' }
+# The mailbox that sends the letters: asked once, kept only in the cluster.
+$mailChanged = $false
+if ($env:SMTP_USER -or -not (Run kubectl @('-n', $namespace, 'get', 'secret', 'identity-email', '--ignore-not-found', '-o', 'name'))) {
+  $smtpUser = if ($env:SMTP_USER) { $env:SMTP_USER } else { Read-Host 'Gmail address that sends the letters' }
+  $smtpPassword = if ($env:SMTP_PASSWORD) { $env:SMTP_PASSWORD } else {
+    [Net.NetworkCredential]::new('', (Read-Host 'Its app password' -AsSecureString)).Password
+  }
+  if (-not $smtpUser -or -not $smtpPassword) { throw 'Without a mailbox nobody can register.' }
+  Apply 'identity-email' @"
+apiVersion: v1
+kind: Secret
+metadata: { name: identity-email, namespace: $namespace }
+stringData:
+  Email__Username: "$smtpUser"
+  Email__FromAddress: "$smtpUser"
+  Email__Password: "$($smtpPassword -replace ' ', '')"
+"@
+  $mailChanged = $true
+}
 
-Run helm @('repo', 'add', 'jetstack', 'https://charts.jetstack.io', '--force-update')
-Run helm @('upgrade', '--install', 'cert-manager', 'jetstack/cert-manager', '--namespace', 'cert-manager', '--create-namespace',
-  '--version', 'v1.17.2', '--set', 'crds.enabled=true', '--wait')
-@"
+# The nightly copy may add, read and replace files in one container, not delete them. Every run renews the key for a year.
+$accountKey = Run az @('storage', 'account', 'keys', 'list', '--resource-group', $resourceGroup, '--account-name', $account,
+  '--query', '[0].value', '--output', 'tsv')
+$expiry = (Get-Date).ToUniversalTime().AddYears(1).ToString("yyyy-MM-01'T00:00Z'")
+$sas = Run az @('storage', 'container', 'generate-sas', '--account-name', $account, '--account-key', $accountKey, '--name', 'backups',
+  '--permissions', 'rcwl', '--expiry', $expiry, '--https-only', '--output', 'tsv')
+Apply 'backup-target' @"
+apiVersion: v1
+kind: Secret
+metadata: { name: backup-target, namespace: $namespace }
+stringData:
+  RCLONE_CONFIG_TARGET_TYPE: azureblob
+  RCLONE_CONFIG_TARGET_SAS_URL: "https://$account.blob.core.windows.net/backups?$sas"
+  RCLONE_CONFIG_TARGET_NO_CHECK_CONTAINER: "true"
+"@
+
+# The public entry gets the name <NAME>.<region>.cloudapp.azure.com.
+Run helm @('upgrade', '--install', 'traefik', 'oci://ghcr.io/traefik/helm/traefik', '--version', '43.3.1', '--namespace', 'traefik',
+  '--create-namespace', '-f', 'service/deploy/azure/traefik-values.yaml',
+  '--set', "service.annotations.service\.beta\.kubernetes\.io/azure-dns-label-name=$name", '--wait')
+
+# cert-manager asks Let's Encrypt for the HTTPS certificate (HTTP-01 through the same entry).
+Run helm @('upgrade', '--install', 'cert-manager', 'oci://quay.io/jetstack/charts/cert-manager', '--version', 'v1.21.4',
+  '--namespace', 'cert-manager', '--create-namespace', '--set', 'crds.enabled=true', '--wait')
+Apply 'ClusterIssuer' @"
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -61,40 +103,32 @@ spec:
     solvers:
       - http01:
           ingress:
-            ingressClassName: webapprouting.kubernetes.azure.com
-"@ | kubectl apply -f -
-if ($LASTEXITCODE -ne 0) { throw 'kubectl apply ClusterIssuer failed' }
+            ingressClassName: traefik
+"@
 
-kubectl create namespace $namespace --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n $namespace create secret docker-registry ghcr --docker-server=ghcr.io `
-  --docker-username=$env:GHCR_USER --docker-password=$env:GHCR_TOKEN --dry-run=client -o yaml | kubectl apply -f -
+Apply 'ghcr' (Run kubectl @('-n', $namespace, 'create', 'secret', 'docker-registry', 'ghcr', '--docker-server=ghcr.io',
+  "--docker-username=$($env:GHCR_USER)", "--docker-password=$($env:GHCR_TOKEN)", '--dry-run=client', '-o', 'yaml'))
 
-foreach ($chart in (Get-ChildItem service/*/chart -Directory) + (Get-Item service/deploy/helm/sensepath)) {
-  Run helm @('dependency', 'update', $chart.FullName)
+foreach ($chart in @(Get-ChildItem service/*/chart -Directory) + (Get-Item service/deploy/helm/sensepath)) {
+  Run helm @('dependency', 'update', $chart.FullName) | Out-Null
 }
 
-$arguments = @('upgrade', '--install', 'sensepath', 'service/deploy/helm/sensepath', '--namespace', $namespace,
-  '-f', 'service/deploy/helm/sensepath/values-azure.yaml')
-foreach ($svc in 'identity', 'catalog', 'training', 'media', 'devices', 'billing', 'support', 'ml-worker', 'packager', 'gateway', 'web') {
-  $arguments += @('--set-string', "$svc.image.tag=$tag")
-}
-$arguments += @(
-  '--set', 'ingress.className=webapprouting.kubernetes.azure.com',
+Run helm @('upgrade', '--install', 'sensepath', 'service/deploy/helm/sensepath', '--namespace', $namespace,
+  '-f', 'service/deploy/helm/sensepath/values-azure.yaml',
+  '--set-string', "global.imageTag=$tag",
   '--set', "ingress.host=$hostName",
-  '--set', "labelStudio.publicUrl=$labels",
-  '--set', "labelStudio.serviceAnnotations.service\.beta\.kubernetes\.io/azure-dns-label-name=$name-labels",
   '--set', "identity.env.Auth__SetPasswordUrl=https://$hostName/set-password",
-  '--set', "catalog.env.Storage__PublicUrl=https://$hostName",
-  '--set', "catalog.env.LabelStudio__PublicUrl=$labels",
-  '--set', "billing.env.Payments__ResultUrl=https://$hostName/billing",
   '--set-string', "identity.env.Auth__AdminEmails__0=$adminEmail",
+  '--set', "catalog.env.Storage__PublicUrl=https://$hostName",
+  '--set', "billing.env.Payments__ResultUrl=https://$hostName/billing",
   '--set', "billing.env.Payments__CallbackUrl=https://$hostName/api/billing/payments/callback",
   '--wait', '--timeout', '20m')
-Run helm $arguments
+
+# A running identity reads the mailbox only when it starts.
+if ($mailChanged) { Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment/identity') }
 
 Write-Host ''
 Write-Host "SensePath:     https://$hostName  (the certificate can take a few minutes)"
-Write-Host "Label Studio:  $labels"
-Write-Host "Letters:       kubectl -n $namespace port-forward svc/mailpit 8025   -> http://localhost:8025"
-Write-Host "Grafana:       kubectl -n $namespace port-forward svc/lgtm 3000      -> http://localhost:3000"
+Write-Host "Label Studio:  kubectl -n $namespace port-forward svc/label-studio 8090:8080   -> http://localhost:8090"
+Write-Host "Backup now:    kubectl -n $namespace create job backup-now --from=cronjob/backup"
 Write-Host "Save money:    az aks stop -g $resourceGroup -n $cluster   (az aks start ... to continue)"
