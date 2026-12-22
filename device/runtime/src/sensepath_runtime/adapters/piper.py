@@ -3,23 +3,61 @@ installed on the device, see the runtime README."""
 
 from __future__ import annotations
 
+import contextlib
+import logging
+import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
+import time
+import wave
 from pathlib import Path
 
+import numpy as np
 
-def piper_command(piper: str, voices_dir: str, voice: str, rate: float) -> list[str]:
+log = logging.getLogger(__name__)
+
+DEFAULT_VOICE = "uk_UA-ukrainian_tts-medium"
+#: One sentence takes well under a second; a hung Piper must not freeze the device.
+PIPER_TIMEOUT_SECONDS = 20
+
+
+class NoVoiceError(Exception):
+    """No usable voice file in the folder."""
+
+
+def piper_command(piper: str, voice: Path, rate: float, output: Path) -> list[str]:
     # Piper's length_scale is the inverse of speed: 0.5 = twice as fast.
-    return [piper, "--model", f"{voices_dir.rstrip('/')}/{voice}.onnx", "--length_scale", f"{1 / rate:g}", "--output_file"]
+    return [piper, "--model", str(voice), "--length_scale", f"{1 / rate:g}", "--output_file", str(output)]
+
+
+def find_voices(folder: Path, wanted: str) -> list[Path]:
+    """The wanted voice, then the default one. The name comes from the website, so it may not be a path."""
+    names = dict.fromkeys(name for name in (wanted, DEFAULT_VOICE) if re.fullmatch(r"\w[\w.-]*", name))
+    voices = [path for name in names if (path := folder / f"{name}.onnx").is_file()]
+    if not voices:
+        raise NoVoiceError(f"No Piper voice in {folder}: put {DEFAULT_VOICE}.onnx and its .json there (see the README).")
+    if voices[0].stem != wanted:
+        log.warning("voice %r is not installed; using %s", wanted, voices[0].stem)
+    return voices
+
+
+def set_volume(path: Path, percent: int) -> None:
+    """Scales the samples themselves: the Windows and ALSA players have no volume option."""
+    with wave.open(str(path), "rb") as wav:
+        params, frames = wav.getparams(), wav.readframes(wav.getnframes())
+    samples = np.frombuffer(frames, dtype="<i2").astype(np.float32) * (percent / 100)
+    with wave.open(str(path), "wb") as wav:
+        wav.setparams(params)
+        wav.writeframes(np.round(samples).astype("<i2").tobytes())
 
 
 class PiperSpeaker:
-    def __init__(self, voice: str, voices_dir: Path, piper: str = "piper") -> None:
-        self._voice = voice
-        self._voices_dir = voices_dir
+    def __init__(self, voice: str, voices_dir: Path, speech_dir: Path, piper: str = "piper") -> None:
+        self._voices = find_voices(voices_dir, voice)
+        self._speech_dir = speech_dir
+        speech_dir.mkdir(parents=True, exist_ok=True)
         self._piper = shutil.which(piper) or piper
         self._rate = 1.0
         self._volume = 80
@@ -29,29 +67,46 @@ class PiperSpeaker:
     def configure(self, volume: int, rate: float) -> None:
         self._volume, self._rate = volume, rate
 
-    def say(self, text: str) -> None:  # pragma: no cover - needs Piper and a sound card
+    def say(self, text: str) -> None:
         self.stop()
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as wav:
-            path = wav.name
-        cmd = [*piper_command(self._piper, str(self._voices_dir), self._voice, self._rate), path]
-        subprocess.run(cmd, input=text.encode("utf-8"), check=True, capture_output=True)
-        with self._lock:
-            self._player = subprocess.Popen(_play_command(path, self._volume))
+        self._remove_spoken()
+        path = self._speech_dir / f"{time.time_ns()}.wav"
+        for voice in self._voices:
+            try:
+                command = piper_command(self._piper, voice, self._rate, path)
+                subprocess.run(
+                    command, input=text.encode("utf-8"), check=True, capture_output=True, timeout=PIPER_TIMEOUT_SECONDS
+                )
+                set_volume(path, self._volume)
+                with self._lock:
+                    self._player = _play(path)
+                return
+            except (OSError, EOFError, wave.Error, subprocess.SubprocessError) as error:
+                log.error("cannot speak with %s: %s", voice.stem, error)
+        # A blind person must at least hear that the device is alive and something is wrong.
+        print("\a", end="", flush=True)
 
-    def stop(self) -> None:  # pragma: no cover
+    def stop(self) -> None:
         with self._lock:
             if self._player and self._player.poll() is None:
                 self._player.terminate()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    self._player.wait(timeout=1)
             self._player = None
 
+    def _remove_spoken(self) -> None:
+        for old in self._speech_dir.glob("*.wav"):
+            with contextlib.suppress(OSError):  # Windows may still hold the file; the next sentence removes it
+                old.unlink()
 
-def _play_command(path: str, volume: int) -> list[str]:  # pragma: no cover
+
+def _play(path: Path) -> subprocess.Popen:  # pragma: no cover - needs a sound card
     if sys.platform == "win32":
-        script = f"(New-Object Media.SoundPlayer '{path}').PlaySync()"
-        return ["powershell", "-NoProfile", "-Command", script]
+        quoted = str(path).replace("'", "''")
+        return subprocess.Popen(["powershell", "-NoProfile", "-Command", f"(New-Object Media.SoundPlayer '{quoted}').PlaySync()"])
     if shutil.which("ffplay"):
-        return ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-volume", str(volume), path]
-    return ["aplay", "-q", path]
+        return subprocess.Popen(["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", str(path)])
+    return subprocess.Popen(["aplay", "-q", str(path)])
 
 
 class PrintSpeaker:

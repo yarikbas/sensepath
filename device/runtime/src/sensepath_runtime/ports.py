@@ -22,9 +22,18 @@ class Detection:
     name: str | None = None
 
 
+class CameraUnavailableError(Exception):
+    """There is no fresh picture. Silence or "I see nothing" would be a dangerous answer."""
+
+    def __init__(self, phrase: str) -> None:
+        super().__init__(phrase)
+        #: Key of the sentence that explains it (speech_text.TEXTS).
+        self.phrase = phrase
+
+
 class Camera(Protocol):
     def latest(self) -> list[Detection]:
-        """What the detector sees right now."""
+        """What the detector sees right now; raises CameraUnavailableError without a fresh picture."""
         ...
 
 
