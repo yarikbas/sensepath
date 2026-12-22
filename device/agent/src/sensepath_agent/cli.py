@@ -90,6 +90,9 @@ def _watch(agent: Agent, every: int) -> int:
         except ServiceError as error:
             # Offline is normal for a wearable: keep the current package and try later.
             logging.getLogger(__name__).info("service not reachable (%s); will retry", error)
+        except Exception:
+            # A full disk or a damaged file today must not end the updates forever.
+            logging.getLogger(__name__).exception("check failed; will retry")
         try:
             stop.wait(every)
         except KeyboardInterrupt:

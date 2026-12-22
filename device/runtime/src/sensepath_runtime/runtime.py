@@ -1,21 +1,24 @@
 """The wearable's behaviour: modes, joystick actions, voice commands (decision 11.8).
 
-Modes, switched with up/down: find things → what is around → read text → settings.
+Modes, switched with up/down: find things → what is around → settings (reading text joins when it works).
 Left/right scroll inside a mode (in "find things": which class to look for); centre runs it.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from .package import Package
 from .personal import PersonalItems
-from .ports import Camera, Detection, Listener, Speaker
+from .ports import Camera, CameraUnavailableError, Detection, Listener, Speaker
 from .speech_text import Phrases
 
-MODES = ("find", "around", "read", "settings")
+MODES = ("find", "around", "settings")
 VOLUME_STEP = 10
+#: Speech is the only way out of silence, so the volume never reaches zero.
+MIN_VOLUME = 20
 
 VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "uk": {
@@ -61,7 +64,7 @@ class Runtime:
         self._personal = personal or PersonalItems.empty()
         self._mode = 0
         self._target = 0
-        self._volume = self.settings.volume
+        self._volume = max(MIN_VOLUME, self.settings.volume)
         self._last = ""
         self.stopped = False
 
@@ -106,15 +109,13 @@ class Runtime:
     def _on_confirm(self) -> None:
         mode = MODES[self._mode]
         if mode == "around":
-            self._say(self.phrases.describe(self._seen(), self.settings))
+            self._describe()
         elif mode == "find":
             labels = self._targets()
             if not labels:
                 self._say(self.phrases.text("noClasses"))
                 return
-            self._say(self.phrases.find(labels[self._target], self._seen(), self.settings))
-        elif mode == "read":
-            self._say(self.phrases.text("readNotReady"))
+            self._find(labels[self._target])
         else:
             self._say(self.phrases.text("settingsSummary", rate=self.settings.speech_rate, volume=self._volume))
 
@@ -160,12 +161,12 @@ class Runtime:
             if f" {word} " in text:
                 label = self._label_named(text.split(f" {word} ", 1)[1])
                 if label is not None:
-                    self._say(self.phrases.find(label, self._seen(), self.settings))
+                    self._find(label)
                     return
         for action in ("around", "volumeUp", "volumeDown", "repeat", "status", "cancel", "powerOff"):
             if any(f" {phrase} " in text for phrase in commands[action]):
                 if action == "around":
-                    self._say(self.phrases.describe(self._seen(), self.settings))
+                    self._describe()
                 else:
                     self.action(action)
                 return
@@ -195,9 +196,23 @@ class Runtime:
         self._say(_capital(self.phrases.name(labels[self._target])) + ".")
 
     def _change_volume(self, step: int) -> None:
-        self._volume = max(0, min(100, self._volume + step))
+        self._volume = max(MIN_VOLUME, min(100, self._volume + step))
         self._speaker.configure(self._volume, self.settings.speech_rate)
         self._say(self.phrases.text("volume", volume=self._volume))
+
+    def _describe(self) -> None:
+        self._look(lambda seen: self.phrases.describe(seen, self.settings))
+
+    def _find(self, label: str) -> None:
+        self._look(lambda seen: self.phrases.find(label, seen, self.settings))
+
+    def _look(self, sentence: Callable[[list[Detection]], str]) -> None:
+        try:
+            seen = self._seen()
+        except CameraUnavailableError as error:
+            self._say(self.phrases.text(error.phrase))
+            return
+        self._say(sentence(seen))
 
     def _seen(self) -> list[Detection]:
         """What the camera sees, with the user's own items named ("мої ключі")."""

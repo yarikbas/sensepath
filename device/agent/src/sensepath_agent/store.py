@@ -54,10 +54,10 @@ class AgentStore:
         self._write_json("device.json", {"deviceId": device_id})
 
     def pairing(self) -> tuple[str, str] | None:
-        token_file, device_file = self.root / "token", self.root / "device.json"
-        if not token_file.exists() or not device_file.exists():
+        token_file, device = self.root / "token", self._read_json("device.json")
+        if device is None or not token_file.exists():
             return None
-        return json.loads(device_file.read_text(encoding="utf-8"))["deviceId"], token_file.read_text(encoding="utf-8")
+        return device["deviceId"], token_file.read_text(encoding="utf-8")
 
     # ---- trusted keys ----
 
@@ -79,10 +79,9 @@ class AgentStore:
         return self.root / "packages" / package_id
 
     def current(self) -> InstalledPackage | None:
-        path = self.root / "current.json"
-        if not path.exists():
+        data = self._read_json("current.json")
+        if data is None:
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
         return InstalledPackage(data["packageId"], data["modelVersion"], data["configVersion"], data["installedAt"])
 
     def install(self, data: bytes) -> InstalledPackage:
@@ -123,14 +122,20 @@ class AgentStore:
 
     def _remember(self, package_id: str) -> None:
         """Keeps the newest packages (install order is in history.json); older folders are removed."""
-        path = self.root / "history.json"
-        history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        history = self._read_json("history.json") or []
         history = [p for p in history if p != package_id] + [package_id]
         kept = history[-KEEP_PACKAGES:]
         self._write_json("history.json", kept)
         for folder in (self.root / "packages").iterdir():
             if folder.is_dir() and not folder.name.startswith(".") and folder.name not in kept:
                 shutil.rmtree(folder, ignore_errors=True)
+
+    def _read_json(self, name: str) -> dict | list | None:
+        """None when the file is missing or damaged (a full disk, a power cut): the next sync writes it again."""
+        try:
+            return json.loads((self.root / name).read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            return None
 
     def _write_json(self, name: str, value: dict | list) -> None:
         tmp = self.root / f".{name}.tmp"

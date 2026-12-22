@@ -1,7 +1,8 @@
 """Turns the raw YOLOX output (exported without the decode step, see ml-worker) into boxes.
 
 Each row of the output is one grid cell at stride 8, 16 or 32: x/y offsets inside the cell,
-log width/height in strides, objectness and one logit per class.
+log width/height in strides, objectness and one score per class. The YOLOX head applies the sigmoid
+itself when it is exported, so the scores are already 0..1 and must not be squashed again.
 """
 
 from __future__ import annotations
@@ -31,8 +32,8 @@ def decode_yolox(
 
     centres = (raw[:, :2] + grid) * stride_col
     sizes = np.exp(raw[:, 2:4]) * stride_col
-    objectness = _sigmoid(raw[:, 4])
-    class_scores = _sigmoid(raw[:, 5:])
+    objectness = raw[:, 4]
+    class_scores = raw[:, 5:]
     labels = class_scores.argmax(axis=1)
     scores = objectness * class_scores[np.arange(len(labels)), labels]
 
@@ -46,10 +47,6 @@ def decode_yolox(
     return [
         (int(labels[i]), float(scores[i]), float(centres[i, 0] / input_size), tuple(float(v) for v in boxes[i])) for i in chosen
     ]
-
-
-def _sigmoid(x: np.ndarray) -> np.ndarray:
-    return 1 / (1 + np.exp(-x))
 
 
 def _iou(a: np.ndarray, b: np.ndarray) -> float:

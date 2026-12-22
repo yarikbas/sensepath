@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
 
+from ..latest_frame import LatestFrame
 from ..personal import crop_rgb
 from ..ports import Detection
 from ..yolox import decode_yolox
@@ -25,18 +27,17 @@ class WebcamCamera:  # pragma: no cover - needs a camera
         self._capture = cv2.VideoCapture(index)
         self._labels = labels
         self._threshold = score_threshold
-        self._latest: list[Detection] = []
-        self._lock = threading.Lock()
+        self._latest = LatestFrame()
         threading.Thread(target=self._run, name="webcam", daemon=True).start()
 
     def latest(self) -> list[Detection]:
-        with self._lock:
-            return list(self._latest)
+        return self._latest.get()
 
     def _run(self) -> None:
         while True:
             ok, frame = self._capture.read()
             if not ok:
+                time.sleep(0.1)  # unplugged: do not spin the CPU
                 continue
             # YOLOX preprocessing: letterbox to a square, BGR, CHW, no normalisation.
             h, w = frame.shape[:2]
@@ -56,5 +57,4 @@ class WebcamCamera:  # pragma: no cover - needs a camera
                 )
                 for label, score, x, box in decode_yolox(output, INPUT_SIZE, score_threshold=self._threshold)
             ]
-            with self._lock:
-                self._latest = found
+            self._latest.put(found)

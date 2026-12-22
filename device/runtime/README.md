@@ -15,10 +15,10 @@ voice (Vosk, push to talk) ────────┘──────┘
 
 | Gesture | Default action |
 | --- | --- |
-| ↑ / ↓ | previous / next mode: find things → what is around → read text → settings |
+| ↑ / ↓ | previous / next mode: find things → what is around → settings |
 | ← / → | scroll inside a mode (in "find things": which object to look for) |
 | ● | run: say where the chosen object is, or describe what is around |
-| hold ↑ / ↓ | louder / quieter |
+| hold ↑ / ↓ | louder / quieter, never below 20 % |
 | hold ← | stop speaking |
 | hold → | repeat the last sentence |
 | hold ● | push to talk: «що навколо», «знайди ключі», «гучніше», «повтори», «стан», «стоп», «вимкнись» |
@@ -39,6 +39,9 @@ Following the user's settings from the website:
 - **distance:** in half-metre steps from the stereo camera;
 - **classes to name:** only the chosen ones.
 
+When the last picture is older than 3 seconds (a loose cable, a crashed camera), it says «Камера не працює» instead of
+naming things that may be gone.
+
 At most three objects, the most certain first. Names of the starter library are built in; other class keys are read as words.
 
 ## Run
@@ -56,6 +59,9 @@ uv run sensepath-runtime --camera webcam
 Downloads for the real device: [Piper](https://github.com/rhasspy/piper/releases) with the `uk_UA-ukrainian_tts-medium` voice,
 and a Ukrainian [Vosk model](https://alphacephei.com/vosk/models).
 
+A voice that is not installed or does not work is replaced by `uk_UA-ukrainian_tts-medium`. If Piper itself fails, the
+device beeps and keeps running. The last spoken file is in `~/.sensepath/speech/`; older ones are removed.
+
 Without a terminal, every input line is a gesture name, which is handy for demos and scripts:
 
 ```bash
@@ -69,7 +75,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run pytest
 ```
 
-The OAK, webcam, Piper and Vosk adapters need hardware and are checked on the device. Their pure parts are tested: the YOLOX decoder, the key mapping and the Piper command line.
+The OAK, webcam, Piper and Vosk adapters need hardware and are checked on the device. The rest is tested: the YOLOX decoder, the age of a picture, the key mapping, the choice of a voice and the volume.
 
 ## Personal items ("мої ключі" vs "ключі")
 
@@ -85,5 +91,5 @@ embedder can replace it through the `Embedder` port.
 
 ## Not yet
 
-- Reading text (OCR).
+- Reading text (OCR). The mode is hidden until it works.
 - Spoken class names come from a built-in list, not from the package.

@@ -1,6 +1,9 @@
+from types import SimpleNamespace
+
 from helpers import Key, package, sha256
 from test_agent import FakeApi
 
+from sensepath_agent import cli
 from sensepath_agent.api import RemotePackage
 from sensepath_agent.cli import main
 
@@ -41,3 +44,30 @@ def test_import_refuses_an_unsigned_zip(tmp_path, capsys):
 
     assert run(tmp_path, api, "import", str(bad)) == 1
     assert "refused" in capsys.readouterr().out
+
+
+def test_watching_survives_any_error(tmp_path, monkeypatch):
+    api = FakeApi()
+    run(tmp_path, api, "pair", "123456")
+    checks = []
+
+    def latest():
+        checks.append(len(checks))
+        if len(checks) == 1:
+            raise OSError("No space left on device")
+        if len(checks) == 2:
+            raise KeyError("package")
+
+    class Stop:
+        def wait(self, _seconds):
+            if len(checks) == 3:
+                raise KeyboardInterrupt
+
+        def is_set(self):
+            return False
+
+    api.latest = latest
+    monkeypatch.setattr(cli, "threading", SimpleNamespace(Event=Stop))
+
+    assert run(tmp_path, api, "watch") == 0
+    assert len(checks) == 3
