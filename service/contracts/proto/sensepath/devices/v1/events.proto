@@ -38,4 +38,7 @@ message PackagedModel {
   string onnx_key = 5;
   // Empty when the model has no OAK blob.
   string blob_key = 6;
+  // What the device calls the classes: class key -> name, e.g. "my-cup" -> "Моя чашка". Classes without
+  // a known name are left out.
+  map<string, string> class_names = 7;
 }

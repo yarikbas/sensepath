@@ -25,7 +25,7 @@ _sym_db = _symbol_database.Default()
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n!sensepath/devices/v1/events.proto\x12\x14sensepath.devices.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x02\n\x10PackageRequested\x12\x12\n\npackage_id\x18\x01 \x01(\t\x12\x10\n\x08owner_id\x18\x02 \x01(\t\x12\x32\n\x05model\x18\x03 \x01(\x0b\x32#.sensepath.devices.v1.PackagedModel\x12\x13\n\x0b\x63onfig_json\x18\x04 \x01(\t\x12\x16\n\x0e\x63onfig_version\x18\x05 \x01(\x05\x12\x30\n\x0crequested_at\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12:\n\x0epersonal_items\x18\x07 \x03(\x0b\x32\".sensepath.devices.v1.PersonalItem\"d\n\x0cPersonalItem\x12\x0f\n\x07item_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x11\n\tclass_key\x18\x03 \x01(\t\x12\x0e\n\x06\x62ucket\x18\x04 \x01(\t\x12\x12\n\nphoto_keys\x18\x05 \x03(\t\"v\n\rPackagedModel\x12\x10\n\x08model_id\x18\x01 \x01(\t\x12\x0f\n\x07version\x18\x02 \x01(\x05\x12\x0e\n\x06labels\x18\x03 \x03(\t\x12\x0e\n\x06\x62ucket\x18\x04 \x01(\t\x12\x10\n\x08onnx_key\x18\x05 \x01(\t\x12\x10\n\x08\x62lob_key\x18\x06 \x01(\tB!\xaa\x02\x1eSensePath.Contracts.Devices.V1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n!sensepath/devices/v1/events.proto\x12\x14sensepath.devices.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x02\n\x10PackageRequested\x12\x12\n\npackage_id\x18\x01 \x01(\t\x12\x10\n\x08owner_id\x18\x02 \x01(\t\x12\x32\n\x05model\x18\x03 \x01(\x0b\x32#.sensepath.devices.v1.PackagedModel\x12\x13\n\x0b\x63onfig_json\x18\x04 \x01(\t\x12\x16\n\x0e\x63onfig_version\x18\x05 \x01(\x05\x12\x30\n\x0crequested_at\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12:\n\x0epersonal_items\x18\x07 \x03(\x0b\x32\".sensepath.devices.v1.PersonalItem\"d\n\x0cPersonalItem\x12\x0f\n\x07item_id\x18\x01 \x01(\t\x12\x0c\n\x04name\x18\x02 \x01(\t\x12\x11\n\tclass_key\x18\x03 \x01(\t\x12\x0e\n\x06\x62ucket\x18\x04 \x01(\t\x12\x12\n\nphoto_keys\x18\x05 \x03(\t\"\xf3\x01\n\rPackagedModel\x12\x10\n\x08model_id\x18\x01 \x01(\t\x12\x0f\n\x07version\x18\x02 \x01(\x05\x12\x0e\n\x06labels\x18\x03 \x03(\t\x12\x0e\n\x06\x62ucket\x18\x04 \x01(\t\x12\x10\n\x08onnx_key\x18\x05 \x01(\t\x12\x10\n\x08\x62lob_key\x18\x06 \x01(\t\x12H\n\x0b\x63lass_names\x18\x07 \x03(\x0b\x32\x33.sensepath.devices.v1.PackagedModel.ClassNamesEntry\x1a\x31\n\x0f\x43lassNamesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\x42!\xaa\x02\x1eSensePath.Contracts.Devices.V1b\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -33,10 +33,14 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'sensepath.devices.v1.events
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'\252\002\036SensePath.Contracts.Devices.V1'
+  _globals['_PACKAGEDMODEL_CLASSNAMESENTRY']._loaded_options = None
+  _globals['_PACKAGEDMODEL_CLASSNAMESENTRY']._serialized_options = b'8\001'
   _globals['_PACKAGEREQUESTED']._serialized_start=93
   _globals['_PACKAGEREQUESTED']._serialized_end=356
   _globals['_PERSONALITEM']._serialized_start=358
   _globals['_PERSONALITEM']._serialized_end=458
-  _globals['_PACKAGEDMODEL']._serialized_start=460
-  _globals['_PACKAGEDMODEL']._serialized_end=578
+  _globals['_PACKAGEDMODEL']._serialized_start=461
+  _globals['_PACKAGEDMODEL']._serialized_end=704
+  _globals['_PACKAGEDMODEL_CLASSNAMESENTRY']._serialized_start=655
+  _globals['_PACKAGEDMODEL_CLASSNAMESENTRY']._serialized_end=704
 # @@protoc_insertion_point(module_scope)
