@@ -1,19 +1,34 @@
+# "Cache-Control" by address. It lives here, not in the locations: an "add_header" inside a location
+# would switch off every header of the server block for that location.
+map $uri $cache_control {
+  # A new version of the site must be noticed at once: the page, the texts and the service worker.
+  default                                                    "no-cache";
+  "~^/(api|catalog-images)/"                                 "";
+  # The build puts a hash of the content into these names.
+  "~*^/(chunk|main|polyfills|styles)-[^/]+\.(js|css)$"        "public, max-age=31536000, immutable";
+  "~*^/media/.+\.woff2?$"                                    "public, max-age=31536000, immutable";
+}
+
 server {
   listen 8080;
   root /usr/share/nginx/html;
+  server_tokens off;
 
-  # Service worker files must never be cached by the browser, or updates get stuck.
-  location ~ ^/(ngsw-worker\.js|ngsw\.json|safety-worker\.js)$ {
-    add_header Cache-Control "no-cache";
-  }
+  add_header Cache-Control $cache_control;
 
-  location ~* \.(js|css|woff2?|png|svg|ico)$ {
-    add_header Cache-Control "public, max-age=31536000, immutable";
-  }
+  # Only our own scripts, fonts and pictures. Angular adds component styles as <style> elements.
+  # The billing page sends the browser to LiqPay with a form.
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://www.liqpay.ua; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  # The link from the letter holds a one-time code; no other site may see it.
+  add_header Referrer-Policy "same-origin" always;
+  add_header Permissions-Policy "microphone=(self), camera=(), geolocation=()" always;
+  # Browsers ignore this over plain HTTP, so it does not disturb the local cluster.
+  add_header Strict-Transport-Security "max-age=31536000" always;
 
   # API calls go to the gateway in the same cluster, so the browser stays on one origin (no CORS).
   # GATEWAY_URL is filled in by the nginx image at start-up (envsubst on /etc/nginx/templates).
-  location /api/ {
+  location ^~ /api/ {
     proxy_pass ${GATEWAY_URL};
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -23,12 +38,17 @@ server {
 
   # Photos: the browser uploads/downloads with links signed by catalog for this origin. The path
   # (bucket name) and Host header stay as they are, because the S3 signature covers both.
-  # "^~" wins over the static-file regex above, so /catalog-images/x.png is never served from disk.
+  # "^~" wins over the static-file regex below, so /catalog-images/x.png is never served from disk.
   location ^~ /catalog-images/ {
     proxy_pass ${STORAGE_URL};
     proxy_set_header Host $http_host;
     proxy_request_buffering off;
     client_max_body_size 16m;
+  }
+
+  # A file of an older version of the site is gone, not "the page".
+  location ~* \.(js|css|json|woff2?|png|svg|ico)$ {
+    try_files $uri =404;
   }
 
   # Single-page app: unknown paths go to index.html (the Angular router decides).

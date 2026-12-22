@@ -5,6 +5,8 @@
 // custom components at https://material.angular.dev/guide/theming
 @use '@angular/material' as mat;
 @use '@angular/cdk' as cdk;
+// Our own copy of the font: no request to another company, and it works offline.
+@use '@fontsource-variable/roboto/wght.css';
 
 // Hides the aria-live announcer visually while keeping it for screen readers.
 @include cdk.a11y-visually-hidden();
@@ -17,7 +19,7 @@ html {
         primary: mat.$azure-palette,
         tertiary: mat.$blue-palette,
       ),
-      typography: Roboto,
+      typography: 'Roboto Variable, Roboto, sans-serif',
       density: 0,
     )
   );
@@ -38,6 +40,13 @@ body {
 
   // Reset the user agent margin.
   margin: 0;
+  height: 100%;
+}
+
+// Icons are drawn in the page (no icon font to download) and take the size of their place.
+.mat-icon svg {
+  display: block;
+  width: 100%;
   height: 100%;
 }
 

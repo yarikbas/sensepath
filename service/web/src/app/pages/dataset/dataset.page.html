@@ -56,7 +56,12 @@
           [disabled]="uploading()"
           (click)="fileInput.click()"
         >
-          <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
+          <mat-icon aria-hidden="true"
+            ><svg viewBox="0 -960 960 960">
+              <path
+                d="M480-480ZM180-120q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h365v60H180v600h600v-365h60v365q0 24-18 42t-42 18H180Zm60-162h480L576-474 449-307l-94-124-115 149Zm453-323v-87h-88v-60h88v-88h60v88h87v60h-87v87h-60Z"
+              /></svg
+          ></mat-icon>
           {{ 'dataset.upload' | transloco }}
         </button>
         <!-- The real picker stays out of the tab order; the button above opens it. -->
@@ -157,7 +162,12 @@
               [attr.aria-label]="'dataset.deletePhoto' | transloco: { name: photoName(image) }"
               (click)="deletePhoto(image)"
             >
-              <mat-icon aria-hidden="true">delete</mat-icon>
+              <mat-icon aria-hidden="true"
+                ><svg viewBox="0 -960 960 960">
+                  <path
+                    d="M261-120q-24.75 0-42.37-17.63Q201-155.25 201-180v-570h-41v-60h188v-30h264v30h188v60h-41v570q0 24-18 42t-42 18H261Zm438-630H261v570h438v-570ZM367-266h60v-399h-60v399Zm166 0h60v-399h-60v399ZM261-750v570-570Z"
+                  /></svg
+              ></mat-icon>
             </button>
           }
         </li>

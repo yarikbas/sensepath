@@ -4,7 +4,7 @@ public sealed class PaymentOptions
 {
     public const string SectionName = "Payments";
 
-    /// <summary>"Fake" (local cluster and tests: anyone can report a result, never use in production) or "LiqPay".</summary>
+    /// <summary>"Fake" (no money moves, the payer chooses the result on a test page) or "LiqPay".</summary>
     public string Provider { get; set; } = "Fake";
 
     /// <summary>Where the provider sends the browser back after paying (the web billing page).</summary>

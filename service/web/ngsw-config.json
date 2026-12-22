@@ -10,6 +10,7 @@
           "/favicon.ico",
           "/index.csr.html",
           "/index.html",
+          "/i18n/*.json",
           "/manifest.webmanifest",
           "/*.css",
           "/*.js"

@@ -70,6 +70,9 @@ public interface IPaymentProvider
 {
     string Name { get; }
 
+    /// <summary>True when there is no provider to sign the result, so the signed-in payer reports it.</summary>
+    bool PayerReports { get; }
+
     CheckoutForm Checkout(Payment payment, string description);
 
     /// <summary>Reads the provider's server-to-server callback; null when it is not genuine.</summary>

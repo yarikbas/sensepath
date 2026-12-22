@@ -87,8 +87,15 @@ internal static class BillingEndpoints
             ToResponse(await billing.ChangeSettingsAsync(user.ToCaller(), request.DeviceCents, request.MonthlyCents, request.TrialDays, ct)));
 
         // The provider calls this server to server, so it has no user token; the provider's signature is checked instead.
-        app.MapPost("/payments/callback", async (HttpRequest request, BillingService billing, CancellationToken ct) =>
+        // The test page has no signature: it calls as the signed-in payer.
+        app.MapPost("/payments/callback", async (HttpRequest request, ClaimsPrincipal user, IPaymentProvider provider, BillingService billing, CancellationToken ct) =>
         {
+            var sender = user.Identity?.IsAuthenticated == true ? user.ToCaller() : null;
+            if (provider.PayerReports && sender is null)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!request.HasFormContentType)
             {
                 return Results.BadRequest();
@@ -96,7 +103,7 @@ internal static class BillingEndpoints
 
             var form = await request.ReadFormAsync(ct);
             var fields = form.ToDictionary(f => f.Key, f => f.Value.ToString(), StringComparer.Ordinal);
-            return await billing.NoticeAsync(fields, ct) ? Results.Ok() : Results.BadRequest();
+            return await billing.NoticeAsync(sender, fields, ct) ? Results.Ok() : Results.BadRequest();
         }).DisableAntiforgery();
 
         return app;

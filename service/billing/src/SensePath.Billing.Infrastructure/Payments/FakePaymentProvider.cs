@@ -5,12 +5,14 @@ using SensePath.Billing.Domain;
 namespace SensePath.Billing.Infrastructure.Payments;
 
 /// <summary>
-/// A provider with no money and no signature: the web app's test page posts the result back itself.
-/// Only for the local cluster, the smoke test and integration tests.
+/// A stand-in for a bank: no money moves, and the payer chooses the result on the web app's test page.
+/// Whoever is signed in can give themselves a subscription, so never use it where people pay for real.
 /// </summary>
 internal sealed class FakePaymentProvider(IOptions<PaymentOptions> options) : IPaymentProvider
 {
     public string Name => "Fake";
+
+    public bool PayerReports => true;
 
     public CheckoutForm Checkout(Payment payment, string description) => new(
         options.Value.FakeCheckoutUrl,
