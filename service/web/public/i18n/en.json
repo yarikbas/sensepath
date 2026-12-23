@@ -1515,6 +1515,16 @@
           "privacy of photos"
         ]
       },
+      "exportDataset": {
+        "title": "How do I save my photos or a dataset to my computer?",
+        "answer": "Open the item or the dataset and press “Download the archive”. The site saves a ZIP with the processed photos, and for a dataset also with the boxes. Keep the page open until the archive is ready.",
+        "ask": [
+          "export a dataset",
+          "download a dataset",
+          "save a copy of the photos",
+          "archive with photos"
+        ]
+      },
       "deleteDataset": {
         "title": "How do I delete an item, a dataset or a photo?",
         "answer": "Open the item or the dataset. The button under a photo deletes that photo until labeling starts. “Delete the item” or “Delete dataset” removes everything with the photos for good, and a dataset also with the models trained on it.",
