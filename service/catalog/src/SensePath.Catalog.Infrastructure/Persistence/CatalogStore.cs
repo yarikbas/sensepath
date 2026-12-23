@@ -82,6 +82,9 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public async Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
         await db.Set<DatasetImage>().Where(i => i.DatasetId == datasetId).OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<DatasetImage>> UncreditedImagesAsync(IReadOnlyCollection<string> objectKeys, CancellationToken cancellationToken) =>
+        await db.Set<DatasetImage>().Where(i => i.SharesFiles && i.Credit == null && objectKeys.Contains(i.ObjectKey)).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken)
     {
         var present = await (from image in db.Set<DatasetImage>()

@@ -56,7 +56,7 @@ internal static class LabelingEndpoints
                     i.Image.Width,
                     i.Image.Height,
                     [.. i.Boxes.Select(b => new BoxResponse(b.ClassId, b.X, b.Y, b.Width, b.Height))],
-                    i.Credit is { } c ? new PhotoCreditResponse(c.Source, c.Author, c.Page, c.License, c.LicenseUrl) : null))
+                    i.Image.Credit is { } c ? new PhotoCreditResponse(c.Source, c.Author, c.Page, c.License, c.LicenseUrl) : null))
                 .ToList())
             .RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin);
 

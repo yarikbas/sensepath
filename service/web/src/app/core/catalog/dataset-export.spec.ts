@@ -152,6 +152,41 @@ describe('DatasetExport', () => {
     expect(strFromU8(zip['images/default/0002.jpg'])).toBe('http://storage/i2?sig=2');
   });
 
+  it('keeps to the photos it began with when others are cleaned meanwhile', async () => {
+    const box = { classId: 'c1', x: 0, y: 0, width: 1, height: 1 };
+    api.annotations
+      .mockResolvedValueOnce([annotated('a'), annotated('c', { boxes: [box] })])
+      .mockResolvedValueOnce([
+        annotated('a', { downloadUrl: 'http://storage/a?sig=2' }),
+        annotated('b', { downloadUrl: 'http://storage/b?sig=2' }),
+        annotated('c', { downloadUrl: 'http://storage/c?sig=2' }),
+      ]);
+    api.downloadPhoto.mockImplementation(async (url: string) => {
+      if (url === 'http://storage/c?sig=1') {
+        throw new Error('403');
+      }
+      return new Blob([url], { type: 'image/jpeg' });
+    });
+
+    const zip = await files();
+
+    expect(strFromU8(zip['images/default/0002.jpg'])).toBe('http://storage/c?sig=2');
+    const coco = json(zip['annotations/instances_default.json']);
+    expect(coco.images.map((i: { file_name: string }) => i.file_name)).toEqual([
+      '0001.jpg',
+      '0002.jpg',
+    ]);
+    expect(coco.annotations[0].image_id).toBe(2);
+  });
+
+  it('fails when a photo has been deleted meanwhile', async () => {
+    api.annotations.mockResolvedValueOnce([annotated('i1')]).mockResolvedValueOnce([]);
+    api.downloadPhoto.mockRejectedValue(new Error('404'));
+
+    await expect(files()).rejects.toThrow('i1 is gone');
+    expect(api.downloadPhoto).toHaveBeenCalledTimes(1);
+  });
+
   it('fails rather than leave a photo out in silence', async () => {
     api.annotations.mockResolvedValue([annotated('i1')]);
     api.downloadPhoto.mockRejectedValue(new Error('gone'));

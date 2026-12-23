@@ -32,7 +32,8 @@ export class DatasetExport {
     progress: (done: number, total: number) => void,
     stop: AbortSignal,
   ): Promise<Blob | null> {
-    let photos = await this.photos(dataset);
+    const photos = await this.photos(dataset);
+    let links = linksOf(photos);
     const parts: Uint8Array<ArrayBuffer>[] = [];
     const zip = new Zip((error, piece) => {
       if (error) {
@@ -46,14 +47,14 @@ export class DatasetExport {
       if (stop.aborted) {
         return null;
       }
-      const link = () => photos.find((p) => p.id === id)?.downloadUrl ?? '';
       let file: Blob;
       try {
-        file = await this.api.downloadPhoto(link());
+        file = await this.download(links, id);
       } catch {
-        // Links live for minutes, a large dataset on a slow connection takes longer.
-        photos = await this.photos(dataset);
-        file = await this.api.downloadPhoto(link());
+        // Links live for minutes, a large dataset on a slow connection takes longer. Only the links are taken from
+        // the new list: photos may have come or gone since.
+        links = linksOf(await this.photos(dataset));
+        file = await this.download(links, id);
       }
       const name = `${String(index + 1).padStart(4, '0')}.${EXTENSIONS[file.type] ?? 'jpg'}`;
       names.push(name);
@@ -82,6 +83,14 @@ export class DatasetExport {
     return new Blob(parts, { type: 'application/zip' });
   }
 
+  private download(links: Links, id: string): Promise<Blob> {
+    const link = links.get(id);
+    if (!link) {
+      throw new Error(`Photo ${id} is gone`);
+    }
+    return this.api.downloadPhoto(link);
+  }
+
   private async photos(dataset: Dataset): Promise<Photo[]> {
     if (dataset.kind !== 'personal') {
       return this.api.annotations(dataset.id);
@@ -90,6 +99,10 @@ export class DatasetExport {
     return images.filter((i) => i.status === 'Processed').map((i) => ({ ...i, boxes: [] }));
   }
 }
+
+type Links = ReadonlyMap<string, string | null>;
+
+const linksOf = (photos: Photo[]): Links => new Map(photos.map((p) => [p.id, p.downloadUrl]));
 
 function addText(zip: Zip, name: string, text: string): void {
   const entry = new ZipDeflate(name);
