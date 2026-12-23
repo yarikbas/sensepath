@@ -30,7 +30,7 @@ from yolox.exp import Exp
 from yolox.utils import ModelEMA, demo_postprocess, load_ckpt, postprocess
 
 from ..dataset import PreparedDataset
-from ..metrics import evaluate
+from ..metrics import SAME_THING, evaluate
 from ..ports import EpochReport, Metrics, TrainedModel
 
 log = logging.getLogger(__name__)
@@ -57,6 +57,8 @@ class _TinyExp(Exp):
         # Side of the training picture in steps of 32 pixels. The CPU keeps one size: bigger ones are too slow there.
         self.random_size = (10, 20) if multiscale else (13, 13)
         self.enable_mixup = False
+        # Doubles are dropped once and the way the device does it: a looser pass first would change the result.
+        self.nmsthre = SAME_THING
         # Our data.
         self.num_classes = len(dataset.labels)
         self.data_dir = str(dataset.root)

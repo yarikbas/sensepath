@@ -22,7 +22,7 @@ SAME_THING = 0.45
 #: A box is right when it overlaps the true one at least this much.
 RIGHT_FROM = 0.5
 #: From the least certainty the device ever takes to the highest its settings allow.
-CURVE = tuple(step / 100 for step in range(30, 100, 5))
+CURVE = tuple(step / 100 for step in range(20, 100, 5))
 
 
 @dataclass(frozen=True)

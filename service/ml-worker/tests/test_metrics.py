@@ -67,7 +67,7 @@ def test_curve_shows_what_another_certainty_would_give():
     result = check([seen(1, 0, [10, 10, 20, 20], 0.9), seen(2, 0, [0, 0, 10, 10], 0.45), seen(2, 1, [60, 60, 9, 9], 0.62)])
 
     curve = {point.threshold: (point.found, point.named) for point in result.curve}
-    assert list(curve) == [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
+    assert list(curve) == [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
     assert (curve[0.3], curve[0.45], curve[0.5], curve[0.65], curve[0.95]) == ((2, 3), (2, 3), (1, 2), (1, 1), (0, 0))
     assert curve[SPEAKS_FROM] == (sum(c.found for c in result.classes), sum(c.named for c in result.classes))
 

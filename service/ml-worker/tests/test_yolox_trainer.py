@@ -86,6 +86,30 @@ def test_an_exported_model_is_measured_in_the_pixels_of_the_photo(tmp_path, monk
     assert [c.objects for c in measured.evaluation.classes] == [c.found for c in measured.evaluation.classes]
 
 
+def test_doubles_are_suppressed_once_the_way_the_device_does_it(tmp_path, monkeypatch):
+    """The third box doubles only the second one, which the device drops itself."""
+    dataset = squares(2, tmp_path / "data")
+
+    class SeesThreeBoxes:
+        def __init__(self, *_, **__):
+            pass
+
+        def run(self, _names, _inputs):
+            raw = np.zeros((1, 3549, 5 + len(LABELS)), np.float32)
+            for shift, score in ((0, 0.9), (30, 0.8), (40, 0.7)):
+                cell = raw[0, 20 * 52 + 20 + shift // 10]
+                left = 100 + shift
+                cell[:5] = (left + 50) / 8 - (20 + shift // 10), 200 / 8 - 20, np.log(100 / 8), np.log(100 / 8), 1
+                cell[5] = score
+            return [raw]
+
+    monkeypatch.setattr(yolox_trainer.onnxruntime, "InferenceSession", SeesThreeBoxes)
+
+    measured = evaluate_onnx(tmp_path / "model.onnx", dataset)
+
+    assert measured.evaluation.classes[0].named == 2 * dataset.val_count
+
+
 def test_without_validation_photos_there_is_nothing_to_measure(tmp_path):
     trained = YoloxTrainer(device="cpu", batch_size=1).train(squares(1, tmp_path / "data"), 1, tmp_path, lambda report: None)
 
