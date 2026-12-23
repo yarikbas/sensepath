@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -175,7 +176,10 @@ class Runtime:
     def _tell_agent(self) -> None:
         """The agent removes old packages, but not the one to go back to when a new one does not start."""
         try:
-            (self._home / "running.json").write_text(json.dumps({"packageId": self.package.package_id}), encoding="utf-8")
+            # Renamed into place, so that the agent never reads half of it.
+            half = self._home / ".running.json.tmp"
+            half.write_text(json.dumps({"packageId": self.package.package_id}), encoding="utf-8")
+            os.replace(half, self._home / "running.json")
         except OSError:  # a full disk is no reason to stop speaking
             log.exception("cannot write running.json")
 

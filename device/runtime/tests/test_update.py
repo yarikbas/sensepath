@@ -218,3 +218,18 @@ def test_the_agent_can_see_which_package_is_in_use(device):
     install_package(device.home, "p3")
     update(runtime)
     assert in_use() == "p3"
+
+
+def test_the_agent_never_sees_half_a_note(device, monkeypatch):
+    runtime = device.start()
+    note = device.home / "running.json"
+
+    def power_cut(source, target):
+        raise OSError("no power")
+
+    monkeypatch.setattr("os.replace", power_cut)
+    install_package(device.home, "p2")
+    update(runtime)
+
+    assert json.loads(note.read_text(encoding="utf-8")) == {"packageId": "p1"}
+    assert runtime.package.package_id == "p2"
