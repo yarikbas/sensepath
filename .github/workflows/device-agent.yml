@@ -6,7 +6,7 @@ on:
       - "device/agent/**"
       - ".github/workflows/device-agent.yml"
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["device/agent/**"]
 
 jobs:

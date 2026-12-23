@@ -6,7 +6,7 @@ on:
       - "device/runtime/**"
       - ".github/workflows/device-runtime.yml"
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["device/runtime/**"]
 
 jobs:

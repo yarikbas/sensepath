@@ -7,7 +7,7 @@ on:
       - "service/contracts/proto/**"
       - ".github/workflows/building-blocks.yml"
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["service/building-blocks/dotnet/**", "service/contracts/proto/**"]
 
 jobs:
