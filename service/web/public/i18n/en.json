@@ -511,6 +511,9 @@
     "FileTooLarge": "the file is larger than 15 MB",
     "EmptyFile": "empty file",
     "UploadMissing": "the file did not reach the storage",
+    "InvalidCredit": "the author or the license is not given properly",
+    "InvalidBox": "a box goes outside the photo",
+    "TooManyBoxes": "more than 500 boxes on a photo",
     "Unknown": "The action failed. Please try again.",
     "NoClasses": "Choose at least one class first.",
     "NoPhotos": "Add at least one photo first.",
@@ -1563,6 +1566,16 @@
           "archive with photos"
         ]
       },
+      "importDataset": {
+        "title": "How do I add a dataset or an item from an archive?",
+        "answer": "On the page where you create it, find “Or from an archive” and press “Choose an archive”. A ZIP archive from this site will do, and for a dataset also an archive from another program with boxes in the COCO format. Do not close the page until all the photos are added.",
+        "ask": [
+          "import a dataset",
+          "restore a dataset from an archive",
+          "add a ready archive",
+          "upload an archive to the site"
+        ]
+      },
       "deleteDataset": {
         "title": "How do I delete an item, a dataset or a photo?",
         "answer": "Open the item or the dataset. The button under a photo deletes that photo until labeling starts. “Delete the item” or “Delete dataset” removes everything with the photos for good, and a dataset also with the models trained on it.",
@@ -1706,7 +1719,7 @@
       },
       "deviceVoice": {
         "title": "What can I say to the device?",
-        "answer": "Hold the joystick pressed and say, for example: “what is around”, “find keys”, “louder”, “repeat”, “status”, “stop” or “turn off”. It works without the internet.",
+        "answer": "Hold the joystick pressed and say, for example: “what is around”, “find keys”, “louder”, “repeat”, “status”, “stop” or “turn off”. After “find keys” the device tells the direction until the keys are close. It works without the internet.",
         "ask": [
           "voice commands of the device",
           "how to talk to the device",
