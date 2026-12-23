@@ -17,13 +17,20 @@ class WebcamCamera:  # pragma: no cover - needs a camera
         self._detector = detector
         self._capture = cv2.VideoCapture(index)
         self._latest = LatestFrame()
-        threading.Thread(target=self._run, name="webcam", daemon=True).start()
+        self._closed = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="webcam", daemon=True)
+        self._thread.start()
 
     def latest(self) -> list[Detection]:
         return self._latest.get()
 
+    def close(self) -> None:
+        self._closed.set()
+        self._thread.join(timeout=5)  # the capture may not be released while it is being read
+        self._capture.release()
+
     def _run(self) -> None:
-        while True:
+        while not self._closed.is_set():
             ok, frame = self._capture.read()
             if not ok:
                 time.sleep(0.1)  # unplugged: do not spin the CPU

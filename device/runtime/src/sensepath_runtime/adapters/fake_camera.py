@@ -12,3 +12,6 @@ class FakeCamera:
 
     def latest(self) -> list[Detection]:
         return list(self._scene)
+
+    def close(self) -> None:
+        pass

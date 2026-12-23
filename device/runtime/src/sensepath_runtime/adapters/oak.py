@@ -62,14 +62,24 @@ class OakCamera:  # pragma: no cover - needs an OAK device
             self._device.getOutputQueue("rgb", maxSize=4, blocking=False),
             self._device.getOutputQueue("depth", maxSize=DEPTH_FRAMES, blocking=False),
         )
+        self._closed = False
         threading.Thread(target=self._run, name="oak", daemon=True).start()
 
     def latest(self) -> list[Detection]:
         return self._latest.get()
 
+    def close(self) -> None:
+        self._closed = True
+        self._device.close()
+
     def _run(self) -> None:
         while True:
-            packet, rgb, stereo = self._frames.next()
+            try:
+                packet, rgb, stereo = self._frames.next()
+            except RuntimeError:  # DepthAI wakes everyone who waits for a picture when the device is closed
+                if self._closed:
+                    return
+                raise
             picture = to_picture(rgb) if rgb is not None else None
             depth = stereo.getFrame() if stereo is not None else None
             layer = np.array(packet.getFirstLayerFp16(), dtype=np.float32)
