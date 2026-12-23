@@ -273,6 +273,12 @@ has_traces() {
 }
 retry 90 has_traces
 
+echo "11a. Logs hold events, not every query to the database"
+for svc in identity catalog training devices billing support; do
+  queries=$(kubectl -n "$NAMESPACE" logs "deployment/$svc" | grep -c 'Executed DbCommand' || true)
+  [[ $queries == 0 ]] || { echo "$svc logged $queries database queries" >&2; exit 1; }
+done
+
 echo "12. The nightly backup brings lost data back (here it goes to another bucket of the same storage)"
 main_key="$(secret storage-credentials Storage__AccessKey):$(secret storage-credentials Storage__SecretKey)"
 kubectl -n "$NAMESPACE" apply -f - <<YAML
