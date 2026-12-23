@@ -258,7 +258,7 @@ synced=$(agent sync) || { echo "$synced" >&2; exit 1; }
 
 echo "10k. The real runtime with that package names the user's own keys on a photo"
 uv sync --quiet --locked --no-dev --extra webcam --project "$repo/device/runtime"
-said=$(printf 'down\ncenter\nlong-center\n' | uv run --quiet --no-sync --project "$repo/device/runtime" \
+said=$(printf 'down\ncenter\nlong-center\nlong-center\n' | uv run --quiet --no-sync --project "$repo/device/runtime" \
   sensepath-runtime --home "$wearable" --camera photo --photo "$keys_photo")
 echo "$said"
 grep -qi "мої ключі" <<<"$said" || { echo "the device did not recognise the user's keys" >&2; exit 1; }
