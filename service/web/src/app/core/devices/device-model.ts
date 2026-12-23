@@ -136,7 +136,7 @@ export class DeviceModel {
   ): string {
     return model?.starter
       ? this.i18n.translate('community.starter')
-      : library.with(model?.classNames).ofModel(name);
+      : model?.title || library.with(model?.classNames).ofModel(name);
   }
 
   private sorted(chosen: Omit<ChosenModel, 'names' | 'active' | 'silent'>): ChosenModel {

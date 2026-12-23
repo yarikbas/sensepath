@@ -147,6 +147,7 @@ describe('PackagesPage', () => {
   });
 
   it('shows names of classes instead of their keys, and the version once', async () => {
+    models = [{ ...PUBLISHED, title: '' }];
     const { fixture, el } = await setup([
       { ...PACKAGE, modelName: 'keys, my-mug (v1)', modelVersion: 1 },
     ]);

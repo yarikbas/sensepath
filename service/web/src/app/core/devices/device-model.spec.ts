@@ -10,6 +10,7 @@ const HOME: PublishedModel = {
   ...PUBLISHED,
   id: 'home',
   name: 'keys, mug',
+  title: '',
   labels: ['keys', 'mug', 'bottle'],
   starter: true,
 };
@@ -110,6 +111,7 @@ describe('DeviceModel', () => {
     const shared = {
       ...PUBLISHED,
       name: 'bell, mug (v3)',
+      title: '',
       labels: ['bell', 'mug'],
       classNames: { bell: 'Дзвінок', mug: 'Кухоль' },
     };
@@ -127,7 +129,7 @@ describe('DeviceModel', () => {
   it('never calls an item by the word of another owner with the same key', async () => {
     const olena = { ...PUBLISHED, labels: ['mine'], classNames: { mine: 'Ключі Олени' } };
     const taras = { ...olena, id: 'm2', classNames: { mine: 'Ліки Тараса' } };
-    const old = { ...olena, id: 'm3', name: 'mine (v3)', classNames: undefined };
+    const old = { ...olena, id: 'm3', name: 'mine (v3)', title: '', classNames: undefined };
     api.models.mockResolvedValue([olena, taras, old]);
     api.packages.mockResolvedValue([PACKAGE]);
     const chosen = await device.load();
@@ -209,6 +211,10 @@ describe('DeviceModel', () => {
     const chosen = { models: [HOME], library: NAMES };
     expect(device.title(HOME, chosen)).toBe('Готова модель SensePath, версія 3');
     expect(device.title({ ...HOME, starter: false }, chosen)).toBe('Ключі, Чашка, версія 3');
+
+    expect(device.title({ ...PUBLISHED, title: 'Кухня Олени' }, chosen)).toBe(
+      'Кухня Олени, версія 3',
+    );
 
     const ofHome = { ...PACKAGE, modelId: 'home', modelName: HOME.name };
     expect(device.nameOf(ofHome, chosen)).toBe('Готова модель SensePath');

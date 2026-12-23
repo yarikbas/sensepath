@@ -61,12 +61,17 @@ describe('CommunityPage', () => {
 
   it('tells what each model knows and which one is on the device', async () => {
     const { el } = await setup();
-    const [first, second] = [...el.querySelectorAll('section')].map((s) => s.textContent!);
+    const [first, second] = [...el.querySelectorAll('section')].map((s) =>
+      s.textContent!.replace(/\s+/g, ' '),
+    );
     expect(first).toContain('Готова модель SensePath, версія 3');
     expect(first).toContain('a, b, c, d, e, f, g і ще 2');
     expect(first).not.toContain('Встановлено на пристрої');
     expect(second).toContain('Гроші, версія 3');
-    expect(second).toContain('Правильність: 82%');
+    expect(second).toContain('Для магазину. Автор: Олена.');
+    expect(second).toContain('Знаходить приблизно 8 з 10 речей.');
+    expect(second).toContain('правильно приблизно 9 з 10');
+    expect(second).toContain('Часто помиляється або не помічає: uah-500');
     expect(second).toContain('Встановлено на пристрої');
   });
 
@@ -134,6 +139,40 @@ describe('CommunityPage', () => {
     await settle();
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(el.querySelector('[role=alert]')!.textContent).toContain('оплатіть підписку');
+  });
+
+  it('is honest about models nobody checked and about the yard', async () => {
+    const { el } = await setup([{ ...PUBLISHED, quality: null, purpose: 'Yard', mine: true }]);
+    const text = el.querySelector('section')!.textContent!;
+    expect(text).toContain('Ваша модель.');
+    expect(text).toContain('ще не перевіряли детально');
+    expect(text).toContain('не попереджає про перешкоди');
+  });
+
+  it('gives five models at a time and finds those for one purpose', async () => {
+    const many = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+      ...PUBLISHED,
+      id: `m${n}`,
+      purpose: n === 7 ? ('Yard' as const) : ('Kitchen' as const),
+    }));
+    const { el, settle } = await setup(many);
+    const count = () => el.querySelectorAll('section').length;
+    expect(count()).toBe(5);
+    el.querySelector<HTMLButtonElement>('button.more')!.click();
+    await settle();
+    expect(count()).toBe(7);
+    expect(el.querySelector('button.more')).toBeNull();
+
+    const filter = el.querySelector('select')!;
+    expect([...filter.options].map((o) => o.text.trim())).toEqual([
+      'Будь-що',
+      'Для кухні',
+      'Для двору',
+    ]);
+    filter.value = 'Yard';
+    filter.dispatchEvent(new Event('change'));
+    await settle();
+    expect(count()).toBe(1);
   });
 
   it('says so when nobody has shared a model yet', async () => {

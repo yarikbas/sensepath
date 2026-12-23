@@ -16,10 +16,24 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 16px;
-}
 
-.start-row mat-form-field {
-  flex: 0 1 26rem;
+  > mat-form-field {
+    flex: 0 1 18rem;
+  }
+
+  details {
+    flex: 1 0 100%;
+  }
+
+  summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+
+  details mat-form-field {
+    width: min(26rem, 100%);
+    margin-top: 12px;
+  }
 }
 
 .jobs > li {
