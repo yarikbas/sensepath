@@ -110,7 +110,7 @@ def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
 
 
 def test_a_repeated_page_is_not_turned_into_speech_again(tmp_path):
-    runtime, _, speaker = device(tmp_path, Reader())
+    runtime, _, speaker = device(tmp_path, Readers(Reader()))
     made = []
 
     def prepare(text):
@@ -119,7 +119,7 @@ def test_a_repeated_page_is_not_turned_into_speech_again(tmp_path):
 
     speaker.prepare = prepare
     runtime.gesture("hold-center")
-    wait_for_reading()
+    wait_for_study()
     runtime.gesture("hold-right")
     runtime.gesture("hold-right")
     assert speaker.said == ["Читаю."] + ["ready page"] * 3
