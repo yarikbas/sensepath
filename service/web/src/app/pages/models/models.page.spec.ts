@@ -5,21 +5,25 @@ import { TrainingApi } from '../../core/training/training-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { TrainedModel } from '../../core/training/training.models';
 import { MODEL } from '../../../testing/training';
+import { Confirm } from '../../core/ui/confirm';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('ModelsPage', () => {
   const api = { models: vi.fn(), publish: vi.fn(), unpublish: vi.fn(), share: vi.fn() };
+  const confirm = { ask: vi.fn() };
 
   async function setup(models: TrainedModel[], admin: boolean) {
     api.models.mockReset().mockResolvedValue(models);
     api.publish.mockReset();
     api.unpublish.mockReset();
     api.share.mockReset();
+    confirm.ask.mockReset().mockResolvedValue(true);
     await TestBed.configureTestingModule({
       imports: [ModelsPage, translocoTesting()],
       providers: [
         provideRouter([]),
         { provide: TrainingApi, useValue: api },
+        { provide: Confirm, useValue: confirm },
         { provide: AuthService, useValue: { hasAnyRole: () => admin } },
       ],
     }).compileComponents();
@@ -40,7 +44,7 @@ describe('ModelsPage', () => {
     expect(el.querySelector('button.publish')).toBeNull();
   });
 
-  it('lets an admin publish and unpublish', async () => {
+  it('lets an admin publish', async () => {
     const { fixture, el } = await setup([MODEL], true);
     api.publish.mockResolvedValue({
       ...MODEL,
@@ -55,6 +59,37 @@ describe('ModelsPage', () => {
     expect(api.publish).toHaveBeenCalledWith('m1');
     expect(el.querySelector('tbody tr')!.textContent).toContain('Опубліковано');
     expect(el.querySelector('button.unpublish')).not.toBeNull();
+  });
+
+  it('takes a model from everybody only after a second question', async () => {
+    const { fixture, el } = await setup([{ ...MODEL, published: true }], true);
+    api.unpublish.mockResolvedValue(MODEL);
+    const press = async () => {
+      el.querySelector<HTMLButtonElement>('button.unpublish')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    confirm.ask.mockResolvedValue(false);
+    await press();
+    expect(confirm.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { name: 'Гроші', version: 3 } }),
+    );
+    expect(api.unpublish).not.toHaveBeenCalled();
+
+    confirm.ask.mockResolvedValue(true);
+    await press();
+    expect(api.unpublish).toHaveBeenCalledWith('m1');
+    expect(el.querySelector('tbody tr')!.textContent).toContain('Не опубліковано');
+  });
+
+  it.each([
+    [false, 'button.publish', 'Опублікувати для пристроїв: Гроші, версія 3'],
+    [true, 'button.unpublish', 'Зняти з публікації: Гроші, версія 3'],
+  ])('says which model a button is about (published: %s)', async (published, button, name) => {
+    const { el } = await setup([{ ...MODEL, published }], true);
+
+    expect(el.querySelector(button)!.getAttribute('aria-label')).toBe(name);
   });
 
   it('lets the owner allow everyone to use the model and take it back', async () => {

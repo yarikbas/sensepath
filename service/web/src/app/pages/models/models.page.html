@@ -77,8 +77,12 @@
                       mat-stroked-button
                       type="button"
                       class="unpublish"
+                      [attr.aria-label]="
+                        'models.unpublishNamed'
+                          | transloco: { name: m.datasetName, version: m.version }
+                      "
                       [disabled]="busy() !== null"
-                      (click)="setPublished(m, false)"
+                      (click)="unpublish(m)"
                     >
                       {{ 'models.unpublish' | transloco }}
                     </button>
@@ -87,8 +91,12 @@
                       mat-flat-button
                       type="button"
                       class="publish"
+                      [attr.aria-label]="
+                        'models.publishNamed'
+                          | transloco: { name: m.datasetName, version: m.version }
+                      "
                       [disabled]="busy() !== null"
-                      (click)="setPublished(m, true)"
+                      (click)="publish(m)"
                     >
                       {{ 'models.publish' | transloco }}
                     </button>

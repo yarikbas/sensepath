@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { TrainingApi } from '../../core/training/training-api';
 import { Computer, TrainingPlace } from '../../core/training/training.models';
 import { LAPTOP } from '../../../testing/training';
+import { Confirm } from '../../core/ui/confirm';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('TrainingPlacePage', () => {
@@ -17,6 +18,7 @@ describe('TrainingPlacePage', () => {
     disconnectComputer: vi.fn(),
   };
   const clipboard = { copy: vi.fn() };
+  const confirm = { ask: vi.fn() };
 
   async function setup(
     options: {
@@ -39,12 +41,14 @@ describe('TrainingPlacePage', () => {
         key: 'secret1',
       }));
     api.disconnectComputer.mockReset().mockResolvedValue(undefined);
+    confirm.ask.mockReset().mockResolvedValue(true);
     clipboard.copy.mockReset().mockReturnValue(true);
     await TestBed.configureTestingModule({
       imports: [TrainingPlacePage, translocoTesting()],
       providers: [
         { provide: TrainingApi, useValue: api },
         { provide: AuthService, useValue: { hasAnyRole: () => options.admin ?? false } },
+        { provide: Confirm, useValue: confirm },
         { provide: Clipboard, useValue: clipboard },
         { provide: SITE_ORIGIN, useValue: options.origin ?? 'https://site.example' },
         { provide: COMPUTERS_POLL_MS, useValue: options.pollMs ?? 60_000 },
@@ -193,6 +197,19 @@ describe('TrainingPlacePage', () => {
     expect(api.disconnectComputer).toHaveBeenCalledWith('c1');
     expect(el.querySelector('.computers')).toBeNull();
     expect(el.querySelector('.command')).toBeNull();
+  });
+
+  it('keeps a computer when the second question is answered with no', async () => {
+    const { el, settle } = await setup({ computers: [LAPTOP] });
+    confirm.ask.mockResolvedValue(false);
+
+    el.querySelector<HTMLButtonElement>('button.disconnect')!.click();
+    await settle();
+
+    expect(confirm.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { name: LAPTOP.name } }),
+    );
+    expect(api.disconnectComputer).not.toHaveBeenCalled();
   });
 
   it('notices by itself when a computer comes online and stops asking when closed', async () => {
