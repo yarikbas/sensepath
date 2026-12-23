@@ -4,27 +4,27 @@
 YOLOX (Apache-2.0), on the ready-made dataset (`service/catalog/starter/`) and 3086 photos more. `model.json` has its labels, the
 number of epochs and its quality on the photos kept for validation (`evaluation`: the counts for every class). `StarterModelImport` publishes both.
 
-12 epochs on a CPU. The other photos are from Open Images V7, COCO and LVIS, all under CC BY 2.0. They are not in the repository:
-`extra-photos.txt` lists them, for those of COCO with their address on Flickr. None is a validation photo of the ready-made dataset.
+12 epochs on a CPU, then 5 more at a third of the learning rate with keys and wallets pasted into half of the photos: cut out of the
+training photos with Segment Anything (Apache-2.0), turned, resized, lit like the place they land in. A piece of
+another photo in the same outline is pasted, too, so that an edge alone means nothing. The other photos are from Open Images V7, COCO and LVIS, all
+under CC BY 2.0. They are not in the repository: `extra-photos.txt` lists them, for those of COCO with their address on
+Flickr. None is a validation photo of the ready-made dataset.
 
-| | the model before (only the ready-made dataset) | this one |
-| --- | --- | --- |
-| mAP50 / mAP50-95 on the 83 validation photos | 0.70 / 0.46 | 0.72 / 0.51 |
-| finds of their 135 objects at 0.5, from where the device speaks | 83 (61 %) | 84 (62 %) |
-| right of what it names there | 85 % | 82 % |
-| names the right kind on a frame filmed by a blind person (1070 frames, ORBIT-India) | 4 % | 12 % |
+`model.onnx` also has a head for the model that names things ([README of ml-worker](../../ml-worker/README.md), "The model that
+names"), fitted on the same training photos, and `model.json` has the quality of the two together.
 
-The last row is closest to life, and it is low: bottles 34 %, phones 29 %, remote controls 20 %, cups 15 %, but glasses,
-headphones and wallets are almost never named there. On the validation photos doors (4 of 11), keys (2 of 7) and glasses (5 of
-11, before 9) are the worst. A person's own photos help more than anything here.
+| at 0.5, from where the device speaks | the first model, only the ready-made dataset | the detector alone | with the head |
+| --- | --- | --- | --- |
+| mAP50 / mAP50-95 on the 83 validation photos | 0.70 / 0.46 | 0.76 / 0.51 | 0.82 / 0.56 |
+| finds of their 135 objects | 83 (61 %) | 85 (63 %) | 99 (73 %) |
+| right of what it names there | 85 % | 84 % | 74 % |
+| keys on 53 photos that no model has seen (21 of them) | 4, with 10 wrong | 4, with 2 wrong | 12, with 9 wrong |
+| wallets there (39) | 15 | 20 | 27 |
+| names the right kind on a frame filmed by a blind person (1070 frames, ORBIT-India) | 4 % | 9 % | 25 % |
 
-The table is about the detector alone. Since then `model.onnx` also has a head for the model that names things
-([README of ml-worker](../../ml-worker/README.md), "The model that names"), fitted on the same training photos. `model.json` has the
-quality of the two together: mAP50 0.75, finds 94 of the 135 objects (70 %), 76 % right of what it names.
-
-**Keys and wallets.** Only 40 different photos of keys and 55 of wallets stand against 450 to 580 of a common kind. On 53 further
-photos that no model has seen (21 keys, 39 wallets, not in the repository) the detector alone finds 1 of the keys at 0.5 and the one before it 4; with the head it is
-8, with 5 wrong ones, and 26 of the wallets instead of 14.
+The last row is closest to life, and it is low: bags 54 %, phones 47 %, bottles 42 %, keys 26 %, but headphones, glasses, remote controls
+and wallets 10 % or less. On the validation photos tables (9 of 22), doors (6 of 11) and keys (4 of 7) are the worst. Only 40 different photos of keys and 55 of
+wallets stand against 450 to 580 of a common kind. A person's own photos help more than anything here.
 
 `model.blob` is the same model compiled for the chip of the OAK-D (OpenVINO 2022.1, half precision, 6 shaves), so the
 first package already has a model for the camera. `compile-blob.sh` makes it from `model.onnx` in Docker, without the camera

@@ -20,7 +20,7 @@ from sensepath_runtime.yolox import INPUT_SIZE, propose_yolox
 
 SERVICE = Path(__file__).parents[3] / "service"
 STARTER = SERVICE / "training" / "starter"
-PHOTO = SERVICE / "catalog" / "starter" / "photos" / "oi-476e08ee2c5b4c91.jpg"
+PHOTO = SERVICE / "catalog" / "starter" / "photos" / "oi-163941f23842464c.jpg"
 EYES = SERVICE / "packager" / "src" / "sensepath_packager" / "models" / "own-things.onnx"
 
 KEYS, WALLET, NOTHING = np.eye(3, dtype=np.float32)

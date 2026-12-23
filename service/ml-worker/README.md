@@ -55,14 +55,14 @@ What it does for the starter model at 0.5, from where the device speaks:
 
 | | the detector alone | with the head |
 | --- | --- | --- |
-| mAP50 on the 83 validation photos | 0.72 | 0.75 |
-| finds of their 135 objects / right of what it names | 62 % / 82 % | 70 % / 76 % |
-| keys and wallets on 53 photos no model has seen | 1 of 21, 14 of 39 | 8 of 21, 26 of 39 |
-| the same on 125 more photos | 11 of 78, 16 of 66 | 35 of 78, 47 of 66 |
-| the right kind on a frame filmed by a blind person (1070, ORBIT-India; mean of 9 kinds) | 11 % | 23 % |
-| a wrong kind on such a frame | 4 % | 2 % |
+| mAP50 on the 83 validation photos | 0.76 | 0.82 |
+| finds of their 135 objects / right of what it names | 63 % / 84 % | 73 % / 74 % |
+| keys and wallets on 53 photos no model has seen | 4 of 21, 20 of 39 | 12 of 21, 27 of 39 |
+| the same on 125 more photos | 26 of 78, 28 of 66 | 41 of 78, 50 of 66 |
+| the right kind on a frame filmed by a blind person (1070, ORBIT-India; mean of 9 kinds) | 9 % | 25 % |
+| a wrong kind on such a frame | 7 % | 2 % |
 
-A head fitted only on the 331 photos of the starter dataset does almost as well on the photos (mAP50 0.74) but names 40 % fewer of the blind
+A head fitted only on the 331 photos of the starter dataset did almost as well on the photos for the detector before this one, but named 40 % fewer of the blind
 people's frames: more different photos still help. One look costs about 20 ms a place on 4 cloud cores; not tried on a real OAK-D yet. About 25 variants
 were compared on these same pictures, so expect a bit less.
 
