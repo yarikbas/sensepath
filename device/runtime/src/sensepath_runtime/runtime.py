@@ -196,6 +196,7 @@ class Runtime:
             return False
         if new.package_id in (self.package.package_id, self._refused):
             return False
+        self._reading = None
         self._say(self.phrases.text("updating"))
         self.updating = True
         # Loading takes seconds, and stop, volume and power off must work meanwhile.

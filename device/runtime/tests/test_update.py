@@ -9,7 +9,7 @@ from test_runtime import FakeCamera, FakeSpeaker
 
 from sensepath_runtime.package import load_current
 from sensepath_runtime.personal import PersonalItems
-from sensepath_runtime.ports import Detection
+from sensepath_runtime.ports import Detection, PageText
 from sensepath_runtime.runtime import Parts, Runtime
 
 
@@ -248,3 +248,28 @@ def test_the_agent_never_sees_half_a_note(device, monkeypatch):
 
     assert json.loads(note.read_text(encoding="utf-8")) == {"packageId": "p1"}
     assert runtime.package.package_id == "p2"
+
+
+def test_a_page_read_before_an_update_is_not_heard_during_it(device):
+    reads = threading.Event()
+
+    def reader(_picture) -> PageText:
+        reads.wait(5)
+        return PageText((("Молоко",),))
+
+    parts = device.open(load_current(device.home))
+    parts.camera.picture = lambda: None
+    updates = (lambda: load_current(device.home), device.open)
+    runtime = Runtime(load_current(device.home), parts.camera, parts.speaker, None, device.home, reader=reader, updates=updates)
+    runtime.start()
+    runtime.gesture("hold-center")
+    install_package(device.home, "p2")
+    device.loaded.clear()
+    runtime.gesture("center")
+    reads.set()
+    for thread in threading.enumerate():
+        if thread.name == "read":
+            thread.join(5)
+    assert device.speaker.said[-1] == "Встановлюю оновлення, зачекайте."
+    device.loaded.set()
+    finish(runtime)
