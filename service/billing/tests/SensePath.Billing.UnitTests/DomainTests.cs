@@ -153,6 +153,8 @@ public sealed class SettingsTests
     [Theory]
     [InlineData(0, 500, 30, "InvalidPrice")]
     [InlineData(15000, 0, 30, "InvalidPrice")]
+    [InlineData(1_000_001, 500, 30, "InvalidPrice")]
+    [InlineData(15000, 1_000_001, 30, "InvalidPrice")]
     [InlineData(15000, 500, -1, "InvalidTrial")]
     [InlineData(15000, 500, 366, "InvalidTrial")]
     public void Wrong_settings_are_refused(long device, long monthly, int trial, string code)

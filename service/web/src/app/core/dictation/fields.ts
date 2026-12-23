@@ -92,7 +92,8 @@ function kindOf(el: TextField | HTMLSelectElement): FieldKind {
     case 'radio':
       return 'choices';
     default:
-      return 'text';
+      // Sums of money are text fields, because type=number does not take a decimal comma everywhere.
+      return el.matches('[inputmode=decimal], [inputmode=numeric]') ? 'number' : 'text';
   }
 }
 

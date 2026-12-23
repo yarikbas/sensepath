@@ -26,6 +26,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "cameraStarting": "Камера ще вмикається. Спробуйте за кілька секунд.",
         "cameraLost": "Камера не працює. Перевірте кабель і перезапустіть пристрій.",
         "notSeen": "{name} не бачу.",
+        "searching": "Повільно повертайтеся, я шукаю.",
+        "ago": "{seconds} {unit} тому було {where}.",
+        "lost": "{name} вже не бачу, востаннє {where}.",
+        "near": "Зовсім поруч, {where}.",
+        "givesUp": "Досі не бачу. Більше не шукаю.",
         "other": "Є несхожа річ: {seen}.",
         "whose": "Не знаю, чиє це: {seen}.",
         "looksLike": "Схоже, ",
@@ -63,6 +68,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "cameraStarting": "The camera is starting. Try again in a few seconds.",
         "cameraLost": "The camera does not work. Check the cable and restart the device.",
         "notSeen": "I do not see {name}.",
+        "searching": "Turn slowly, I am looking.",
+        "ago": "{seconds} {unit} ago it was {where}.",
+        "lost": "I no longer see {name}, last seen {where}.",
+        "near": "Very close, {where}.",
+        "givesUp": "Still nothing. I have stopped looking.",
         "other": "There is one that looks different: {seen}.",
         "whose": "I do not know whose it is: {seen}.",
         "looksLike": "Looks like ",
@@ -151,18 +161,38 @@ class Phrases:
         Another person's keys must never pass for the own ones, so when only those are in sight the device says so.
         ``asked_for_own``: the person said "my", but there are no photos to tell their thing by.
         """
-        matches = [d for d in found if d.label == label and d.confidence >= settings.threshold]
-        fit = [d for d in matches if d.name in own] if own else matches
-        if fit:
-            best = _best(fit)
+        best = choose(label, found, settings.threshold, own)
+        if best:
             if asked_for_own and best.name is None:
                 return self.text("whose", seen=_inside_a_sentence(self._phrase(best, settings)))
             return self._sentence(best, settings)
-        name = ", ".join(self.own_name(n) for n in own) or self.name(label)
-        answer = _capital(self.text("notSeen", name=name))
+        answer = _capital(self.text("notSeen", name=self._wanted(label, own)))
+        matches = [d for d in found if d.label == label and d.confidence >= settings.threshold]
         if matches:
             answer += " " + self.text("other", seen=_inside_a_sentence(self._phrase(_best(matches), settings)))
         return answer
+
+    def lost(self, label: str, own: Sequence[str], seen: Detection, settings: Settings) -> str:
+        where = self.direction(seen.x, settings.direction)
+        return _capital(self.text("lost", name=self._wanted(label, own), where=where))
+
+    def ago(self, seconds: float, x: float, settings: Settings) -> str:
+        n = max(1, round(seconds))
+        unit = _uk_seconds(n) if self.language == "uk" else "second" if n == 1 else "seconds"
+        return self.text("ago", seconds=n, unit=unit, where=self.direction(x, settings.direction))
+
+    def near(self, d: Detection, settings: Settings) -> str:
+        return self.text("near", where=self.direction(d.x, settings.direction))
+
+    def where(self, d: Detection, settings: Settings) -> str:
+        """Only the place: the person knows what they are walking to."""
+        return _capital(self.direction(d.x, settings.direction) + self._distance(d)) + "."
+
+    def _wanted(self, label: str, own: Sequence[str]) -> str:
+        return ", ".join(self.own_name(n) for n in own) or self.name(label)
+
+    def _distance(self, d: Detection) -> str:
+        return "" if d.distance_m is None else ", " + self.text("distance", meters=self._meters(d.distance_m))
 
     def own_name(self, name: str) -> str:
         return _inside_a_sentence(name)
@@ -176,7 +206,7 @@ class Phrases:
 
     def _phrase(self, d: Detection, settings: Settings) -> str:
         name = self.own_name(d.name) if d.name else self.name(d.label)
-        where = self._direction(d.x, settings.direction)
+        where = self.direction(d.x, settings.direction)
         own_in_doubt = d.name is not None and not d.surely_own
         if own_in_doubt:
             name = self.text("looksLike") + name
@@ -186,14 +216,12 @@ class Phrases:
         else:
             hedge = "" if own_in_doubt else self._hedge(d.confidence)
             head = f"{hedge}{name} {where}"
-        if d.distance_m is not None:
-            head += ", " + self.text("distance", meters=self._meters(d.distance_m))
-        return head
+        return head + self._distance(d)
 
     def _hedge(self, confidence: float) -> str:
         return "" if confidence >= 0.85 else self.text("probably") if confidence >= 0.6 else self.text("maybe")
 
-    def _direction(self, x: float, style: str) -> str:
+    def direction(self, x: float, style: str) -> str:
         if style == "clock":
             hour = round(12 + (x - 0.5) * CAMERA_HFOV_DEGREES / 30)
             return self.text("clock", hour=(hour - 1) % 12 + 1)
@@ -203,6 +231,12 @@ class Phrases:
         # Half-metre steps are enough for walking; "1,5 метра" also keeps Ukrainian grammar simple.
         value = max(0.5, round(distance * 2) / 2)
         return f"{value:.1f}".replace(".", ",") if self.language == "uk" else f"{value:.1f}"
+
+
+def choose(label: str, found: list[Detection], threshold: float, own: Sequence[str] = ()) -> Detection | None:
+    """The thing to lead to: one of the person's own ones when they asked for those, otherwise the best of its kind."""
+    fit = [d for d in found if d.label == label and d.confidence >= threshold and (not own or d.name in own)]
+    return _best(fit) if fit else None
 
 
 def _best(found: list[Detection]) -> Detection:
@@ -225,3 +259,11 @@ def _uk_percent(n: int) -> str:
     if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
         return "відсотки"
     return "відсотків"
+
+
+def _uk_seconds(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return "секунду"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return "секунди"
+    return "секунд"
