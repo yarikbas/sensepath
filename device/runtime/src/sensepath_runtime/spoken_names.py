@@ -8,7 +8,7 @@ the same short name together.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 
 _NUMBERS: dict[str, dict[str, int]] = {
     "uk": {
@@ -27,6 +27,8 @@ _NUMBERS: dict[str, dict[str, int]] = {
 #: «сто» is enough for «100 гривень».
 _CURRENCY = ("грив", "hryvn")
 _MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
+#: All forms of "my" are this one word.
+_OWN = "my"
 _UK_ENDINGS = (
     *("ями", "ами", "ими", "ові", "еві", "ого", "ому"),
     *("ої", "ою", "ею", "єю", "ів", "їв", "ей", "ах", "ях", "ам", "ям", "ом", "ем", "ий", "ій", "их"),
@@ -35,17 +37,21 @@ _UK_ENDINGS = (
 _SHORTEST_STEM = 3
 
 
-class SpokenNames:
-    def __init__(self, language: str, names: Mapping[str, str]) -> None:
-        """``names``: class key -> the name the device says."""
+class SpokenNames[T: Hashable]:
+    def __init__(self, language: str, names: Mapping[T, str]) -> None:
+        """``names``: what can be looked for -> the name the device says."""
         self._language = language
         self._names = {label: self._name_words(name) for label, name in names.items()}
 
-    def find(self, speech: str) -> str | None:
-        """The class with the best match: the whole name first (the longer the better), then only its noun."""
+    def find(self, speech: str) -> T | None:
+        """The thing with the best match: the whole name first (the longer the better), then only its noun."""
         said = set(self._words(speech))
         scores = {label: score for label, words in self._names.items() if (score := _score(words, said))}
         return max(scores, key=lambda label: scores[label]) if scores else None
+
+    def asks_for_own(self, speech: str, found: T) -> bool:
+        """«Знайди мої ключі», while the thing that was found is called just «ключі»."""
+        return _OWN in self._words(speech) and _OWN not in self._names[found]
 
     def _name_words(self, name: str) -> list[str]:
         words = self._words(name)
@@ -58,7 +64,7 @@ class SpokenNames:
         for word in re.findall(r"\w+", re.sub(r"['’ʼ`]", "", text.lower())):
             number = _NUMBERS.get(self._language, {}).get(word)
             if number is None:
-                words.append("my" if word in _MINE else self._stem(word))
+                words.append(_OWN if word in _MINE else self._stem(word))
             elif number >= 100 and words and words[-1].isdigit() and int(words[-1]) < 10:
                 words[-1] = str(int(words[-1]) * number)  # "five hundred"
             elif words and words[-1].isdigit() and int(words[-1]) > number:
