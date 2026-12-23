@@ -1719,7 +1719,7 @@
       },
       "deviceVoice": {
         "title": "What can I say to the device?",
-        "answer": "Hold the joystick pressed and say, for example: “what is around”, “find keys”, “louder”, “repeat”, “status”, “stop” or “turn off”. After “find keys” the device tells the direction until the keys are close. It works without the internet.",
+        "answer": "Hold the joystick pressed and say, for example: “what is around”, “find keys”, “read”, “louder”, “repeat”, “check the device”, “status”, “stop” or “turn off”. After “find keys” the device tells the direction until the keys are close. It works without the internet.",
         "ask": [
           "voice commands of the device",
           "how to talk to the device",
@@ -1789,7 +1789,7 @@
       },
       "notYet": {
         "title": "Can the device read text or recognise money?",
-        "answer": "Not yet. Reading text is not done, and the ready-made model has no banknotes, because there are no photos of them yet. You can train a model to recognise banknotes in the helper mode on your own dataset.",
+        "answer": "Text, yes: go to the “reading text” mode on the device or say “read”. It reads Ukrainian and English without the internet, but it can be wrong, so check the dose of a medicine another way. Money, not yet: the ready-made model has no banknotes, because there are no photos of them yet. You can train a model to recognise banknotes in the helper mode on your own dataset.",
         "ask": [
           "does the device recognise banknotes",
           "does the device read signs",
