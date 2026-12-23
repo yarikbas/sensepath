@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import threading
 from pathlib import Path
 
 from .adapters.fake_camera import FakeCamera
@@ -49,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     updates = (lambda: load_current(home), lambda new: _open(new, args))
     runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused)
     runtime.start()
+    threading.Thread(target=runtime.keep_guiding, name="guide", daemon=True).start()
     run_keyboard(runtime.gesture, lambda: runtime.stopped)
     return 0
 

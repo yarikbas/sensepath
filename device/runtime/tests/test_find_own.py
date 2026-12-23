@@ -60,7 +60,7 @@ def like(closeness: float):
         (0.95, 0.7, "Мабуть, мої ключі ліворуч."),
         (0.85, 0.9, "Схоже, мої ключі ліворуч."),
         (0.85, 0.55, "Схоже, мої ключі ліворуч."),  # one doubt is enough
-        (0.6, 0.9, "Мої ключі не бачу. Є несхожа річ: ключі ліворуч."),
+        (0.6, 0.9, "Мої ключі не бачу. Є несхожа річ: ключі ліворуч. Повільно повертайтеся, я шукаю."),
     ],
 )
 def test_the_more_alike_the_surer_the_answer(tmp_path, closeness, confidence, said):
@@ -75,8 +75,8 @@ def test_in_percent_the_doubt_is_said_too(tmp_path):
 
 def test_says_that_a_thing_in_sight_is_another_one(tmp_path):
     said = ask(tmp_path, "знайди мої ключі", [thing(BLUE, 0.7, 0.9)], MINE)
-    assert said == "Мої ключі не бачу. Є несхожа річ: мабуть, ключі праворуч."
-    assert ask(tmp_path / "2", "знайди мої ключі", [], MINE) == "Мої ключі не бачу."
+    assert said == "Мої ключі не бачу. Є несхожа річ: мабуть, ключі праворуч. Повільно повертайтеся, я шукаю."
+    assert ask(tmp_path / "2", "знайди мої ключі", [], MINE) == "Мої ключі не бачу. Повільно повертайтеся, я шукаю."
 
 
 def test_does_not_pretend_to_know_whose_it_is(tmp_path):
@@ -93,7 +93,10 @@ def test_an_own_thing_may_be_called_anything(tmp_path, heard):
 def test_mine_means_any_of_the_own_things_of_the_kind(tmp_path):
     items = own("Ключі від дачі", RED), own("Ключі від машини", GREEN)
     assert ask(tmp_path, "де мої ключі", [thing(GREEN, 0.9, 0.5)], *items) == "Ключі від машини прямо."
-    assert ask(tmp_path / "2", "де мої ключі", [], *items) == "Ключі від дачі, ключі від машини не бачу."
+    assert (
+        ask(tmp_path / "2", "де мої ключі", [], *items)
+        == "Ключі від дачі, ключі від машини не бачу. Повільно повертайтеся, я шукаю."
+    )
 
 
 def test_any_keys_will_do_but_the_own_ones_first(tmp_path):
@@ -137,6 +140,6 @@ def test_speaks_english(tmp_path):
     settings = dict(SETTINGS, language="en")
     seen = [thing(BLUE, 0.9, 0.9)]
     assert ask(tmp_path, "find my keys", seen, own("My keys", RED), settings=settings) == (
-        "I do not see my keys. There is one that looks different: keys on the right."
+        "I do not see my keys. There is one that looks different: keys on the right. Turn slowly, I am looking."
     )
     assert ask(tmp_path / "2", "find my keys", seen, settings=settings) == "I do not know whose it is: keys on the right."

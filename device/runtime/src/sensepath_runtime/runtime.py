@@ -15,10 +15,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from .guide import SEARCH_SECONDS, Guide, Search
 from .package import NoPackageError, Package
 from .personal import PersonalItems
 from .ports import Camera, CameraUnavailableError, Detection, Listener, Speaker
-from .speech_text import Phrases
+from .speech_text import Phrases, choose
 from .spoken_names import SpokenNames
 
 log = logging.getLogger(__name__)
@@ -29,6 +30,8 @@ VOLUME_STEP = 10
 MIN_VOLUME = 20
 #: How long "repeat to turn off" waits for the second time.
 OFF_SECONDS = 10.0
+#: How often the device looks where the thing is that it leads to.
+GUIDE_SECONDS = 0.5
 
 VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "uk": {
@@ -76,6 +79,8 @@ Updates = tuple[Callable[[], Package], Callable[[Package], Parts]]
 
 #: These must work at once, so they never wait for an update.
 URGENT = ("cancel", "powerOff", "volumeUp", "volumeDown")
+#: After these the device still leads to the thing.
+WHILE_GUIDING = ("volumeUp", "volumeDown", "repeat", "pushToTalk")
 
 
 class Runtime:
@@ -101,6 +106,10 @@ class Runtime:
         self._clock = clock
         #: When the person was asked whether to turn off; None once anything else has happened.
         self._asked_off: float | None = None
+        #: Leads to the thing the person has asked for.
+        self._guide: Guide | None = None
+        #: Where (0..1 across the picture) and when each thing was last seen, by class and own name.
+        self._places: dict[tuple[str, str | None], tuple[float, float]] = {}
         self._volume = max(MIN_VOLUME, package.settings.volume)
         self.stopped = False
         #: A new package is being loaded in another thread.
@@ -118,6 +127,7 @@ class Runtime:
         any_first = sorted(self._targets, key=lambda target: target.own is not None)
         self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
         self._target = 0
+        self._guide = None
 
     # ---- lifecycle ----
 
@@ -223,9 +233,39 @@ class Runtime:
             self.action(action)
 
     def action(self, action: str) -> None:
+        if action not in WHILE_GUIDING:
+            self._guide = None
         handler = getattr(self, f"_on_{action}", None)
         if handler is not None:
             handler()
+
+    # ---- leading to a thing ----
+
+    def keep_guiding(self) -> None:
+        """Runs in its own thread until the device is turned off."""
+        while not self.stopped:
+            time.sleep(GUIDE_SECONDS)
+            try:
+                self.tick()
+            except Exception:  # one bad picture must not end it for good
+                log.exception("cannot guide")
+
+    def tick(self) -> None:
+        with self._lock:
+            guide = self._guide
+            if guide is None or self.updating or self.stopped:
+                return
+            try:
+                seen = self._seen()
+            except CameraUnavailableError as error:
+                self._guide = None
+                self._say(self.phrases.text(error.phrase))
+                return
+            said = guide.update(seen, self._clock(), may_speak=not self._speaker.speaking())
+            if said:
+                self._say(said)
+            if guide.over:
+                self._guide = None
 
     # ---- actions ----
 
@@ -341,6 +381,7 @@ class Runtime:
         self._say(self.phrases.text("volume", volume=self._volume))
 
     def _describe(self) -> None:
+        self._guide = None
         self._look(lambda seen: self.phrases.describe(seen, self.settings))
 
     def _find(self, target: Target, asked_for_own: bool = False) -> None:
@@ -348,12 +389,36 @@ class Runtime:
         if asked_for_own and not own:
             # «Мої ключі» also stands for things with other names: «ключі від дачі».
             own = [t.own for t in self._targets if t.own and t.label == target.label]
-        self._look(lambda seen: self.phrases.find(target.label, seen, self.settings, own, asked_for_own))
+        search = Search(target.label, tuple(own), asked_for_own)
+        self._look(lambda seen: self._answer(search, seen))
+
+    def _answer(self, search: Search, seen: list[Detection]) -> str:
+        now = self._clock()
+        thing = choose(search.label, seen, self.settings.threshold, search.own)
+        self._guide = Guide(search, thing, self.phrases, self.settings, now)
+        answer = self.phrases.find(search.label, seen, self.settings, search.own, search.asked_for_own)
+        if thing:
+            return answer
+        place = self._last_place(search, now)
+        if place:
+            answer += " " + self.phrases.ago(now - place[1], place[0], self.settings)
+        return answer + " " + self.phrases.text("searching")
+
+    def _last_place(self, search: Search, now: float) -> tuple[float, float] | None:
+        if search.asked_for_own and not search.own:
+            return None  # nobody knows whose thing that was
+        places = [
+            place
+            for (label, name), place in self._places.items()
+            if label == search.label and (not search.own or name in search.own) and now - place[1] <= SEARCH_SECONDS
+        ]
+        return max(places, key=lambda place: place[1], default=None)
 
     def _look(self, sentence: Callable[[list[Detection]], str]) -> None:
         try:
             seen = self._seen()
         except CameraUnavailableError as error:
+            self._guide = None
             self._say(self.phrases.text(error.phrase))
             return
         self._say(sentence(seen))
@@ -361,7 +426,10 @@ class Runtime:
     def _seen(self) -> list[Detection]:
         """What the camera sees, with the user's own items named ("мої ключі")."""
         # What will not be spoken of must not take the name from the thing that will.
-        return self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold])
+        seen = self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold])
+        now = self._clock()
+        self._places.update({(d.label, d.name): (d.x, now) for d in seen})
+        return seen
 
     def _say(self, text: str) -> None:
         self._asked_off = None

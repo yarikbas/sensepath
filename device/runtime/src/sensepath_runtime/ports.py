@@ -60,6 +60,10 @@ class Speaker(Protocol):
 
     def stop(self) -> None: ...
 
+    def speaking(self) -> bool:
+        """The last sentence has not been heard to the end; saying something now would cut it short."""
+        ...
+
     def configure(self, volume: int, rate: float) -> None: ...
 
 
