@@ -154,7 +154,8 @@ def test_the_reason_is_never_silent(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "_speaker", lambda *_: Speaker())
     monkeypatch.setattr(cli, "_camera", refuse(cli.NoCameraError()))
 
-    assert cli.main(["--home", str(tmp_path)]) == 2
+    with pytest.raises(cli.NoCameraError):
+        cli.main(["--home", str(tmp_path)])
     assert volumes == [20]
 
 
