@@ -17,6 +17,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { Assistant } from './core/assistant/assistant';
 import { AssistantSwitch } from './core/assistant/assistant-switch';
 import { AuthService } from './core/auth/auth.service';
+import { SiteLanguage } from './core/i18n/site-language';
 import { Narrator } from './core/narrator/narrator';
 import { News } from './core/news/news.service';
 import { OpenPage, PAGES, PageId, choicesOf, parentOf, sectionOf } from './core/site-map/site-map';
@@ -47,6 +48,7 @@ export class App {
   protected readonly auth = inject(AuthService);
   private readonly answers = inject(Assistant);
   protected readonly assistant = inject(AssistantSwitch);
+  protected readonly language = inject(SiteLanguage);
   protected readonly news = inject(News);
   protected readonly voice = inject(VoiceControlService);
   protected readonly narrator = inject(Narrator);

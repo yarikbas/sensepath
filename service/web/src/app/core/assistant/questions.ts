@@ -25,6 +25,7 @@ export const TOPICS: Record<string, Record<string, readonly PageId[]>> = {
     readAloud: [],
     noVoice: ['siteVoice'],
     shortcuts: [],
+    siteLanguage: [],
     micPrivacy: [],
   },
   data: {
