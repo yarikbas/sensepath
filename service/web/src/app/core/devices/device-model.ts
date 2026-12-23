@@ -2,16 +2,32 @@ import { Injectable, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { ClassNameList, ClassNames } from '../catalog/class-names';
 import { DevicesApi } from './devices-api';
-import { DevicePackage, DeviceSettings, PublishedModel } from './devices.models';
+import { Device, DevicePackage, DeviceSettings, PublishedModel } from './devices.models';
+
+/**
+ * How far the chosen model is on its way to a device. Only `installed` is confirmed by a device.
+ * `ready` may also mean that a file was put on it by hand: the device tells so when it is online.
+ */
+export type ModelState = 'new' | 'building' | 'ready' | 'removed' | 'installed';
+
+/** A device that last reported a package with another model than the chosen one. */
+export interface OtherModel {
+  device: Device;
+  package: DevicePackage;
+}
 
 /** The model of the wearable and what it may say. A device works with one model at a time. */
 export interface ChosenModel {
   models: readonly PublishedModel[];
   model: PublishedModel | null;
-  /** There has been a package with it; before the first one it is only the model to start with. */
-  installed: boolean;
+  /** Without a package (`new`) it is only the model to start with. */
+  state: ModelState;
+  elsewhere: readonly OtherModel[];
   packages: readonly DevicePackage[];
   settings: DeviceSettings;
+  /** Class names that mean the same for everybody. */
+  library: ClassNameList;
+  /** Class names of the chosen model. Those of another model may use the same keys for other things. */
   names: ClassNameList;
   /** Class keys the device calls out, by their names in the alphabetical order. */
   active: string[];
@@ -30,21 +46,34 @@ export class DeviceModel {
   private readonly i18n = inject(TranslocoService);
 
   async load(): Promise<ChosenModel> {
-    const [models, packages, config, names] = await Promise.all([
+    const [models, packages, devices, config, library] = await Promise.all([
       this.api.models(),
       this.api.packages(),
+      this.api.devices(),
       this.api.config(),
       this.classNames.load(),
     ]);
-    const inUse = modelInUse(models, packages);
-    const model = inUse ?? models.find((m) => m.starter) ?? models[0] ?? null;
+    const newest = newestPackage(models, packages);
+    const model =
+      models.find((m) => m.id === newest?.modelId) ??
+      models.find((m) => m.starter) ??
+      models[0] ??
+      null;
+    const reported = devices
+      .filter((d) => !d.revoked)
+      .flatMap((device) => {
+        const installed = packages.find((p) => p.id === device.installedPackageId);
+        return installed ? [{ device, package: installed }] : [];
+      });
+    const elsewhere = reported.filter((r) => r.package.modelId !== model?.id);
     return this.sorted({
       models,
       model,
-      installed: inUse !== null,
+      state: elsewhere.length < reported.length ? 'installed' : stateOf(newest),
+      elsewhere,
       packages,
       settings: config.settings,
-      names: models.reduce((all, m) => all.or(m.classNames), names).with(model?.classNames),
+      library,
     });
   }
 
@@ -68,41 +97,51 @@ export class DeviceModel {
     return this.api.requestPackage(model.id);
   }
 
-  title(model: PublishedModel, names: ClassNameList): string {
-    const name = this.named(model.name, model, names);
+  title(model: PublishedModel, chosen: Pick<ChosenModel, 'library'>): string {
+    const name = this.named(model.name, model, chosen);
     return this.i18n.translate('community.named', { name, version: model.version });
   }
 
   /** The model of a package, called the same as on the other pages. */
-  nameOf(p: DevicePackage, { models, names }: Pick<ChosenModel, 'models' | 'names'>): string {
+  nameOf(p: DevicePackage, chosen: Pick<ChosenModel, 'models' | 'library'>): string {
     return this.named(
       p.modelName,
-      models.find((m) => m.id === p.modelId),
-      names,
+      chosen.models.find((m) => m.id === p.modelId),
+      chosen,
     );
   }
 
-  itemsOf(model: PublishedModel, names: ClassNameList, most: number): string {
-    return this.listOf(model.labels, names.with(model.classNames), most);
+  itemsOf(model: PublishedModel, { library }: ChosenModel, most: number): string {
+    return this.listOf(itemNames(model, library), most);
+  }
+
+  /** Items that the person would get only with another model. */
+  newItems({ models, model, library }: ChosenModel): string[] {
+    const known = model ? itemNames(model, library) : [];
+    const all = models.flatMap((m) => itemNames(m, library));
+    return [...new Set(all)].filter((name) => !known.includes(name));
   }
 
   /** "Ключі, чашка і ще 5": long lists are not remembered by ear. */
-  listOf(keys: readonly string[], names: ClassNameList, most: number): string {
-    const some = keys.slice(0, most).map((k) => names.of(k));
-    const more = keys.length - some.length;
-    return more > 0
-      ? `${some.join(', ')} ${this.i18n.translate('community.more', { count: more })}`
-      : some.join(', ');
+  listOf(names: readonly string[], most: number): string {
+    const some = names.slice(0, most).join(', ');
+    const more = names.length - most;
+    return more > 0 ? `${some} ${this.i18n.translate('community.more', { count: more })}` : some;
   }
 
-  private named(name: string, model: PublishedModel | undefined, names: ClassNameList): string {
+  private named(
+    name: string,
+    model: PublishedModel | undefined,
+    { library }: Pick<ChosenModel, 'library'>,
+  ): string {
     return model?.starter
       ? this.i18n.translate('community.starter')
-      : names.with(model?.classNames).ofModel(name);
+      : library.with(model?.classNames).ofModel(name);
   }
 
-  private sorted(chosen: Omit<ChosenModel, 'active' | 'silent'>): ChosenModel {
-    const { model, settings, names } = chosen;
+  private sorted(chosen: Omit<ChosenModel, 'names' | 'active' | 'silent'>): ChosenModel {
+    const { model, settings, library } = chosen;
+    const names = library.with(model?.classNames);
     const lang = this.i18n.getActiveLang();
     // "numeric": 2 ₴ goes before 10 ₴.
     const labels = [...(model?.labels ?? [])].sort((a, b) =>
@@ -112,25 +151,38 @@ export class DeviceModel {
       settings.activeClasses.length === 0 || settings.activeClasses.includes(key);
     return {
       ...chosen,
+      names,
       active: labels.filter(isActive),
       silent: labels.filter((l) => !isActive(l)),
     };
   }
 }
 
-/** The model of the newest package. */
-function modelInUse(
+function itemNames(model: PublishedModel, library: ClassNameList): string[] {
+  const names = library.with(model.classNames);
+  return model.labels.map((key) => names.of(key));
+}
+
+/** The newest package that was not refused and whose model can still be chosen. */
+function newestPackage(
   models: readonly PublishedModel[],
   packages: readonly DevicePackage[],
-): PublishedModel | null {
+): DevicePackage | null {
   const newestFirst = packages
-    .filter((p) => p.status !== 'Failed')
+    .filter((p) => p.status !== 'Failed' && models.some((m) => m.id === p.modelId))
     .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
-  for (const p of newestFirst) {
-    const model = models.find((m) => m.id === p.modelId);
-    if (model) {
-      return model;
-    }
+  return newestFirst[0] ?? null;
+}
+
+function stateOf(newest: DevicePackage | null): ModelState {
+  switch (newest?.status) {
+    case 'Requested':
+      return 'building';
+    case 'Ready':
+      return 'ready';
+    case 'Removed':
+      return 'removed';
+    default:
+      return 'new';
   }
-  return null;
 }

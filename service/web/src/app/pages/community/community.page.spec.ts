@@ -1,13 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { CONFIG, PACKAGE, PUBLISHED } from '../../../testing/devices';
+import { CONFIG, DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
 import { DevicesApi } from '../../core/devices/devices-api';
-import { DevicePackage, PublishedModel } from '../../core/devices/devices.models';
+import {
+  Device,
+  DevicePackage,
+  PackageStatus,
+  PublishedModel,
+} from '../../core/devices/devices.models';
 import { CommunityPage } from './community.page';
 
+const WORKING: Device = { ...DEVICE, installedPackageId: PACKAGE.id };
 const HOME: PublishedModel = {
   ...PUBLISHED,
   id: 'home',
@@ -19,6 +25,7 @@ describe('CommunityPage', () => {
   const api = {
     models: vi.fn(),
     packages: vi.fn(),
+    devices: vi.fn(),
     config: async () => CONFIG,
     requestPackage: vi.fn(),
   };
@@ -26,9 +33,11 @@ describe('CommunityPage', () => {
   async function setup(
     models: PublishedModel[] = [HOME, PUBLISHED],
     packages: DevicePackage[] = [PACKAGE],
+    device = WORKING,
   ) {
     api.models.mockResolvedValue(models);
     api.packages.mockResolvedValue(packages);
+    api.devices.mockResolvedValue([device]);
     api.requestPackage.mockReset().mockResolvedValue(PACKAGE);
     TestBed.configureTestingModule({
       imports: [CommunityPage, translocoTesting()],
@@ -55,10 +64,10 @@ describe('CommunityPage', () => {
     const [first, second] = [...el.querySelectorAll('section')].map((s) => s.textContent!);
     expect(first).toContain('Готова модель SensePath, версія 3');
     expect(first).toContain('a, b, c, d, e, f, g і ще 2');
-    expect(first).not.toContain('Зараз вибрано');
+    expect(first).not.toContain('Встановлено на пристрої');
     expect(second).toContain('Гроші, версія 3');
     expect(second).toContain('Правильність: 82%');
-    expect(second).toContain('Зараз вибрано');
+    expect(second).toContain('Встановлено на пристрої');
   });
 
   it('offers to install only what is not on the device yet', async () => {
@@ -70,9 +79,40 @@ describe('CommunityPage', () => {
   });
 
   it('does not say that a new person has chosen the ready-made model', async () => {
-    const { el } = await setup([HOME, PUBLISHED], []);
-    expect(el.textContent).not.toContain('Зараз вибрано');
+    const { el } = await setup([HOME, PUBLISHED], [], DEVICE);
+    expect(el.querySelector('.state')).toBeNull();
     expect(el.querySelectorAll('button.install').length).toBe(2);
+  });
+
+  it('says how far the chosen model is while the device has not reported it', async () => {
+    const chosen = async (status: PackageStatus) => {
+      TestBed.resetTestingModule();
+      const { el } = await setup([PUBLISHED], [{ ...PACKAGE, status }], DEVICE);
+      expect(el.textContent).not.toContain('Встановлено на пристрої');
+      return el;
+    };
+    const building = await chosen('Requested');
+    expect(building.textContent).toContain('Вибрано. Пакет для пристрою ще готується.');
+    expect(building.querySelector('button')).toBeNull();
+    expect(building.querySelector('a')!.getAttribute('href')).toBe('/packages');
+
+    const ready = await chosen('Ready');
+    expect(ready.textContent).toContain('пристрій ще не повідомив, що встановив модель');
+    expect(ready.querySelector('button')).toBeNull();
+    expect(ready.querySelector('a')!.getAttribute('href')).toBe('/packages');
+
+    const removed = await chosen('Removed');
+    expect(removed.textContent).toContain('пакет видалено');
+    expect(removed.querySelector('button.install')).not.toBeNull();
+  });
+
+  it('names the device that still works with the model before', async () => {
+    const next = { ...PACKAGE, id: 'p2', modelId: 'home', requestedAt: '2026-12-11T10:00:00Z' };
+    const { el } = await setup([HOME, PUBLISHED], [next, PACKAGE]);
+    const [first, second] = el.querySelectorAll('section');
+    expect(first.textContent).toContain('пристрій ще не повідомив');
+    expect(second.textContent).toContain('Пристрій «Окуляри» востаннє повідомляв про цю модель.');
+    expect(second.querySelector('button.install')).not.toBeNull();
   });
 
   it('installs a model and goes on to its package', async () => {

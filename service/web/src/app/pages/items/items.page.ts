@@ -31,11 +31,17 @@ const PAGE = 100;
         <h2 id="known-title">{{ 'items.known' | transloco }}</h2>
         @if (c.model; as m) {
           <p>
-            {{
-              (c.installed ? 'items.model' : 'items.modelToStart') | transloco: { name: title() }
-            }}
+            {{ 'items.state.' + c.state | transloco: { name: device.title(m, c) } }}
             {{ 'items.knownCount' | transloco: { count: c.active.length } }}
           </p>
+          @for (other of c.elsewhere; track other.device.id) {
+            <p>
+              {{
+                'items.reported'
+                  | transloco: { device: other.device.name, name: device.nameOf(other.package, c) }
+              }}
+            </p>
+          }
           <ul class="known">
             @for (key of c.active; track key) {
               <li>
@@ -119,7 +125,7 @@ const PAGE = 100;
   `,
 })
 export class ItemsPage implements OnInit {
-  private readonly device = inject(DeviceModel);
+  protected readonly device = inject(DeviceModel);
   private readonly catalog = inject(CatalogApi);
   private readonly router = inject(Router);
   private readonly focus = injectFocusAfterRender();
@@ -142,11 +148,6 @@ export class ItemsPage implements OnInit {
         (e) => this.error.set(catalogErrorKey(e)),
       ),
     ]);
-  }
-
-  protected title(): string {
-    const { model, names } = this.chosen()!;
-    return model ? this.device.title(model, names) : '';
   }
 
   protected async remove(key: string): Promise<void> {

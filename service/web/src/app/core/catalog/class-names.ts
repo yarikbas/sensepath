@@ -9,14 +9,9 @@ export class ClassNameList {
     return this.names.get(key) ?? key;
   }
 
-  /** The same list for a model of another person: their names of its classes come first. */
+  /** The same list for one model: the names its owner gave to its classes come first. */
   with(theirs: Record<string, string> | undefined): ClassNameList {
     return new ClassNameList(new Map([...this.names, ...Object.entries(theirs ?? {})]));
-  }
-
-  /** The same list with these names for the keys it does not know. */
-  or(others: Record<string, string> | undefined): ClassNameList {
-    return new ClassNameList(new Map([...Object.entries(others ?? {}), ...this.names]));
   }
 
   /**
@@ -32,7 +27,11 @@ export class ClassNameList {
   }
 }
 
-/** Devices and training know classes only by key; people should see names. */
+/**
+ * Devices know classes only by key; people should see names. Only the names of the shared library are
+ * here: a key of a personal class may be another thing for another person, so those names come with
+ * the model.
+ */
 @Injectable({ providedIn: 'root' })
 export class ClassNames {
   private readonly api = inject(CatalogApi);
@@ -41,7 +40,9 @@ export class ClassNames {
   async load(): Promise<ClassNameList> {
     try {
       const classes = await this.api.listClasses();
-      return new ClassNameList(new Map(classes.map((c) => [c.key, c.name])));
+      return new ClassNameList(
+        new Map(classes.filter((c) => c.library).map((c) => [c.key, c.name])),
+      );
     } catch {
       return new ClassNameList();
     }
