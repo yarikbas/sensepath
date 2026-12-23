@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from .package import Settings
-from .ports import Detection, PageText, Word
+from .ports import Banknote, Detection, PageText, Word
 
 #: Horizontal field of view of the OAK-D S2 colour camera, for the clock-face direction.
 CAMERA_HFOV_DEGREES = 70
@@ -40,6 +40,12 @@ TEXTS: dict[str, dict[str, str]] = {
         "mode.find": "пошук речей",
         "mode.around": "що навколо",
         "mode.read": "читання тексту",
+        "mode.money": "купюри",
+        "lookingAtMoney": "Дивлюся.",
+        "noMoney": "Купюри не бачу. Розправте її й тримайте перед камерою.",
+        "total": "Разом {sum}.",
+        "notAccepted": "Такі старі купюри вже не приймають: {values}.",
+        "cannotSeeMoney": "Впізнавати купюри цей пристрій ще не вміє. Потрібно встановити програму для читання.",
         "mode.settings": "налаштування",
         "reading": "Читаю.",
         "noText": "Тексту не бачу. Піднесіть його до камери або відсуньте трохи далі.",
@@ -103,6 +109,12 @@ TEXTS: dict[str, dict[str, str]] = {
         "mode.find": "find things",
         "mode.around": "what is around",
         "mode.read": "reading text",
+        "mode.money": "banknotes",
+        "lookingAtMoney": "Looking.",
+        "noMoney": "I see no banknote. Flatten it and hold it in front of the camera.",
+        "total": "{sum} in all.",
+        "notAccepted": "Old notes that are no longer accepted: {values}.",
+        "cannotSeeMoney": "This device cannot recognise banknotes yet. The reading program has to be installed.",
         "mode.settings": "settings",
         "reading": "Reading.",
         "noText": "I see no text. Hold it in front of the camera or a little farther away.",
@@ -155,7 +167,7 @@ NAMES: dict[str, dict[str, str]] = {
     "uk": {
         **{
             f"uah-{n}": f"{n} {'гривня' if n == 1 else 'гривні' if n == 2 else 'гривень'}"
-            for n in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
+            for n in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000)
         },
         "keys": "ключі",
         "wallet": "гаманець",
@@ -173,7 +185,7 @@ NAMES: dict[str, dict[str, str]] = {
         "table": "стіл",
     },
     "en": {
-        **{f"uah-{n}": f"{n} hryvni{'a' if n == 1 else 'as'}" for n in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)},
+        **{f"uah-{n}": f"{n} hryvni{'a' if n == 1 else 'as'}" for n in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000)},
         "bank-card": "bank card",
         "remote-control": "remote control",
     },
@@ -210,6 +222,29 @@ class Phrases:
         if page.cut:
             said.append(self.text("cutOff", sides=", ".join(self.text(side) for side in page.cut)))
         return " ".join(said)
+
+    def money(self, notes: Sequence[Banknote], settings: Settings) -> str:
+        if not notes:
+            return self.text("noMoney")
+        if len(notes) == 1:
+            said = [_capital(self._hryvnias(notes[0].value)) + "."]
+        else:
+            each = (f"{self._hryvnias(note.value)} {self.direction(note.x, settings.direction)}" for note in notes)
+            said = [", ".join(each) + "."]
+        old = [note.value for note in notes if not note.accepted]
+        if len(notes) - len(old) > 1:
+            # Only what can be paid with is worth adding up.
+            said.append(self.text("total", sum=self._hryvnias(sum(note.value for note in notes if note.accepted))))
+        if old:
+            said.append(self.text("notAccepted", values=", ".join(str(value) for value in old)))
+        return " ".join(said)
+
+    def _hryvnias(self, n: int) -> str:
+        if self.language != "uk":
+            return f"{n} hryvni{'a' if n == 1 else 'as'}"
+        few = n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14)
+        one = n % 10 == 1 and n % 100 != 11
+        return f"{n} {'гривня' if one else 'гривні' if few else 'гривень'}"
 
     def _row(self, row: Sequence[Word]) -> str:
         words = []
