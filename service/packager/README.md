@@ -21,6 +21,7 @@ devices ──PackageRequested──▶ devices.package-requested ──▶ pack
 | `names.json` | what the device calls the classes: `{"my-cup": "Моя чашка"}`, copied from catalog |
 | `personal.json`, `personal/<id>/<n>.jpg` or `.png` | the owner's personal items and their reference photos |
 | `specialists/own-things.onnx` | the model that tells the owner's thing from another one of its kind (only with personal items) |
+| `specialists/strangers/` | pictures of other people's things of those kinds, and `strangers.json` with their authors |
 | `config.json` | the user's device settings, copied from devices |
 
 The device checks the signature with a public key it trusts, then every file's hash, before it
@@ -42,14 +43,23 @@ Measured with the runtime's `PatchMatcher`, up to 6 reference photos for a thing
 | | own thing recognised | another one taken for it |
 | --- | --- | --- |
 | 24 things of blind people (ORBIT-India), cut out by our detector: colours, 0.75 | 80 % | 72 % |
-| the same, model, 0.68 («схоже, мої») | 77 % | 15 % |
-| the same, model, 0.76 («мої») | 58 % | 7 % |
+| the same, model alone, 0.68 / 0.76 | 77 % / 58 % | 15 % / 7 % |
+| the same, model and strangers, 0.40 («схоже, мої») | 77 % | 8 % |
+| the same, model and strangers, 0.46 («мої») | 66 % | 2 % |
 | 86 things (CO3D) on foreign backgrounds, other light and size: colours, 0.75 | 97 % | 80 % |
-| the same, model, 0.68 | 76 % | 10 % |
-| the same, model, 0.76 | 41 % | 1 % |
+| the same, model alone, 0.68 / 0.76 | 76 % / 41 % | 10 % / 1 % |
+| the same, model and strangers, 0.40 | 86 % | 11 % |
+| the same, model and strangers, 0.46 | 58 % | 2 % |
+
+**Strangers** are 12 pictures of other people's things for each kind of the starter dataset (`models/strangers`, made by
+`tools/build_strangers.py`). The mean likeness of the found thing to the three most alike of them, halved, is taken off its
+likeness to the own thing: a dark or plain picture is like everything, and the limits then mean the same for more kinds.
+A package takes only the kinds of its own things. For a kind without pictures the limits of the model alone hold.
+Every found thing is compared with 12 pictures more, about 70 ms on the cloud computer, and the device reads them at start, about
+a second for a kind there.
 
 The limits were chosen on these same pictures, so expect a bit less at home; on either half of the things the numbers are
-close. ORBIT is small: 115 foreign pictures. Weakest are glasses (38 % of the foreign ones pass 0.68) and phones (29 %):
+close. ORBIT is small: 115 foreign pictures. Weakest are glasses (33 % of the foreign ones pass 0.40) and backpacks (25 %):
 many of them really look the same. The photos of CO3D (CC BY-NC) were only used to measure and are not in the
 repository. Another file needs its own limits; they stand next to it in `specialists.py`.
 

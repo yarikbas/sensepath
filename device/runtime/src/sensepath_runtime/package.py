@@ -40,6 +40,15 @@ class Settings:
 
 
 @dataclass(frozen=True)
+class StrangersList:
+    """Pictures of other people's things of the same kinds, and the two limits for comparing with them."""
+
+    path: Path
+    threshold: float
+    sure_threshold: float
+
+
+@dataclass(frozen=True)
 class OwnThingsModel:
     """The model that tells the own thing from another one of its kind, and its own two limits."""
 
@@ -47,6 +56,8 @@ class OwnThingsModel:
     input_size: int
     threshold: float
     sure_threshold: float
+    #: None in packages made before the strangers, and when there are no pictures of these kinds.
+    strangers: StrangersList | None = None
 
 
 @dataclass(frozen=True)
@@ -108,7 +119,14 @@ def _own_things(folder: Path, manifest: dict) -> OwnThingsModel | None:
     """The specialists' list may name tasks this program does not know yet; they are passed over."""
     for entry in manifest.get("specialists", []):
         if entry.get("task") == "own-things":
+            strangers = entry.get("strangers")
             return OwnThingsModel(
-                folder / entry["model"], int(entry["inputSize"]), float(entry["threshold"]), float(entry["sureThreshold"])
+                folder / entry["model"],
+                int(entry["inputSize"]),
+                float(entry["threshold"]),
+                float(entry["sureThreshold"]),
+                StrangersList(folder / strangers["list"], float(strangers["threshold"]), float(strangers["sureThreshold"]))
+                if strangers
+                else None,
             )
     return None
