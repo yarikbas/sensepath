@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import queue
+from collections.abc import Iterator
 from pathlib import Path
 
+from ..ports import MicrophoneUnavailableError
+
 SAMPLE_RATE = 16000
+BLOCK = 4000
+#: Recording does not wait longer for a microphone that gives nothing.
+BLOCK_TIMEOUT_SECONDS = 2.0
+
+log = logging.getLogger(__name__)
 
 
 class VoskListener:  # pragma: no cover - needs a microphone and a Vosk model
@@ -17,15 +26,35 @@ class VoskListener:  # pragma: no cover - needs a microphone and a Vosk model
         self._seconds = seconds
 
     def listen_once(self) -> str:
-        import sounddevice
         import vosk
 
         recognizer = vosk.KaldiRecognizer(self._model, SAMPLE_RATE)
-        chunks: queue.Queue[bytes] = queue.Queue()
-        with sounddevice.RawInputStream(
-            samplerate=SAMPLE_RATE, blocksize=4000, dtype="int16", channels=1, callback=lambda data, *_: chunks.put(bytes(data))
-        ):
-            for _ in range(int(self._seconds * SAMPLE_RATE / 4000)):
-                if recognizer.AcceptWaveform(chunks.get()):
-                    break
+        for chunk in _record(self._seconds):
+            if recognizer.AcceptWaveform(chunk):
+                break
         return json.loads(recognizer.FinalResult()).get("text", "")
+
+    def hears(self) -> bool:
+        try:
+            return any(any(chunk) for chunk in _record(0.5))
+        except MicrophoneUnavailableError:
+            log.exception("the microphone does not work")
+            return False
+
+
+def _record(seconds: float) -> Iterator[bytes]:  # pragma: no cover - needs a microphone
+    import sounddevice
+
+    chunks: queue.Queue[bytes] = queue.Queue()
+    try:
+        with sounddevice.RawInputStream(
+            samplerate=SAMPLE_RATE,
+            blocksize=BLOCK,
+            dtype="int16",
+            channels=1,
+            callback=lambda data, *_: chunks.put(bytes(data)),
+        ):
+            for _ in range(int(seconds * SAMPLE_RATE / BLOCK)):
+                yield chunks.get(timeout=BLOCK_TIMEOUT_SECONDS)
+    except (queue.Empty, sounddevice.PortAudioError) as error:
+        raise MicrophoneUnavailableError from error

@@ -2,7 +2,7 @@ import pytest
 from helpers import SETTINGS, install_package
 
 from sensepath_runtime.package import load_current
-from sensepath_runtime.ports import CameraUnavailableError, Detection
+from sensepath_runtime.ports import CameraUnavailableError, Detection, MicrophoneUnavailableError
 from sensepath_runtime.runtime import Runtime
 
 
@@ -41,8 +41,14 @@ class FakeSpeaker:
 class FakeListener:
     def __init__(self, heard: str) -> None:
         self.heard = heard
+        self.works = True
+
+    def hears(self) -> bool:
+        return self.works
 
     def listen_once(self) -> str:
+        if not self.works:
+            raise MicrophoneUnavailableError
         return self.heard
 
 

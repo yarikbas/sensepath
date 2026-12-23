@@ -11,15 +11,20 @@ import argparse
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 
 from .adapters.fake_camera import FakeCamera
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
-from .package import NoPackageError, Package, load_current, load_last_running
+from .package import NoPackageError, Package, Settings, load_current, load_last_running
 from .personal import ColorHistogramMatcher, PersonalItems
 from .ports import Camera, ItemFinder, Listener, Matcher, Speaker
-from .runtime import Parts, Runtime
+from .runtime import MIN_VOLUME, Parts, Runtime
+from .speech_text import Phrases
+
+#: Enough for any of the sentences about a failed start.
+SAY_WHY_SECONDS = 20
 
 log = logging.getLogger(__name__)
 
@@ -37,9 +42,16 @@ def main(argv: list[str] | None = None) -> int:
     home = Path(args.home)
     try:
         package, parts, refused = _start(home, args)
-    except (NoPackageError, NoVoiceError, CannotStartError) as error:
+    except NoVoiceError as error:  # there is nothing to say it with
         print(error)
         return 2
+    except (NoPackageError, CannotStartError) as error:
+        print(error)
+        _say_why(home, args, error)
+        return 2
+    except Exception as error:
+        _say_why(home, args, error)
+        raise
 
     listener: Listener | None = None
     if args.vosk:
@@ -76,17 +88,45 @@ def _start(home: Path, args: argparse.Namespace) -> tuple[Package, Parts, str | 
         return previous, parts, refused
 
 
+def _say_why(home: Path, args: argparse.Namespace, error: Exception) -> None:
+    """A person who does not see the screen must hear that the device is on but does not work."""
+    try:
+        settings = load_current(home).settings
+    except Exception:
+        settings = Settings.from_json({})
+    reason = (
+        "noPackage" if isinstance(error, NoPackageError) else "noCamera" if isinstance(error, NoCameraError) else "cannotStart"
+    )
+    try:
+        speaker = _speaker(settings.voice, args)
+        speaker.configure(max(MIN_VOLUME, settings.volume), settings.speech_rate)
+        speaker.say(Phrases(settings.language).text(reason))
+        until = time.monotonic() + SAY_WHY_SECONDS
+        while speaker.speaking() and time.monotonic() < until:
+            time.sleep(0.1)
+    except Exception:
+        log.exception("cannot say why the device does not start")
+
+
+class NoCameraError(Exception):
+    """The camera is not connected or does not take the model."""
+
+
 class CannotStartError(Exception):
     """The chosen camera and the package do not fit together."""
 
 
 def _open(package: Package, args: argparse.Namespace) -> Parts:
-    speaker: Speaker = PrintSpeaker()
-    if args.speech == "piper":
-        speaker = PiperSpeaker(package.settings.voice, args.voices, Path(args.home) / "speech")
+    speaker = _speaker(package.settings.voice, args)
     personal = PersonalItems.load(package.personal_path, _matcher(package), _item_finder(package))
     # The camera comes last: when something before it fails, nobody is left holding it.
     return Parts(_camera(package, args), speaker, personal)
+
+
+def _speaker(voice: str, args: argparse.Namespace) -> Speaker:
+    if args.speech == "piper":
+        return PiperSpeaker(voice, args.voices, Path(args.home) / "speech")
+    return PrintSpeaker()
 
 
 def _camera(package: Package, args: argparse.Namespace) -> Camera:
@@ -115,7 +155,10 @@ def _oak(package: Package) -> Camera:  # pragma: no cover - needs an OAK device
     from .adapters.oak import OakCamera
 
     assert package.blob_path is not None
-    return OakCamera(package.blob_path, package.labels)
+    try:
+        return OakCamera(package.blob_path, package.labels)
+    except RuntimeError as error:  # all that DepthAI raises
+        raise NoCameraError from error
 
 
 def _matcher(package: Package) -> Matcher:
