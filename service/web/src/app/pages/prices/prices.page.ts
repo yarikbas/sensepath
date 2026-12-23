@@ -112,6 +112,8 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
       return;
     }
     this.busy.set(true);
+    // What is typed while the answer is on its way would be lost.
+    this.form.disable();
     try {
       if (await this.sure(now, wanted)) {
         this.show(await this.api.changePrices(wanted));
@@ -120,6 +122,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
     } catch (e) {
       this.error.set(isNetworkError(e) ? 'common.networkError' : 'prices.saveFailed');
     } finally {
+      this.form.enable();
       this.busy.set(false);
     }
   }

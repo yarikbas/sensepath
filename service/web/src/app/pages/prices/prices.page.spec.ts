@@ -121,6 +121,21 @@ describe('PricesPage', () => {
     expect(el.querySelector('[role="status"]')!.textContent).toContain('Нічого не змінено');
   });
 
+  it('takes no typing while the prices are being saved', async () => {
+    const { type, save, field } = await setup();
+    api.changePrices.mockImplementation(async (wanted) => {
+      expect([field('device'), field('month'), field('trial')].every((f) => f.disabled)).toBe(true);
+      return { ...ACCOUNT.prices, ...wanted };
+    });
+    type('month', '6');
+
+    await save();
+
+    expect(api.changePrices).toHaveBeenCalledTimes(1);
+    expect(field('device').disabled).toBe(false);
+    expect(field('month').value).toBe('6');
+  });
+
   it('says that the old prices still apply when saving fails', async () => {
     const { type, save, el, field } = await setup();
     api.changePrices.mockRejectedValue(new HttpErrorResponse({ status: 400 }));
