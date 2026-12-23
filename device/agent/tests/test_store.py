@@ -69,6 +69,21 @@ def test_installing_the_same_package_again_is_harmless(store):
     assert store.current().package_id == "p1"
 
 
+def test_the_package_in_use_stays_until_the_runtime_takes_another(store):
+    store.install(package(KEY, "p1"))
+    running = store.root / "running.json"
+    running.write_text('{"packageId": "p1"}', encoding="utf-8")
+    for pid in ("p2", "p3"):
+        store.install(package(KEY, pid))
+    assert store.package_dir("p1").exists()
+
+    running.write_text('{"packageId": "p3"}', encoding="utf-8")
+    store.install(package(KEY, "p4"))
+
+    assert not store.package_dir("p1").exists()
+    assert not store.package_dir("p2").exists()
+
+
 def test_new_keys_replace_old_ones(store):
     other = Key()
     store.save_keys({other.key_id: other.pem})
