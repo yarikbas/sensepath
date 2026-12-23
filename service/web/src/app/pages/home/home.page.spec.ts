@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { HomePage } from './home.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { News } from '../../core/news/news.service';
+import { fakeAuth } from '../../../testing/auth';
 import { SUMMARY } from '../../../testing/support';
 import { translocoTesting } from '../../../testing/i18n';
 
@@ -22,7 +23,7 @@ describe('HomePage', () => {
           provide: ActivatedRoute,
           useValue: { queryParamMap: of(convertToParamMap(query)) },
         },
-        { provide: AuthService, useValue: { user: signal({ displayName: 'Олена' }) } },
+        { provide: AuthService, useValue: fakeAuth('user') },
         { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
       ],
     }).compileComponents();
@@ -46,9 +47,22 @@ describe('HomePage', () => {
     expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('explains why another page did not open', async () => {
-    const el = await setup([], [], { closed: 'true' });
+  it('names the mode in which the page that did not open works', async () => {
+    const el = await setup([], [], { closed: 'training' });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('в іншому режимі');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Помічник');
     expect(el.querySelector('a.mode')?.getAttribute('href')).toBe('/settings/mode');
+  });
+
+  it('does not promise a mode the person cannot switch to', async () => {
+    const el = await setup([], [], { closed: 'review' });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('адміністратор дав');
+  });
+
+  it('says which mode is on and where to change it', async () => {
+    const el = await setup([], [], { closed: 'nonsense' });
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.textContent).toContain('Режим: Користувач пристрою');
+    expect(el.querySelector('a.mode')).not.toBeNull();
   });
 });

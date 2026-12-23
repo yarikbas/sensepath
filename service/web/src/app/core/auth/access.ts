@@ -30,6 +30,18 @@ export const SELF_CHOSEN = ['user', 'helper'] as const satisfies readonly Role[]
 /** The site works in one mode at a time, so nobody meets the pages of their other roles. In the order they are offered. */
 export const SITE_MODES: readonly Role[] = ['user', 'helper', 'annotator', 'support', 'admin'];
 
+type Owner = Pick<AuthService, 'roles'>;
+
+/** The modes this person can switch to. */
+export const offeredModes = (auth: Owner): Role[] =>
+  SITE_MODES.filter(
+    (m) => (SELF_CHOSEN as readonly Role[]).includes(m) || auth.roles().includes(m),
+  );
+
+/** Of those, the ones that have this part of the site. */
+export const modesWith = (auth: Owner, area: Area): Role[] =>
+  offeredModes(auth).filter((m) => (ACCESS[area] as readonly Role[]).includes(m));
+
 type Roles = Pick<AuthService, 'hasAnyRole'>;
 
 export const canOpen = (auth: Roles, area: Area): boolean => auth.hasAnyRole(ACCESS[area]);

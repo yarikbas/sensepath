@@ -71,7 +71,9 @@
     "returned": "A dataset was sent back for changes: {{name}}",
     "newsTitle": "Waiting for you",
     "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer.",
-    "closed": "This page is in another mode of the site."
+    "closed": "This page is in another mode of the site: {{modes}}.",
+    "notYours": "This page is only for people who got the role from an admin.",
+    "changeMode": "Change the site mode"
   },
   "auth": {
     "email": "Email",
@@ -174,7 +176,7 @@
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "helpStop": "To interrupt the reading, press Escape.",
     "itemsCommand": "my things",
-    "notForYou": "“{{page}}” is in another mode of the site. To change it, say “site mode”."
+    "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”."
   },
   "common": {
     "networkError": "The service is temporarily unavailable. Please try again later.",

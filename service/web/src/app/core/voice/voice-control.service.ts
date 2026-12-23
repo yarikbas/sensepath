@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription } from 'rxjs';
-import { Area, canOpen, keepsOnlyItems } from '../auth/access';
+import { Area, canOpen, keepsOnlyItems, modesWith } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
@@ -180,7 +180,8 @@ export class VoiceControlService {
       const area = AREAS[command];
       // A guest goes on to the login page and from there to the page.
       if (area && this.auth.isAuthenticated() && !canOpen(this.auth, area)) {
-        this.say(this.t('voice.notForYou', { page: name }));
+        const modes = modesWith(this.auth, area).map((m) => this.t(`roles.${m}`));
+        this.say(this.t('voice.notForYou', { page: name, modes: modes.join(', ') }));
         return;
       }
       void this.router.navigateByUrl(page);

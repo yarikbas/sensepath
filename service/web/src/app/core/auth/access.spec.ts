@@ -1,4 +1,4 @@
-import { ACCESS, Area, canOpen, keepsOnlyItems } from './access';
+import { ACCESS, Area, canOpen, keepsOnlyItems, modesWith } from './access';
 import { Role } from './auth.models';
 import { fakeAuth } from '../../../testing/auth';
 
@@ -34,6 +34,12 @@ describe('access by role', () => {
       'users',
       'admin',
     ]);
+  });
+
+  it('knows in which of the person’s modes a page is', () => {
+    expect(modesWith(fakeAuth('user'), 'training')).toEqual(['helper']);
+    expect(modesWith(fakeAuth('user', 'admin'), 'training')).toEqual(['helper', 'admin']);
+    expect(modesWith(fakeAuth('user'), 'review')).toEqual([]);
   });
 
   it('calls datasets "things" only in the mode for device users', () => {

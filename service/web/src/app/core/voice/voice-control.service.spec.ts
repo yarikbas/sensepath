@@ -102,7 +102,7 @@ describe('VoiceControlService', () => {
     voice.start();
     input.heard.next('навчання');
     expect(router.navigateByUrl).not.toHaveBeenCalled();
-    expect(output.said.at(-1)).toContain('в іншому режимі');
+    expect(output.said.at(-1)).toContain('в іншому режимі сайту: Помічник');
     input.heard.next('режим сайту');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/settings/mode');
 

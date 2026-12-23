@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { SELF_CHOSEN, SITE_MODES } from '../../core/auth/access';
+import { offeredModes } from '../../core/auth/access';
 import { Role } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { injectFocusAfterRender } from '../../core/ui/focus';
@@ -59,11 +59,7 @@ export class ModePage {
   protected readonly auth = inject(AuthService);
   private readonly focus = injectFocusAfterRender();
 
-  protected readonly modes = computed(() =>
-    SITE_MODES.filter(
-      (m) => (SELF_CHOSEN as readonly Role[]).includes(m) || this.auth.roles().includes(m),
-    ),
-  );
+  protected readonly modes = computed(() => offeredModes(this.auth));
   protected readonly busy = signal(false);
   protected readonly switched = signal<Role | null>(null);
   protected readonly error = signal<string | null>(null);
