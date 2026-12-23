@@ -7,6 +7,7 @@ keys/<key id>.pem    trusted package signing keys, taken once when the device wa
 packages/<id>/       unpacked packages: the current one and the one before it (to roll back)
 current.json         which package the runtime uses
 history.json         install order (to know which old package to remove)
+running.json         written by the runtime: the package it has loaded, which is never removed
 ```
 
 A package is unpacked into a temporary folder and only then made current with an atomic rename,
@@ -163,6 +164,9 @@ class AgentStore:
         history = [p for p in history if p != package_id] + [package_id]
         kept = history[-KEEP_PACKAGES:]
         self._write_json("history.json", kept)
+        running = self._read_json("running.json")
+        if isinstance(running, dict):
+            kept = [*kept, running.get("packageId")]
         for folder in (self.root / "packages").iterdir():
             if folder.is_dir() and not folder.name.startswith(".") and folder.name not in kept:
                 shutil.rmtree(folder, ignore_errors=True)

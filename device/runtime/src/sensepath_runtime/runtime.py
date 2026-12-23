@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -90,7 +91,11 @@ class Runtime:
         self._refused: str | None = None
         self._mode = 0
         self._last = ""
+        self._volume = max(MIN_VOLUME, package.settings.volume)
         self.stopped = False
+        #: A new package is being loaded in another thread.
+        self.updating = False
+        self._lock = threading.RLock()
         self._use(package, Parts(camera, speaker, personal or PersonalItems.empty()))
 
     def _use(self, package: Package, parts: Parts) -> None:
@@ -103,7 +108,6 @@ class Runtime:
         any_first = sorted(self._targets, key=lambda target: target.own is not None)
         self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
         self._target = 0
-        self._volume = max(MIN_VOLUME, self.settings.volume)
 
     # ---- lifecycle ----
 
@@ -115,46 +119,79 @@ class Runtime:
             # Decision 11.7: the "not a medical device" warning is spoken on the very first start only.
             self._say(self.phrases.text("disclaimer"))
             state_file.write_text(json.dumps({**state, "disclaimerHeard": True}), encoding="utf-8")
+        self._tell_agent()
         self._say(self.phrases.text("ready", mode=self.phrases.mode(MODES[self._mode])))
 
-    def _update(self) -> bool:
+    def _start_update(self) -> bool:
         """Takes the package the agent has installed meanwhile. Only when the person presses something, never while
-        they walk in silence. True when the answer to the press was about the update."""
+        they walk in silence. True when there is one."""
         if self._updates is None:
             return False
-        installed, build = self._updates
         try:
-            new = installed()
+            new = self._updates[0]()
         except (NoPackageError, OSError, ValueError, KeyError):
             log.exception("cannot read the installed package")
             return False
-        old = self.package
-        if new.package_id in (old.package_id, self._refused):
+        if new.package_id in (self.package.package_id, self._refused):
             return False
         self._say(self.phrases.text("updating"))
+        self.updating = True
+        # Loading takes seconds, and stop, volume and power off must work meanwhile.
+        threading.Thread(target=self._update, args=(new, self._updates[1]), name="update", daemon=True).start()
+        return True
+
+    def _update(self, new: Package, build: Callable[[Package], Parts]) -> None:
         # One program at a time can hold the camera, so the old one is closed first.
         self._camera.close()
-        for package, answer in ((new, "updated"), (old, "updateRefused")):
+        for package, answer in ((new, "updated"), (self.package, "updateRefused")):
             try:
                 parts = build(package)
             except Exception:  # whatever is wrong with the new model, the person must not lose the device
                 log.exception("package %s does not start", package.package_id)
                 self._refused = new.package_id
                 continue
+            self._finish_update(package, parts, answer)
+            return
+        with self._lock:
+            if not self.stopped:
+                self._say(self.phrases.text("nothingStarts"))
+            self.stopped = True
+            self.updating = False
+
+    def _finish_update(self, package: Package, parts: Parts, answer: str) -> None:
+        with self._lock:
+            self.updating = False
+            if self.stopped:
+                parts.camera.close()
+                return
             self._speaker.stop()
+            if package.settings.volume != self.settings.volume:  # otherwise the one set with the joystick stays
+                self._volume = max(MIN_VOLUME, package.settings.volume)
             self._use(package, parts)
+            self._tell_agent()
             self._speaker.configure(self._volume, self.settings.speech_rate)
             self._say(self.phrases.text(answer))
-            return True
-        self._say(self.phrases.text("nothingStarts"))
-        self.stopped = True
-        return True
+
+    def _tell_agent(self) -> None:
+        """The agent removes old packages, but not the one to go back to when a new one does not start."""
+        try:
+            (self._home / "running.json").write_text(json.dumps({"packageId": self.package.package_id}), encoding="utf-8")
+        except OSError:  # a full disk is no reason to stop speaking
+            log.exception("cannot write running.json")
 
     # ---- input ----
 
     def gesture(self, gesture: str) -> None:
-        action = self.settings.gesture_actions.get(gesture)
-        if action and (action in URGENT or not self._update()):
+        with self._lock:
+            action = self.settings.gesture_actions.get(gesture)
+            if action is None or self.stopped:
+                return
+            if action not in URGENT:
+                if self.updating:
+                    self._say(self.phrases.text("updating"))
+                    return
+                if self._start_update():
+                    return
             self.action(action)
 
     def action(self, action: str) -> None:
