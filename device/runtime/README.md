@@ -52,6 +52,16 @@ After «знайди», «де» or «шукай» any form of the name works: �
 with both a «чашка» and a «моя чашка» in the package, «знайди мою чашку» looks for the second. If nothing fits, it says
 so instead of looking for something else. The rules are in `spoken_names.py`.
 
+The person's own things can be asked for by their names and come first when scrolling. The device never answers with
+another thing as if it were the own one:
+
+| Asked | In sight | Answer |
+| --- | --- | --- |
+| «знайди мої ключі» | mine and somebody else's | «Мої ключі ліворуч.» |
+| «знайди мої ключі» | only somebody else's | «Мої ключі не бачу. Інша річ: ключі праворуч.» |
+| «знайди мої ключі», no photos of them in the package | some keys | «Не знаю, чиє це: ключі праворуч.» |
+| «знайди ключі» | mine and somebody else's | mine, otherwise any |
+
 ## Run
 
 ```bash
@@ -94,8 +104,9 @@ object of that class, the object's crop is compared with the photos (cosine simi
 the best match is spoken by the user's name for it. One item names at most one object in a frame.
 
 The vector is a smoothed colour histogram (`ColorHistogramEmbedder`): no extra model, fast on a CPU, and it
-tells a red key fob from a blue one. It does not tell apart two items of the same colour; a learned
-embedder can replace it through the `Embedder` port.
+tells a red key fob from a blue one. It does not tell apart two items of the same colour,
+and it is weak in general: on the starter dataset about half of the pairs of different things of one class pass the
+threshold. So «мої» means "looks like mine". A learned embedder can replace it through the `Embedder` port.
 
 ## Not yet
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from .package import Package
@@ -45,6 +46,14 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+@dataclass(frozen=True)
+class Target:
+    """What "find things" can look for: any thing of a class or, with a name, the person's own one."""
+
+    label: str
+    own: str | None = None
+
+
 class Runtime:
     def __init__(
         self,
@@ -58,12 +67,15 @@ class Runtime:
         self.package = package
         self.settings = package.settings
         self.phrases = Phrases(self.settings.language, package.names)
-        self._spoken = SpokenNames(self.phrases.language, {label: self.phrases.name(label) for label in self._targets()})
         self._camera = camera
         self._speaker = speaker
         self._listener = listener
         self._home = home
         self._personal = personal or PersonalItems.empty()
+        self._targets = self._things_to_find()
+        # When a request fits both «моя картка» and «банківська картка», the first one wins: without "my" any will do.
+        any_first = sorted(self._targets, key=lambda target: target.own is not None)
+        self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
         self._mode = 0
         self._target = 0
         self._volume = max(MIN_VOLUME, self.settings.volume)
@@ -113,11 +125,10 @@ class Runtime:
         if mode == "around":
             self._describe()
         elif mode == "find":
-            labels = self._targets()
-            if not labels:
+            if not self._targets:
                 self._say(self.phrases.text("noClasses"))
                 return
-            self._find(labels[self._target])
+            self._find(self._targets[self._target])
         else:
             self._say(self.phrases.text("settingsSummary", rate=self.settings.speech_rate, volume=self._volume))
 
@@ -161,9 +172,10 @@ class Runtime:
         commands = VOICE_COMMANDS.get(self.phrases.language, VOICE_COMMANDS["uk"])
         for word in commands["find"]:
             if f" {word} " in text:
-                label = self._spoken.find(text.split(f" {word} ", 1)[1])
-                if label is not None:
-                    self._find(label)
+                wanted = text.split(f" {word} ", 1)[1]
+                target = self._spoken.find(wanted)
+                if target is not None:
+                    self._find(target, asked_for_own=self._spoken.asks_for_own(wanted, target))
                     return
         for action in ("around", "volumeUp", "volumeDown", "repeat", "status", "cancel", "powerOff"):
             if any(f" {phrase} " in text for phrase in commands[action]):
@@ -174,21 +186,26 @@ class Runtime:
                 return
         self._say(self.phrases.text("notUnderstood"))
 
-    def _targets(self) -> tuple[str, ...]:
+    def _things_to_find(self) -> tuple[Target, ...]:
+        """The person's own things come first: they are asked for most."""
         active = self.settings.active_classes
-        return tuple(label for label in self.package.labels if not active or label in active)
+        labels = [label for label in self.package.labels if not active or label in active]
+        own = [Target(item.class_key, item.name) for item in self._personal.items if item.class_key in labels]
+        return (*own, *(Target(label) for label in labels))
+
+    def _name(self, target: Target) -> str:
+        return self.phrases.own_name(target.own) if target.own else self.phrases.name(target.label)
 
     def _switch_mode(self, step: int) -> None:
         self._mode = (self._mode + step) % len(MODES)
         self._say(_capital(self.phrases.mode(MODES[self._mode])) + ".")
 
     def _scroll(self, step: int) -> None:
-        labels = self._targets()
-        if MODES[self._mode] != "find" or not labels:
+        if MODES[self._mode] != "find" or not self._targets:
             self._say(self.phrases.text("nothingToScroll"))
             return
-        self._target = (self._target + step) % len(labels)
-        self._say(_capital(self.phrases.name(labels[self._target])) + ".")
+        self._target = (self._target + step) % len(self._targets)
+        self._say(_capital(self._name(self._targets[self._target])) + ".")
 
     def _change_volume(self, step: int) -> None:
         self._volume = max(MIN_VOLUME, min(100, self._volume + step))
@@ -198,8 +215,12 @@ class Runtime:
     def _describe(self) -> None:
         self._look(lambda seen: self.phrases.describe(seen, self.settings))
 
-    def _find(self, label: str) -> None:
-        self._look(lambda seen: self.phrases.find(label, seen, self.settings))
+    def _find(self, target: Target, asked_for_own: bool = False) -> None:
+        own = [target.own] if target.own else []
+        if asked_for_own and not own:
+            # «Мої ключі» also stands for things with other names: «ключі від дачі».
+            own = [t.own for t in self._targets if t.own and t.label == target.label]
+        self._look(lambda seen: self.phrases.find(target.label, seen, self.settings, own, asked_for_own))
 
     def _look(self, sentence: Callable[[list[Detection]], str]) -> None:
         try:

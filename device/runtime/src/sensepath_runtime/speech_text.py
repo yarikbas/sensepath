@@ -5,7 +5,7 @@ Sentences are short and start with the most useful word, because the listener is
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from .package import Settings
 from .ports import Detection
@@ -26,6 +26,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "cameraStarting": "Камера ще вмикається. Спробуйте за кілька секунд.",
         "cameraLost": "Камера не працює. Перевірте кабель і перезапустіть пристрій.",
         "notSeen": "{name} не бачу.",
+        "other": "Інша річ: {seen}.",
+        "whose": "Не знаю, чиє це: {seen}.",
         "probably": "Мабуть, ",
         "maybe": "Можливо, ",
         "left": "ліворуч",
@@ -55,6 +57,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "cameraStarting": "The camera is starting. Try again in a few seconds.",
         "cameraLost": "The camera does not work. Check the cable and restart the device.",
         "notSeen": "I do not see {name}.",
+        "other": "Another one: {seen}.",
+        "whose": "I do not know whose it is: {seen}.",
         "probably": "Probably ",
         "maybe": "Maybe ",
         "left": "on the left",
@@ -127,18 +131,39 @@ class Phrases:
             return self.text("nothing")
         return " ".join(self._sentence(d, settings) for d in visible)
 
-    def find(self, label: str, found: list[Detection], settings: Settings) -> str:
+    def find(
+        self, label: str, found: list[Detection], settings: Settings, own: Sequence[str] = (), asked_for_own: bool = False
+    ) -> str:
+        """``own``: names of the person's things that will do; without them any thing of the class will.
+
+        Another person's keys must never pass for the own ones, so when only those are in sight the device says so.
+        ``asked_for_own``: the person said "my", but there are no photos to tell their thing by.
+        """
         matches = [d for d in found if d.label == label and d.confidence >= settings.threshold]
-        if not matches:
-            return _capital(self.text("notSeen", name=self.name(label)))
-        return self._sentence(max(matches, key=lambda d: d.confidence), settings)
+        fit = [d for d in matches if d.name in own] if own else matches
+        if fit:
+            best = _best(fit)
+            if asked_for_own and best.name is None:
+                return self.text("whose", seen=_inside_a_sentence(self._phrase(best, settings)))
+            return self._sentence(best, settings)
+        name = ", ".join(self.own_name(n) for n in own) or self.name(label)
+        answer = _capital(self.text("notSeen", name=name))
+        if matches:
+            answer += " " + self.text("other", seen=_inside_a_sentence(self._phrase(_best(matches), settings)))
+        return answer
+
+    def own_name(self, name: str) -> str:
+        return _inside_a_sentence(name)
 
     def _visible(self, found: list[Detection], settings: Settings) -> list[Detection]:
         active = set(settings.active_classes)
         return [d for d in found if d.confidence >= settings.threshold and (not active or d.label in active)]
 
     def _sentence(self, d: Detection, settings: Settings) -> str:
-        name = d.name or self.name(d.label)
+        return _capital(self._phrase(d, settings)) + "."
+
+    def _phrase(self, d: Detection, settings: Settings) -> str:
+        name = self.own_name(d.name) if d.name else self.name(d.label)
         where = self._direction(d.x, settings.direction)
         if settings.uncertainty == "percent":
             value = round(d.confidence * 100)
@@ -148,7 +173,7 @@ class Phrases:
             head = f"{hedge}{name} {where}"
         if d.distance_m is not None:
             head += ", " + self.text("distance", meters=self._meters(d.distance_m))
-        return _capital(head) + "."
+        return head
 
     def _direction(self, x: float, style: str) -> str:
         if style == "clock":
@@ -160,6 +185,11 @@ class Phrases:
         # Half-metre steps are enough for walking; "1,5 метра" also keeps Ukrainian grammar simple.
         value = max(0.5, round(distance * 2) / 2)
         return f"{value:.1f}".replace(".", ",") if self.language == "uk" else f"{value:.1f}"
+
+
+def _best(found: list[Detection]) -> Detection:
+    """The person's own thing before a clearer one of somebody else."""
+    return max(found, key=lambda d: (d.name is not None, d.confidence))
 
 
 def _capital(text: str) -> str:
