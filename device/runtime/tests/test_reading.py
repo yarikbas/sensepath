@@ -109,6 +109,27 @@ def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
     assert speaker.said == ["Читаю."]
 
 
+def test_pages_asked_for_meanwhile_do_not_pile_up(tmp_path):
+    reader = Reader()
+    reader.may_go_on.clear()
+    pictures, made = [], []
+
+    def read(picture):
+        pictures.append(picture)
+        return reader(picture)
+
+    runtime, _, speaker = device(tmp_path, read)
+    prepare = speaker.prepare
+    speaker.prepare = lambda text: made.append(text) or prepare(text)
+    for _ in range(4):
+        runtime.gesture("hold-center")
+    reader.may_go_on.set()
+    wait_for_reading()
+    assert len(pictures) <= 2  # the one that had begun and the last one
+    assert len(made) == 1
+    assert speaker.said == ["Читаю."] * 4 + ["Молоко 2,5 %. Вжити сьогодні."]
+
+
 def test_a_repeated_page_is_not_turned_into_speech_again(tmp_path):
     runtime, _, speaker = device(tmp_path, Reader())
     made = []

@@ -121,6 +121,7 @@ class Runtime:
         self._starting = False
         #: The reading that the person is waiting for; anything else they do calls it off.
         self._reading: object | None = None
+        self._read_turn = threading.Lock()
         #: Leads to the thing the person has asked for.
         self._guide: Guide | None = None
         #: Where (0..1 across the picture) and when each thing was last seen, by class and own name.
@@ -465,15 +466,21 @@ class Runtime:
 
     def _read_aloud(self, reader: TextReader, camera: Camera, speaker: Speaker, wanted: object) -> None:
         phrases = self.phrases
-        try:
-            answer = phrases.page(reader(camera.picture()))
-        except CameraUnavailableError as error:
-            answer = phrases.text(error.phrase)
-        except Exception:
-            log.exception("cannot read")
-            answer = phrases.text("cannotRead")
-        # A long page is not turned into speech at once either.
-        play = speaker.prepare(answer)
+        # One page at a time: those called off meanwhile must not take the processor from the one that is wanted.
+        with self._read_turn:
+            if self._reading is not wanted:
+                return
+            try:
+                answer = phrases.page(reader(camera.picture()))
+            except CameraUnavailableError as error:
+                answer = phrases.text(error.phrase)
+            except Exception:
+                log.exception("cannot read")
+                answer = phrases.text("cannotRead")
+            if self._reading is not wanted:
+                return
+            # A long page is not turned into speech at once either.
+            play = speaker.prepare(answer)
         with self._lock:
             if self._reading is wanted and not self.stopped:
                 self._reading = None
