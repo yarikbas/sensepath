@@ -23,12 +23,16 @@ class FakeSpeaker:
         self.stopped = 0
         self.volume = None
         self.rate = None
+        self.is_speaking = False
 
     def say(self, text: str) -> None:
         self.said.append(text)
 
     def stop(self) -> None:
         self.stopped += 1
+
+    def speaking(self) -> bool:
+        return self.is_speaking
 
     def configure(self, volume: int, rate: float) -> None:
         self.volume, self.rate = volume, rate
@@ -97,7 +101,7 @@ def test_find_mode_scrolls_through_classes_and_looks_for_one(tmp_path):
     assert speaker.said[-1] == "500 гривень праворуч."
     runtime.gesture("right")
     runtime.gesture("center")
-    assert speaker.said[-1] == "Ключі не бачу."
+    assert speaker.said[-1] == "Ключі не бачу. Повільно повертайтеся, я шукаю."
 
 
 def test_volume_repeat_cancel_status_and_power_off(tmp_path):

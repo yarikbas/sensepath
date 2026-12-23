@@ -94,6 +94,10 @@ class PiperSpeaker:
                     self._player.wait(timeout=1)
             self._player = None
 
+    def speaking(self) -> bool:
+        with self._lock:
+            return self._player is not None and self._player.poll() is None
+
     def _remove_spoken(self) -> None:
         for old in self._speech_dir.glob("*.wav"):
             with contextlib.suppress(OSError):  # Windows may still hold the file; the next sentence removes it
@@ -120,3 +124,6 @@ class PrintSpeaker:
 
     def stop(self) -> None:
         pass
+
+    def speaking(self) -> bool:
+        return False

@@ -67,6 +67,23 @@ another thing as if it were the own one:
 | «знайди мої ключі», no photos of them in the package | some keys | «Не знаю, чиє це: ключі праворуч.» |
 | «знайди ключі» | mine and somebody else's | mine, otherwise any |
 
+### Leading to the thing
+
+After «знайди» the device keeps looking (`guide.py`) and speaks only when something changes: another direction, half a
+metre closer or farther, out of sight, in sight again. It never cuts its own sentence and leaves two seconds between them.
+
+| What happens | What it says |
+| --- | --- |
+| the thing moves to the middle | «Прямо, 2,5 метра.» |
+| 60 cm or less to it | «Зовсім поруч, прямо.», and that is the end |
+| out of sight for 3 seconds | «Ключі вже не бачу, востаннє ліворуч.» |
+| not in sight when asked | «Ключі не бачу. Повільно повертайтеся, я шукаю.»; with «5 секунд тому було ліворуч» when it was seen in the last 30 seconds |
+| not in sight for 30 seconds | «Досі не бачу. Більше не шукаю.» |
+
+«Стоп» or any other command ends it, except the volume and "repeat". When nothing changes for a minute it ends silently.
+Asked for "my" thing without photos of it, the device says «Не знаю, чиє це» once and leads nowhere.
+It leads to a thing, not around obstacles: the cane does that.
+
 ## Run
 
 ```bash

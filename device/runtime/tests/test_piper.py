@@ -142,6 +142,15 @@ def test_spoken_files_are_removed(folders, sound):
     assert len(list(folders[1].iterdir())) == 1
 
 
+def test_knows_whether_the_sentence_is_still_heard(folders, sound):
+    speaker = PiperSpeaker(DEFAULT_VOICE, *folders)
+    assert not speaker.speaking()
+    speaker.say("Привіт")
+    assert speaker.speaking()
+    speaker.stop()
+    assert not speaker.speaking()
+
+
 def test_volume_scales_the_samples(tmp_path):
     path = tmp_path / "a.wav"
     write_wav(path, [32767, -32768, 100])
