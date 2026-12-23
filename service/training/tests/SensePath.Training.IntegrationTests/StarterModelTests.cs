@@ -64,9 +64,16 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
     }
 
     /// <summary>What the background job does with the files of a release.</summary>
-    private async Task ImportAsync(byte[] onnx, params string[] labels)
+    private Task ImportAsync(byte[] onnx, params string[] labels) => ImportAsync(onnx, null, labels);
+
+    private async Task ImportAsync(byte[] onnx, byte[]? blob, string[] labels)
     {
         await File.WriteAllBytesAsync(Path.Combine(_folder, "model.onnx"), onnx, Ct);
+        if (blob is not null)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(_folder, "model.blob"), blob, Ct);
+        }
+
         await File.WriteAllTextAsync(
             Path.Combine(_folder, "model.json"),
             JsonSerializer.Serialize(new { labels, epochs = 60, map50 = 0.7, map50To95 = 0.4, precision = 0.8, recall = 0.6 }),
@@ -96,6 +103,42 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
         var announced = await _scenario.OutboxAsync<ModelPublished>("training.model-events", model.Id.ToString());
         (announced.Shared, announced.Starter, announced.BlobKey).ShouldBe((true, true, ""));
         _api.Files.Models[announced.OnnxKey].ShouldBe(onnx);
+    }
+
+    /// <summary>An installation that already has the model gets the compiled one as a new version.</summary>
+    [Fact]
+    public async Task Shipped_model_brings_the_file_for_the_camera()
+    {
+        var (onnx, blob) = (RandomNumberGenerator.GetBytes(50), RandomNumberGenerator.GetBytes(30));
+        var before = (await StarterModelsAsync("cup", "keys")).Select(m => m.Id).ToList();
+        await AnnounceStarterAsync();
+        await ImportAsync(onnx, "cup", "keys");
+
+        await ImportAsync(onnx, blob, ["cup", "keys"]);
+        await ImportAsync(onnx, blob, ["cup", "keys"]);
+
+        var added = (await StarterModelsAsync("cup", "keys")).Where(m => !before.Contains(m.Id)).OrderBy(m => m.Version).ToList();
+        added.Count.ShouldBe(2);
+        var announced = await _scenario.OutboxAsync<ModelPublished>("training.model-events", added[1].Id.ToString());
+        _api.Files.Models[announced.OnnxKey].ShouldBe(onnx);
+        _api.Files.Models[announced.BlobKey].ShouldBe(blob);
+    }
+
+    /// <summary>Without it a new user cannot run the first package on the OAK-D.</summary>
+    [Fact]
+    public void Release_has_the_model_compiled_for_the_camera()
+    {
+        var service = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(service.FullName, "SensePath.Training.slnx")))
+        {
+            service = service.Parent!;
+        }
+
+        var file = new StarterModelFile(Options.Create(new StarterOptions { Path = Path.Combine(service.FullName, "starter") }));
+
+        file.Model.ShouldNotBeNull();
+        using var blob = file.OpenBlob();
+        blob.ShouldNotBeNull().Length.ShouldBeGreaterThan(1_000_000);
     }
 
     [Fact]

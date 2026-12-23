@@ -136,6 +136,9 @@ public interface IStarterModelFile
     StarterModel? Model { get; }
 
     Stream OpenOnnx();
+
+    /// <summary>The same model compiled for the OAK camera; <c>null</c> when the release has none.</summary>
+    Stream? OpenBlob();
 }
 
 /// <summary>Events training announces (outbox adapter in Infrastructure).</summary>

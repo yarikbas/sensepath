@@ -41,6 +41,7 @@ target/
 !service/*/models/*.onnx
 !service/training/starter/model.onnx
 *.blob
+!service/training/starter/model.blob
 *.pt
 datasets/
 runs/
