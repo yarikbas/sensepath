@@ -179,6 +179,12 @@ describe('CatalogApi', () => {
     http.expectOne('/api/catalog/datasets/d1/annotations').flush([]);
     expect(await boxes).toEqual([]);
 
+    const saved = api.saveLabels('d1', 'i1', [], null);
+    const save = http.expectOne('/api/catalog/datasets/d1/images/i1/labels');
+    expect([save.request.method, save.request.body]).toEqual(['PUT', { boxes: [], credit: null }]);
+    save.flush(null);
+    await saved;
+
     const approved = api.approve('d1');
     const approve = http.expectOne('/api/catalog/datasets/d1/review/approve');
     expect(approve.request.method).toBe('POST');

@@ -34,6 +34,7 @@ describe('DatasetFormPage', () => {
     createDataset: vi.fn(),
     updateDataset: vi.fn(),
     createClass: vi.fn(),
+    photoConsent: vi.fn(),
   };
 
   const device = { load: vi.fn() };
@@ -46,6 +47,7 @@ describe('DatasetFormPage', () => {
     Object.values(api).forEach((f) => f.mockReset());
     api.listClasses.mockResolvedValue(classes);
     api.getDataset.mockResolvedValue(kitchen);
+    api.photoConsent.mockResolvedValue(null);
     await TestBed.configureTestingModule({
       imports: [DatasetFormPage, translocoTesting()],
       providers: [

@@ -17,7 +17,7 @@ public sealed class LabelStudioToolTests(LabelStudioFixture ls) : IClassFixture<
         await ls.PutPhotoAsync($"datasets/d/{first}.clean");
         await ls.PutPhotoAsync($"datasets/d/{second}.clean");
         var project = await ls.Tool.CreateProjectAsync("Кухня", Classes, Ct);
-        await ls.Tool.AddImagesAsync(project, [new(first, $"datasets/d/{first}.clean"), new(second, $"datasets/d/{second}.clean")], Ct);
+        await ls.Tool.AddImagesAsync(project, [new(first, $"datasets/d/{first}.clean", 100, 100, []), new(second, $"datasets/d/{second}.clean", 100, 100, [])], Ct);
         return (project, first, second);
     }
 
@@ -111,6 +111,25 @@ public sealed class LabelStudioToolTests(LabelStudioFixture ls) : IClassFixture<
 
         labels.Single(l => l.ImageId == first).Done.ShouldBeTrue();
         labels.Single(l => l.ImageId == first).Boxes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Boxes_sent_with_a_photo_are_its_submitted_labels_and_can_be_corrected()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        var project = await ls.Tool.CreateProjectAsync("Імпорт", Classes, Ct);
+        LabelBox[] boxes = [new("keys", 0.1, 0.2, 0.3, 0.4), new("uah-500", 0.5, 0.5, 0.25, 0.25)];
+
+        await ls.Tool.AddImagesAsync(project, [new(first, "datasets/d/1.clean", 640, 480, boxes), new(second, "datasets/d/2.clean", 640, 480, [])], Ct);
+
+        var labels = (await ls.Tool.GetLabelsAsync(project, Ct)).ToDictionary(l => l.ImageId);
+        labels[first].Done.ShouldBeTrue();
+        labels[first].Boxes.ShouldBe(boxes, ignoreOrder: true);
+        labels[second].Done.ShouldBeFalse();
+
+        // Somebody opens the photo and submits it with other boxes: the later answer counts.
+        await AnnotateAsync((await TasksAsync(project)).Single(t => ImageIdOf(t) == first), [Box("keys", 1, 2, 3, 4)]);
+        (await ls.Tool.GetLabelsAsync(project, Ct)).Single(l => l.ImageId == first).Boxes.ShouldBe([new LabelBox("keys", 0.01, 0.02, 0.03, 0.04)]);
     }
 
     [Fact]

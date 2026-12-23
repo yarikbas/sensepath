@@ -166,7 +166,7 @@ public sealed class DatasetImage
     /// <summary>Where a photo of the ready-made dataset lies; every copy of the photo has the same key.</summary>
     public static string StarterKey(Guid starterId, Guid photoId) => $"datasets/{starterId}/{photoId}";
 
-    /// <summary>For photos stored before credits were kept with them.</summary>
+    /// <summary>For photos stored before credits were kept with them, and for photos that came with an archive.</summary>
     public void AddCredit(PhotoCredit credit) => Credit ??= credit;
 
     /// <summary>The same cleaned photo in a person's copy of the ready-made dataset.</summary>

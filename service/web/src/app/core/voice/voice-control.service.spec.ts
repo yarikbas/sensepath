@@ -5,6 +5,7 @@ import { DOCUMENT } from '@angular/core';
 import { VoiceControlService } from './voice-control.service';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from './speech';
 import { Assistant } from '../assistant/assistant';
+import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import { AuthService } from '../auth/auth.service';
 import { fakeAuth } from '../../../testing/auth';
@@ -65,6 +66,15 @@ describe('VoiceControlService', () => {
     voice.stop();
     expect(input.listening).toBe(0);
     expect(output.said).toEqual([]);
+  });
+
+  it('changes the language of the site, not of the device', () => {
+    const change = vi
+      .spyOn(TestBed.inject(SiteLanguage), 'change')
+      .mockImplementation(() => undefined);
+    voice.start();
+    input.heard.next('сайт англійською');
+    expect(change).toHaveBeenCalledTimes(1);
   });
 
   it('opens only the pages of the current mode', () => {

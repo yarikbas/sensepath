@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SensePath.Catalog.Application;
+using SensePath.Catalog.Domain;
 using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
@@ -18,6 +19,9 @@ public sealed record PhotoCreditResponse(string Source, string? Author, Uri Page
 
 public sealed record AnnotatedImageResponse(
     Guid Id, string? FileName, Uri? DownloadUrl, int? Width, int? Height, IReadOnlyList<BoxResponse> Boxes, PhotoCreditResponse? Credit = null);
+
+/// <summary>What another tool knows about a photo; replaces the boxes it had.</summary>
+public sealed record SaveLabelsRequest(IReadOnlyList<BoxResponse> Boxes, PhotoCreditResponse? Credit = null);
 
 /// <summary>Labeling in the labeling tool, then admin review (see <see cref="LabelingService"/>).</summary>
 internal static class LabelingEndpoints
@@ -46,6 +50,13 @@ internal static class LabelingEndpoints
                 .ToList())
             .RequireAnyRole(SiteRoles.Annotator, SiteRoles.Admin)
             .WithTags("Labeling");
+
+        dataset.MapPut("/images/{imageId:guid}/labels", async (Guid id, Guid imageId, SaveLabelsRequest request, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
+        {
+            var credit = request.Credit is { } c ? PhotoCredit.Checked(c.Source, c.Author, c.Page, c.License, c.LicenseUrl) : null;
+            await labeling.SaveLabelsAsync(user.ToCaller(), id, imageId, [.. (request.Boxes ?? []).Select(b => (b.ClassId, b.X, b.Y, b.Width, b.Height))], credit, ct);
+            return Results.NoContent();
+        }).RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin);
 
         dataset.MapGet("/annotations", async (Guid id, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
             (await labeling.AnnotatedImagesAsync(user.ToCaller(), id, ct))
