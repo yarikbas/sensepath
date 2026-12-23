@@ -198,6 +198,7 @@ describe('Assistant', () => {
 
   it.each([
     ['видалення фото', 'deleteDataset'],
+    ['як скачати датасет', 'exportDataset'],
     ['додавання фото', 'photos'],
     ['додавання предмета', 'personalItem'],
     ['навчання моделі', 'train'],

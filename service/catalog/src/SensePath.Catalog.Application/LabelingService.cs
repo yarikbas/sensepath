@@ -5,14 +5,15 @@ namespace SensePath.Catalog.Application;
 public sealed record LabelingProgress(Uri ProjectUrl, int Done, int Total);
 
 
-/// <summary>A photo of a dataset with the boxes drawn on it, for review.</summary>
-public sealed record ReviewedImage(DatasetImage Image, Uri? DownloadUrl, IReadOnlyList<Annotation> Boxes);
+/// <summary>A photo of a dataset with the boxes drawn on it, for review and export.</summary>
+/// <param name="Credit">For a photo of the ready-made dataset: whom its licence tells to name.</param>
+public sealed record ReviewedImage(DatasetImage Image, Uri? DownloadUrl, IReadOnlyList<Annotation> Boxes, StarterPhoto? Credit = null);
 
 /// <summary>
 /// Labeling and review: Draft → Labeling (project in the labeling tool) → InReview (labels copied
 /// into catalog) → Ready (admin approved; <c>DatasetReady</c> announced) or back to Labeling with a note.
 /// </summary>
-public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBlobStorage blobs, ReadyDatasets ready, CatalogService catalog, TimeProvider clock)
+public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBlobStorage blobs, ReadyDatasets ready, CatalogService catalog, IStarterContent starter, TimeProvider clock)
 {
     public async Task<LabelingProgress> StartAsync(Caller caller, Guid datasetId, CancellationToken ct)
     {
@@ -126,12 +127,14 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         await catalog.GetDatasetAsync(caller, datasetId, ct);
         var boxes = (await store.AnnotationsOfAsync(datasetId, ct)).ToLookup(a => a.ImageId);
         var images = await store.ImagesOfAsync(datasetId, ct);
+        var credits = starter.Content?.Photos.ToDictionary(p => p.Id) ?? [];
         return [.. images
             .Where(i => i.Status == ImageStatus.Processed)
             .Select(i => new ReviewedImage(
                 i,
                 i.StoredKey is { } key ? blobs.CreateDownloadUrl(key, ImageService.DownloadLinkLifetime) : null,
-                [.. boxes[i.Id]]))];
+                [.. boxes[i.Id]],
+                i.StarterPhotoId is { } photo ? credits.GetValueOrDefault(photo) : null))];
     }
 
     public async Task<Dataset> ApproveAsync(Caller caller, Guid datasetId, CancellationToken ct)

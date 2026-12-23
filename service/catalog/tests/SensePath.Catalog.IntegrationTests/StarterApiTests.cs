@@ -109,6 +109,8 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
         var photos = (await user.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{copy.Id}/annotations", Ct))!;
         photos.Length.ShouldBe(cup.Photos);
         photos.ShouldAllBe(p => p.Boxes.Count == 1 && p.Boxes[0].ClassId == cup.Id);
+        // The authors must be named wherever the photos go, also in an export of the copy.
+        photos.ShouldAllBe(p => p.Credit != null && p.Credit.Author != null && p.Credit.License != "");
         var ready = (await AnnouncedAsync(copy.Id)).ShouldHaveSingleItem();
         (ready.Starter, ready.LabeledImageCount, ready.ApprovedBy, ready.ImageCount).ShouldBe((false, 0, "", cup.Photos));
         (await _api.CreateClientFor().GetAsync($"/datasets/{copy.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);

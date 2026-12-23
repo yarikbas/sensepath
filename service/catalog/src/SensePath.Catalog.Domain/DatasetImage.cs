@@ -100,6 +100,9 @@ public sealed class DatasetImage
     /// </summary>
     public bool SharesFiles { get; private set; }
 
+    /// <summary>Which photo of the ready-made dataset this is, also in a person's copy of it.</summary>
+    public Guid? StarterPhotoId => SharesFiles ? Guid.Parse(ObjectKey.AsSpan(ObjectKey.LastIndexOf('/') + 1)) : null;
+
     /// <summary>Where the photo's file is now: the clean copy, the upload while processing, nothing if rejected.</summary>
     public string? StoredKey => Status switch
     {

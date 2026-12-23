@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { PACKAGES_POLL_MS, PackagesPage, SAVE_FILE } from './packages.page';
+import { PACKAGES_POLL_MS, PackagesPage } from './packages.page';
+import { SAVE_FILE } from '../../core/ui/save-file';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { DevicePackage } from '../../core/devices/devices.models';
