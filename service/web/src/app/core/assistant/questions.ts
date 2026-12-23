@@ -1,3 +1,5 @@
+import { Area } from '../auth/access';
+
 /** Pages the assistant can send a person to: the end of the `pages.*` title key and the address. */
 export const PAGES = {
   datasetNew: '/datasets/new',
@@ -12,14 +14,31 @@ export const PAGES = {
   billing: '/billing',
   support: '/support',
   profile: '/profile',
+  mode: '/settings/mode',
   login: '/login',
   register: '/register',
 } as const;
 
 export type PageId = keyof typeof PAGES;
 
-/** These pages are for those who have not signed in; all the others are for those who have. */
-export const GUEST_PAGES: readonly PageId[] = ['login', 'register'];
+/** Who can open each page: a part of the site, everybody who has signed in, or only those who have not. */
+export const PAGE_ACCESS: Record<PageId, Area | 'signedIn' | 'guest'> = {
+  datasetNew: 'datasets',
+  datasets: 'datasets',
+  starter: 'starter',
+  training: 'training',
+  trainingPlace: 'training',
+  models: 'models',
+  settings: 'settings',
+  devices: 'devices',
+  packages: 'packages',
+  billing: 'billing',
+  support: 'support',
+  profile: 'signedIn',
+  mode: 'signedIn',
+  login: 'guest',
+  register: 'guest',
+};
 
 /**
  * The prepared questions by topic, each with the page where the thing is done.
@@ -104,6 +123,9 @@ export const PAGE_QUESTIONS: Record<string, readonly string[]> = {
   profile: ['password', 'deleteAccount', 'photoPrivacy'],
   datasets: ['personalItem', 'dataset', 'starter', 'review'],
   datasetNew: ['personalItem', 'createDataset', 'starter'],
+  items: ['personalItem', 'recognises', 'photoPrivacy'],
+  itemNew: ['personalItem', 'photoPrivacy'],
+  item: ['personalItem', 'photos', 'photoPrivacy'],
   datasetEdit: ['labeling', 'dataset'],
   dataset: ['photos', 'photoPrivacy', 'labeling', 'deleteDataset'],
   starter: ['starter', 'recognises', 'train'],

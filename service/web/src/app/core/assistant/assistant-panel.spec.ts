@@ -1,8 +1,8 @@
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
 import { translocoTesting } from '../../../testing/i18n';
+import { fakeAuth } from '../../../testing/auth';
 import { AuthService } from '../auth/auth.service';
 import { AssistantPanel } from './assistant-panel';
 import { NextStep } from '../next-step/next-step';
@@ -15,7 +15,7 @@ describe('Assistant panel', () => {
       imports: [translocoTesting()],
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { isAuthenticated: signal(true) } },
+        { provide: AuthService, useValue: fakeAuth('user') },
         { provide: NextStep, useValue: next },
       ],
     });

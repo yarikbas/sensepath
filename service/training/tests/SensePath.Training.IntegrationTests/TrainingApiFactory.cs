@@ -90,11 +90,11 @@ public sealed class TrainingApiFactory : WebApplicationFactory<Program>, IAsyncL
         return client;
     }
 
-    /// <summary>A client authenticated as <paramref name="userId"/> (a new user when omitted).</summary>
+    /// <summary>A client authenticated as <paramref name="userId"/> (a new user when omitted), with the roles of the people this service is for unless told otherwise.</summary>
     public HttpClient CreateClientFor(Guid? userId = null, params string[] roles)
     {
         var claims = new List<Claim> { new("sub", (userId ?? Guid.NewGuid()).ToString()), new("name", "Test User") };
-        claims.AddRange(roles.Select(r => new Claim("role", r)));
+        claims.AddRange((roles.Length > 0 ? roles : ["helper"]).Select(r => new Claim("role", r)));
         var token = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
             issuer: "sensepath-identity",
             audience: "sensepath",

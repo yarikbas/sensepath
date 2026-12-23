@@ -112,6 +112,24 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
         factory.Identity.Requests.ShouldNotContain(r => r.Path == "/tickets");
     }
 
+    [Theory]
+    [InlineData("/api/devices/config", "user")]
+    [InlineData("/api/training/jobs", "helper", "admin")]
+    [InlineData("/api/billing/account", "user", "helper", "admin")]
+    [InlineData("/api/catalog/datasets", "user", "helper", "annotator", "admin")]
+    [InlineData("/api/support/roles-check", "user", "helper", "annotator", "support", "admin")]
+    public async Task Each_service_is_open_only_to_the_roles_that_use_it(string path, params string[] allowed)
+    {
+        foreach (var role in new[] { "user", "helper", "annotator", "support", "admin" })
+        {
+            var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.Identity.IssueToken(role));
+
+            // Not every service has a stand-in, so an allowed call may also end in "bad gateway".
+            ((await client.GetAsync(path, Ct)).StatusCode != HttpStatusCode.Forbidden).ShouldBe(allowed.Contains(role), $"{role}: {path}");
+        }
+    }
+
     [Fact]
     public async Task Unknown_routes_return_not_found()
     {

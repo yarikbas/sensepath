@@ -1,5 +1,5 @@
 <p>
-  <a routerLink="/datasets">{{ 'dataset.back' | transloco }}</a>
+  <a routerLink="/datasets">{{ (itemsOnly ? 'items.back' : 'dataset.back') | transloco }}</a>
 </p>
 
 @if (loadError(); as e) {
@@ -27,7 +27,7 @@
     <dd>{{ d.updatedAt | localDate }}</dd>
   </dl>
 
-  @if (!editable()) {
+  @if (!editable() && !personal()) {
     <p class="locked">{{ 'dataset.locked' | transloco }}</p>
   }
 
@@ -287,7 +287,7 @@
 
   <section class="danger">
     <button mat-stroked-button type="button" class="delete" (click)="deleteDataset()">
-      {{ 'dataset.delete' | transloco }}
+      {{ (personal() ? 'items.delete' : 'dataset.delete') | transloco }}
     </button>
   </section>
 }

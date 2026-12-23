@@ -23,7 +23,10 @@
     "supportQueue": "Tickets",
     "admin": "Administration",
     "answersCount": "new answers: {{count}}",
-    "returnedCount": "sent back for changes: {{count}}"
+    "returnedCount": "sent back for changes: {{count}}",
+    "items": "My things",
+    "labeling": "Labeling",
+    "users": "Users"
   },
   "pages": {
     "home": "Home page",
@@ -52,16 +55,25 @@
     "supportQueue": "User tickets",
     "admin": "Administration",
     "adminUsers": "Users and roles",
-    "starter": "Ready-made dataset"
+    "starter": "Ready-made dataset",
+    "items": "My things",
+    "itemNew": "New thing",
+    "itemEdit": "Edit thing",
+    "item": "My thing",
+    "labeling": "Labeling tasks",
+    "mode": "Site mode"
   },
   "home": {
     "title": "Welcome to SensePath",
     "guest": "SensePath helps blind people teach a wearable device to recognise their own things. Log in or sign up to start.",
-    "user": "Welcome, {{name}}! Your datasets, model training and device settings are in the site menu.",
+    "user": "Welcome, {{name}}! Everything you need is in the site menu.",
     "answers": "Support has answered: {{subject}}",
     "returned": "A dataset was sent back for changes: {{name}}",
     "newsTitle": "Waiting for you",
-    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer."
+    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer.",
+    "closed": "This page is in another mode of the site: {{modes}}.",
+    "notYours": "This page is only for people who got the role from an admin.",
+    "changeMode": "Change the site mode"
   },
   "auth": {
     "email": "Email",
@@ -115,9 +127,9 @@
     "done": "The account is deleted. Photos and other data will be gone in a few minutes."
   },
   "roles": {
-    "user": "User",
-    "helper": "Helper (no functions yet)",
-    "annotator": "Annotator (no functions yet)",
+    "user": "Device user",
+    "helper": "Helper",
+    "annotator": "Annotator",
     "admin": "Administrator",
     "support": "Support"
   },
@@ -139,25 +151,32 @@
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: home, profile, datasets, training, models, settings, devices, packages, billing, support, log in, sign up, read page, log out, stop. On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save. To interrupt the reading, press Escape.",
+    "help": "Commands: {{commands}}.",
     "commands": {
       "home": ["home", "go home"],
       "profile": ["profile", "my profile"],
       "login": ["log in", "login"],
       "register": ["sign up", "register"],
       "help": ["help", "commands"],
+      "narrationOn": ["read aloud"],
+      "narrationOff": ["stop reading aloud"],
       "readPage": ["read page", "read"],
       "logout": ["log out", "logout"],
       "stop": ["stop", "voice off"],
-      "datasets": ["datasets", "my datasets"],
+      "datasets": ["datasets", "my datasets", "my things", "personal things"],
       "training": ["training", "train a model"],
       "models": ["models", "my models"],
       "settings": ["settings", "device settings"],
       "devices": ["devices", "my devices", "pair a device"],
       "packages": ["packages", "my packages"],
       "billing": ["subscription", "billing", "payment"],
-      "support": ["support", "contact support", "write to support"]
-    }
+      "support": ["support", "contact support", "write to support"],
+      "mode": ["site mode", "mode", "change mode"]
+    },
+    "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
+    "helpStop": "To interrupt the reading, press Escape.",
+    "itemsCommand": "my things",
+    "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”."
   },
   "common": {
     "networkError": "The service is temporarily unavailable. Please try again later.",
@@ -216,9 +235,6 @@
     "classAdded": "Class “{{name}}” added and selected",
     "required": "Required",
     "tooLong": "At most {{max}} characters",
-    "kind": "What is it?",
-    "kindTraining": "Photos to train a model",
-    "kindPersonal": "My own item (for example, my keys)",
     "kindPersonalHint": "Choose one class, for example \"Keys\", and add at least 3 photos of the item from different sides. The device will say \"my keys\", not just \"keys\".",
     "libraryHint": "Only classes SensePath has ready photos of are here.",
     "libraryLink": "See and take the ready photos"
@@ -649,7 +665,6 @@
     },
     "credits": "Your discount: {{amount}}.",
     "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
-    "payIntro": "The subscription lets you change device settings, train models and build packages. A month costs {{price}}.",
     "months": "How many months",
     "monthsOption": "{{count}} mo.",
     "useCredits": "Use the discount (up to {{amount}})",
@@ -687,7 +702,9 @@
       "cancelled": "The payment was not finished and no money was charged. If you used your discount, it comes back within a day.",
       "processing": "Stripe is still processing the payment. Reload the page in a minute."
     },
-    "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card."
+    "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card.",
+    "payIntroDevice": "The subscription lets you change device settings and build packages. A month costs {{price}}.",
+    "payIntroTraining": "The subscription lets you train models. A month costs {{price}}."
   },
   "testPayment": {
     "title": "Test payment",
@@ -847,5 +864,37 @@
     "creditsIntro": "The photos come from the open collection Open Images. The authors allow using them as long as they are named.",
     "showCredits": "Show all photos and authors",
     "authorOnPage": "The author is named on the photo page"
+  },
+  "items": {
+    "title": "My things",
+    "create": "Add a thing",
+    "found": "Things found: {{count}}",
+    "empty": "No things yet. Add your keys, for example: the device will say \"my keys\", not just \"keys\".",
+    "titleNew": "New thing",
+    "titleEdit": "Edit thing",
+    "back": "To the list of things",
+    "delete": "Delete the thing"
+  },
+  "labelingTasks": {
+    "intro": "Draw a box around every object on every photo. When everything is labelled, send the task for review.",
+    "since": "Waiting since {{date}}",
+    "sent": "“{{name}}” was sent for review.",
+    "submitNamed": "Send “{{name}}” for review",
+    "empty": "Nothing to label now. New tasks will appear here.",
+    "noProgress": "Label Studio does not answer, so there is no link or progress. Reload the page in a few minutes."
+  },
+  "mode": {
+    "intro": "The site shows only what the current mode needs. You can switch at any time: the data of the other modes stays.",
+    "user": "My things, device settings, packages for it, subscription.",
+    "helper": "Datasets with photos, labeling objects and training models. Needs sight.",
+    "annotator": "Labeling tasks for other people's datasets.",
+    "support": "Tickets and the list of users.",
+    "admin": "Users, label review, training, models, tickets and statistics.",
+    "current": "On now",
+    "switch": "Switch",
+    "switchNamed": "Switch to the mode “{{mode}}”",
+    "switched": "The mode is now “{{mode}}”. The site menu has changed.",
+    "failed": "Could not change the mode. Try again.",
+    "now": "Mode: {{mode}}"
   }
 }

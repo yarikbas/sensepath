@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SensePath.Catalog.Application;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
@@ -17,7 +18,7 @@ internal static class StarterEndpoints
 {
     public static void MapStarterEndpoints(this IEndpointRouteBuilder app)
     {
-        var starter = app.MapGroup("/starter").RequireAuthorization().WithTags("Starter");
+        var starter = app.MapGroup("/starter").RequireAnyRole(SiteRoles.Helper).WithTags("Starter");
 
         starter.MapGet("/", async (StarterService service, CancellationToken ct) =>
         {

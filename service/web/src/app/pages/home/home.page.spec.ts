@@ -1,10 +1,12 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { HomePage } from './home.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
+import { fakeAuth } from '../../../testing/auth';
 import { SUMMARY } from '../../../testing/support';
 import uk from '../../../../public/i18n/uk.json';
 import { translocoTesting } from '../../../testing/i18n';
@@ -13,13 +15,21 @@ describe('HomePage', () => {
   const DONE: Advice = { step: 'done', page: 'settings', path: '/settings' };
   const nextStep = { find: vi.fn() };
 
-  async function setup(answers: unknown[], returned: unknown[], step: Advice = DONE) {
+  async function setup(
+    answers: unknown[],
+    returned: unknown[],
+    { query = {}, step = DONE }: { query?: Record<string, string>; step?: Advice } = {},
+  ) {
     nextStep.find.mockReset().mockResolvedValue(step);
     await TestBed.configureTestingModule({
       imports: [HomePage, translocoTesting()],
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { user: signal({ displayName: 'Олена' }) } },
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: of(convertToParamMap(query)) },
+        },
+        { provide: AuthService, useValue: fakeAuth('user') },
         { provide: NextStep, useValue: nextStep },
         { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
       ],
@@ -41,15 +51,37 @@ describe('HomePage', () => {
     const el = await setup([], []);
     expect(el.textContent).toContain('Вітаємо, Олена');
     expect(el.querySelector('.news')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('names the mode in which the page that did not open works', async () => {
+    const el = await setup([], [], { query: { closed: 'training' } });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('в іншому режимі');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Помічник');
+    expect(el.querySelector('a.mode')?.getAttribute('href')).toBe('/settings/mode');
+  });
+
+  it('does not promise a mode the person cannot switch to', async () => {
+    const el = await setup([], [], { query: { closed: 'review' } });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('адміністратор дав');
+  });
+
+  it('says which mode is on and where to change it', async () => {
+    const el = await setup([], [], { query: { closed: 'nonsense' } });
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.textContent).toContain('Режим: Користувач пристрою');
+    expect(el.querySelector('a.mode')).not.toBeNull();
   });
 
   it('names the next step with one link', async () => {
     const el = await setup([], [], {
-      step: 'photos',
-      name: 'Мої ключі',
-      count: 2,
-      page: 'dataset',
-      path: '/datasets/d1',
+      step: {
+        step: 'photos',
+        name: 'Мої ключі',
+        count: 2,
+        page: 'dataset',
+        path: '/datasets/d1',
+      },
     });
     const link = el.querySelector('.next-step a')!;
     expect(link.textContent?.trim()).toBe('Додати фото до «Мої ключі», ще щонайменше: 2');

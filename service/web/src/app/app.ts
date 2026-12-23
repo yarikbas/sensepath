@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  computed,
   effect,
   inject,
   viewChild,
@@ -14,10 +15,28 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Assistant } from './core/assistant/assistant';
+import { Area, canOpen, keepsOnlyItems } from './core/auth/access';
 import { AuthService } from './core/auth/auth.service';
 import { Narrator } from './core/narrator/narrator';
 import { News } from './core/news/news.service';
 import { VoiceControlService } from './core/voice/voice-control.service';
+
+/** In this order; everybody sees only the parts their roles open. */
+const MENU: readonly { area: Area; path: string; label: string }[] = [
+  { area: 'datasets', path: '/datasets', label: 'nav.datasets' },
+  { area: 'labeling', path: '/labeling', label: 'nav.labeling' },
+  { area: 'review', path: '/review', label: 'nav.review' },
+  { area: 'training', path: '/training', label: 'nav.training' },
+  { area: 'models', path: '/models', label: 'nav.models' },
+  { area: 'settings', path: '/settings', label: 'nav.settings' },
+  { area: 'devices', path: '/devices', label: 'nav.devices' },
+  { area: 'packages', path: '/packages', label: 'nav.packages' },
+  { area: 'billing', path: '/billing', label: 'nav.billing' },
+  { area: 'support', path: '/support', label: 'nav.support' },
+  { area: 'supportQueue', path: '/support-queue', label: 'nav.supportQueue' },
+  { area: 'users', path: '/admin/users', label: 'nav.users' },
+  { area: 'admin', path: '/admin', label: 'nav.admin' },
+];
 
 @Component({
   selector: 'app-root',
@@ -56,6 +75,25 @@ export class App {
       read: ElementRef,
     },
   );
+
+  protected readonly menu = computed(() =>
+    MENU.filter((item) => canOpen(this.auth, item.area)).map((item) =>
+      item.area === 'datasets' && keepsOnlyItems(this.auth)
+        ? { ...item, label: 'nav.items' }
+        : item,
+    ),
+  );
+
+  /** What waits for the person in this part of the site. */
+  protected waiting(area: Area): { key: string; count: number } | null {
+    const waiting =
+      area === 'datasets'
+        ? { key: 'nav.returnedCount', count: this.news.returned().length }
+        : area === 'support'
+          ? { key: 'nav.answersCount', count: this.news.answers().length }
+          : null;
+    return waiting?.count ? waiting : null;
+  }
 
   constructor() {
     // Loaded only for those who need it; from then on it follows the narrator and the page itself.

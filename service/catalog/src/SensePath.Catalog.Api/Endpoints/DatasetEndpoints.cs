@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
@@ -39,9 +40,9 @@ internal static class DatasetEndpoints
 
     public static void MapDatasetEndpoints(this IEndpointRouteBuilder app)
     {
-        var datasets = app.MapGroup("/datasets").RequireAuthorization().WithTags("Datasets");
+        var datasets = app.MapGroup("/datasets").RequireAnyRole(SiteRoles.User, SiteRoles.Helper, SiteRoles.Admin).WithTags("Datasets");
 
-        datasets.MapGet("/", async (string? search, string? status, string? sort, int? page, int? pageSize, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
+        datasets.MapGet("/", async (string? search, string? status, string? kind, string? sort, int? page, int? pageSize, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
         {
             var errors = new Dictionary<string, string[]>();
             DatasetStatus? statusFilter = null;
@@ -79,7 +80,7 @@ internal static class DatasetEndpoints
                 return Results.ValidationProblem(errors);
             }
 
-            var result = await catalog.ListDatasetsAsync(user.ToCaller(), new DatasetQuery(search, statusFilter, order, pageNumber, size), ct);
+            var result = await catalog.ListDatasetsAsync(user.ToCaller(), new DatasetQuery(search, statusFilter, order, pageNumber, size, string.IsNullOrWhiteSpace(kind) ? null : ParseKind(kind)), ct);
             var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, KindName(d.Kind), d.IsReturned)).ToList();
             return Results.Ok(new DatasetPage(items, result.Total, pageNumber, size));
         });

@@ -1,9 +1,10 @@
 import { Injectable, Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
+import { canOpen, keepsOnlyItems } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { NextStep } from '../next-step/next-step';
-import { GUEST_PAGES, PAGES, PAGE_QUESTIONS, PageId, QUESTION_PAGES } from './questions';
+import { PAGES, PAGE_ACCESS, PAGE_QUESTIONS, PageId, QUESTION_PAGES } from './questions';
 import { Match, PreparedQuestion, QuestionMatcher } from './question-matcher';
 
 export interface PageLink {
@@ -119,11 +120,17 @@ export class Assistant {
   }
 
   private canOpen(page: PageId): boolean {
-    return GUEST_PAGES.includes(page) !== this.auth.isAuthenticated();
+    const access = PAGE_ACCESS[page];
+    if (access === 'guest' || access === 'signedIn') {
+      return this.auth.isAuthenticated() === (access === 'signedIn');
+    }
+    return this.auth.isAuthenticated() && canOpen(this.auth, access);
   }
 
   private link(page: PageId): PageLink {
-    return { title: this.i18n.translate(`pages.${page}`), path: PAGES[page] };
+    const itemPages: Partial<Record<PageId, string>> = { datasets: 'items', datasetNew: 'itemNew' };
+    const title = (keepsOnlyItems(this.auth) && itemPages[page]) || page;
+    return { title: this.i18n.translate(`pages.${title}`), path: PAGES[page] };
   }
 
   /** Every route has its title key, e.g. `pages.devices`. */

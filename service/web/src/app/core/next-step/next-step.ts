@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { Role } from '../auth/auth.models';
 import { AuthService } from '../auth/auth.service';
 import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
@@ -17,6 +18,10 @@ export type Step =
   | 'photos'
   | 'finish'
   | 'item'
+  | 'data'
+  | 'continue'
+  | 'train'
+  | 'queue'
   | 'done'
   | 'unknown';
 
@@ -38,9 +43,16 @@ const UNKNOWN: Advice = { step: 'unknown', page: null, path: null };
 
 const MOST_DATASETS = 100;
 
+/** Staff have no own steps, only work that waits. */
+const QUEUES: Partial<Record<Role, Advice>> = {
+  annotator: advice('queue', 'labeling', '/labeling'),
+  support: advice('queue', 'supportQueue', '/support-queue'),
+  admin: advice('queue', 'reviewQueue', '/review'),
+};
+
 /**
- * Looks at what the person has already done and names the one next step on the way to a device
- * that knows their things: package, device, own items.
+ * Looks at what the person has already done and names the one next step in the current mode. For
+ * the owner of a device: package, device, own items; for a helper: photos, then training.
  */
 @Injectable({ providedIn: 'root' })
 export class NextStep {
@@ -53,22 +65,43 @@ export class NextStep {
     if (!this.auth.isAuthenticated()) {
       return advice('guest', 'register', '/register');
     }
-    const [account, packages, models, devices, datasets] = await Promise.all([
-      orNull(this.billing.account()),
+    const mode = this.auth.mode();
+    const queue = mode && QUEUES[mode];
+    if (queue) {
+      return queue;
+    }
+    const account = await orNull(this.billing.account());
+    if (account?.status === 'expired') {
+      return advice('expired', 'billing', '/billing');
+    }
+    return mode === 'helper' ? this.forHelper() : this.forDevice();
+  }
+
+  private async forHelper(): Promise<Advice> {
+    const datasets = await orNull(this.catalog.listDatasets({ pageSize: MOST_DATASETS }));
+    if (!datasets) {
+      return UNKNOWN;
+    }
+    const returned = datasets.items.find((d) => d.returned);
+    if (returned) {
+      return aboutDataset('returned', returned);
+    }
+    const own = datasets.items.filter((d) => d.kind !== 'personal');
+    if (own.length === 0) {
+      return advice('data', 'starter', '/datasets/starter');
+    }
+    return own.some((d) => d.status === 'Ready')
+      ? advice('train', 'training', '/training')
+      : advice('continue', 'datasets', '/datasets');
+  }
+
+  private async forDevice(): Promise<Advice> {
+    const [packages, models, devices, datasets] = await Promise.all([
       orNull(this.devices.packages()),
       orNull(this.devices.models()),
       orNull(this.devices.devices()),
       orNull(this.catalog.listDatasets({ pageSize: MOST_DATASETS })),
     ]);
-
-    if (account?.status === 'expired') {
-      return advice('expired', 'billing', '/billing');
-    }
-    const returned = datasets?.items.find((d) => d.returned);
-    if (returned) {
-      return aboutDataset('returned', returned);
-    }
-
     if (!packages) {
       return UNKNOWN;
     }
@@ -77,7 +110,7 @@ export class NextStep {
         return advice('building', 'packages', '/packages');
       }
       return models?.length === 0
-        ? advice('model', 'starter', '/datasets/starter')
+        ? advice('model', 'mode', '/settings/mode')
         : advice('package', 'packages', '/packages');
     }
 

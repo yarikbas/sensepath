@@ -1,9 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ResolveFn, Route, Router, provideRouter } from '@angular/router';
 import uk from '../../../../public/i18n/uk.json';
 import { routes } from '../../app.routes';
 import { translocoTesting } from '../../../testing/i18n';
+import { fakeAuth } from '../../../testing/auth';
+import { Role } from '../auth/auth.models';
 import { AuthService } from '../auth/auth.service';
 import { Assistant } from './assistant';
 import { NextStep } from '../next-step/next-step';
@@ -14,6 +16,25 @@ class Blank {}
 
 const texts = uk.assistant;
 
+/** Some pages are called differently in different modes. */
+function titlesOf(route: Route): string[] {
+  const { title } = route;
+  if (typeof title !== 'function') {
+    return [String(title)];
+  }
+  return (['user', 'helper'] satisfies Role[]).map((mode) => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: AuthService, useValue: fakeAuth(mode) }],
+    });
+    return String(
+      TestBed.runInInjectionContext(() =>
+        (title as ResolveFn<string>)(undefined as never, undefined as never),
+      ),
+    );
+  });
+}
+
 describe('texts of the assistant', () => {
   it('has a text for every question and a place for every text', () => {
     expect(Object.keys(QUESTION_PAGES).sort()).toEqual(Object.keys(texts.questions).sort());
@@ -21,7 +42,7 @@ describe('texts of the assistant', () => {
   });
 
   it('has a hint for every page of the site', () => {
-    const titles = routes.map((r) => String(r.title).replace('pages.', ''));
+    const titles = routes.flatMap(titlesOf).map((t) => t.replace('pages.', ''));
     expect(titles.filter((t) => !(t in texts.hints))).toEqual([]);
     expect(Object.keys(PAGE_QUESTIONS).filter((t) => !titles.includes(t))).toEqual([]);
     const listed = Object.values(PAGE_QUESTIONS).flat();
@@ -30,18 +51,20 @@ describe('texts of the assistant', () => {
 
   it('sends people only to pages that exist, by their right names', () => {
     for (const [title, path] of Object.entries(PAGES)) {
-      expect(routes.find((r) => `/${r.path}` === path)?.title).toBe(`pages.${title}`);
+      const route = routes.find((r) => `/${r.path}` === path);
+      expect(route && titlesOf(route)).toContain(`pages.${title}`);
     }
   });
 });
 
 describe('Assistant', () => {
-  const signedIn = signal(true);
+  const auth = fakeAuth('user', 'helper');
   const next = { find: vi.fn() };
   let assistant: Assistant;
 
   beforeEach(async () => {
-    signedIn.set(true);
+    auth.isAuthenticated.set(true);
+    auth.mode.set('user');
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
       providers: [
@@ -49,7 +72,7 @@ describe('Assistant', () => {
           { path: 'devices', title: 'pages.devices', component: Blank },
           { path: 'review', title: 'pages.review', component: Blank },
         ]),
-        { provide: AuthService, useValue: { isAuthenticated: signedIn } },
+        { provide: AuthService, useValue: auth },
         { provide: NextStep, useValue: next },
       ],
     });
@@ -96,8 +119,18 @@ describe('Assistant', () => {
   it('does not offer pages the person cannot open now', () => {
     expect(assistant.question('password').page).toBeNull();
     expect(assistant.question('pairDevice').page?.path).toBe('/devices');
-    signedIn.set(false);
+    auth.isAuthenticated.set(false);
+    auth.mode.set(null);
     expect(assistant.question('password').page?.path).toBe('/login');
+    expect(assistant.question('pairDevice').page).toBeNull();
+  });
+
+  it('offers only the pages of the current mode and calls them as the mode does', () => {
+    expect(assistant.question('train').page).toBeNull();
+    expect(assistant.question('personalItem').page?.title).toBe('Нова річ');
+    auth.mode.set('helper');
+    expect(assistant.question('train').page?.path).toBe('/training');
+    expect(assistant.question('personalItem').page?.title).toBe('Новий датасет');
     expect(assistant.question('pairDevice').page).toBeNull();
   });
 

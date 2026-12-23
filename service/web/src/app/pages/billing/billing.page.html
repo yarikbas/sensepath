@@ -15,10 +15,14 @@
     <p class="status">
       {{ 'billing.status.' + a.status | transloco: { date: (a.activeUntil | localDate) } }}
     </p>
-    <p class="credits">
-      {{ 'billing.credits' | transloco: { amount: money(a.creditCents) } }}
-      {{ 'billing.creditsHow' | transloco }}
-    </p>
+    @if (earns || a.creditCents > 0) {
+      <p class="credits">
+        {{ 'billing.credits' | transloco: { amount: money(a.creditCents) } }}
+        @if (earns) {
+          {{ 'billing.creditsHow' | transloco }}
+        }
+      </p>
+    }
   </section>
 
   @if (a.prices.provider === 'Stripe') {
@@ -27,7 +31,7 @@
 
   <section aria-labelledby="pay-heading">
     <h2 id="pay-heading">{{ 'billing.payTitle' | transloco }}</h2>
-    <p>{{ 'billing.payIntro' | transloco: { price: money(a.prices.monthlyCents) } }}</p>
+    <p>{{ intro | transloco: { price: money(a.prices.monthlyCents) } }}</p>
     <div class="field">
       <label for="months">{{ 'billing.months' | transloco }}</label>
       <select id="months" [value]="months()" (change)="setMonths($event)">
@@ -67,23 +71,25 @@
     }
   </section>
 
-  <section aria-labelledby="device-heading">
-    <h2 id="device-heading">{{ 'billing.deviceTitle' | transloco }}</h2>
-    @if (a.ownsDevice) {
-      <p>{{ 'billing.deviceOwned' | transloco }}</p>
-    } @else {
-      <p>{{ 'billing.deviceIntro' | transloco: { price: money(a.prices.deviceCents) } }}</p>
-      <button
-        mat-stroked-button
-        type="button"
-        class="buy-device"
-        [disabled]="busy()"
-        (click)="buyDevice()"
-      >
-        {{ 'billing.buyDevice' | transloco }}
-      </button>
-    }
-  </section>
+  @if (usesDevice) {
+    <section aria-labelledby="device-heading">
+      <h2 id="device-heading">{{ 'billing.deviceTitle' | transloco }}</h2>
+      @if (a.ownsDevice) {
+        <p>{{ 'billing.deviceOwned' | transloco }}</p>
+      } @else {
+        <p>{{ 'billing.deviceIntro' | transloco: { price: money(a.prices.deviceCents) } }}</p>
+        <button
+          mat-stroked-button
+          type="button"
+          class="buy-device"
+          [disabled]="busy()"
+          (click)="buyDevice()"
+        >
+          {{ 'billing.buyDevice' | transloco }}
+        </button>
+      }
+    </section>
+  }
 } @else if (!error()) {
   <p>{{ 'common.loading' | transloco }}</p>
 }
@@ -134,18 +140,20 @@
   }
 </section>
 
-<section aria-labelledby="contributions-heading">
-  <h2 id="contributions-heading">{{ 'billing.contributionsTitle' | transloco }}</h2>
-  @if (contributions().length > 0) {
-    <ul class="contributions">
-      @for (c of contributions(); track c.datasetId + c.kind) {
-        <li>
-          {{ 'billing.contribution.' + c.kind | transloco: { count: c.count } }}:
-          {{ money(c.creditCents) }} · {{ c.earnedAt | localDate }}
-        </li>
-      }
-    </ul>
-  } @else {
-    <p>{{ 'billing.noContributions' | transloco }}</p>
-  }
-</section>
+@if (earns) {
+  <section aria-labelledby="contributions-heading">
+    <h2 id="contributions-heading">{{ 'billing.contributionsTitle' | transloco }}</h2>
+    @if (contributions().length > 0) {
+      <ul class="contributions">
+        @for (c of contributions(); track c.datasetId + c.kind) {
+          <li>
+            {{ 'billing.contribution.' + c.kind | transloco: { count: c.count } }}:
+            {{ money(c.creditCents) }} · {{ c.earnedAt | localDate }}
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ 'billing.noContributions' | transloco }}</p>
+    }
+  </section>
+}

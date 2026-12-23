@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { fakeAuth } from '../../../testing/auth';
 import { AuthService } from '../auth/auth.service';
 import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
@@ -8,7 +8,7 @@ import { DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { NextStep } from './next-step';
 
 describe('NextStep', () => {
-  const signedIn = signal(true);
+  const auth = fakeAuth('user', 'helper', 'annotator', 'support', 'admin');
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
   const devices = { packages: vi.fn(), models: vi.fn(), devices: vi.fn() };
@@ -16,7 +16,8 @@ describe('NextStep', () => {
 
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
-    signedIn.set(true);
+    auth.isAuthenticated.set(true);
+    auth.mode.set('user');
     billing.account.mockResolvedValue({ status: 'trial' });
     devices.packages.mockResolvedValue([PACKAGE]);
     devices.models.mockResolvedValue([PUBLISHED]);
@@ -24,7 +25,7 @@ describe('NextStep', () => {
     catalog.listDatasets.mockResolvedValue({ items: [item] });
     TestBed.configureTestingModule({
       providers: [
-        { provide: AuthService, useValue: { isAuthenticated: signedIn } },
+        { provide: AuthService, useValue: auth },
         { provide: BillingApi, useValue: billing },
         { provide: DevicesApi, useValue: devices },
         { provide: CatalogApi, useValue: catalog },
@@ -35,7 +36,7 @@ describe('NextStep', () => {
   const find = () => TestBed.inject(NextStep).find();
 
   it('sends a guest to registration without asking the services', async () => {
-    signedIn.set(false);
+    auth.isAuthenticated.set(false);
     billing.account.mockClear();
     expect(await find()).toEqual({ step: 'guest', page: 'register', path: '/register' });
     expect(billing.account).not.toHaveBeenCalled();
@@ -52,6 +53,7 @@ describe('NextStep', () => {
   });
 
   it('names the dataset that was sent back', async () => {
+    auth.mode.set('helper');
     const back = { id: 'd1', name: 'Кухня', status: 'Labeling', returned: true };
     catalog.listDatasets.mockResolvedValue({ items: [item, back] });
     expect(await find()).toEqual({
@@ -69,7 +71,7 @@ describe('NextStep', () => {
     expect((await find()).step).toBe('building');
     devices.packages.mockResolvedValue([]);
     devices.models.mockResolvedValue([]);
-    expect(await find()).toMatchObject({ step: 'model', path: '/datasets/starter' });
+    expect(await find()).toMatchObject({ step: 'model', path: '/settings/mode' });
   });
 
   it('then to a device that has it', async () => {
@@ -105,5 +107,23 @@ describe('NextStep', () => {
     expect((await find()).step).toBe('unknown');
     billing.account.mockResolvedValue({ status: 'expired' });
     expect((await find()).step).toBe('expired');
+  });
+
+  it('leads a helper from photos to training', async () => {
+    auth.mode.set('helper');
+    expect(await find()).toMatchObject({ step: 'data', path: '/datasets/starter' });
+    catalog.listDatasets.mockResolvedValue({ items: [{ kind: 'training', status: 'Labeling' }] });
+    expect(await find()).toMatchObject({ step: 'continue', path: '/datasets' });
+    catalog.listDatasets.mockResolvedValue({ items: [{ kind: 'training', status: 'Ready' }] });
+    expect(await find()).toMatchObject({ step: 'train', path: '/training' });
+  });
+
+  it.each([
+    ['annotator', 'labeling', '/labeling'],
+    ['support', 'supportQueue', '/support-queue'],
+    ['admin', 'reviewQueue', '/review'],
+  ] as const)('sends a person in the mode %s to their queue', async (mode, page, path) => {
+    auth.mode.set(mode);
+    expect(await find()).toEqual({ step: 'queue', page, path });
   });
 });
