@@ -14,6 +14,36 @@ public sealed record ReviewedImage(DatasetImage Image, Uri? DownloadUrl, IReadOn
 /// </summary>
 public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBlobStorage blobs, ReadyDatasets ready, CatalogService catalog, TimeProvider clock)
 {
+    public const int MaxBoxesPerPhoto = 500;
+
+    /// <summary>
+    /// Boxes and credit of a photo that was labelled elsewhere, instead of those it had. They wait in the draft and
+    /// go to the labeling tool with the photo; an admin reviews them like any others.
+    /// </summary>
+    public async Task SaveLabelsAsync(Caller caller, Guid datasetId, Guid imageId, IReadOnlyList<(Guid ClassId, double X, double Y, double Width, double Height)> boxes, PhotoCredit? credit, CancellationToken ct)
+    {
+        var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
+        dataset.AcceptLabels(clock.GetUtcNow());
+        var image = await store.FindImageAsync(datasetId, imageId, ct) ?? throw new NotFoundException("Photo not found.");
+        if (boxes.Count > MaxBoxesPerPhoto)
+        {
+            throw new DomainException("TooManyBoxes", $"A photo can have at most {MaxBoxesPerPhoto} boxes.");
+        }
+
+        if (boxes.Any(b => !dataset.ClassIds.Contains(b.ClassId)))
+        {
+            throw new DomainException("UnknownLabel", "A box has a class that is not in this dataset.");
+        }
+
+        if (credit is not null)
+        {
+            image.AddCredit(credit);
+        }
+
+        await store.ReplaceAnnotationsOfAsync(image, [.. boxes.Select(b => Annotation.Create(datasetId, imageId, b.ClassId, b.X, b.Y, b.Width, b.Height))], ct);
+        await store.SaveChangesAsync(ct);
+    }
+
     public async Task<LabelingProgress> StartAsync(Caller caller, Guid datasetId, CancellationToken ct)
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
@@ -22,10 +52,11 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         dataset.EnsureCanStartLabeling(usable.Count, images.Count(i => i.Status == ImageStatus.Uploaded));
 
         var classes = await catalog.ClassesOfAsync(dataset, ct);
+        var photos = await ToLabelAsync(dataset, usable, ct);
         var projectId = await tool.CreateProjectAsync(dataset.Name, [.. classes.Select(c => new LabelClass(c.Key, c.Name))], ct);
         try
         {
-            await tool.AddImagesAsync(projectId, ToLabel(usable), ct);
+            await tool.AddImagesAsync(projectId, photos, ct);
             dataset.StartLabeling(projectId, clock.GetUtcNow());
             await store.SaveChangesAsync(ct);
         }
@@ -36,7 +67,7 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
             throw;
         }
 
-        return new LabelingProgress(tool.ProjectUrl(projectId), 0, usable.Count);
+        return new LabelingProgress(tool.ProjectUrl(projectId), photos.Count(p => p.Boxes.Count > 0), usable.Count);
     }
 
     /// <summary>Owner, annotator or admin: where to label and how far it has got.</summary>
@@ -65,7 +96,7 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         if (labels.Count == 0)
         {
             // Somebody deleted every task in the tool: send the photos again rather than call it finished.
-            await tool.AddImagesAsync(dataset.LabelingProjectId!, ToLabel(photos), ct);
+            await tool.AddImagesAsync(dataset.LabelingProjectId!, await ToLabelAsync(dataset, photos, ct), ct);
             throw new LabelingIncompleteException(0, photos.Count);
         }
 
@@ -143,7 +174,7 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
         var annotations = await store.AnnotationsOfAsync(datasetId, ct);
         var images = (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Status == ImageStatus.Processed).ToList();
         var labeled = annotations.Select(a => a.ImageId).ToHashSet();
-        var newPhotos = CountNew(images.Where(i => labeled.Contains(i.Id)), await store.ApprovedPhotoHashesAsync(datasetId, ct));
+        var newPhotos = CountNew(images.Where(i => labeled.Contains(i.Id) && i.Credit is null), await store.ApprovedPhotoHashesAsync(datasetId, ct));
         await ready.AnnounceAsync(dataset, images, annotations, newPhotos, caller.UserId, now, ct);
         await store.SaveChangesAsync(ct);
         return dataset;
@@ -184,7 +215,12 @@ public sealed class LabelingService(ICatalogStore store, ILabelingTool tool, IBl
     private static List<DatasetImage> Usable(IEnumerable<DatasetImage> images) =>
         [.. images.Where(i => i.Status == ImageStatus.Processed && i.CleanKey is not null)];
 
-    private static List<LabelingImage> ToLabel(IEnumerable<DatasetImage> photos) => [.. photos.Select(i => new LabelingImage(i.Id, i.CleanKey!))];
+    private async Task<List<LabelingImage>> ToLabelAsync(Dataset dataset, IEnumerable<DatasetImage> photos, CancellationToken ct)
+    {
+        var keys = (await catalog.ClassesOfAsync(dataset, ct)).ToDictionary(c => c.Id, c => c.Key);
+        var boxes = (await store.AnnotationsOfAsync(dataset.Id, ct)).ToLookup(b => b.ImageId, b => new LabelBox(keys[b.ClassId], b.X, b.Y, b.Width, b.Height));
+        return [.. photos.Select(i => new LabelingImage(i.Id, i.CleanKey!, i.Width ?? 0, i.Height ?? 0, [.. boxes[i.Id]]))];
+    }
 
     private static bool LabelsForOthers(Caller caller) => caller.IsAnnotator || caller.IsAdmin;
 

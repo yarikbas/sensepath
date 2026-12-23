@@ -22,6 +22,7 @@ import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { ObjectClass } from '../../core/catalog/catalog.models';
 import { DeviceModel } from '../../core/devices/device-model';
 import { focusFirstInvalid } from '../form-utils';
+import { DatasetImportPanel } from './dataset-import-panel';
 import { Dictate } from '../../core/dictation/dictate';
 
 export const MAX_NAME = 100;
@@ -38,6 +39,7 @@ interface ClassGroup {
   selector: 'app-dataset-form-page',
   imports: [
     Dictate,
+    DatasetImportPanel,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,

@@ -11,6 +11,8 @@ export interface DatasetPassport {
   name: string;
   description: string | null;
   classes: { key: string; name: string }[];
+  /** Whom to name for a photo, by its file name; people read the same in `CREDITS.txt`. */
+  credits: Record<string, PhotoCredit>;
 }
 
 type Photo = Pick<AnnotatedImage, 'id' | 'downloadUrl' | 'width' | 'height' | 'boxes' | 'credit'>;
@@ -70,7 +72,7 @@ export class DatasetExport {
       'annotations/instances_default.json',
       JSON.stringify(coco(dataset, photos, names)),
     );
-    addText(zip, 'sensepath.json', JSON.stringify(passport(dataset), null, 2));
+    addText(zip, 'sensepath.json', JSON.stringify(passport(dataset, photos, names), null, 2));
     const credits = photos.flatMap((p, i) => (p.credit ? [creditLine(names[i], p.credit)] : []));
     if (credits.length > 0) {
       addText(
@@ -110,7 +112,7 @@ function addText(zip: Zip, name: string, text: string): void {
   entry.push(strToU8(text), true);
 }
 
-function passport(dataset: Dataset): DatasetPassport {
+function passport(dataset: Dataset, photos: Photo[], names: string[]): DatasetPassport {
   return {
     format: 'sensepath-dataset',
     version: 1,
@@ -118,6 +120,9 @@ function passport(dataset: Dataset): DatasetPassport {
     name: dataset.name,
     description: dataset.description,
     classes: dataset.classes.map(({ key, name }) => ({ key, name })),
+    credits: Object.fromEntries(
+      photos.flatMap(({ credit }, i) => (credit ? [[names[i], credit]] : [])),
+    ),
   };
 }
 

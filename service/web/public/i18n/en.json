@@ -6,10 +6,29 @@
     "logout": "Log out of the account",
     "loggedOut": "You have logged out"
   },
+  "language": {
+    "other": "Українська",
+    "switch": "Українська: читати сайт українською"
+  },
+  "library": {
+    "keys": "Keys",
+    "wallet": "Wallet",
+    "phone": "Phone",
+    "glasses": "Glasses",
+    "cup": "Cup",
+    "plate": "Plate",
+    "bottle": "Bottle",
+    "remote-control": "Remote control",
+    "headphones": "Headphones",
+    "bag": "Bag",
+    "door": "Door",
+    "chair": "Chair",
+    "table": "Table"
+  },
   "nav": {
-    "home": "{{name}}, home page",
     "answersCount": "new answers: {{count}}",
     "returnedCount": "sent back for changes: {{count}}",
+    "home": "{{name}}, home page",
     "up": "Back: {{page}}"
   },
   "pages": {
@@ -128,6 +147,225 @@
     "text": "This page does not exist.",
     "back": "Go home"
   },
+  "narrator": {
+    "turnedOn": "Reading aloud is on. Tab moves through buttons and fields. Alt with the down arrow reads the page on, Alt with the up arrow goes back.",
+    "turnedOff": "Reading aloud is off.",
+    "voiceMissing": "This browser has no English voice, so the site cannot read aloud. Open it in Microsoft Edge.",
+    "voiceMissingEnglish": "This browser has no English voice. Please open the site in Microsoft Edge.",
+    "role": {
+      "button": "button",
+      "link": "link",
+      "checkbox": "checkbox",
+      "radio": "radio button",
+      "combobox": "list",
+      "listbox": "list",
+      "slider": "slider",
+      "spinbutton": "number field",
+      "textbox": "field",
+      "searchbox": "search field",
+      "password": "password field",
+      "progressbar": "progress",
+      "heading": "heading",
+      "img": "picture"
+    },
+    "checked": "checked",
+    "unchecked": "not checked",
+    "chosen": "chosen",
+    "notChosen": "not chosen",
+    "pressed": "on",
+    "currentPage": "current page",
+    "required": "required",
+    "invalid": "has an error",
+    "disabled": "not available now",
+    "empty": "empty",
+    "hiddenValue": "characters typed: {{count}}",
+    "hiddenCharacter": "character",
+    "deleted": "deleted",
+    "end": "End of the page.",
+    "start": "Start of the page.",
+    "characters": {
+      "space": " ",
+      "at": "@",
+      "dot": ".",
+      "comma": ",",
+      "dash": "-",
+      "underscore": "_",
+      "plus": "+",
+      "slash": "/",
+      "colon": ":",
+      "exclamation mark": "!",
+      "question mark": "?"
+    }
+  },
+  "dictation": {
+    "button": "Dictate: {{name}}",
+    "text": "{{name}}. Dictate.",
+    "textFilled": "{{name}}. Now it holds: {{value}}. Dictate on or say “clear”.",
+    "number": "{{name}}: {{value}}. Say a number.",
+    "numberNamed": "{{name}}. Say a number.",
+    "password": "{{name}}. A password is never entered by voice, because somebody may hear it. Type it on the keyboard, then say “next”.",
+    "list": "{{name}}. Chosen: {{value}}. You can choose: {{options}}.",
+    "check": "{{name}}: {{value}}. Say “yes” or “no”.",
+    "hint": "To go to the next field, say “next”; to finish, say “done”.",
+    "written": "Written: {{value}}.",
+    "tooLong": "Only a part is written, because the field takes at most {{max}} characters: {{value}}.",
+    "chosen": "Chosen: {{value}}.",
+    "unchosen": "Cleared: {{value}}.",
+    "nothing": "nothing",
+    "empty": "empty",
+    "yes": "yes",
+    "no": "no",
+    "erased": "The field is empty. Dictate.",
+    "done": "Done.",
+    "last": "That was the last field.",
+    "lastButton": "That was the last field. Next is the button “{{button}}”: say “press {{button}}” or press Enter.",
+    "noAddress": "I did not catch the address. Say it in parts, for example “olena at gmail dot com”, or type it.",
+    "noNumber": "I did not catch a number.",
+    "noOption": "There is no option “{{said}}”. You can choose: {{options}}.",
+    "noOptions": "There is nothing to tick on this page.",
+    "noAnswer": "Say “yes” or “no”.",
+    "noFields": "There are no fields on this page.",
+    "noField": "There is no field “{{said}}”. There are: {{names}}.",
+    "noButton": "There is no button “{{said}}”. Say “what is here” to hear the buttons and fields.",
+    "pressing": "Pressing: {{name}}",
+    "unavailable": "“{{name}}” is not available now.",
+    "keyboardOnly": "The browser lets you choose a file only from the keyboard. Press Enter.",
+    "several": "There are several: {{names}}. Say the number.",
+    "numbered": "{{number}}: {{name}}",
+    "here": "Page: {{page}}.",
+    "fields": "Fields: {{names}}.",
+    "buttons": "Buttons and links: {{names}}.",
+    "help": "To fill in the fields, say “fill in the form”, or “field” and its name. To press a button, say “press” and its name. There are also: tick, untick, what is here, where am I, go back. While you dictate into a field: next, back, clear, delete the last, read, spell, done.",
+    "commands": {
+      "form": ["fill in the form", "fill the form", "fill in the fields"],
+      "field": ["fill in the field", "field", "dictate into", "write in"],
+      "press": ["press the button", "press", "click on", "click", "push"],
+      "choose": ["tick", "check", "choose", "select"],
+      "clear": ["untick", "uncheck", "deselect"],
+      "here": ["what is here", "what's here", "what can i do"],
+      "where": ["where am i"],
+      "back": ["go back", "previous page", "back"]
+    },
+    "inField": {
+      "next": ["next", "next field"],
+      "previous": ["back", "previous", "previous field"],
+      "erase": ["clear", "clear the field"],
+      "undo": ["delete the last", "undo the last"],
+      "read": ["read", "read the field"],
+      "spell": ["spell", "spell it"],
+      "done": ["done", "finish", "stop"],
+      "yes": ["yes", "tick", "turn on"],
+      "no": ["no", "untick", "turn off"]
+    },
+    "numbers": {
+      "zero": 0,
+      "one": 1,
+      "first": 1,
+      "two": 2,
+      "second": 2,
+      "three": 3,
+      "third": 3,
+      "four": 4,
+      "five": 5,
+      "six": 6,
+      "seven": 7,
+      "eight": 8,
+      "nine": 9,
+      "ten": 10,
+      "eleven": 11,
+      "twelve": 12,
+      "fifteen": 15,
+      "twenty": 20,
+      "thirty": 30,
+      "forty": 40,
+      "fifty": 50,
+      "sixty": 60,
+      "seventy": 70,
+      "eighty": 80,
+      "ninety": 90,
+      "hundred": 100
+    },
+    "marks": {
+      "comma": ",",
+      "full stop": ".",
+      "period": ".",
+      "colon": ":",
+      "question mark": "?",
+      "exclamation mark": "!",
+      "new line": "\n"
+    },
+    "email": {
+      "gmail com": "gmail.com",
+      "at": "@",
+      "at sign": "@",
+      "dot": ".",
+      "period": ".",
+      "dash": "-",
+      "hyphen": "-",
+      "minus": "-",
+      "underscore": "_",
+      "plus": "+",
+      "g mail": "gmail",
+      "ukr net": "ukr.net",
+      "hot mail": "hotmail",
+      "i cloud": "icloud"
+    }
+  },
+  "latin": {
+    "а": "a",
+    "б": "b",
+    "в": "v",
+    "г": "h",
+    "ґ": "g",
+    "д": "d",
+    "е": "e",
+    "є": "ie",
+    "ж": "zh",
+    "з": "z",
+    "и": "y",
+    "і": "i",
+    "ї": "i",
+    "й": "i",
+    "к": "k",
+    "л": "l",
+    "м": "m",
+    "н": "n",
+    "о": "o",
+    "п": "p",
+    "р": "r",
+    "с": "s",
+    "т": "t",
+    "у": "u",
+    "ф": "f",
+    "х": "kh",
+    "ц": "ts",
+    "ч": "ch",
+    "ш": "sh",
+    "щ": "shch",
+    "ю": "iu",
+    "я": "ia"
+  },
+  "nextStep": {
+    "title": "Next step",
+    "expired": "Pay for the subscription",
+    "model": "Write to support about a model",
+    "package": "Install a model",
+    "building": "See whether the package is ready",
+    "device": "Pair the device",
+    "install": "Check when the device was online",
+    "photos": "Add photos to “{{name}}”, at least {{count}} more",
+    "finish": "Mark “{{name}}” as ready",
+    "item": "Add your own item",
+    "train": "Train a model",
+    "label": "Finish labeling “{{name}}”",
+    "fill": "Add photos to the dataset “{{name}}”",
+    "dataset": "Take ready-made photos for training"
+  },
+  "unsaved": {
+    "title": "Leave without saving?",
+    "text": "You have changed the settings but not saved them. If you leave, the changes are lost.",
+    "leave": "Leave without saving"
+  },
   "voice": {
     "listening": "Listening",
     "notice": "Your browser recognises speech, not SensePath. Chrome sends the sound from the microphone to Google servers, other browsers may send it to their makers. To turn the microphone on, press Alt+G or the button again.",
@@ -138,6 +376,7 @@
     "failed": "I cannot hear you any more: there is no access to the microphone or to the internet. Check them, then turn the assistant off and on again with Alt+V.",
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
+    "logoutAlone": "To log out, say only “log out”.",
     "opening": "Opening: {{page}}",
     "commands": {
       "home": ["home page", "home", "go home"],
@@ -145,9 +384,9 @@
       "login": ["log in", "login"],
       "register": ["sign up", "register"],
       "help": ["help", "commands"],
+      "readPage": ["read page", "read"],
       "narrationOn": ["read aloud"],
       "narrationOff": ["stop reading aloud"],
-      "readPage": ["read page", "read"],
       "logout": ["log out", "logout", "log out of the account"],
       "stop": ["stop", "quiet", "enough"],
       "datasets": ["datasets", "my datasets"],
@@ -158,7 +397,21 @@
       "packages": ["packages", "my packages"],
       "billing": ["subscription", "billing", "payment"],
       "support": ["support", "contact support", "write to support"],
+      "assistant": ["assistant", "open the assistant"],
+      "hint": [
+        "hint",
+        "give me a hint",
+        "what to do here",
+        "what can i do on this page",
+        "what to do on this page"
+      ],
+      "nextStep": ["what next", "what to do next", "what should i do next", "next step"],
+      "go": ["go there", "go to it", "go"],
       "mode": ["site mode", "mode", "change mode"],
+      "rules": ["repeat the rules", "rules"],
+      "more": ["more about", "tell me more about", "details about"],
+      "overview": ["what is on the screen", "what can i choose"],
+      "assistantOff": ["turn off the assistant", "assistant off"],
       "device": ["device configuration", "configuration", "my device"],
       "community": ["community models", "ready models", "models"],
       "model": ["my model", "own model"],
@@ -166,13 +419,27 @@
       "addItems": ["add items to recognise", "add items", "add an item"],
       "itemNew": ["upload your own item", "upload my own", "own item", "new item"],
       "provided": ["choose from the provided items", "choose from the provided", "provided items"],
-      "more": ["more about", "tell me more about", "details about"],
-      "rules": ["repeat the rules", "rules"],
-      "overview": ["what is on the screen", "what can i choose"],
-      "assistantOff": ["turn off the assistant", "assistant off"]
+      "siteVoice": ["voice of the site", "site voice"],
+      "deleteAccount": ["deleting the account", "delete the account", "delete my account"],
+      "labeling": ["labeling tasks", "labeling"],
+      "supportQueue": ["user tickets", "tickets"],
+      "adminUsers": ["users and roles", "users"],
+      "prices": ["change prices", "prices"],
+      "reviewQueue": ["review queue", "label review"],
+      "admin": ["administration", "statistics"],
+      "language": [
+        "site in ukrainian",
+        "ukrainian language of the site",
+        "site language",
+        "change the site language"
+      ]
     },
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
-    "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”."
+    "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”.",
+    "alreadyHere": "You are already here: {{page}}.",
+    "alreadyIn": "You are already signed in.",
+    "helpMore": "There are also “what next”, “read page” and “assistant” with prepared answers.",
+    "failedField": "There is no access to the microphone or to the internet. Check them and press the dictation button again."
   },
   "common": {
     "networkError": "The service is temporarily unavailable. Please try again later.",
@@ -244,6 +511,9 @@
     "FileTooLarge": "the file is larger than 15 MB",
     "EmptyFile": "empty file",
     "UploadMissing": "the file did not reach the storage",
+    "InvalidCredit": "the author or the license is not given properly",
+    "InvalidBox": "a box goes outside the photo",
+    "TooManyBoxes": "more than 500 boxes on a photo",
     "Unknown": "The action failed. Please try again.",
     "NoClasses": "Choose at least one class first.",
     "NoPhotos": "Add at least one photo first.",
@@ -257,6 +527,24 @@
     "NoBoxes": "The dataset has no boxes. Mark the objects on at least one photo.",
     "StarterNotReady": "The ready-made dataset is still being prepared. Try again in a few minutes."
   },
+  "import": {
+    "title": "Or from an archive",
+    "hint": "A ZIP archive downloaded from this site, or one with boxes in the COCO format from another program. The photos are processed like those added by hand. Photos with boxes count as labelled, and you can still correct them.",
+    "hintPersonal": "A ZIP archive with your own item downloaded from this site.",
+    "choose": "Choose an archive",
+    "reading": "Reading the archive.",
+    "progress": "Adding photos: {{done}} of {{total}}. Keep this page open.",
+    "partial": "Photos added: {{added}}. Not added: {{failed}}.",
+    "open": "Open “{{name}}”",
+    "errors": {
+      "NotArchive": "This is not a ZIP archive, or it is damaged.",
+      "TooLarge": "The archive is too large. The limit is 1 GB.",
+      "NoAnnotations": "The archive has no description of the dataset in the COCO format.",
+      "NoPhotos": "The archive has none of the photos it describes.",
+      "TooMany": "The archive has more than 2000 photos. Split it into several.",
+      "NotItem": "This is not an archive of a personal item."
+    }
+  },
   "export": {
     "title": "A copy on your computer",
     "hint": "A ZIP archive with the processed photos and the boxes in the COCO format, which other labeling and training programs open.",
@@ -268,6 +556,10 @@
     "failed": "The archive could not be made. Check the internet connection and try again."
   },
   "dataset": {
+    "photoHint": {
+      "Dark": "{{name}}: dark. Turn on the light or go to a window and take it again.",
+      "Blurry": "{{name}}: blurry. Wipe the camera and hold the phone still, 30 to 50 centimetres from the item."
+    },
     "edit": "Edit",
     "delete": "Delete dataset",
     "confirmDeleteTitle": "Delete the dataset?",
@@ -287,6 +579,8 @@
     "uploadHint": "JPEG, PNG or WebP, up to 15 MB each. You can pick several.",
     "uploading": "Uploading {{done}} of {{total}}…",
     "uploaded": "Photos uploaded: {{count}}",
+    "cleaned": "The photos are processed. Usable: {{fit}}.",
+    "cleanedSome": "The photos are processed. Usable: {{fit}}, rejected: {{rejected}} ({{names}}).",
     "uploadFailed": "Could not upload “{{name}}”: {{reason}}",
     "photoAlt": "Photo {{name}}",
     "deletePhoto": "Delete photo {{name}}",
@@ -665,6 +959,12 @@
     "removedHint": "The package contained photos of an item you deleted. Build a new one.",
     "build": "Build a new package",
     "listTitle": "My packages",
+    "news": {
+      "Requested": "Building the package “{{name}}”, version {{version}}…",
+      "Ready": "The package “{{name}}”, version {{version}}, is ready. You can download it.",
+      "Failed": "The package “{{name}}”, version {{version}}, could not be built.",
+      "Removed": "The package “{{name}}”, version {{version}}, is deleted."
+    },
     "howToInstall": "A paired device downloads a ready package by itself. Without internet, download the zip and copy it to the device by cable or USB stick.",
     "model": "Model",
     "config": "Settings",
@@ -678,7 +978,8 @@
     "none": "No packages yet.",
     "buildTitle": "New package",
     "buildHint": "The package will hold the model “{{name}}”, your items and settings.",
-    "noModel": "A package needs a model, and there are none yet."
+    "noModel": "A package needs a model, and there are none yet.",
+    "leftOut": "Left out: {{names}}. The model does not know such kinds of items."
   },
   "packageStatus": {
     "Requested": "Building",
@@ -703,7 +1004,14 @@
     "intro": "Add at least {{min}} photos of the item from different sides and press \"Item ready\". No labeling needed.",
     "markReady": "Item ready",
     "ready": "Done. The device will recognise this item after the next package.",
-    "reopen": "Change photos"
+    "reopen": "Change photos",
+    "readyIf": "Done. The device will recognise this item after the next package, if its model knows this kind of items.",
+    "saved": "The photos are saved.",
+    "kind": {
+      "elsewhere": "The model of your device does not know the kind “{{kind}}” yet, so this item will not get into the package. Install a model that knows it.",
+      "nowhere": "No model knows the kind “{{kind}}” yet, so this item will not get into the package. For the device to name it, edit the item and choose a similar kind that the model already knows.",
+      "muted": "The kind “{{kind}}” is off, so the device will be silent about this item. Turn this kind on."
+    }
   },
   "billingErrors": {
     "TooManyAttempts": "Too many attempts. Try again in an hour.",
@@ -943,11 +1251,705 @@
     "showCredits": "Show all photos and authors",
     "authorOnPage": "The author is named on the photo page"
   },
+  "assistant": {
+    "open": "Prepared answers of the assistant",
+    "title": "Assistant",
+    "question": "Your question",
+    "ask": "Ask",
+    "nextStep": "What should I do next?",
+    "checking": "Checking…",
+    "intro": "I answer prepared questions about the site and the device. The question is not sent anywhere.",
+    "pageQuestions": "Questions about this page",
+    "allQuestions": "All questions",
+    "close": "Close",
+    "similar": "I do not know the exact answer. Similar questions below: {{count}}.",
+    "similarVoice": "Perhaps you wanted to ask: {{questions}}",
+    "unknown": "I have no answer to this question. Ask it in other words, choose a question from the list or write to support.",
+    "empty": "Write a question first.",
+    "goTo": "Open: {{page}}",
+    "sayGo": "To open the page “{{page}}”, say “go there”.",
+    "nowhere": "Ask a question first, and I will say where to go.",
+    "questionWords": [
+      "how",
+      "what",
+      "why",
+      "where",
+      "who",
+      "when",
+      "which",
+      "can",
+      "does",
+      "do",
+      "is",
+      "are",
+      "will",
+      "should"
+    ],
+    "fillerWords": [
+      "tell",
+      "please",
+      "explain",
+      "me",
+      "i",
+      "a",
+      "an",
+      "the",
+      "and",
+      "or",
+      "it",
+      "this",
+      "that",
+      "in",
+      "on",
+      "at",
+      "to",
+      "of",
+      "for",
+      "with",
+      "by",
+      "from",
+      "about",
+      "how",
+      "what",
+      "why",
+      "where",
+      "who",
+      "when",
+      "which",
+      "can",
+      "could",
+      "do",
+      "does",
+      "did",
+      "is",
+      "are",
+      "be",
+      "will",
+      "should",
+      "need",
+      "want",
+      "make",
+      "my",
+      "your",
+      "our",
+      "own",
+      "you",
+      "we",
+      "he",
+      "she",
+      "they",
+      "them",
+      "its",
+      "if",
+      "there",
+      "here",
+      "site",
+      "website",
+      "some",
+      "any",
+      "so",
+      "then",
+      "am",
+      "get",
+      "much",
+      "many"
+    ],
+    "canAsk": "You can ask: {{questions}}",
+    "topics": {
+      "start": "Getting started",
+      "voice": "Voice and keyboard",
+      "data": "Datasets and photos",
+      "training": "Training models",
+      "device": "Packages and the device",
+      "account": "Subscription, support, account"
+    },
+    "hints": {
+      "home": "From here you can go to every part of the site. Say “what next” to learn your next step.",
+      "login": "Enter your email address and press “Send the spoken password”. A letter will come with three words that you will say here. Say “fill in the form” to fill it in by voice.",
+      "register": "Enter your name and email address and confirm that SensePath is not a medical device. To fill it in by voice, say “fill in the form”, and “next” after every field. At the end say “press sign up”. Then a letter with three words will come.",
+      "setPassword": "Here you can set or change an ordinary password. First three words will come by email, then you enter them and the new password: at least 8 characters, with a capital and a small Latin letter and a digit.",
+      "profile": "Here are your details and everything about the account.",
+      "datasets": "Here are your datasets and their state. You can create your own, take a ready-made one with photos or find one by name.",
+      "datasetNew": "Give the dataset a name and tick what the model has to recognise. You will add photos on the next page.",
+      "datasetEdit": "Here you can change the name, the description and the classes until labeling starts.",
+      "dataset": "Add photos first. Then come labeling and review, and after them a model can be trained.",
+      "starter": "Tick the items you need and create your dataset from ready-made photos. It can be trained at once.",
+      "training": "Choose a ready dataset and start training. Below you see what is training now and what has finished.",
+      "trainingJob": "Here you see how the model is learning. You can close the page, the training goes on. When it succeeds, go to the models.",
+      "models": "Here are the trained models, the newest first. Open a model to see its measures, rename it or share it.",
+      "trainedModel": "First comes a short verdict in words, then the numbers. The detailed tables open when you need them. At the bottom you see who can use the model.",
+      "settings": "Here you change how the device speaks and how the joystick works. Do not forget to save and then build a new package.",
+      "trainingPlace": "Choose where to train models: on a remote server or on your computer. Your computer has to be connected first.",
+      "devices": "Get a code here to pair a device. Below are your devices and when they were online.",
+      "packages": "A package takes the model and the settings to the device. A paired device downloads it by itself, and without the internet you can take a zip file. Say “press build a new package” if you need another one.",
+      "billing": "Here you see until what date you have access. You can pay for yourself or for someone else and use the discount.",
+      "testPayment": "This is a test payment, no money is taken. Choose whether it should succeed.",
+      "support": "Write a subject and what happened. Below is the list of your tickets and replies. Frequent questions have a prepared answer: say “assistant”.",
+      "ticket": "Here is the conversation with support. You can reply or close the ticket.",
+      "supportQueue": "Here are the users' tickets. Start with those waiting for support.",
+      "admin": "Here are the overall statistics of the service and the way to users and roles.",
+      "adminUsers": "Find a person by email or name to see their roles.",
+      "prices": "Here you change the price of the device, the price of a month of the subscription and the trial period. The site asks once more before it saves.",
+      "reviewQueue": "Here are the datasets waiting for your review. Open a dataset to see the boxes on the photos.",
+      "review": "Check the boxes on every photo. Approve the dataset, or return it and write what to correct.",
+      "notFound": "There is no such page. Go to the home page or ask a question.",
+      "items": "Here is everything the device recognises now. To remove something, say “press remove” and the name of the item. After the changes press “Update the device”.",
+      "itemNew": "Give the item a name and tick what it is, for example “Keys”. You will add photos on the next page.",
+      "itemEdit": "Here you can change the name of the item and its description.",
+      "item": "Add at least 3 photos of the item from different sides: go to the button “Add photos” with the Tab key and press Enter, because files can be chosen only from the keyboard. Then press “Item ready”.",
+      "mode": "Choose which part of the site you need now. Press “Switch” next to the mode, and the menu will change.",
+      "labeling": "Here are the datasets waiting for boxes. Draw a box around every item in every photo and send the task for review.",
+      "confirm": "Confirm the sign-in: open the letter, remember the three words from its subject, come back here and say them. Say “send a new letter” if there is no letter.",
+      "deleteAccount": "Here you can delete the account with all its data for good. Three words will come by email to confirm it.",
+      "device": "Here is everything about your device.",
+      "community": "Here are ready models. Choose one and press “Install”.",
+      "model": "Here are the items that your device recognises.",
+      "addItems": "New items can be added in two ways.",
+      "provided": "Tick the items the device has to name. By voice: “tick” and the name. Then press “Add the chosen”.",
+      "siteVoice": "Choose whether the site speaks itself or your screen reader reads it."
+    },
+    "next": {
+      "guest": "Next step: sign up or log in. Without an account I can only answer questions.",
+      "expired": "Your access has ended. Next step: pay for the subscription. Meanwhile the device works with the last package.",
+      "returned": "The dataset “{{name}}” was returned for corrections. Next step: open it and read what to correct.",
+      "model": "There is no ready model for your device yet, so a package cannot be built. Next step: write to support that you are waiting for a model.",
+      "package": "Next step: install a model, so that the device can recognise items. Open the community models, choose one and press “Install”.",
+      "building": "Your package is being built. Wait a few minutes, then it can be installed.",
+      "device": "The package is ready. Next step: pair the device, so that it downloads the package by itself.",
+      "install": "The package is ready and the device is paired. Next step: turn the device on where there is internet, and it will install the package by itself.",
+      "photos": "The item “{{name}}” needs more photos. Next step: open it and add at least {{count}}.",
+      "finish": "The item “{{name}}” has enough photos. Next step: open it and press “Item ready”.",
+      "item": "The device is set up. Next step: add your own item, for example keys, so that the device tells it from those of others.",
+      "done": "The main things are done: the model, the device and your own items. If you change the settings or the items, update the device.",
+      "unknown": "Your state could not be checked now. Try in a minute or ask a question.",
+      "train": "The dataset is ready for training. Next step: open “Model training” and start training a model.",
+      "fill": "The dataset “{{name}}” is not being labelled yet. Next step: open it, add photos and start labeling.",
+      "annotate": "Your work here: labeling tasks. Open them and see whether there are new ones.",
+      "helped": "Nothing is needed from you now. You can look at your models or create a new dataset.",
+      "label": "The dataset “{{name}}” is being labelled. Next step: draw boxes around the items in all the photos and send it for review.",
+      "check": "Your work here: reviewing labels. Open the queue and see whether there are new datasets.",
+      "dataset": "You have no datasets yet. Next step: take ready-made photos, a model can be trained on them at once.",
+      "answer": "Your work here: users' tickets. Start with those waiting for support."
+    },
+    "questions": {
+      "whatIs": {
+        "title": "What is SensePath?",
+        "answer": "SensePath is a wearable device with a camera for blind people, and this site. The device says aloud what items are in front of you and where they are. On the site you choose what it recognises and change its voice and controls.",
+        "ask": ["what is this site for", "tell me about SensePath", "what can SensePath do"]
+      },
+      "start": {
+        "title": "Where do I start?",
+        "answer": "The shortest way has three steps. Open “Community models” and install the ready-made SensePath model. Then pair the device on the page “My devices”. It will download everything by itself when it has internet. After that you can add your own items.",
+        "ask": ["how to begin", "what to do first", "first steps", "getting started"]
+      },
+      "register": {
+        "title": "How do I sign up?",
+        "answer": "Open the page “Sign up”, enter your name and email address and confirm that SensePath is not a medical device. A letter with three words will come. Come back to the site and say them: this confirms your address and your device, and you are signed in at once.",
+        "ask": ["create an account", "registration"]
+      },
+      "password": {
+        "title": "How do I sign in without a password or if I forgot it?",
+        "answer": "On the login page enter your email address and press “Send the spoken password”. A letter with three words will come, say them on the site. An ordinary password is optional; set or change it on the page “Ordinary password”.",
+        "ask": [
+          "i forgot my password",
+          "i cannot sign in",
+          "change my password",
+          "restore the password",
+          "how to log in",
+          "password"
+        ]
+      },
+      "noLetter": {
+        "title": "Why does the letter not come?",
+        "answer": "Wait a few minutes and check the spam folder and the address. Then press “Send a new letter”. The words work for 15 minutes and only once, and you can ask for up to five letters an hour.",
+        "ask": [
+          "no letter in my mail",
+          "the words do not fit",
+          "the spoken password does not work",
+          "letter"
+        ]
+      },
+      "voice": {
+        "title": "How do I control the site by voice?",
+        "answer": "Turn on the assistant: it is the first button at the top left, or Alt+V. Say “press” and the name of a button, “fill in the form”, “what is here” or “help”. To hear more, say “more about” and a name. Speech recognition works in Chrome and Edge.",
+        "ask": [
+          "turn on voice control",
+          "turn on the microphone",
+          "voice commands",
+          "turn off the microphone",
+          "microphone"
+        ]
+      },
+      "dictation": {
+        "title": "How do I fill in a field by voice?",
+        "answer": "Press the button with a microphone next to the field, or Alt+G, and dictate. With the assistant on you can say “fill in the form”, or “field” and its name. “Next” goes to the next field, “done” finishes. Type passwords on the keyboard, so that nobody hears them.",
+        "ask": ["how to dictate text", "fill in a form by voice", "can i say a password"]
+      },
+      "readAloud": {
+        "title": "How do I turn on reading the site aloud?",
+        "answer": "Turn on the assistant: it is the first button at the top left, or Alt+V. It tells about every page and names buttons when you press Tab. Alt with the down arrow reads the page on, and Escape stops the voice. Alt with the letter O turns on only the reading, without the microphone.",
+        "ask": ["listen to the page", "turn off reading aloud", "read aloud"]
+      },
+      "noVoice": {
+        "title": "Why does the site not speak?",
+        "answer": "Most often the browser has no voice for the language of the site. Microsoft Edge has them, so open the site there. Also check the volume and whether the assistant is on: Alt+V. If you said that you have a screen reader, the site is silent. Change this in the profile on the page “Voice of the site”.",
+        "ask": ["no sound on the site", "i do not hear the site", "the site is silent"]
+      },
+      "micPrivacy": {
+        "title": "Who hears my voice?",
+        "answer": "Your browser recognises the speech, not SensePath. Chrome sends the sound to Google servers, other browsers may send it to their makers. The microphone works only while the assistant or dictation into a field is on. On the device speech is recognised without the internet.",
+        "ask": ["is my voice recorded", "where does the sound from the microphone go"]
+      },
+      "shortcuts": {
+        "title": "What keyboard shortcuts are there?",
+        "answer": "Alt+V turns the assistant on and off, Alt+Q opens the prepared answers, Alt+G turns on dictation into a field, Alt with the letter O turns on only the reading aloud, Escape stops the voice. While reading, Alt with the down and up arrows moves through the text of the page.",
+        "ask": ["hot keys", "control from the keyboard", "key combinations"]
+      },
+      "siteLanguage": {
+        "title": "How do I change the language of the site?",
+        "answer": "Press the button “Українська” at the top right or say “site in Ukrainian” to the assistant. The page opens again in Ukrainian. The language of the device stays the same, choose it on the page “Voice and controls”.",
+        "ask": [
+          "change the language",
+          "site in another language",
+          "ukrainian version of the site",
+          "switch the site to ukrainian"
+        ]
+      },
+      "dataset": {
+        "title": "What is a dataset?",
+        "answer": "A dataset is a set of photos with a box around every item. A model learns to recognise items from it. Datasets are collected in the helper mode. For the device to recognise your own item no dataset is needed: a few photos on the page “Upload your own item” are enough.",
+        "ask": ["why is a dataset needed", "what does dataset mean"]
+      },
+      "createDataset": {
+        "title": "How do I create a dataset?",
+        "answer": "On the page “Datasets” press “Create dataset”, give it a name and tick the classes, that is the items. Then add photos. If you have no photos, take the ready-made dataset.",
+        "ask": ["new dataset", "add my dataset", "creating a dataset"]
+      },
+      "starter": {
+        "title": "What is the ready-made dataset?",
+        "answer": "These are photos of household items with a box already drawn around every item. Take the classes you need and you get your own dataset that can be trained at once, without labeling and review.",
+        "ask": [
+          "where to get ready-made photos",
+          "i have no photos for training",
+          "ready-made dataset"
+        ]
+      },
+      "photos": {
+        "title": "How do I add photos and what should they be like?",
+        "answer": "Open your item or dataset and press “Add photos”. JPEG, PNG or WebP up to 15 megabytes will do, you can choose several. Before the first photo the site asks you to agree to the processing. Take the item from different sides and in different light.",
+        "ask": [
+          "upload photos",
+          "add pictures",
+          "which photos will do",
+          "how to photograph an item better",
+          "a photo does not upload",
+          "how many photos are needed",
+          "adding photos"
+        ]
+      },
+      "photoPrivacy": {
+        "title": "Who sees my photos?",
+        "answer": "Your photos are seen by you, by the people who help with labeling and by the administrator who reviews it. The site removes the place of shooting and blurs the faces it finds, but it may miss small ones, so look through the photos afterwards. When you delete the dataset, the photos disappear from the site.",
+        "ask": [
+          "is it safe to upload photos",
+          "are faces in the photos blurred",
+          "privacy of photos"
+        ]
+      },
+      "exportDataset": {
+        "title": "How do I save my photos or a dataset to my computer?",
+        "answer": "Open the item or the dataset and press “Download the archive”. The site saves a ZIP with the processed photos, and for a dataset also with the boxes. Keep the page open until the archive is ready.",
+        "ask": [
+          "export a dataset",
+          "download a dataset",
+          "save a copy of the photos",
+          "archive with photos"
+        ]
+      },
+      "importDataset": {
+        "title": "How do I add a dataset or an item from an archive?",
+        "answer": "On the page where you create it, find “Or from an archive” and press “Choose an archive”. A ZIP archive from this site will do, and for a dataset also an archive from another program with boxes in the COCO format. Do not close the page until all the photos are added.",
+        "ask": [
+          "import a dataset",
+          "restore a dataset from an archive",
+          "add a ready archive",
+          "upload an archive to the site"
+        ]
+      },
+      "deleteDataset": {
+        "title": "How do I delete an item, a dataset or a photo?",
+        "answer": "Open the item or the dataset. The button under a photo deletes that photo until labeling starts. “Delete the item” or “Delete dataset” removes everything with the photos for good, and a dataset also with the models trained on it.",
+        "ask": [
+          "delete a photo",
+          "delete a dataset",
+          "delete my item",
+          "deleting photos",
+          "deleting a dataset"
+        ]
+      },
+      "labeling": {
+        "title": "What is labeling?",
+        "answer": "In labeling people draw a box around every item in every photo, so that the model knows where it is. Start it on the page of the dataset. After that the photos cannot be changed. When everything is labelled, send the dataset for review. Your own item needs no labeling.",
+        "ask": [
+          "how to label photos",
+          "who draws boxes around the items",
+          "what does being labelled mean"
+        ]
+      },
+      "review": {
+        "title": "Who reviews a dataset?",
+        "answer": "The administrator reviews the labels. They approve the dataset, or return it with a note on what to correct. You will learn about it on the home page, and the state is in the list of datasets.",
+        "ask": ["how long does the review take", "why was my dataset returned", "dataset in review"]
+      },
+      "personalItem": {
+        "title": "How do I teach the device to recognise my keys?",
+        "answer": "Open “Upload your own item”, give it a name and tick what it is, for example “Keys”. Add at least 3 photos from different sides and press “Item ready”. Then update the device. The model has to know this kind of items, and the device may confuse items of the same colour.",
+        "ask": [
+          "add my own item",
+          "make the device find my thing",
+          "recognise my things",
+          "add my cup",
+          "add my keys",
+          "add a personal thing",
+          "adding an item"
+        ]
+      },
+      "train": {
+        "title": "How do I train a model?",
+        "answer": "You need a reviewed or the ready-made dataset. Open “Model training”, find the dataset, give the model a name, choose what it is for and press “Start training”. When it ends, the model appears on the page “Models”.",
+        "ask": [
+          "start training a model",
+          "run the training",
+          "training a model",
+          "how to name a model"
+        ]
+      },
+      "trainingTime": {
+        "title": "How long does training a model take?",
+        "answer": "From a few minutes to a few hours. It depends on the number of photos and epochs and on the computer. You can close the page, the training goes on. If it is queued, it waits for a free computer.",
+        "ask": [
+          "when will the training end",
+          "why is the training in the queue so long",
+          "the training does not start"
+        ]
+      },
+      "trainingPlace": {
+        "title": "How do I train a model on my computer?",
+        "answer": "On the page “Model training” open “Change where to train”, choose “on my computer” and connect it. The site shows a command to run in a terminal. Without an NVIDIA graphics card the training works too, but slower.",
+        "ask": [
+          "which computer trains the models",
+          "connect a computer for training",
+          "training on a laptop"
+        ]
+      },
+      "epochs": {
+        "title": "What is an epoch?",
+        "answer": "An epoch is one pass of the training through all the photos. More epochs give a more exact model, but the training takes longer. Usually 50 to 100 are enough.",
+        "ask": ["how many epochs to choose"]
+      },
+      "metrics": {
+        "title": "What do F1, precision and recall mean?",
+        "answer": "Precision shows what share of the named things is right. Recall shows what share of the things the model finds. F1 joins both in one number: the closer to 100 percent, the better the model. All the measures and the weakest things are on the page of the model. To improve a weak thing, add more different photos of it.",
+        "ask": [
+          "is my model good",
+          "what is mAP",
+          "quality of the model",
+          "how to improve the model"
+        ]
+      },
+      "publish": {
+        "title": "Why is my model not among the models for a package?",
+        "answer": "A package can be built only with a published model. The administrator publishes a model after the training. Its state is on the page “Models”. If you wait long, write to support.",
+        "ask": ["who publishes a model", "how to publish a model", "the model is not published"]
+      },
+      "shareModel": {
+        "title": "Do others see my model?",
+        "answer": "No, until you allow it. Open “Models”, then your model, write the author's signature and press “Allow everyone”. Others will see the name, the measures, the names of the things and the signature, but not your photos. The signature can be a pen name. You can take the permission back.",
+        "ask": ["how to share a model", "allow everyone to use the model", "sign a model"]
+      },
+      "package": {
+        "title": "What is a package?",
+        "answer": "A package is a file for the device: the model, your settings and the photos of your own items together, with the signature of SensePath. The device checks the signature and only then installs the package.",
+        "ask": ["why is a package needed", "what is inside a package"]
+      },
+      "buildPackage": {
+        "title": "How do I build a package for the device?",
+        "answer": "Open “Packages” and press “Build a new package”. When the state changes to “Ready”, a paired device downloads it by itself. A new package is needed after every change of the model, the items or the settings.",
+        "ask": [
+          "how to update the device",
+          "put a model on the device",
+          "create a new package",
+          "building a package",
+          "installing a model"
+        ]
+      },
+      "offlineInstall": {
+        "title": "How do I install a package without the internet?",
+        "answer": "On the page “Packages” download the zip file, copy it to the device with a cable or a flash drive and import it in the program of the device. The device must already be paired with your account.",
+        "ask": [
+          "copy a package to a flash drive",
+          "download the package zip",
+          "update the device offline"
+        ]
+      },
+      "pairDevice": {
+        "title": "How do I pair a device?",
+        "answer": "On the page “My devices” press “Get a code”. It works for 10 minutes and only once. Enter the code in the program of the device. For now this is a command in a terminal, so you may need the help of a sighted person.",
+        "ask": [
+          "connect a device",
+          "where to get a code for the device",
+          "the code does not work",
+          "pair the glasses"
+        ]
+      },
+      "lostDevice": {
+        "title": "What if the device is lost?",
+        "answer": "On the page “My devices” press “Disconnect” next to it. It will get no more of your packages. What is already installed stays on it. If you find the device, pair it with a new code.",
+        "ask": ["i lost the device", "the device was stolen", "disconnect a device", "lost device"]
+      },
+      "deviceControl": {
+        "title": "How do I control the device?",
+        "answer": "With the joystick. Up and down switch the modes, left and right choose an item, and a press starts the search. Holding up or down changes the volume, holding right repeats what was said, a long press turns the device off. The device asks again: to turn it off, repeat within 10 seconds. These are the standard gestures, you can change them in the settings.",
+        "ask": [
+          "how does the joystick work",
+          "buttons of the device",
+          "turn off the device",
+          "modes of the device"
+        ]
+      },
+      "deviceVoice": {
+        "title": "What can I say to the device?",
+        "answer": "Hold the joystick pressed and say, for example: “what is around”, “find keys”, “read”, “louder”, “repeat”, “check the device”, “status”, “stop” or “turn off”. After “find keys” the device tells the direction until the keys are close. It works without the internet.",
+        "ask": [
+          "voice commands of the device",
+          "how to talk to the device",
+          "how to find keys",
+          "which commands does the device understand"
+        ]
+      },
+      "settings": {
+        "title": "How do I change the volume, speed or language of the device?",
+        "answer": "Open “Voice and controls”, change what you need and press “Save”. With the assistant on, say there, for example, “volume 60” or “slower”, and then “save”. For the device to get the changes, build a new package.",
+        "ask": [
+          "change the volume",
+          "change the speed of speech",
+          "change the language of the device",
+          "change the settings of the device",
+          "the device speaks too fast",
+          "the device speaks quietly",
+          "change the voice of the device"
+        ]
+      },
+      "settingsNotApplied": {
+        "title": "Why does the device work with the old settings?",
+        "answer": "Changes reach the device only with a new package. Save the settings, build a package on the page “Packages” and turn the device on where there is internet.",
+        "ask": [
+          "the settings have not changed on the device",
+          "the device does not update",
+          "the settings do not work"
+        ]
+      },
+      "deviceSilent": {
+        "title": "Why is the device silent about an item?",
+        "answer": "It is silent when it is not sure or when the item is not among the current ones. Check the list on the page “Items recognised now” and the confidence threshold on the page “Voice and controls”, then update the device. If the device does not speak at all, check the volume and the headphones or write to support.",
+        "ask": [
+          "why is the device silent",
+          "the device says nothing",
+          "the device does not speak",
+          "i do not hear the device"
+        ]
+      },
+      "threshold": {
+        "title": "What is the confidence threshold?",
+        "answer": "It is the limit below which the device is silent about what it finds. If it is often wrong, raise the threshold. If it tells too little, lower it. The threshold is changed in the settings.",
+        "ask": [
+          "the device is often wrong",
+          "the device makes mistakes",
+          "the device does not notice items"
+        ]
+      },
+      "offline": {
+        "title": "Does the device work without the internet?",
+        "answer": "Yes. The device recognises items, speaks and understands commands without the internet. The internet is needed only for the site and to download a new package.",
+        "ask": [
+          "does the device need the internet",
+          "work without a network",
+          "does it work offline"
+        ]
+      },
+      "recognises": {
+        "title": "What can the device recognise?",
+        "answer": "What the model on your device knows. The list is on the page “Items recognised now”. The ready-made model knows household items. You can add others yourself or take a community model.",
+        "ask": [
+          "what items does the device know",
+          "list of items",
+          "which things does the model recognise",
+          "recognition"
+        ]
+      },
+      "notYet": {
+        "title": "Can the device read text or recognise money?",
+        "answer": "Text, yes: go to the “reading text” mode on the device or say “read”. It reads Ukrainian and English without the internet, but it can be wrong, so check the dose of a medicine another way. Money, not yet: the ready-made model has no banknotes, because there are no photos of them yet. You can train a model to recognise banknotes in the helper mode on your own dataset.",
+        "ask": [
+          "does the device recognise banknotes",
+          "does the device read signs",
+          "banknotes and money",
+          "recognise money",
+          "read a text"
+        ]
+      },
+      "safety": {
+        "title": "Can I rely on the device while walking?",
+        "answer": "No. SensePath is not a medical device and does not guarantee safety while moving. Use your cane, guide dog or the help of a person as before. The device only tells what items are near.",
+        "ask": [
+          "is it safe to cross the street with the device",
+          "does the device replace a cane",
+          "does it notice obstacles",
+          "safety"
+        ]
+      },
+      "price": {
+        "title": "How much does SensePath cost?",
+        "answer": "The device is bought once, and the subscription is paid every month. First there is a free trial. The exact prices and the date until which you have access are on the page “Subscription”.",
+        "ask": [
+          "price of the subscription",
+          "how much is the subscription",
+          "cost of the device",
+          "is it free",
+          "free trial"
+        ]
+      },
+      "expired": {
+        "title": "What happens when the subscription ends?",
+        "answer": "The device goes on working with the last package. But changing settings, training models, building and downloading packages is possible only after a payment.",
+        "ask": [
+          "the trial has ended",
+          "no subscription",
+          "will the device work without a subscription",
+          "what if i do not pay"
+        ]
+      },
+      "cancelSubscription": {
+        "title": "How do I cancel the subscription?",
+        "answer": "There is nothing to cancel. You pay for the chosen number of months in advance, and the site never takes the next payment by itself. When the term ends, the device goes on working with the last package.",
+        "ask": ["give up the subscription", "is money taken every month"]
+      },
+      "payOther": {
+        "title": "How do I pay for someone else?",
+        "answer": "On the page “Subscription” enter the address they signed up to SensePath with in the field “Pay for someone else”. The rest is the same as for yourself.",
+        "ask": ["give a subscription as a present", "pay for a relative", "pay for my mother"]
+      },
+      "discount": {
+        "title": "How do I get a discount?",
+        "answer": "A discount is earned in the helper mode. Every new photo that you label in your dataset and every reviewed box gives 1 cent of discount. It appears after the review. Repeated photos do not count.",
+        "ask": ["what is the discount for", "make the subscription cheaper", "discount"]
+      },
+      "testPayment": {
+        "title": "Will real money be taken?",
+        "answer": "No, payment works in test mode now and no real money is taken. Do not enter the details of a real card.",
+        "ask": ["is the payment real", "which card to enter", "test payment"]
+      },
+      "support": {
+        "title": "How do I contact support?",
+        "answer": "Open “Support”, write a subject and what happened. The reply appears there, and the home page will remind you.",
+        "ask": [
+          "write to support",
+          "talk to a person",
+          "where to report a problem",
+          "something does not work"
+        ]
+      },
+      "deleteAccount": {
+        "title": "How do I delete my account?",
+        "answer": "On the page “Profile” open “Deleting the account”. Three words will come by email to confirm it. Your photos, datasets, models, packages and settings disappear for good. This cannot be undone.",
+        "ask": ["delete all my data", "close the account for good"]
+      },
+      "spokenPassword": {
+        "title": "What is the spoken password?",
+        "answer": "It is three ordinary words in the subject of a letter, for example “apple, sea, plane”. Come back to the site and say them. This confirms your device, and you need not sign in on it again for 30 days. There is no link in the letter. The words work only where you asked for them.",
+        "ask": [
+          "three words from the letter",
+          "audio password",
+          "why are there words in the letter",
+          "confirm the device"
+        ]
+      },
+      "ownModel": {
+        "title": "How do I create my own model?",
+        "answer": "A model is what the device knows about items. The easiest way is to start with a ready community model and fit it to yourself: on the page “My model” remove what you do not need and add your own items by photos. To teach a model quite new kinds of items, open “Site mode” in the profile and choose “Helper”: there people collect photos, draw boxes and run the training. This takes eyesight, so you may need help.",
+        "ask": [
+          "creating my own model",
+          "make my own model",
+          "create a model",
+          "own model",
+          "teach my model new items"
+        ]
+      },
+      "changeMode": {
+        "answer": "Say “site mode” or choose it in the profile, then press “Switch” next to the mode you need. The user mode has everything about your device. The helper mode has datasets, training and models. The data in the other mode stay.",
+        "title": "How do I change the site mode?",
+        "ask": [
+          "switch the mode",
+          "go to another mode",
+          "leave the helper mode",
+          "user mode and helper mode",
+          "why is a page missing from the menu",
+          "where have my datasets gone",
+          "changing the mode"
+        ]
+      },
+      "becomeHelper": {
+        "title": "How do I become a helper?",
+        "ask": [
+          "turn on the helper mode",
+          "i want to help blind people",
+          "who is a helper",
+          "what does a helper do",
+          "how to help the project"
+        ],
+        "answer": "Open “Site mode” and press “Switch” next to the mode “Helper”. There is no permission to wait for. A helper collects datasets of photos, draws boxes around the items in them and trains models, so it takes eyesight. You can go back to the user mode at any time."
+      }
+    },
+    "choices": "You can choose: {{choices}}.",
+    "tip": {
+      "signedIn": "Say, for example, “more about creating my own model”, and I will tell you more.",
+      "guest": "Say, for example, “more about registration”, and I will tell you more."
+    },
+    "noDetails": "There is nothing to add about “{{said}}”. You can ask for more about: {{choices}}.",
+    "inOtherMode": "This is done in another mode of the site: {{modes}}."
+  },
   "items": {
     "title": "Items recognised now",
     "titleNew": "Upload your own item",
     "titleEdit": "Edit item",
-    "delete": "Delete the item"
+    "delete": "Delete the item",
+    "state": {
+      "new": "You can start with the model {{name}}. It is not installed yet.",
+      "building": "Chosen model: {{name}}. The package with it is being prepared.",
+      "ready": "Chosen model: {{name}}. The package is ready, but the device has not reported installing it yet.",
+      "removed": "Chosen model: {{name}}. The package with it is deleted. To build a new one, update the device.",
+      "installed": "Model on the device: {{name}}."
+    },
+    "reported": "The device “{{device}}” last reported another model: {{name}}.",
+    "known": "What the model recognises",
+    "knownCount": "Items: {{count}}.",
+    "remove": "Remove",
+    "removeNamed": "Remove: {{name}}",
+    "removed": "Removed: {{name}}. For the device to stop naming it, update the device.",
+    "lastOne": "This is the last item; without it the device would be silent. Add another one first.",
+    "own": "Your own items",
+    "noOwn": "You have no items of your own yet.",
+    "ownReady": "ready",
+    "ownDraft": "not finished: open it and add photos",
+    "updateTitle": "Update the device",
+    "updateHint": "The changes reach the device with a new package.",
+    "update": "Update the device",
+    "noModel": "There is no model for your device yet. When one appears among the community models, you can install it.",
+    "ownUnknown": "(the model does not know this kind, so it will not get into the package)",
+    "ownMuted": "(the device is silent about this kind: it is off)",
+    "kindsKnown": "The model of your device knows these",
+    "kindsUnknown": "The model of your device does not know these yet",
+    "kindsUnknownHint": "An item of such a kind is saved, but it does not get into the package until you install a model that knows it."
   },
   "labelingTasks": {
     "intro": "Draw a box around every object on every photo. When everything is labelled, send the task for review.",
@@ -988,5 +1990,92 @@
     },
     "welcome": "Thank you! The device is confirmed, you are logged in.",
     "more": "I hear: {{words}}. Say the rest of the words from the letter."
+  },
+  "choices": {
+    "register": "Create an account. You need a name and an email address, and no password.",
+    "login": "Sign in to your account. Three words to say on the site will come by email.",
+    "device": "What your device recognises, how it speaks and whether it is paired with your account.",
+    "community": "Ready models that other people have shared. The model decides what the device recognises. Choose one and install it.",
+    "model": "The items that your own device recognises. You can look through them, remove some or add new ones.",
+    "items": "Everything the device recognises now. You can remove what you do not need.",
+    "addItems": "Teach the device to recognise more: by your photos or from the list of provided items.",
+    "itemNew": "Add your own item, for example your own keys. It takes at least 3 photos from different sides.",
+    "provided": "Turn on items that the model already knows. No photos are needed.",
+    "settings": "Volume, speed and language of the device, and the joystick gestures.",
+    "devices": "Pair a device with the account, see when it was online, or disconnect it.",
+    "packages": "A package takes the model and the settings to the device. Here you can build or download it.",
+    "support": "Write to us if something does not work, and read the replies.",
+    "profile": "Your details, the subscription, the voice of the site and logging out.",
+    "billing": "Until what date you have access, payment and the discount.",
+    "mode": "Switch the site to other work, for example to train new models as a helper.",
+    "siteVoice": "Whether the site speaks itself or your screen reader reads it.",
+    "deleteAccount": "Delete the account and all the data for good. A letter will come to confirm it.",
+    "logout": "Log out on this device. To sign in again you will need three words from a new letter.",
+    "datasets": "Sets of photos that models learn from. Here they are created, labelled and sent for review.",
+    "training": "Train a model on a ready dataset and watch how it goes.",
+    "models": "Trained models, their quality and who can use them.",
+    "labeling": "Datasets waiting for people to draw boxes around the items in the photos.",
+    "supportQueue": "Questions of people who are waiting for a reply.",
+    "adminUsers": "Find a person and change their roles.",
+    "prices": "Change the price of the device, of the subscription and the trial period.",
+    "reviewQueue": "Datasets whose labels have to be reviewed.",
+    "admin": "Overall statistics of the service."
+  },
+  "provided": {
+    "intro": "These are items your model can already recognise but is silent about now. Tick the ones you need.",
+    "choose": "Items",
+    "add": "Add the chosen",
+    "nothingChosen": "Tick at least one item first.",
+    "added": "Added: {{names}}. For the device to start naming them, update it.",
+    "allOn": "All the items that your model knows are already chosen.",
+    "others": "Other models also know: {{names}}. For the device to recognise them, install another model."
+  },
+  "community": {
+    "intro": "One model works on the device. A new model replaces the present one together with the list of items.",
+    "state": {
+      "building": "Chosen. The package for the device is being prepared.",
+      "ready": "Chosen. The package is ready, but the device has not reported installing the model yet.",
+      "removed": "Chosen, but the package is deleted. Install the model again.",
+      "installed": "Installed on the device."
+    },
+    "reported": "The device “{{device}}” last reported this model.",
+    "items": "Recognises: {{names}}.",
+    "more": "and {{count}} more",
+    "starter": "Ready-made SensePath model",
+    "install": "Install",
+    "installNamed": "Install the model “{{name}}”",
+    "none": "There are no models yet. They will appear here when somebody trains a model and allows others to use it.",
+    "named": "{{name}}, version {{version}}",
+    "honest": "The scores were counted on photos similar to the training ones. In real life there will be more mistakes.",
+    "mine": "Your model.",
+    "yard": "This model does not warn about obstacles and does not replace a cane."
+  },
+  "siteVoice": {
+    "intro": "Choose who reads this site to you.",
+    "choose": "Who reads the site",
+    "self": "The site speaks itself",
+    "selfHint": "The assistant names buttons and fields and tells about every page. Your browser's voice speaks: Edge sends the text it reads to Microsoft for that.",
+    "own": "My screen reader",
+    "ownHint": "The site is silent, so as not to speak at the same time. The assistant only listens to your commands."
+  },
+  "assistantSwitch": {
+    "button": "Assistant",
+    "title": "Voice assistant",
+    "greeting": "Welcome! If a program of your own already reads the site to you, find the button “I have my own screen reader” with the Tab key and press Enter, and I will be silent. This is SensePath, the site for a device that helps blind people find things. I am the voice assistant and will take you through the site.",
+    "askMicrophone": "For you to talk to me I need the microphone. Your browser recognises the speech: Chrome sends the sound to Google servers. Now the browser will ask for permission. Press F6 to go to its window, find the button that allows the microphone with the Tab key, and press Enter.",
+    "pressKey": "Press any key and the assistant will speak: the browser does not let the site speak earlier.",
+    "allow": "Allow the microphone",
+    "without": "Without the assistant",
+    "ownReader": "I have my own screen reader",
+    "thanks": "Thank you!",
+    "welcomeBack": "Welcome back!",
+    "rules": "How to work with me. The Tab key moves through buttons and fields, and I say what they are. Everything can be done by voice too. To press a button, say “press” and its name. To fill in a form, say “fill in the form”, dictate and say “next”. To confirm, say “press” and the name of the last button. To hear what is on the screen, say “what is here”. While I speak I hear nothing but the word “stop”, and the Escape key stops me at once. I will repeat the rules if you say “repeat the rules”. Turn me off and on with Alt+V or with the very first button of the site.",
+    "noMicrophone": "I have not found a microphone, so I can only speak.",
+    "cannotListen": "This browser cannot recognise speech, so I can only speak. To talk to me, open the site in Chrome or Edge.",
+    "rulesKeys": "The Tab key moves through buttons and fields, and I say what they are. Enter presses a button. Alt with the down arrow reads the page on, Escape stops me. Turn me off and on with Alt+V or with the very first button of the site.",
+    "off": "The assistant is off. To turn it on, press Alt+V or the very first button of the site.",
+    "denied": "The assistant needs the microphone, but the browser does not allow it. Press the icon to the left of the site address, allow the microphone and turn the assistant on again.",
+    "ownReaderChosen": "All right, the site will be silent. To control it by voice, turn the assistant on with Alt+V.",
+    "listening": "I am listening."
   }
 }
