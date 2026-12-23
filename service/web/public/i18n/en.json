@@ -34,7 +34,7 @@
     "login": "Log in",
     "register": "Sign up",
     "notFound": "Page not found",
-    "setPassword": "New password",
+    "setPassword": "Ordinary password",
     "datasets": "Datasets",
     "datasetNew": "New dataset",
     "datasetEdit": "Edit dataset",
@@ -61,7 +61,9 @@
     "itemEdit": "Edit thing",
     "item": "My thing",
     "labeling": "Labeling tasks",
-    "mode": "Site mode"
+    "mode": "Site mode",
+    "confirm": "Spoken password",
+    "deleteAccount": "Deleting the account"
   },
   "home": {
     "title": "Welcome to SensePath",
@@ -84,7 +86,7 @@
     "noAccount": "No account yet? Sign up",
     "haveAccount": "Already have an account? Log in",
     "blocked": "An administrator of the site has blocked this account. If this is a mistake, contact them.",
-    "invalidCredentials": "Wrong email or password. After 5 failed attempts sign-in is closed for 15 minutes. A new password from a letter opens it at once.",
+    "invalidCredentials": "Wrong email or password. After 5 failed attempts this way is closed for 15 minutes. You can log in with a spoken password from a letter.",
     "registrationFailed": "Could not sign up: {{details}}",
     "networkError": "The service is temporarily unavailable. Try again later.",
     "required": "Required",
@@ -92,15 +94,16 @@
     "passwordRules": "At least 8 characters with upper- and lower-case Latin letters and a digit",
     "disclaimer": "I understand that SensePath is not a medical device and does not guarantee safety while moving around",
     "disclaimerRequired": "You must confirm to continue",
-    "checkEmail": "We have sent a letter to {{email}}. Follow the link in it to set a password and sign in. No letter in a few minutes? Check the spam folder.",
     "newPassword": "New password",
     "submitPassword": "Save and sign in",
     "passwordNeeds": "Needed: {{rules}}",
     "passwordSaved": "Your password is saved. Welcome!",
-    "badLink": "The link is invalid, expired or already used. You can get a new one on the login page.",
-    "sendLink": "No password or forgot it? Send a link",
-    "linkSent": "If {{email}} has an account, a letter with a link is on its way. No letter in a few minutes? Check the spam folder.",
-    "tooManyAttempts": "Too many attempts. Wait a minute and try again."
+    "tooManyAttempts": "Too many attempts. Wait a minute and try again.",
+    "loginIntro": "Enter your email. We will send a letter with three words: your spoken password. Say them here, and this device is confirmed.",
+    "askForCode": "Send the spoken password",
+    "withPassword": "Log in with an ordinary password",
+    "withCode": "Log in with a spoken password",
+    "setPasswordIntro": "Not everybody needs an ordinary password: the spoken one from a letter is enough to log in. To set or change it, get a letter with three words first."
   },
   "passwordRules": {
     "PasswordTooShort": "at least 8 characters",
@@ -116,13 +119,10 @@
     "roles": "Roles"
   },
   "deleteAccount": {
-    "title": "Deleting the account",
     "what": "Your photos, datasets, models, packages, settings, paired devices, subscription with the discount and support tickets go for good together with the account.",
     "stays": "Only the amounts and dates of payments stay for the books, without your name or email. The data leaves the backups after 14 days.",
     "adminFirst": "Give the administrator role to another person first. The site cannot be left without an administrator.",
-    "open": "Delete the account",
-    "password": "Your password",
-    "wrongPassword": "Wrong password. After 5 failed attempts you have to wait 15 minutes.",
+    "open": "Send the words to confirm",
     "confirm": "Yes, delete for good",
     "done": "The account is deleted. Photos and other data will be gone in a few minutes."
   },
@@ -896,5 +896,22 @@
     "switched": "The mode is now “{{mode}}”. The site menu has changed.",
     "failed": "Could not change the mode. Try again.",
     "now": "Mode: {{mode}}"
+  },
+  "code": {
+    "label": "Spoken password, three words from the letter",
+    "hint": "Say these words or type them with spaces",
+    "sent": "The letter is on its way to {{email}}. Its subject has three words: your spoken password. Read the letter, come back here and say the words. They are valid for 15 minutes. If there is no letter in a few minutes, check the spam folder and the address.",
+    "noLetter": "To get a letter with the spoken password, enter your email on the login page first.",
+    "otherEmail": "Enter another email",
+    "again": "Send a new letter",
+    "resent": "A new letter is on its way to {{email}}. Its words are different.",
+    "wrong": "The words did not match or are too old. Say all three again or send a new letter.",
+    "checking": "Checking.",
+    "filled": "Written: {{words}}.",
+    "cleared": "The words are erased. Say the three words from the start.",
+    "commands": {
+      "again": ["send a new letter", "new letter", "send again"],
+      "clear": ["clear", "start over"]
+    }
   }
 }

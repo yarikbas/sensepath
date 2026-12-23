@@ -45,8 +45,8 @@ describe('RegisterPage', () => {
     expect(el.textContent).toContain('не є медичним виробом');
   });
 
-  it('registers with Ukrainian as preferred language and asks to check the mailbox', async () => {
-    const { el, router, fillValid, accept, submit } = await setup();
+  it('registers with Ukrainian as preferred language and goes on to the spoken password', async () => {
+    const { router, fillValid, accept, submit } = await setup();
     auth.register.mockResolvedValue(undefined);
     fillValid();
     accept();
@@ -56,9 +56,7 @@ describe('RegisterPage', () => {
       email: 'olena@example.com',
       preferredLanguage: 'uk',
     });
-    expect(router.navigateByUrl).not.toHaveBeenCalled();
-    expect(el.querySelector('[role="status"]')?.textContent).toContain('olena@example.com');
-    expect(el.querySelector('form')).toBeNull();
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/confirm');
   });
 
   it('shows the reasons the server gave', async () => {
@@ -73,18 +71,6 @@ describe('RegisterPage', () => {
     accept();
     await submit();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('InvalidUserName');
-  });
-
-  it('continues from the heading when the form gives way to the notice', async () => {
-    const { el, fillValid, accept, submit } = await setup();
-    document.body.append(el);
-    auth.register.mockResolvedValue(undefined);
-    fillValid();
-    accept();
-    el.querySelector<HTMLButtonElement>('button[type="submit"]')!.focus();
-    await submit();
-    expect(document.activeElement).toBe(el.querySelector('h1'));
-    el.remove();
   });
 
   it('keeps the button focusable while it waits, and registers once', async () => {

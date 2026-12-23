@@ -29,6 +29,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/register/register.page').then((m) => m.RegisterPage),
   },
   {
+    path: 'confirm',
+    title: 'pages.confirm',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./pages/confirm/confirm.page').then((m) => m.ConfirmPage),
+  },
+  {
     path: 'set-password',
     title: 'pages.setPassword',
     loadComponent: () =>
@@ -39,6 +45,14 @@ export const routes: Routes = [
     title: 'pages.profile',
     canActivate: [authGuard],
     loadComponent: () => import('./pages/profile/profile.page').then((m) => m.ProfilePage),
+  },
+  {
+    path: 'profile/delete',
+    title: 'pages.deleteAccount',
+    // Stays open when the account and the session are gone, to say so.
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/profile/delete-account.page').then((m) => m.DeleteAccountPage),
   },
   {
     path: 'datasets',

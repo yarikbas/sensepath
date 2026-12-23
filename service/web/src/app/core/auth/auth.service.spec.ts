@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from './auth.service';
+import { Letter } from './letter';
 import { MemoryTokenStorage, TOKEN_STORAGE } from './token-storage';
 import { Role, TokenResponse, UserProfile } from './auth.models';
 import { nextRequest } from '../../../testing/http';
@@ -24,6 +25,7 @@ const profile: UserProfile = {
 
 describe('AuthService', () => {
   let auth: AuthService;
+  let letter: Letter;
   let http: HttpTestingController;
   let storage: MemoryTokenStorage;
 
@@ -38,6 +40,7 @@ describe('AuthService', () => {
       ],
     });
     auth = TestBed.inject(AuthService);
+    letter = TestBed.inject(Letter);
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -73,7 +76,7 @@ describe('AuthService', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
-  it('registers without signing in: the password is set through the letter', async () => {
+  it('registers without signing in, and remembers the letter', async () => {
     const done = auth.register({
       email: 'a@example.com',
       displayName: 'А',
@@ -81,9 +84,10 @@ describe('AuthService', () => {
     });
     const req = http.expectOne('/api/identity/auth/register');
     expect(req.request.body.preferredLanguage).toBe('uk');
-    req.flush(null, { status: 202, statusText: 'Accepted' });
+    req.flush({ codeId: 'code-1' }, { status: 202, statusText: 'Accepted' });
     await done;
     expect(auth.isAuthenticated()).toBe(false);
+    expect(letter.sent()).toMatchObject({ codeId: 'code-1', email: 'a@example.com' });
   });
 
   async function signInAs(...roles: Role[]): Promise<void> {
@@ -140,27 +144,43 @@ describe('AuthService', () => {
     expect(auth.mode()).toBe('user');
   });
 
-  it('sets the password from the letter and signs in with the returned tokens', async () => {
-    const done = auth.setPassword('user-1', 'token-1', 'Secret123');
+  it('signs in with the words from the letter this browser asked for', async () => {
+    const asked = auth.askForCode('a@example.com');
+    const letterRequest = http.expectOne('/api/identity/auth/code');
+    expect(letterRequest.request.body).toEqual({ email: 'a@example.com' });
+    letterRequest.flush({ codeId: 'code-1' });
+    await asked;
+
+    const wrong = auth.confirmCode('не ті слова');
+    http
+      .expectOne('/api/identity/auth/code/confirm')
+      .flush(null, { status: 400, statusText: 'Bad Request' });
+    await expect(wrong).rejects.toBeTruthy();
+    expect(letter.sent()).not.toBeNull();
+
+    const done = auth.confirmCode('яблуко море літак');
+    const req = http.expectOne('/api/identity/auth/code/confirm');
+    expect(req.request.body).toEqual({ codeId: 'code-1', code: 'яблуко море літак' });
+    req.flush(tokens(1));
+    await flushProfile();
+    await done;
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(letter.sent()).toBeNull();
+  });
+
+  it('sets a password with the words from the letter and signs in', async () => {
+    letter.keep('code-1', 'a@example.com');
+    const done = auth.setPassword('яблуко море літак', 'Secret123');
     const req = http.expectOne('/api/identity/auth/set-password');
     expect(req.request.body).toEqual({
-      userId: 'user-1',
-      token: 'token-1',
+      codeId: 'code-1',
+      code: 'яблуко море літак',
       password: 'Secret123',
     });
     req.flush(tokens(1));
     await flushProfile();
     await done;
     expect(auth.isAuthenticated()).toBe(true);
-    expect(storage.getRefreshToken()).toBe('refresh-1');
-  });
-
-  it('asks the server for a letter with a link', async () => {
-    const done = auth.sendLink('a@example.com');
-    const req = http.expectOne('/api/identity/auth/send-link');
-    expect(req.request.body).toEqual({ email: 'a@example.com' });
-    req.flush(null, { status: 202, statusText: 'Accepted' });
-    await done;
   });
 
   it('refreshes tokens once even when asked concurrently', async () => {
@@ -290,7 +310,8 @@ describe('AuthService', () => {
 
   it('ends the session when the account is deleted, but not when the password is wrong', async () => {
     storage.setRefreshToken('refresh-0');
-    const refused = auth.deleteAccount('wrong');
+    letter.keep('code-1', 'olena@example.com');
+    const refused = auth.deleteAccount('не ті слова');
     (await nextRequest(http, '/api/identity/users/me/delete')).flush(null, {
       status: 400,
       statusText: 'Bad Request',
@@ -298,9 +319,9 @@ describe('AuthService', () => {
     await expect(refused).rejects.toThrow();
     expect(storage.getRefreshToken()).toBe('refresh-0');
 
-    const done = auth.deleteAccount('Secret123');
+    const done = auth.deleteAccount('яблуко море літак');
     const req = await nextRequest(http, '/api/identity/users/me/delete');
-    expect(req.request.body).toEqual({ password: 'Secret123' });
+    expect(req.request.body).toEqual({ codeId: 'code-1', code: 'яблуко море літак' });
     req.flush(null, { status: 204, statusText: 'No Content' });
     await done;
     expect(storage.getRefreshToken()).toBeNull();

@@ -46,7 +46,7 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 
 ## Identity API used
 
-Through the gateway (`/api/identity`): `POST auth/register` (202, sends a letter with a link), `POST auth/set-password` (tokens), `POST auth/send-link`, `POST auth/login`, `POST auth/refresh`, `POST auth/logout`, `GET users/me`, `PUT users/me/roles`.
+Through the gateway (`/api/identity`): `POST auth/register` and `POST auth/code` (202 with a `codeId`, send a letter with three words), `POST auth/code/confirm` and `POST auth/set-password` (tokens), `POST auth/login`, `POST auth/refresh`, `POST auth/logout`, `GET users/me`, `PUT users/me/roles`.
 
 ## Run and test
 

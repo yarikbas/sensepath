@@ -2,7 +2,15 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SELF_CHOSEN } from './access';
-import { IDENTITY_API, RegisterRequest, Role, TokenResponse, UserProfile } from './auth.models';
+import {
+  IDENTITY_API,
+  LetterResponse,
+  RegisterRequest,
+  Role,
+  TokenResponse,
+  UserProfile,
+} from './auth.models';
+import { Letter } from './letter';
 import { TOKEN_STORAGE } from './token-storage';
 
 const REFRESH_LOCK = 'sensepath-refresh';
@@ -17,6 +25,7 @@ const DEFAULT_MODES: readonly Role[] = ['admin', 'support', 'annotator', 'user',
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly storage = inject(TOKEN_STORAGE);
+  private readonly letter = inject(Letter);
 
   private readonly token = signal<string | null>(null);
   private readonly profile = signal<UserProfile | null>(null);
@@ -51,27 +60,24 @@ export class AuthService {
     await this.loadProfile();
   }
 
-  /** Creates the account; the identity service then emails a link that sets the password. */
+  /** Creates the account; the identity service then emails three words that confirm this device. */
   async register(request: RegisterRequest): Promise<void> {
-    await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/register`, request));
-  }
-
-  /** Called from the link in a letter (new account or forgotten password); signs the person in. */
-  async setPassword(userId: string, token: string, password: string): Promise<void> {
-    const tokens = await firstValueFrom(
-      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/set-password`, {
-        userId,
-        token,
-        password,
-      }),
-    );
-    this.accept(tokens);
-    await this.loadProfile();
+    await this.askForLetter('register', request);
   }
 
   /** The server answers the same way whether or not the address exists (no account enumeration). */
-  async sendLink(email: string): Promise<void> {
-    await firstValueFrom(this.http.post(`${IDENTITY_API}/auth/send-link`, { email }));
+  async askForCode(email: string): Promise<void> {
+    await this.askForLetter('code', { email });
+  }
+
+  /** The words from the letter, said in the browser that asked for them, sign the person in. */
+  async confirmCode(code: string): Promise<void> {
+    await this.enterWithLetter('code/confirm', { code });
+  }
+
+  /** A password is optional. The words from a letter set it, so a forgotten one is replaced the same way. */
+  async setPassword(code: string, password: string): Promise<void> {
+    await this.enterWithLetter('set-password', { code, password });
   }
 
   /**
@@ -128,9 +134,28 @@ export class AuthService {
   }
 
   /** Deletes the account and tells every service to delete its data; the session ends here. */
-  async deleteAccount(password: string): Promise<void> {
-    await firstValueFrom(this.http.post(`${IDENTITY_API}/users/me/delete`, { password }));
+  async deleteAccount(code: string): Promise<void> {
+    const codeId = this.letter.sent()?.codeId;
+    await firstValueFrom(this.http.post(`${IDENTITY_API}/users/me/delete`, { codeId, code }));
+    this.letter.forget();
     this.forget();
+  }
+
+  private async askForLetter(path: string, request: { email: string }): Promise<void> {
+    const { codeId } = await firstValueFrom(
+      this.http.post<LetterResponse>(`${IDENTITY_API}/auth/${path}`, request),
+    );
+    this.letter.keep(codeId, request.email);
+  }
+
+  private async enterWithLetter(path: string, words: Record<string, string>): Promise<void> {
+    const codeId = this.letter.sent()?.codeId;
+    const tokens = await firstValueFrom(
+      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/${path}`, { codeId, ...words }),
+    );
+    this.letter.forget();
+    this.accept(tokens);
+    await this.loadProfile();
   }
 
   private async inTurn(action: () => Promise<boolean>): Promise<boolean> {

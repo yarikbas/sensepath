@@ -4,8 +4,8 @@
   @if (error(); as key) {
     <p class="form-error" role="alert">{{ key | transloco }}</p>
   }
-  @if (sentTo(); as email) {
-    <p role="status">{{ 'auth.linkSent' | transloco: { email } }}</p>
+  @if (!withPassword()) {
+    <p>{{ 'auth.loginIntro' | transloco }}</p>
   }
 
   <form #formEl [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -27,35 +27,32 @@
       }
     </mat-form-field>
 
-    <mat-form-field appearance="outline">
-      <mat-label>{{ 'auth.password' | transloco }}</mat-label>
-      <input
-        matInput
-        type="password"
-        formControlName="password"
-        autocomplete="current-password"
-        required
-      />
-      @if (form.controls.password.hasError('required')) {
-        <mat-error>{{ 'auth.required' | transloco }}</mat-error>
-      }
-    </mat-form-field>
+    @if (withPassword()) {
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'auth.password' | transloco }}</mat-label>
+        <input
+          matInput
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          required
+        />
+        @if (form.controls.password.hasError('required')) {
+          <mat-error>{{ 'auth.required' | transloco }}</mat-error>
+        }
+      </mat-form-field>
+    }
 
     <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
-      {{ 'auth.submitLogin' | transloco }}
+      {{ (withPassword() ? 'auth.submitLogin' : 'auth.askForCode') | transloco }}
     </button>
   </form>
 
-  <button
-    mat-stroked-button
-    type="button"
-    class="send-link"
-    [disabled]="busy()"
-    disabledInteractive
-    (click)="sendLink()"
-  >
-    {{ 'auth.sendLink' | transloco }}
+  <button mat-button type="button" class="way" (click)="choose(!withPassword())">
+    {{ (withPassword() ? 'auth.withCode' : 'auth.withPassword') | transloco }}
   </button>
-
+  @if (withPassword()) {
+    <a routerLink="/set-password">{{ 'pages.setPassword' | transloco }}</a>
+  }
   <a routerLink="/register">{{ 'auth.noAccount' | transloco }}</a>
 </section>

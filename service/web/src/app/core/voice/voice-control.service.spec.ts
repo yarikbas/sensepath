@@ -462,7 +462,7 @@ describe('VoiceControlService', () => {
   it('answers a phrase without a question word when no command fits, or suggests a question', () => {
     voice.start();
     input.heard.next('забула пароль');
-    expect(output.said.at(-1)).toContain('Надіслати посилання');
+    expect(output.said.at(-1)).toContain('Надіслати голосовий пароль');
     input.heard.next('пакет і модель');
     expect(output.said.at(-1)).toMatch(/^Не зрозумів.*Можливо, ви хотіли запитати/);
   });
