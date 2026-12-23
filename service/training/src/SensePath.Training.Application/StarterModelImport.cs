@@ -20,13 +20,23 @@ public sealed class StarterModelImport(IStarterModelFile file, ITrainingStore st
 
         var now = clock.GetUtcNow();
         var job = TrainingJob.Shipped(shipped.Id, dataset, shipped.Epochs, now);
-        var key = $"{job.ArtifactPrefix}model.onnx";
+        var key = $"{job.ArtifactPrefix}{ComputerJobs.OnnxFile}";
         await using (var onnx = file.OpenOnnx())
         {
             await files.SaveModelAsync(key, onnx, ct);
         }
 
-        var model = job.Succeed(shipped.Metrics, key, blobKey: null, await store.NextVersionAsync(dataset.DatasetId, ct), now, dataset.Name)!;
+        string? blobKey = null;
+        await using (var blob = file.OpenBlob())
+        {
+            if (blob is not null)
+            {
+                blobKey = $"{job.ArtifactPrefix}{ComputerJobs.BlobFile}";
+                await files.SaveModelAsync(blobKey, blob, ct);
+            }
+        }
+
+        var model = job.Succeed(shipped.Metrics, key, blobKey, await store.NextVersionAsync(dataset.DatasetId, ct), now, dataset.Name)!;
         model.Publish(now);
         store.Add(job);
         store.Add(model);
