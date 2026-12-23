@@ -116,14 +116,19 @@ class Runtime:
 
     def start(self) -> None:
         self._speaker.configure(self._volume, self.settings.speech_rate)
-        if not self._disclaimer_heard():
+        # Said in one go: the next thing said cuts the one before it short.
+        said = []
+        first = not self._disclaimer_heard()
+        if first:
             # Decision 11.7: the "not a medical device" warning is spoken on the very first start only.
-            self._say(self.phrases.text("disclaimer"))
+            said.append(self.phrases.text("disclaimer"))
+        if self._refused is not None:
+            said.append(self.phrases.text("updateRefused"))
+        said.append(self.phrases.text("ready", mode=self.phrases.mode(MODES[self._mode])))
+        self._say(" ".join(said))
+        if first:
             self._write("runtime.json", {"disclaimerHeard": True})
         self._tell_agent()
-        if self._refused is not None:
-            self._say(self.phrases.text("updateRefused"))
-        self._say(self.phrases.text("ready", mode=self.phrases.mode(MODES[self._mode])))
 
     def _start_update(self) -> bool:
         """Takes the package the agent has installed meanwhile. Only when the person presses something, never while

@@ -90,6 +90,7 @@ def test_after_a_restart_a_package_that_does_not_start_is_left_for_the_one_that_
     assert cli.main(["--home", str(tmp_path)]) == 0
 
     said = capsys.readouterr().out
+    assert "Оновлення не запустилося. Працюю з попереднім. Готово." in said  # in one go
     assert said.count("Оновлення не запустилося") == 1
     assert said.count("Ключі ліворуч") == 3
     assert "Чашка" not in said
