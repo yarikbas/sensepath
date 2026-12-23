@@ -11,6 +11,7 @@ import { Router } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription } from 'rxjs';
+import { Area, canOpen, keepsOnlyItems, modesWith } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
 import type { TextField } from '../dictation/fields';
@@ -29,6 +30,7 @@ export type VoiceCommandId =
   | 'packages'
   | 'billing'
   | 'support'
+  | 'mode'
   | 'login'
   | 'register'
   | 'help'
@@ -49,8 +51,21 @@ const PAGES: Partial<Record<VoiceCommandId, string>> = {
   packages: '/packages',
   billing: '/billing',
   support: '/support',
+  mode: '/settings/mode',
   login: '/login',
   register: '/register',
+};
+
+/** Pages that only some modes have. */
+const AREAS: Partial<Record<VoiceCommandId, Area>> = {
+  datasets: 'datasets',
+  training: 'training',
+  models: 'models',
+  settings: 'settings',
+  devices: 'devices',
+  packages: 'packages',
+  billing: 'billing',
+  support: 'support',
 };
 
 const NOTICE_KEY = 'sensepath.voiceNotice';
@@ -258,13 +273,21 @@ export class VoiceControlService {
     const page = command ? PAGES[command] : undefined;
 
     if (command && page) {
+      const name = this.t(`pages.${this.wording(command)}`);
+      const area = AREAS[command];
+      // A guest goes on to the login page and from there to the page.
+      if (area && this.auth.isAuthenticated() && !canOpen(this.auth, area)) {
+        const modes = modesWith(this.auth, area).map((m) => this.t(`roles.${m}`));
+        this.say(this.t('voice.notForYou', { page: name, modes: modes.join(', ') }));
+        return;
+      }
       void this.router.navigateByUrl(page);
-      this.say(this.t('voice.opening', { page: this.t(`pages.${command}`) }));
+      this.say(this.t('voice.opening', { page: name }));
       return;
     }
     switch (command) {
       case 'help':
-        this.say(`${this.t('dictation.help')} ${this.t('voice.help')}`);
+        this.say(`${this.t('dictation.help')} ${this.help(phrases)}`);
         break;
       case 'readPage':
         this.readPage();
@@ -290,6 +313,38 @@ export class VoiceControlService {
       default:
         this.say(this.t('voice.notUnderstood', { text: transcript.trim() }));
     }
+  }
+
+  /** Only what the current mode can open and do. */
+  private help(phrases: Record<VoiceCommandId, string[]>): string {
+    const signedIn = this.auth.isAuthenticated();
+    const pages = (Object.keys(PAGES) as VoiceCommandId[]).filter((command) => {
+      const area = AREAS[command];
+      if (area) {
+        return signedIn && canOpen(this.auth, area);
+      }
+      return command === 'home' || signedIn === (command === 'profile' || command === 'mode');
+    });
+    const commands: VoiceCommandId[] = [
+      ...pages,
+      'readPage',
+      'narrationOn',
+      'narrationOff',
+      ...(signedIn ? (['logout'] as const) : []),
+      'stop',
+    ];
+    const list = commands.map((c) =>
+      this.wording(c) === 'items' ? this.t('voice.itemsCommand') : phrases[c][0],
+    );
+    return [
+      this.t('voice.help', { commands: list.join(', ') }),
+      ...(pages.includes('settings') ? [this.t('voice.helpSettings')] : []),
+      this.t('voice.helpStop'),
+    ].join(' ');
+  }
+
+  private wording(command: VoiceCommandId): string {
+    return command === 'datasets' && keepsOnlyItems(this.auth) ? 'items' : command;
   }
 
   /** Not announced as well when the browser can speak: the screen reader reads the page by itself. */

@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { ProfilePage } from './profile.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { UserProfile } from '../../core/auth/auth.models';
+import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('ProfilePage', () => {
@@ -16,14 +18,18 @@ describe('ProfilePage', () => {
     });
     TestBed.configureTestingModule({
       imports: [ProfilePage, translocoTesting()],
-      providers: [{ provide: AuthService, useValue: { user, hasAnyRole: () => false } }],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { ...fakeAuth('user', 'annotator'), user } },
+      ],
     });
     const fixture = TestBed.createComponent(ProfilePage);
     await fixture.whenStable();
     const text = (fixture.nativeElement as HTMLElement).textContent!;
     expect(text).toContain('olena@example.com');
     expect(text).toContain('Олена');
-    expect(text).toContain('Користувач, Розмітник');
+    expect(text).toContain('Користувач пристрою, Розмітник');
     expect(text).toContain('Видалити акаунт');
+    expect(text).toContain('Режим сайту');
   });
 });

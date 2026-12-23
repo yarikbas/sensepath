@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
-import { DOCUMENT, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/core';
 import { Subject } from 'rxjs';
 import { VoiceControlService } from './voice-control.service';
 import { SPEECH_INPUT, SPEECH_OUTPUT, SpeechInput, SpeechOutput } from './speech';
 import { Narrator } from '../narrator/narrator';
 import { AuthService } from '../auth/auth.service';
+import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 
 class FakeInput implements SpeechInput {
@@ -48,7 +49,10 @@ describe('VoiceControlService', () => {
   let output: FakeOutput;
   let router: Router;
   let announced: string[];
-  const auth = { isAuthenticated: signal(true), logout: vi.fn(async () => undefined) };
+  const auth = {
+    ...fakeAuth('helper', 'user'),
+    logout: vi.fn(async () => undefined),
+  };
 
   beforeEach(() => {
     input = new FakeInput();
@@ -56,6 +60,8 @@ describe('VoiceControlService', () => {
     announced = [];
     auth.logout.mockClear();
     localStorage.clear();
+    auth.isAuthenticated.set(true);
+    auth.mode.set('helper');
     localStorage.setItem('sensepath.voiceNotice', 'seen');
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
@@ -89,6 +95,36 @@ describe('VoiceControlService', () => {
     expect(input.lang).toBe('uk-UA');
     expect(output.said).toEqual(['Слухаю']);
     expect(announced).toEqual(['Слухаю']);
+  });
+
+  it('opens and lists only the pages of the current mode', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('навчання');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toContain('в іншому режимі сайту: Помічник');
+    input.heard.next('режим сайту');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/settings/mode');
+
+    input.heard.next('мої речі');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/datasets');
+    expect(output.said.at(-1)).toContain('Мої речі');
+
+    input.heard.next('допомога');
+    expect(output.said.at(-1)).toContain('мої речі, налаштування, пристрої');
+    expect(output.said.at(-1)).toContain('гучність 60');
+    expect(output.said.at(-1)).not.toContain('навчання');
+    expect(output.said.at(-1)).not.toContain('увійти');
+  });
+
+  it('tells a guest how to come in', () => {
+    auth.isAuthenticated.set(false);
+    auth.mode.set(null);
+    voice.start();
+    input.heard.next('допомога');
+    expect(output.said.at(-1)).toContain(
+      'головна, увійти, реєстрація, прочитай сторінку, читай уголос, не читай уголос, стоп.',
+    );
   });
 
   it('says who recognises speech before the microphone is on for the first time', () => {
@@ -278,6 +314,7 @@ describe('VoiceControlService', () => {
   });
 
   it('opens device settings, devices and packages by voice', () => {
+    auth.mode.set('user');
     voice.start();
     input.heard.next('налаштування пристрою');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/settings');

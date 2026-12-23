@@ -44,6 +44,22 @@ test.describe('a new user', () => {
     storage = await page.context().storageState();
   });
 
+  test('starts in the mode for a device and switches to helping', async ({ browser }) => {
+    const page = await signedIn(browser);
+    const menu = page.getByRole('navigation');
+    await page.goto('/datasets');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Мої речі');
+    await expect(menu.getByRole('link', { name: 'Навчання' })).toHaveCount(0);
+
+    await menu.getByRole('link', { name: 'Налаштування' }).click();
+    await page.getByRole('link', { name: 'Режим сайту' }).click();
+    await page.getByRole('button', { name: 'Перейти в режим «Помічник»' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Увімкнено режим «Помічник»' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Навчання' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Пристрої' })).toHaveCount(0);
+    await keepTokens(page);
+  });
+
   test('creates a dataset', async ({ browser }) => {
     const page = await signedIn(browser);
     await page.goto('/datasets/new');
@@ -92,8 +108,7 @@ test.describe('a new user', () => {
 
   test('chooses to train on the own computer and gets the command for it', async ({ browser }) => {
     const page = await signedIn(browser);
-    await page.goto('/settings');
-    await page.getByRole('link', { name: 'Де навчати моделі' }).click();
+    await page.goto('/settings/training');
     await page.getByRole('radio', { name: 'на моєму комп’ютері' }).check();
     await expect(page.getByText('Збережено.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Назва комп’ютера' }).fill('Ноутбук');

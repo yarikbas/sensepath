@@ -2,8 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { DatasetFormPage } from './dataset-form.page';
+import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { Dataset, ObjectClass } from '../../core/catalog/catalog.models';
+import { fakeAuth } from '../../../testing/auth';
+import { Role } from '../../core/auth/auth.models';
 import { translocoTesting } from '../../../testing/i18n';
 
 const classes: ObjectClass[] = [
@@ -31,13 +34,17 @@ describe('DatasetFormPage', () => {
     createClass: vi.fn(),
   };
 
-  async function setup(id?: string) {
+  async function setup(id?: string, mode: Role = 'helper') {
     Object.values(api).forEach((f) => f.mockReset());
     api.listClasses.mockResolvedValue(classes);
     api.getDataset.mockResolvedValue(kitchen);
     await TestBed.configureTestingModule({
       imports: [DatasetFormPage, translocoTesting()],
-      providers: [provideRouter([]), { provide: CatalogApi, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: CatalogApi, useValue: api },
+        { provide: AuthService, useValue: fakeAuth(mode) },
+      ],
     }).compileComponents();
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -165,11 +172,11 @@ describe('DatasetFormPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('уже не чернетка');
   });
 
-  it('creates a personal item with one class', async () => {
-    const { fixture, el, router } = await setup();
+  it('creates a personal item for a device user, without speaking of datasets', async () => {
+    const { fixture, el, router } = await setup(undefined, 'user');
+    expect(el.querySelector('h1')?.textContent).toContain('Нова річ');
+    expect(el.querySelector('a[href="/datasets/starter"]')).toBeNull();
     api.createDataset.mockResolvedValue({ ...kitchen, id: 'd7', kind: 'personal' });
-    el.querySelector<HTMLInputElement>('input[type="radio"][value="personal"]')!.click();
-    fixture.detectChanges();
     expect(el.querySelector('.kind-hint')?.textContent).toContain('щонайменше 3 фото');
     fill(el, 'name', 'Мої ключі');
     checkbox(el, 'Мої ключі').click();
@@ -184,10 +191,5 @@ describe('DatasetFormPage', () => {
       kind: 'personal',
     });
     expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd7']);
-  });
-
-  it('does not offer to change the kind when editing', async () => {
-    const { el } = await setup('d1');
-    expect(el.querySelector('input[type="radio"]')).toBeNull();
   });
 });

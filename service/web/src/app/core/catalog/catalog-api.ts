@@ -12,6 +12,7 @@ import {
   DatasetSummary,
   ImageItem,
   LabelingState,
+  LabelingTask,
   ObjectClass,
   PhotoConsent,
   SaveDataset,
@@ -148,6 +149,11 @@ export class CatalogApi {
     await firstValueFrom(
       this.http.post(`${CATALOG_API}/datasets/${datasetId}/labeling/submit`, null),
     );
+  }
+
+  /** Annotators and admins: everybody's datasets that wait for boxes. */
+  labelingTasks(): Promise<LabelingTask[]> {
+    return firstValueFrom(this.http.get<LabelingTask[]>(`${CATALOG_API}/labeling`));
   }
 
   /** Admin: datasets waiting for review. */

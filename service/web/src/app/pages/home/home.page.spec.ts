@@ -1,19 +1,29 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { HomePage } from './home.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { News } from '../../core/news/news.service';
+import { fakeAuth } from '../../../testing/auth';
 import { SUMMARY } from '../../../testing/support';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('HomePage', () => {
-  async function setup(answers: unknown[], returned: unknown[]) {
+  async function setup(
+    answers: unknown[],
+    returned: unknown[],
+    query: Record<string, string> = {},
+  ) {
     await TestBed.configureTestingModule({
       imports: [HomePage, translocoTesting()],
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { user: signal({ displayName: 'Олена' }) } },
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: of(convertToParamMap(query)) },
+        },
+        { provide: AuthService, useValue: fakeAuth('user') },
         { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
       ],
     }).compileComponents();
@@ -34,5 +44,25 @@ describe('HomePage', () => {
     const el = await setup([], []);
     expect(el.textContent).toContain('Вітаємо, Олена');
     expect(el.querySelector('.news')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('names the mode in which the page that did not open works', async () => {
+    const el = await setup([], [], { closed: 'training' });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('в іншому режимі');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Помічник');
+    expect(el.querySelector('a.mode')?.getAttribute('href')).toBe('/settings/mode');
+  });
+
+  it('does not promise a mode the person cannot switch to', async () => {
+    const el = await setup([], [], { closed: 'review' });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('адміністратор дав');
+  });
+
+  it('says which mode is on and where to change it', async () => {
+    const el = await setup([], [], { closed: 'nonsense' });
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.textContent).toContain('Режим: Користувач пристрою');
+    expect(el.querySelector('a.mode')).not.toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using SensePath.ServiceDefaults;
 using SensePath.Training.Application;
 using SensePath.Training.Domain;
 
@@ -49,7 +50,7 @@ internal static class TrainingEndpoints
 {
     public static void MapTrainingEndpoints(this IEndpointRouteBuilder app)
     {
-        var api = app.MapGroup("/").RequireAuthorization().WithTags("Training");
+        var api = app.MapGroup("/").RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin).WithTags("Training");
 
         api.MapGet("/datasets", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
             (await training.DatasetsAsync(user.ToCaller(), ct))

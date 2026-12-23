@@ -9,7 +9,7 @@ import { translocoTesting } from '../../../testing/i18n';
 
 describe('AdminUsersPage', () => {
   const api = { users: vi.fn(), setRoles: vi.fn(), setBlocked: vi.fn() };
-  const auth = { hasAnyRole: vi.fn(), user: () => ({ id: 'u2' }) };
+  const auth = { hasAnyRole: vi.fn(), user: () => ({ id: 'u2' }), reloadRoles: vi.fn() };
 
   const confirm = { ask: vi.fn() };
 
@@ -74,27 +74,26 @@ describe('AdminUsersPage', () => {
     expect(el.querySelector('[role=status]')?.textContent).toContain('Ролі збережено');
   });
 
-  it('offers only roles that do something, and shows another one only to take it away', async () => {
-    const [first, second] = USERS.items;
-    const { fixture, el } = await setup(true, {
-      ...USERS,
-      items: [first, { ...second, roles: ['annotator'] }],
-    });
+  it('offers every role, and after a change of the own ones updates the menu', async () => {
+    auth.reloadRoles.mockClear();
     api.setRoles.mockResolvedValue(undefined);
+    const { fixture, el } = await setup();
     const rows = el.querySelectorAll('tbody tr');
-    const values = (row: Element) =>
-      [...row.querySelectorAll<HTMLInputElement>('input')].map((box) => box.value);
-    expect(values(rows[0])).toEqual(['user', 'support', 'admin']);
-    expect(values(rows[1])).toEqual(['user', 'annotator', 'support', 'admin']);
+    const values = [...rows[0].querySelectorAll<HTMLInputElement>('input')].map((b) => b.value);
+    expect(values).toEqual(['user', 'helper', 'annotator', 'support', 'admin']);
 
-    const box = rows[1].querySelector<HTMLInputElement>('input[value=annotator]')!;
-    box.checked = false;
-    box.dispatchEvent(new Event('change'));
-    rows[1].querySelector<HTMLButtonElement>('button.save')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(api.setRoles).toHaveBeenCalledWith('u2', []);
-    expect(values(rows[1])).toEqual(['user', 'support', 'admin']);
+    const add = async (row: Element) => {
+      const box = row.querySelector<HTMLInputElement>('input[value=helper]')!;
+      box.checked = true;
+      box.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      row.querySelector<HTMLButtonElement>('button.save')!.click();
+      await fixture.whenStable();
+    };
+    await add(rows[0]);
+    expect(auth.reloadRoles).not.toHaveBeenCalled();
+    await add(rows[1]);
+    expect(auth.reloadRoles).toHaveBeenCalledOnce();
   });
 
   it('blocks a person and takes the block back', async () => {

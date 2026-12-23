@@ -55,6 +55,33 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager) : 
         return SetRolesOutcome.Updated;
     }
 
+    public async Task<SetRolesOutcome> ChooseRolesAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken)
+    {
+        if (roles.Any(r => !Roles.SelfChosen.Contains(r)))
+        {
+            return SetRolesOutcome.UnknownRole;
+        }
+
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return SetRolesOutcome.UserNotFound;
+        }
+
+        var current = await userManager.GetRolesAsync(user);
+        if (roles.Count == 0 && current.All(Roles.SelfChosen.Contains))
+        {
+            return SetRolesOutcome.NoRole;
+        }
+
+        // Only the difference, so a role an admin takes away at this moment does not come back.
+        var added = await userManager.AddToRolesAsync(user, roles.Except(current));
+        var removed = added.Succeeded
+            ? await userManager.RemoveFromRolesAsync(user, current.Intersect(Roles.SelfChosen).Except(roles))
+            : added;
+        return removed.Succeeded ? SetRolesOutcome.Updated : SetRolesOutcome.Conflict;
+    }
+
     public async Task<UserStats> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
     {
         var users = await userManager.Users.CountAsync(cancellationToken);

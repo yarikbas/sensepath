@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using SensePath.ServiceDefaults;
 using SensePath.Support.Application;
 using SensePath.Support.Domain;
 
@@ -40,15 +41,17 @@ internal static class SupportEndpoints
     public static IEndpointRouteBuilder MapSupportEndpoints(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup(string.Empty).RequireAuthorization();
+        var asking = app.MapGroup(string.Empty).RequireAnyRole(SiteRoles.User, SiteRoles.Helper, SiteRoles.Annotator);
+        var staff = app.MapGroup("/staff").RequireAnyRole(SiteRoles.Support, SiteRoles.Admin);
 
-        api.MapPost("/tickets", async (OpenTicketRequest request, ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
+        asking.MapPost("/tickets", async (OpenTicketRequest request, ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
         {
             var caller = user.ToCaller();
             var ticket = await support.OpenAsync(caller, request.Subject, request.Text, ct);
             return Results.Created($"/tickets/{ticket.Id}", ToResponse(caller, ticket));
         });
 
-        api.MapGet("/tickets", async (ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
+        asking.MapGet("/tickets", async (ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
             (await support.MineAsync(user.ToCaller(), ct)).Select(ToSummary).ToList());
 
         api.MapGet("/tickets/{id:guid}", async (Guid id, ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
@@ -69,7 +72,7 @@ internal static class SupportEndpoints
             return ToResponse(caller, await support.CloseAsync(caller, id, ct));
         });
 
-        api.MapGet("/staff/tickets", async (string? status, ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
+        staff.MapGet("/tickets", async (string? status, ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
         {
             TicketStatus? filter = null;
             if (!string.IsNullOrEmpty(status))
@@ -85,7 +88,7 @@ internal static class SupportEndpoints
             return (await support.QueueAsync(user.ToCaller(), filter, ct)).Select(ToSummary).ToList();
         });
 
-        api.MapGet("/staff/stats", async (ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
+        staff.MapGet("/stats", async (ClaimsPrincipal user, SupportService support, CancellationToken ct) =>
         {
             var stats = await support.StatsAsync(user.ToCaller(), ct);
             return new SupportStatsResponse(stats.Open, stats.Answered, stats.Closed, stats.Total);
