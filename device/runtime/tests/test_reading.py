@@ -109,6 +109,28 @@ def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
     assert speaker.said == ["Читаю."]
 
 
+def test_a_repeated_page_is_not_turned_into_speech_again(tmp_path):
+    runtime, _, speaker = device(tmp_path, Reader())
+    made = []
+
+    def prepare(text):
+        made.append(text)
+        return lambda: speaker.said.append("ready page")
+
+    speaker.prepare = prepare
+    runtime.gesture("hold-center")
+    wait_for_reading()
+    runtime.gesture("hold-right")
+    runtime.gesture("hold-right")
+    assert speaker.said == ["Читаю."] + ["ready page"] * 3
+    assert len(made) == 1
+
+    runtime.gesture("hold-up")
+    louder = speaker.said[-1]
+    runtime.gesture("hold-right")
+    assert speaker.said[-2:] == [louder, louder] != ["ready page"] * 2
+
+
 def test_says_why_it_cannot_read(tmp_path):
     def broken(_picture):
         raise OSError("tesseract is gone")

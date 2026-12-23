@@ -134,6 +134,8 @@ class Runtime:
         self._modes = tuple(mode for mode in MODES if mode not in missing)
         self._mode = 0
         self._last = ""
+        #: The last sentence as speech, when it was ready before it was said: a page takes long to make again.
+        self._last_play: Callable[[], None] | None = None
         self._clock = clock
         #: When the person was asked whether to turn off; None once anything else has happened.
         self._asked_off: float | None = None
@@ -372,7 +374,7 @@ class Runtime:
 
     def _on_repeat(self) -> None:
         if self._last:
-            self._say(self._last)
+            self._say(self._last, self._last_play)
 
     def _on_status(self) -> None:
         self._say(
@@ -562,7 +564,7 @@ class Runtime:
     def _say(self, text: str, play: Callable[[], None] | None = None) -> None:
         """``play``: the same text as speech, when it is ready already."""
         self._asked_off = None
-        self._last = text
+        self._last, self._last_play = text, play
         if play:
             play()
         else:
