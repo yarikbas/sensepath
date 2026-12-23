@@ -1,3 +1,4 @@
+import uk from '../../../../public/i18n/uk.json';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -59,6 +60,8 @@ describe('AssistantSwitch', () => {
   it('speaks first, then the browser asks for the microphone, then it says thanks and explains itself', async () => {
     await open();
     expect(speech.said).toHaveLength(1);
+    // Somebody whose own screen reader is talking hears first how to stop the second voice, by the button's name.
+    expect(speech.said[0].split('. ')[0]).toContain(`«${uk.assistantSwitch.ownReader}»`);
     expect(speech.said[0]).toMatch(/^Вітаю! .*потрібен мікрофон.*Google.*F6/);
     expect(assistant.asking()).toBe(true);
     expect(assistant.on()).toBe(false);
