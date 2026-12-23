@@ -286,6 +286,19 @@ namespace SensePath.Catalog.Infrastructure.Persistence.Migrations
                     b.ToTable("photo_consents", (string)null);
                 });
 
+            modelBuilder.Entity("SensePath.Catalog.Domain.RewardedPhoto", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Hash")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "Hash");
+
+                    b.ToTable("rewarded_photos", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Messaging.DeadLetter", b =>
                 {
                     b.Property<Guid>("Id")

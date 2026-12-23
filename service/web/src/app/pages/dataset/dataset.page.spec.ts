@@ -593,7 +593,7 @@ describe('DatasetPage', () => {
       el.querySelector<HTMLButtonElement>('button.personal-ready')!.click();
       await settle(fixture);
 
-      expect(el.querySelector('[role="alert"]')?.textContent).toContain('щонайменше 3 фото');
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('щонайменше 3 різні фото');
     });
 
     it('can be opened again to change the photos', async () => {

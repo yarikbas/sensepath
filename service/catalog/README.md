@@ -77,6 +77,9 @@ original is deleted once more an hour after the photo was started.
 Every deleted dataset emits `DatasetDeleted` (`catalog.dataset-events`), so other services delete what they made of it.
 `UserDeleted` (`identity.user-events`) deletes the person's datasets the same way, their own classes and photo consent.
 
+A photo earns a discount once. So when an approved dataset is deleted, the perceptual hashes of its photos stay in
+`rewarded_photos` (64 bits each, no picture can be made of them) until the account is deleted.
+
 An upload that was not cleaned within a day goes: if nobody finished it, without a trace; if media never answered, the
 photo is `Rejected` with `NotProcessed`.
 
@@ -89,7 +92,8 @@ media ──ImageProcessed / ImageRejected──► Kafka media.image-events ─
 - `ImageProcessed`: status `Processed`; the links now point at the clean copy (`<key>.clean`, no EXIF/GPS, faces
   blurred) and the 256 px preview (`<key>.thumb`). The perceptual hash is compared with the dataset's other photos;
   a distance of 5 bits or less marks the photo as a duplicate of the earliest look-alike (`duplicateOf`), shown to the
-  person but not deleted.
+  person but not deleted. When the earliest one is deleted, its copies are compared again.
+- A personal item needs three different pictures: one file sent three times counts once and goes to the device once.
 - `ImageRejected`: status `Rejected` with a reason (`Unreadable`, `TooSmall`, `TooLarge`, or catalog's own `NotProcessed`); nothing is downloadable.
 - A result for a photo that was deleted meanwhile removes the clean copy and the preview, so no file is orphaned.
 - Results only move a photo out of `Uploaded`, so a replayed or late event changes nothing.

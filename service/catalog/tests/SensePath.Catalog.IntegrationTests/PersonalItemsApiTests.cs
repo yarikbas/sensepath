@@ -24,7 +24,7 @@ public sealed class PersonalItemsApiTests(CatalogApiFactory factory)
         return (owner, cls.Id, key);
     }
 
-    private async Task<List<string>> AddCleanPhotosAsync(Guid datasetId, int count)
+    private async Task<List<string>> AddCleanPhotosAsync(Guid datasetId, int count, ulong? sameHash = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
@@ -34,7 +34,7 @@ public sealed class PersonalItemsApiTests(CatalogApiFactory factory)
         {
             var image = DatasetImage.Start(entity, "image/jpeg", $"{i}.jpg", DateTimeOffset.UtcNow);
             image.MarkUploaded(100, DateTimeOffset.UtcNow);
-            image.MarkProcessed(new ProcessedPhoto($"{image.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{image.ObjectKey}.thumb", (ulong)(i + 1) * 0xFF00FF00FF, 0), DateTimeOffset.UtcNow);
+            image.MarkProcessed(new ProcessedPhoto($"{image.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{image.ObjectKey}.thumb", sameHash ?? (ulong)Random.Shared.NextInt64(), 0), DateTimeOffset.UtcNow);
             keys.Add($"{image.ObjectKey}.clean");
             db.Add(image);
         }
@@ -96,6 +96,22 @@ public sealed class PersonalItemsApiTests(CatalogApiFactory factory)
         announced.Bucket.ShouldBe("catalog-images");
         announced.PhotoKeys.Count.ShouldBe(3);
         announced.PhotoKeys.ShouldAllBe(k => k.EndsWith(".clean", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Copies_of_one_photo_are_not_photos_from_different_sides()
+    {
+        var (owner, classId, _) = await OwnerWithClassAsync();
+        var item = (await (await owner.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Мої ключі", null, [classId], "personal"), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        await AddCleanPhotosAsync(item.Id, 3, sameHash: 0xABCD);
+
+        var copies = await owner.PostAsync($"/datasets/{item.Id}/personal/ready", null, Ct);
+
+        copies.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeOf(copies)).ShouldBe("TooFewPhotos");
+        await AddCleanPhotosAsync(item.Id, 2);
+        (await owner.PostAsync($"/datasets/{item.Id}/personal/ready", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await OutboxEventAsync<PersonalItemReady>(item.Id))!.PhotoKeys.Count.ShouldBe(3, "the device needs each picture once");
     }
 
     [Fact]

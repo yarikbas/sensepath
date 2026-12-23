@@ -156,9 +156,12 @@ retry 60 has_signing_key
 echo "10e. A personal item with 3 photos becomes ready and devices learns about it"
 item_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
   -d "$(jq -n --arg c "$class_id" '{name:"Мій предмет", classIds:[$c], kind:"personal"}')" | jq -r .id)
-for n in 1 2 3; do
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+# Three different pictures: one sent three times counts once.
+keys_photos=("$repo"/service/catalog/starter/photos/{oi-055d6d9576c7fcf4,oi-0e3893511f460611,oi-163941f23842464c}.jpg)
+for photo in "${keys_photos[@]}"; do
   upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"item.jpg"}')
-  curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @/tmp/smoke.jpg -o /dev/null
+  curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @"$photo" -o /dev/null
   curl -sf -X POST "$WEB/api/catalog/datasets/$item_id/images/$(jq -r .id <<<"$upload")/complete" -H "Authorization: Bearer $access" -o /dev/null
 done
 item_photos_processed() {
@@ -196,7 +199,6 @@ echo "10h. admin statistics are for admins only"
   || { echo "a regular user could read admin statistics" >&2; exit 1; }
 
 echo "10i. A copy of the ready-made dataset is trained on this computer"
-repo=$(cd "$(dirname "$0")/../.." && pwd)
 starter() { curl -sf "$WEB/api/catalog/starter" -H "Authorization: Bearer $access"; }
 starter_ready() { starter | jq -e .ready >/dev/null; }
 retry 300 starter_ready
@@ -222,12 +224,11 @@ retry 180 job_over || { cat /tmp/smoke-worker.log >&2; exit 1; }
 kill "${pids[-1]}" 2>/dev/null || true
 
 echo "10j. The real agent installs a package with the ready-made model and the user's own keys"
-keys_photo="$repo/service/catalog/starter/photos/oi-055d6d9576c7fcf4.jpg"
 keys_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
   -d "$(jq -n --arg c "$keys_class" '{name:"мої ключі", classIds:[$c], kind:"personal"}')" | jq -r .id)
-for n in 1 2 3; do
+for photo in "${keys_photos[@]}"; do
   upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$keys_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"keys.jpg"}')
-  curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @"$keys_photo" -o /dev/null
+  curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @"$photo" -o /dev/null
   curl -sf -X POST "$WEB/api/catalog/datasets/$keys_id/images/$(jq -r .id <<<"$upload")/complete" -H "Authorization: Bearer $access" -o /dev/null
 done
 keys_photos_processed() {
@@ -259,7 +260,7 @@ synced=$(agent sync) || { echo "$synced" >&2; exit 1; }
 echo "10k. The real runtime with that package names the user's own keys on a photo"
 uv sync --quiet --locked --no-dev --extra webcam --project "$repo/device/runtime"
 said=$(printf 'down\ncenter\nlong-center\nlong-center\n' | uv run --quiet --no-sync --project "$repo/device/runtime" \
-  sensepath-runtime --home "$wearable" --camera photo --photo "$keys_photo")
+  sensepath-runtime --home "$wearable" --camera photo --photo "${keys_photos[0]}")
 echo "$said"
 grep -qi "мої ключі" <<<"$said" || { echo "the device did not recognise the user's keys" >&2; exit 1; }
 

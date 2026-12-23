@@ -142,6 +142,13 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
             (await person.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Річ", null, [own], "personal"), Ct)).EnsureSuccessStatusCode();
         }
 
+        await using (var before = _api.Services.CreateAsyncScope())
+        {
+            var its = before.ServiceProvider.GetRequiredService<CatalogDb>();
+            its.Add(new RewardedPhoto(userId, 1));
+            await its.SaveChangesAsync(Ct);
+        }
+
         await _api.DeliverAsync(new UserDeleted { UserId = userId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId.ToString());
         await CleanLeftoversAsync();
 
@@ -151,6 +158,7 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
         var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
         (await db.Classes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.PhotoConsents.CountAsync(c => c.UserId == userId, Ct)).ShouldBe(0);
+        (await db.RewardedPhotos.CountAsync(p => p.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Set<OutboxMessage>().Where(m => m.Topic == "catalog.dataset-events" && m.Key == dataset.ToString()).ToListAsync(Ct))
             .ShouldContain(m => EventEnvelope.Parser.ParseFrom(m.Payload).Payload.Is(DatasetDeleted.Descriptor));
 

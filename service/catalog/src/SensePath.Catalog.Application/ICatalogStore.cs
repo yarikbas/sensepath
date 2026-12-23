@@ -57,8 +57,11 @@ public interface ICatalogStore
     /// <summary>All photos of a dataset (any status), oldest first.</summary>
     Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
 
-    /// <summary>Hashes of the photos in every approved training dataset except this one, whoever owns it.</summary>
+    /// <summary>Hashes of the photos in every approved training dataset except this one, whoever owns it, deleted ones included.</summary>
     Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken);
+
+    /// <summary>Before an approved dataset goes: keeps the hashes of its photos (<see cref="RewardedPhoto"/>), at once.</summary>
+    Task RememberRewardedAsync(Guid datasetId, CancellationToken cancellationToken);
 
     /// <summary>Training datasets of every owner with this status, oldest change first.</summary>
     Task<IReadOnlyList<Dataset>> TrainingDatasetsAsync(DatasetStatus status, CancellationToken cancellationToken);
@@ -74,8 +77,8 @@ public interface ICatalogStore
     /// <summary>Records the consent at once; one given earlier keeps its date.</summary>
     Task AddPhotoConsentAsync(PhotoConsent consent, CancellationToken cancellationToken);
 
-    /// <summary>Deletes the user's own classes, which no dataset may use any more, and the consent.</summary>
-    Task DeleteClassesAndConsentAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>Deletes what is left of a person besides datasets: own classes, which no dataset may use any more, the consent and the rewarded photos.</summary>
+    Task DeletePersonAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Photos of every owner that were started or uploaded before <paramref name="before"/> and are still not cleaned.</summary>
     Task<IReadOnlyList<DatasetImage>> UncleanedImagesAsync(DateTimeOffset before, CancellationToken cancellationToken);

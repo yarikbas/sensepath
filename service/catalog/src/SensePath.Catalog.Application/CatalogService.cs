@@ -82,7 +82,13 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     /// </summary>
     public async Task DeleteDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
-        await DeleteAsync(await OwnDatasetAsync(caller, id, ct), ct);
+        var dataset = await OwnDatasetAsync(caller, id, ct);
+        if (dataset is { Status: DatasetStatus.Ready, Kind: DatasetKind.Training })
+        {
+            await store.RememberRewardedAsync(id, ct);
+        }
+
+        await DeleteAsync(dataset, ct);
         await store.SaveChangesAsync(ct);
     }
 
@@ -95,7 +101,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
         }
 
         await store.SaveChangesAsync(ct); // boxes and datasets hold on to the classes
-        await store.DeleteClassesAndConsentAsync(userId, ct);
+        await store.DeletePersonAsync(userId, ct);
     }
 
     /// <summary>Personal item: check the photos, mark it ready and announce its reference photos.</summary>
@@ -103,7 +109,12 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     {
         var item = await OwnDatasetAsync(caller, id, ct);
         var images = await store.ImagesOfAsync(id, ct);
-        var photos = images.Where(i => i.Status == ImageStatus.Processed && i.CleanKey is not null).Select(i => i.CleanKey!).ToList();
+        // The same picture sent twice shows no other side of the item. Photos that only look alike do count.
+        var photos = images
+            .Where(i => i.Status == ImageStatus.Processed && i.CleanKey is not null)
+            .DistinctBy(i => (i.PerceptualHash, i.PerceptualHash is null ? i.Id : Guid.Empty))
+            .Select(i => i.CleanKey!)
+            .ToList();
         var now = clock.GetUtcNow();
         item.MarkPersonalReady(photos.Count, images.Count(i => i.Status == ImageStatus.Uploaded), now);
         var itemClass = (await store.FindClassesAsync(item.ClassIds, ct)).Single();
