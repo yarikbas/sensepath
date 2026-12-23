@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +27,8 @@ MODES = ("find", "around", "settings")
 VOLUME_STEP = 10
 #: Speech is the only way out of silence, so the volume never reaches zero.
 MIN_VOLUME = 20
+#: How long "repeat to turn off" waits for the second time.
+OFF_SECONDS = 10.0
 
 VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "uk": {
@@ -86,6 +89,7 @@ class Runtime:
         personal: PersonalItems | None = None,
         updates: Updates | None = None,
         refused: str | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """``refused``: the id of the installed package when it did not start and ``package`` is the one before it."""
         self._listener = listener
@@ -94,6 +98,9 @@ class Runtime:
         self._refused = refused
         self._mode = 0
         self._last = ""
+        self._clock = clock
+        #: When the person was asked whether to turn off; None once anything else has happened.
+        self._asked_off: float | None = None
         self._volume = max(MIN_VOLUME, package.settings.volume)
         self.stopped = False
         #: A new package is being loaded in another thread.
@@ -253,6 +260,7 @@ class Runtime:
         self._change_volume(-VOLUME_STEP)
 
     def _on_cancel(self) -> None:
+        self._asked_off = None
         self._speaker.stop()
 
     def _on_repeat(self) -> None:
@@ -270,6 +278,12 @@ class Runtime:
         )
 
     def _on_powerOff(self) -> None:  # noqa: N802
+        # A long press in a pocket or a misheard word must not leave a blind person without the device in the street.
+        asked = self._asked_off
+        if asked is None or self._clock() - asked > OFF_SECONDS:
+            self._say(self.phrases.text("askPowerOff"))
+            self._asked_off = self._clock()
+            return
         self._say(self.phrases.text("powerOff"))
         self.stopped = True
 
@@ -350,6 +364,7 @@ class Runtime:
         return self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold])
 
     def _say(self, text: str) -> None:
+        self._asked_off = None
         self._last = text
         self._speaker.say(text)
 

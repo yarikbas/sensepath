@@ -205,6 +205,45 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task One_code_pairs_one_device_even_when_two_enter_it_at_the_same_moment()
+    {
+        var ownerId = Guid.NewGuid();
+        var code = await ReadAsync<PairingCodeResponse>(await factory.CreateClientFor(ownerId).PostAsync("/pairing-codes", null, Ct));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DevicesDb>();
+        var read = await db.PairingCodes.SingleAsync(c => c.Code == code.Code, Ct);
+        (await factory.CreateClient().PostAsJsonAsync("/device/pair", new PairRequest(code.Code, "Перший"), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        read.Use(DateTimeOffset.UtcNow);
+        db.Devices.Add(Device.Pair(ownerId, "Другий", "hash", DateTimeOffset.UtcNow));
+
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
+        (await db.Devices.AsNoTracking().Where(d => d.OwnerId == ownerId).Select(d => d.Name).ToListAsync(Ct)).ShouldBe(["Перший"]);
+    }
+
+    [Fact]
+    public async Task A_package_removed_while_its_file_arrives_does_not_keep_the_file()
+    {
+        var ownerId = Guid.NewGuid();
+        var model = await PublishModelAsync("keys");
+        var package = await ReadAsync<PackageResponse>(await factory.CreateClientFor(ownerId).PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DevicesDb>();
+        var read = await db.Packages.SingleAsync(p => p.Id == package.Id, Ct);
+        await using (var other = factory.Services.CreateAsyncScope())
+        {
+            var its = other.ServiceProvider.GetRequiredService<DevicesDb>();
+            (await its.Packages.SingleAsync(p => p.Id == package.Id, Ct)).Built("device-packages", "packages/a.zip", 1, "00", DateTimeOffset.UtcNow);
+            await its.SaveChangesAsync(Ct);
+        }
+
+        read.Remove(); // it has not seen the file, so nobody would delete it
+
+        // The event is handled again and then sees the file.
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
+    }
+
+    [Fact]
     public async Task Pairing_attempts_are_counted_for_each_real_address_the_gateway_reports()
     {
         await using var strict = factory.WithWebHostBuilder(b => b.UseSetting("Pairing:AttemptsPerMinute", "2"));

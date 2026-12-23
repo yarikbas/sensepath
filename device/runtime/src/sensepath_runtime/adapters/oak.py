@@ -15,12 +15,12 @@ import numpy as np
 from ..latest_frame import LatestFrame
 from ..personal import crop_rgb
 from ..ports import Detection
-from ..yolox import INPUT_SIZE, decode_yolox
+from ..yolox import INPUT_SIZE, LOWEST_THRESHOLD, decode_yolox
 from .same_frame import DEPTH_FRAMES, SameFrame
 
 
 class OakCamera:  # pragma: no cover - needs an OAK device
-    def __init__(self, blob: Path, labels: tuple[str, ...], score_threshold: float = 0.3) -> None:
+    def __init__(self, blob: Path, labels: tuple[str, ...], score_threshold: float = LOWEST_THRESHOLD) -> None:
         import depthai as dai
 
         self._labels = labels

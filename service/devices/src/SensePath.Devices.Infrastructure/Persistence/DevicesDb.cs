@@ -47,6 +47,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             p.ToTable("pairing_codes");
             p.HasKey(x => x.Code);
             p.Property(x => x.Code).HasMaxLength(6);
+            // Two devices may enter the same code at the same moment: only one of them is paired.
+            p.Property(x => x.UsedAt).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<Device>(d =>
@@ -104,7 +106,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             p.ToTable("packages");
             p.HasKey(x => x.Id);
             p.Property(x => x.ModelName).HasMaxLength(200);
-            p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // A package may be built, given up and removed at the same moment: whoever comes second looks again.
+            p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             p.Property(x => x.Bucket).HasMaxLength(100);
             p.Property(x => x.Key).HasMaxLength(200);
             p.Property(x => x.Sha256).HasMaxLength(64);

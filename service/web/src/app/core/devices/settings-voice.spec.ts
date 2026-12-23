@@ -22,13 +22,15 @@ const PHRASES: SettingsPhrases = {
 const parse = (text: string, settings = SETTINGS) => parseSettingsCommand(text, settings, PHRASES);
 
 describe('parseSettingsCommand', () => {
-  it('sets the volume to a spoken number, within 0..100', () => {
+  it('sets the volume to a spoken number, within 20..100', () => {
     expect(parse('гучність 60')).toEqual({
       kind: 'change',
       field: 'volume',
       settings: { ...SETTINGS, volume: 60 },
     });
     expect(parse('Гучність 150')).toMatchObject({ settings: { volume: 100 } });
+    // The device is never quieter: speech is the only way out of silence.
+    expect(parse('Гучність 0')).toMatchObject({ settings: { volume: 20 } });
   });
 
   it('turns the volume up and down in steps of 10', () => {

@@ -111,6 +111,7 @@ def test_stop_volume_and_power_off_never_wait_for_an_update(device, gesture):
     install_package(device.home, "p2")
 
     runtime.gesture(gesture)
+    runtime.gesture(gesture)
 
     assert runtime.package.package_id == "p1"
     assert runtime.stopped == (gesture == "long-center")
@@ -165,6 +166,8 @@ def test_stop_volume_and_power_off_work_while_an_update_loads(device, gesture):
     stopped, said = device.speaker.stopped, len(device.speaker.said)
 
     runtime.gesture(gesture)
+    if gesture == "long-center":
+        runtime.gesture(gesture)
 
     assert runtime.updating
     assert runtime.stopped == (gesture == "long-center")

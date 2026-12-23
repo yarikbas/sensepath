@@ -53,6 +53,9 @@ After «знайди», «де» or «шукай» any form of the name works: �
 with both a «чашка» and a «моя чашка» in the package, «знайди мою чашку» looks for the second. If nothing fits, it says
 so instead of looking for something else. The rules are in `spoken_names.py`.
 
+Turning off takes two presses (or two «вимкнись») within 10 seconds, with nothing else between them: a long press in a
+pocket or a misheard word must not leave a person without the device in the street.
+
 The person's own things can be asked for by their names and come first when scrolling. The device never answers with
 another thing as if it were the own one:
 
@@ -90,7 +93,7 @@ not start, or files damaged by a power cut, bring back the one that ran last, an
 Without a terminal, every input line is a gesture name, which is handy for demos and scripts:
 
 ```bash
-printf 'down\ncenter\nlong-center\n' | uv run sensepath-runtime
+printf 'down\ncenter\nlong-center\nlong-center\n' | uv run sensepath-runtime
 ```
 
 ## Tests

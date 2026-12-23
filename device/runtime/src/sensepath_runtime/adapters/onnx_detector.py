@@ -14,11 +14,13 @@ from PIL import Image
 
 from ..personal import cut
 from ..ports import Detection
-from ..yolox import INPUT_SIZE, Box, decode_yolox
+from ..yolox import INPUT_SIZE, LOWEST_THRESHOLD, Box, decode_yolox
 
 
 class OnnxDetector:
-    def __init__(self, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...], score_threshold: float = 0.3) -> None:
+    def __init__(
+        self, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...], score_threshold: float = LOWEST_THRESHOLD
+    ) -> None:
         self._run = run
         self._labels = labels
         self._threshold = score_threshold

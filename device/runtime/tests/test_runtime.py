@@ -112,7 +112,56 @@ def test_volume_repeat_cancel_status_and_power_off(tmp_path):
     assert speaker.stopped == 1
     runtime.gesture("double-center")
     assert speaker.said[-1] == "Режим: пошук речей. Модель версії 3, налаштування версії 2."
+
+
+ASK_OFF = "Щоб вимкнути пристрій, повторіть команду."
+
+
+def test_one_long_press_does_not_leave_the_person_without_the_device(tmp_path):
+    runtime, _, speaker = make(tmp_path)
+
     runtime.gesture("long-center")
+    assert speaker.said[-1] == ASK_OFF
+    assert not runtime.stopped
+
+    runtime.gesture("long-center")
+    assert speaker.said[-1] == "Вимикаюсь."
+    assert runtime.stopped
+
+
+@pytest.mark.parametrize("gesture", ["center", "hold-up", "hold-left"])
+def test_another_press_takes_the_question_back(tmp_path, gesture):
+    runtime, camera, speaker = make(tmp_path)
+    camera.seen = []
+
+    for press in ("long-center", gesture, "long-center"):
+        runtime.gesture(press)
+
+    assert speaker.said[-1] == ASK_OFF
+    assert not runtime.stopped
+
+
+def test_the_question_is_forgotten_after_a_while(tmp_path):
+    now = 0.0
+    install_package(tmp_path)
+    speaker = FakeSpeaker()
+    runtime = Runtime(load_current(tmp_path), FakeCamera(), speaker, None, tmp_path, clock=lambda: now)
+
+    runtime.gesture("long-center")
+    now = 11.0
+    runtime.gesture("long-center")
+
+    assert speaker.said[-1] == ASK_OFF
+    assert not runtime.stopped
+
+
+def test_a_misheard_word_does_not_turn_the_device_off(tmp_path):
+    runtime, _, speaker = make(tmp_path, listener=FakeListener("вимкнись"))
+
+    runtime.gesture("hold-center")
+    assert not runtime.stopped
+    runtime.gesture("hold-center")
+
     assert speaker.said[-1] == "Вимикаюсь."
     assert runtime.stopped
 
