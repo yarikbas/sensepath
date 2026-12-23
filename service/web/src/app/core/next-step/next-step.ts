@@ -2,17 +2,39 @@ import { Injectable, inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
+import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
 import { DevicesApi } from '../devices/devices-api';
-import { PAGES, PageId } from './questions';
 
-/** What to do next: `step` is a text under `assistant.next`, `page` a title under `pages`. */
+export type Step =
+  | 'guest'
+  | 'expired'
+  | 'returned'
+  | 'model'
+  | 'package'
+  | 'building'
+  | 'device'
+  | 'install'
+  | 'photos'
+  | 'finish'
+  | 'item'
+  | 'done'
+  | 'unknown';
+
+/**
+ * What to do next. `step` has a sentence under `assistant.next` and, when there is something to
+ * press, a button under `nextStep`; `page` is a title under `pages`.
+ */
 export interface Advice {
-  step: string;
+  step: Step;
   page: string | null;
   path: string | null;
   /** The dataset or the item the advice is about. */
   name?: string;
+  /** How many photos the item still needs. */
+  count?: number;
 }
+
+const UNKNOWN: Advice = { step: 'unknown', page: null, path: null };
 
 const MOST_DATASETS = 100;
 
@@ -29,7 +51,7 @@ export class NextStep {
 
   async find(): Promise<Advice> {
     if (!this.auth.isAuthenticated()) {
-      return advice('guest', 'register');
+      return advice('guest', 'register', '/register');
     }
     const [account, packages, models, devices, datasets] = await Promise.all([
       orNull(this.billing.account()),
@@ -38,10 +60,9 @@ export class NextStep {
       orNull(this.devices.devices()),
       orNull(this.catalog.listDatasets({ pageSize: MOST_DATASETS })),
     ]);
-    const unknown: Advice = { step: 'unknown', page: null, path: null };
 
     if (account?.status === 'expired') {
-      return advice('expired', 'billing');
+      return advice('expired', 'billing', '/billing');
     }
     const returned = datasets?.items.find((d) => d.returned);
     if (returned) {
@@ -49,43 +70,57 @@ export class NextStep {
     }
 
     if (!packages) {
-      return unknown;
+      return UNKNOWN;
     }
     if (!packages.some((p) => p.status === 'Ready')) {
       if (packages.some((p) => p.status === 'Requested')) {
-        return advice('building', 'packages');
+        return advice('building', 'packages', '/packages');
       }
-      return models?.length === 0 ? advice('model', 'starter') : advice('package', 'packages');
+      return models?.length === 0
+        ? advice('model', 'starter', '/datasets/starter')
+        : advice('package', 'packages', '/packages');
     }
 
     if (!devices) {
-      return unknown;
+      return UNKNOWN;
     }
     const active = devices.filter((d) => !d.revoked);
     if (active.length === 0) {
-      return advice('device', 'devices');
+      return advice('device', 'devices', '/devices');
     }
     if (!active.some((d) => d.installedPackageId)) {
-      return advice('install', 'devices');
+      return advice('install', 'devices', '/devices');
     }
 
     if (!datasets) {
-      return unknown;
+      return UNKNOWN;
     }
     const items = datasets.items.filter((d) => d.kind === 'personal');
     const unfinished = items.find((d) => d.status === 'Draft');
     if (unfinished) {
-      return aboutDataset('finishItem', unfinished);
+      return this.finishItem(unfinished);
     }
-    return items.length === 0 ? advice('item', 'datasetNew') : advice('done', 'settings');
+    return items.length === 0
+      ? advice('item', 'datasetNew', '/datasets/new')
+      : advice('done', 'settings', '/settings');
+  }
+
+  private async finishItem(item: DatasetSummary): Promise<Advice> {
+    const photos = await orNull(this.catalog.listImages(item.id));
+    if (!photos) {
+      return UNKNOWN;
+    }
+    const fit = photos.filter((p) => p.status !== 'Rejected').length;
+    const count = Math.max(0, MIN_PERSONAL_PHOTOS - fit);
+    return { ...aboutDataset(count > 0 ? 'photos' : 'finish', item), count };
   }
 }
 
-function advice(step: string, page: PageId): Advice {
-  return { step, page, path: PAGES[page] };
+function advice(step: Step, page: string, path: string): Advice {
+  return { step, page, path };
 }
 
-function aboutDataset(step: string, { id, name }: { id: string; name: string }): Advice {
+function aboutDataset(step: Step, { id, name }: { id: string; name: string }): Advice {
   return { step, name, page: 'dataset', path: `/datasets/${id}` };
 }
 

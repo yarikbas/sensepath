@@ -12,7 +12,7 @@ describe('NextStep', () => {
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
   const devices = { packages: vi.fn(), models: vi.fn(), devices: vi.fn() };
-  const catalog = { listDatasets: vi.fn() };
+  const catalog = { listDatasets: vi.fn(), listImages: vi.fn() };
 
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
@@ -82,12 +82,22 @@ describe('NextStep', () => {
   it('then to the own things of the person', async () => {
     catalog.listDatasets.mockResolvedValue({ items: [{ ...item, kind: 'training' }] });
     expect(await find()).toMatchObject({ step: 'item', path: '/datasets/new' });
+  });
+
+  it('then to the item that is not finished, counting the photos it still needs', async () => {
     catalog.listDatasets.mockResolvedValue({ items: [{ ...item, status: 'Draft' }] });
-    expect(await find()).toMatchObject({
-      step: 'finishItem',
+    catalog.listImages.mockResolvedValue([{ status: 'Processed' }, { status: 'Rejected' }]);
+    expect(await find()).toEqual({
+      step: 'photos',
       name: 'Мої ключі',
+      count: 2,
+      page: 'dataset',
       path: '/datasets/k',
     });
+    catalog.listImages.mockResolvedValue(Array(3).fill({ status: 'Processed' }));
+    expect((await find()).step).toBe('finish');
+    catalog.listImages.mockRejectedValue(new Error('down'));
+    expect((await find()).step).toBe('unknown');
   });
 
   it('does not guess about a service that did not answer', async () => {

@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { translocoTesting } from '../../../testing/i18n';
 import { AuthService } from '../auth/auth.service';
 import { AssistantPanel } from './assistant-panel';
-import { NextStep } from './next-step';
+import { NextStep } from '../next-step/next-step';
 
 describe('Assistant panel', () => {
   const next = { find: vi.fn() };

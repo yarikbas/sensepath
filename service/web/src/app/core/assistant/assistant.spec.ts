@@ -6,7 +6,7 @@ import { routes } from '../../app.routes';
 import { translocoTesting } from '../../../testing/i18n';
 import { AuthService } from '../auth/auth.service';
 import { Assistant } from './assistant';
-import { NextStep } from './next-step';
+import { NextStep } from '../next-step/next-step';
 import { PAGES, PAGE_QUESTIONS, QUESTION_PAGES, TOPICS } from './questions';
 
 @Component({ template: '' })
@@ -112,13 +112,15 @@ describe('Assistant', () => {
 
   it('tells the next step', async () => {
     next.find.mockResolvedValue({
-      step: 'finishItem',
+      step: 'photos',
+      count: 2,
       name: 'Ключі',
       page: 'dataset',
       path: '/datasets/k',
     });
     const step = await assistant.nextStep();
     expect(step.answer).toContain('«Ключі»');
+    expect(step.answer).toContain('щонайменше: 2');
     expect(await assistant.nextStepAloud()).toContain('скажіть «перейти»');
     expect(assistant.takePage()?.path).toBe('/datasets/k');
   });

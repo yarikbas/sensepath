@@ -1,9 +1,13 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
+
+/** Nothing to press; and a returned dataset is already among the news. */
+const SILENT: readonly Step[] = ['guest', 'done', 'unknown', 'returned'];
 
 @Component({
   selector: 'app-home-page',
@@ -12,6 +16,12 @@ import { News } from '../../core/news/news.service';
     <h1>{{ 'home.title' | transloco }}</h1>
     @if (auth.user(); as user) {
       <p>{{ 'home.user' | transloco: { name: user.displayName } }}</p>
+      @if (step(); as s) {
+        <section class="next-step" aria-labelledby="step-title">
+          <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
+          <a mat-flat-button [routerLink]="s.path">{{ 'nextStep.' + s.step | transloco: s }}</a>
+        </section>
+      }
       @if (news.answers().length + news.returned().length > 0) {
         <section class="news" aria-labelledby="news-title">
           <h2 id="news-title">{{ 'home.newsTitle' | transloco }}</h2>
@@ -53,4 +63,17 @@ import { News } from '../../core/news/news.service';
 export class HomePage {
   protected readonly auth = inject(AuthService);
   protected readonly news = inject(News);
+  private readonly nextStep = inject(NextStep);
+  protected readonly step = signal<Advice | null>(null);
+
+  constructor() {
+    effect(() => {
+      this.step.set(null);
+      if (this.auth.user()) {
+        void this.nextStep
+          .find()
+          .then((next) => this.step.set(SILENT.includes(next.step) ? null : next));
+      }
+    });
+  }
 }

@@ -2,7 +2,7 @@ import { Injectable, Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../auth/auth.service';
-import { NextStep } from './next-step';
+import { NextStep } from '../next-step/next-step';
 import { GUEST_PAGES, PAGES, PAGE_QUESTIONS, PageId, QUESTION_PAGES } from './questions';
 import { Match, PreparedQuestion, QuestionMatcher } from './question-matcher';
 
@@ -66,9 +66,9 @@ export class Assistant {
   }
 
   async nextStep(): Promise<Answer> {
-    const { step, name, page, path } = await this.steps.find();
+    const { step, name, count, page, path } = await this.steps.find();
     return {
-      answer: this.t(`next.${step}`, { name }),
+      answer: this.t(`next.${step}`, { name, count }),
       page: page && path ? { title: this.i18n.translate(`pages.${page}`), path } : null,
     };
   }

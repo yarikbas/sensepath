@@ -114,6 +114,11 @@
       {{ s.key | transloco: s.params }}
     }
   </p>
+  <ul role="status" class="photo-hints">
+    @for (h of hints(); track $index) {
+      <li>{{ 'dataset.photoHint.' + h.flaw | transloco: { name: h.name } }}</li>
+    }
+  </ul>
   @if (problems().length > 0) {
     <ul role="alert" class="error">
       @for (p of problems(); track $index) {
