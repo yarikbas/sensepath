@@ -17,7 +17,7 @@ from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .package import NoPackageError, Package, load_current
 from .personal import ColorHistogramEmbedder, PersonalItems
 from .ports import Camera, ItemFinder, Listener, Speaker
-from .runtime import Runtime
+from .runtime import Parts, Runtime
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,41 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     home = Path(args.home)
     try:
         package = load_current(home)
-    except NoPackageError as error:
+        parts = _open(package, args)
+    except (NoPackageError, NoVoiceError, CannotStartError) as error:
         print(error)
         return 2
-
-    speaker: Speaker = PrintSpeaker()
-    if args.speech == "piper":
-        try:
-            speaker = PiperSpeaker(package.settings.voice, args.voices, home / "speech")
-        except NoVoiceError as error:
-            print(error)
-            return 2
-
-    camera: Camera
-    if args.camera == "oak":
-        from .adapters.oak import OakCamera
-
-        if package.blob_path is None:
-            print("This package has no OAK blob; use --camera webcam")
-            return 2
-        camera = OakCamera(package.blob_path, package.labels)
-    elif args.camera == "webcam":
-        from .adapters.onnx_detector import OnnxDetector
-        from .adapters.webcam import WebcamCamera
-
-        camera = WebcamCamera(OnnxDetector.open(package.onnx_path, package.labels))
-    elif args.camera == "photo":
-        from .adapters.onnx_detector import OnnxDetector
-        from .adapters.photo import PhotoCamera
-
-        if args.photo is None:
-            print("--camera photo needs --photo FILE")
-            return 2
-        camera = PhotoCamera(OnnxDetector.open(package.onnx_path, package.labels), args.photo)
-    else:
-        camera = FakeCamera(package.labels)
 
     listener: Listener | None = None
     if args.vosk:
@@ -75,11 +44,53 @@ def main(argv: list[str] | None = None) -> int:
 
         listener = VoskListener(args.vosk)
 
-    personal = PersonalItems.load(package.personal_path, ColorHistogramEmbedder(), _item_finder(package))
-    runtime = Runtime(package, camera, speaker, listener, home, personal=personal)
+    updates = (lambda: load_current(home), lambda new: _open(new, args))
+    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates)
     runtime.start()
     run_keyboard(runtime.gesture, lambda: runtime.stopped)
     return 0
+
+
+class CannotStartError(Exception):
+    """The chosen camera and the package do not fit together."""
+
+
+def _open(package: Package, args: argparse.Namespace) -> Parts:
+    speaker: Speaker = PrintSpeaker()
+    if args.speech == "piper":
+        speaker = PiperSpeaker(package.settings.voice, args.voices, Path(args.home) / "speech")
+    personal = PersonalItems.load(package.personal_path, ColorHistogramEmbedder(), _item_finder(package))
+    # The camera comes last: when something before it fails, nobody is left holding it.
+    return Parts(_camera(package, args), speaker, personal)
+
+
+def _camera(package: Package, args: argparse.Namespace) -> Camera:
+    if args.camera == "fake":
+        return FakeCamera(package.labels)
+    if args.camera == "oak":
+        if package.blob_path is None:
+            raise CannotStartError("This package has no OAK blob; use --camera webcam")
+        return _oak(package)
+
+    if args.camera == "photo" and args.photo is None:
+        raise CannotStartError("--camera photo needs --photo FILE")
+    from .adapters.onnx_detector import OnnxDetector
+
+    detector = OnnxDetector.open(package.onnx_path, package.labels)
+    if args.camera == "photo":
+        from .adapters.photo import PhotoCamera
+
+        return PhotoCamera(detector, args.photo)
+    from .adapters.webcam import WebcamCamera
+
+    return WebcamCamera(detector)
+
+
+def _oak(package: Package) -> Camera:  # pragma: no cover - needs an OAK device
+    from .adapters.oak import OakCamera
+
+    assert package.blob_path is not None
+    return OakCamera(package.blob_path, package.labels)
 
 
 def _item_finder(package: Package) -> ItemFinder | None:

@@ -82,6 +82,10 @@ and a Ukrainian [Vosk model](https://alphacephei.com/vosk/models).
 A voice that is not installed or does not work is replaced by `uk_UA-ukrainian_tts-medium`. If Piper itself fails, the
 device beeps and keeps running. The last spoken file is in `~/.sensepath/speech/`; older ones are removed.
 
+A package the agent installs meanwhile is taken at the next press: the device says «Встановлюю оновлення, зачекайте» and
+asks to repeat the command. Stop, volume and power off never wait for it. If the new package does not start, the previous
+one keeps working.
+
 Without a terminal, every input line is a gesture name, which is handy for demos and scripts:
 
 ```bash

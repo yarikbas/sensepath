@@ -15,3 +15,6 @@ class PhotoCamera:
 
     def latest(self) -> list[Detection]:
         return list(self._seen)
+
+    def close(self) -> None:
+        pass

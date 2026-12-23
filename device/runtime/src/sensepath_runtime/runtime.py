@@ -7,15 +7,18 @@ Left/right scroll inside a mode (in "find things": which class to look for); cen
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .package import Package
+from .package import NoPackageError, Package
 from .personal import PersonalItems
 from .ports import Camera, CameraUnavailableError, Detection, Listener, Speaker
 from .speech_text import Phrases
 from .spoken_names import SpokenNames
+
+log = logging.getLogger(__name__)
 
 MODES = ("find", "around", "settings")
 VOLUME_STEP = 10
@@ -54,6 +57,22 @@ class Target:
     own: str | None = None
 
 
+@dataclass(frozen=True)
+class Parts:
+    """What is built anew for every package: they hold its model, its voice and its photos."""
+
+    camera: Camera
+    speaker: Speaker
+    personal: PersonalItems
+
+
+#: How to read the package that is installed now, and how to build the parts for a package.
+Updates = tuple[Callable[[], Package], Callable[[Package], Parts]]
+
+#: These must work at once, so they never wait for an update.
+URGENT = ("cancel", "powerOff", "volumeUp", "volumeDown")
+
+
 class Runtime:
     def __init__(
         self,
@@ -63,24 +82,28 @@ class Runtime:
         listener: Listener | None,
         home: Path,
         personal: PersonalItems | None = None,
+        updates: Updates | None = None,
     ) -> None:
+        self._listener = listener
+        self._home = home
+        self._updates = updates
+        self._refused: str | None = None
+        self._mode = 0
+        self._last = ""
+        self.stopped = False
+        self._use(package, Parts(camera, speaker, personal or PersonalItems.empty()))
+
+    def _use(self, package: Package, parts: Parts) -> None:
         self.package = package
         self.settings = package.settings
         self.phrases = Phrases(self.settings.language, package.names)
-        self._camera = camera
-        self._speaker = speaker
-        self._listener = listener
-        self._home = home
-        self._personal = personal or PersonalItems.empty()
+        self._camera, self._speaker, self._personal = parts.camera, parts.speaker, parts.personal
         self._targets = self._things_to_find()
         # When a request fits both «моя картка» and «банківська картка», the first one wins: without "my" any will do.
         any_first = sorted(self._targets, key=lambda target: target.own is not None)
         self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
-        self._mode = 0
         self._target = 0
         self._volume = max(MIN_VOLUME, self.settings.volume)
-        self._last = ""
-        self.stopped = False
 
     # ---- lifecycle ----
 
@@ -94,11 +117,44 @@ class Runtime:
             state_file.write_text(json.dumps({**state, "disclaimerHeard": True}), encoding="utf-8")
         self._say(self.phrases.text("ready", mode=self.phrases.mode(MODES[self._mode])))
 
+    def _update(self) -> bool:
+        """Takes the package the agent has installed meanwhile. Only when the person presses something, never while
+        they walk in silence. True when the answer to the press was about the update."""
+        if self._updates is None:
+            return False
+        installed, build = self._updates
+        try:
+            new = installed()
+        except (NoPackageError, OSError, ValueError, KeyError):
+            log.exception("cannot read the installed package")
+            return False
+        old = self.package
+        if new.package_id in (old.package_id, self._refused):
+            return False
+        self._say(self.phrases.text("updating"))
+        # One program at a time can hold the camera, so the old one is closed first.
+        self._camera.close()
+        for package, answer in ((new, "updated"), (old, "updateRefused")):
+            try:
+                parts = build(package)
+            except Exception:  # whatever is wrong with the new model, the person must not lose the device
+                log.exception("package %s does not start", package.package_id)
+                self._refused = new.package_id
+                continue
+            self._speaker.stop()
+            self._use(package, parts)
+            self._speaker.configure(self._volume, self.settings.speech_rate)
+            self._say(self.phrases.text(answer))
+            return True
+        self._say(self.phrases.text("nothingStarts"))
+        self.stopped = True
+        return True
+
     # ---- input ----
 
     def gesture(self, gesture: str) -> None:
         action = self.settings.gesture_actions.get(gesture)
-        if action:
+        if action and (action in URGENT or not self._update()):
             self.action(action)
 
     def action(self, action: str) -> None:
