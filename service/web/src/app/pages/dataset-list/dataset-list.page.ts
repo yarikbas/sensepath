@@ -135,10 +135,16 @@ export class DatasetsPage {
         ...request,
         kind: 'training',
       });
+      if (this.query() !== q) {
+        return; // the answer to the newer question may already be on the page
+      }
       this.items.set(page.items);
       this.total.set(page.total);
       this.failed.set(false);
     } catch {
+      if (this.query() !== q) {
+        return;
+      }
       this.items.set([]);
       this.total.set(0);
       this.failed.set(true);

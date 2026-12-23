@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Confirm } from '../../core/ui/confirm';
 import { USERS } from '../../../testing/admin';
 import { translocoTesting } from '../../../testing/i18n';
+import { later } from '../../../testing/later';
 
 describe('AdminUsersPage', () => {
   const api = { users: vi.fn(), setRoles: vi.fn(), setBlocked: vi.fn() };
@@ -56,6 +57,21 @@ describe('AdminUsersPage', () => {
     el.querySelector<HTMLFormElement>('form.search')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     expect(api.users).toHaveBeenLastCalledWith('ole', 1);
+  });
+
+  it('shows the answer to the last search, also when an earlier one comes later', async () => {
+    const { fixture, el } = await setup();
+    const slow = later<typeof USERS>();
+    api.users
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ ...USERS, items: USERS.items.slice(1), total: 1 });
+    const form = el.querySelector<HTMLFormElement>('form.search')!;
+    form.dispatchEvent(new Event('submit'));
+    form.dispatchEvent(new Event('submit'));
+    slow.resolve(USERS);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('tbody tr').length).toBe(1);
   });
 
   it('lets an admin change roles and save them', async () => {

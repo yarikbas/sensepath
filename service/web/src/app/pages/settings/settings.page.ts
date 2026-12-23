@@ -127,7 +127,8 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
     this.busy.set(true);
     try {
       const saved = await this.api.saveConfig(s);
-      this.settings.set(saved.settings);
+      // Changed meanwhile, by voice for one: that is not saved yet and must not be lost.
+      this.settings.update((now) => (now === s ? saved.settings : now));
       this.saved.set(saved.settings);
       this.version.set(saved.version);
       this.status.set({ key: 'settings.saved', params: { version: saved.version } });

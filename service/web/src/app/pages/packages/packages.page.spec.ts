@@ -6,6 +6,7 @@ import { DevicesApi } from '../../core/devices/devices-api';
 import { DevicePackage } from '../../core/devices/devices.models';
 import { CONFIG, DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
+import { later } from '../../../testing/later';
 
 describe('PackagesPage', () => {
   const api = {
@@ -131,6 +132,29 @@ describe('PackagesPage', () => {
 
     expect(api.packages).toHaveBeenCalledTimes(3);
     expect(el.querySelector('table.packages')!.textContent).toContain('Готовий');
+  });
+
+  it('follows a new package also when an older list comes after it', async () => {
+    const { fixture, el } = await setup([{ ...waiting, id: 'p1' }]);
+    const old = later<DevicePackage[]>();
+    const asked = api.packages.mock.calls.length;
+    api.packages
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue([{ ...PACKAGE, id: 'p2' }, PACKAGE]);
+    await vi.waitFor(() => expect(api.packages.mock.calls.length).toBeGreaterThan(asked));
+
+    api.requestPackage.mockImplementation(async () => {
+      setTimeout(() => old.resolve([PACKAGE]));
+      return waiting;
+    });
+    el.querySelector<HTMLButtonElement>('button.build')!.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const rows = [...el.querySelectorAll('table.packages tbody tr')];
+      expect(rows.map((r) => r.textContent!.includes('Готовий'))).toEqual([true, true]);
+    });
+    fixture.destroy();
   });
 
   it('downloads a ready package as a named zip', async () => {

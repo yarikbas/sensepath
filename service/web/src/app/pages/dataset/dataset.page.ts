@@ -360,7 +360,8 @@ export class DatasetPage implements OnInit {
       try {
         const fresh = await this.api.listImages(this.id());
         if (!this.destroyed) {
-          this.showImages(fresh);
+          // A photo deleted meanwhile is still in this list, so it is asked for again.
+          this.showImages(this.images() === images ? fresh : this.images());
         }
       } catch {
         if (!this.destroyed) {

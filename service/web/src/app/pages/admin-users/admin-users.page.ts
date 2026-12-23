@@ -35,6 +35,8 @@ export class AdminUsersPage implements OnInit {
     Math.max(1, Math.ceil((this.result()?.total ?? 0) / USERS_PAGE_SIZE)),
   );
 
+  private asked = 0;
+
   async ngOnInit(): Promise<void> {
     await this.load();
   }
@@ -112,11 +114,19 @@ export class AdminUsersPage implements OnInit {
   }
 
   private async load(): Promise<void> {
+    const question = ++this.asked;
     this.error.set(null);
     try {
-      this.result.set(await this.api.users(this.search(), this.page()));
+      const result = await this.api.users(this.search(), this.page());
+      if (question !== this.asked) {
+        return; // the answer to the newer question may already be on the page
+      }
+      this.result.set(result);
       this.edits.set({});
     } catch (e) {
+      if (question !== this.asked) {
+        return;
+      }
       this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.loadFailed');
     }
   }

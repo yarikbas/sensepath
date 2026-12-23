@@ -5,6 +5,7 @@ import { DevicesApi } from '../../core/devices/devices-api';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
 import { CONFIG, SETTINGS } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
+import { later } from '../../../testing/later';
 
 describe('SettingsPage', () => {
   const api = { config: vi.fn(), saveConfig: vi.fn() };
@@ -124,6 +125,25 @@ describe('SettingsPage', () => {
     choose(el, 'select[name=joystick-repeat]', 'hold-right');
     fixture.detectChanges();
     expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('keeps what was changed while the settings were being saved', async () => {
+    const { fixture, el } = await setup();
+    choose(el, 'input[name=volume]', '50');
+    const saving = later<void>();
+    api.saveConfig.mockImplementation(async (settings) => {
+      await saving.promise;
+      return { ...CONFIG, version: 2, settings };
+    });
+
+    el.querySelector<HTMLButtonElement>('button.save')!.click();
+    handler!('гучність 70');
+    saving.resolve();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector<HTMLInputElement>('input[name=volume]')!.value).toBe('70');
+    expect(fixture.componentInstance.hasUnsaved()).toBe(true);
   });
 
   it('changes and saves settings by voice', async () => {
