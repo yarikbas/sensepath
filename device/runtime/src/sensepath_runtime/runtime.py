@@ -1,6 +1,7 @@
 """The wearable's behaviour: modes, joystick actions, voice commands (decision 11.8).
 
-Modes, switched with up/down: find things → what is around → settings (reading text joins when it works).
+Modes, switched with up/down: find things → what is around → read text → settings. Reading is left out where
+nothing is installed for it.
 Left/right scroll inside a mode (in "find things": which class to look for); centre runs it.
 """
 
@@ -18,13 +19,13 @@ from pathlib import Path
 from .guide import SEARCH_SECONDS, Guide, Search
 from .package import NoPackageError, Package
 from .personal import PersonalItems
-from .ports import Camera, CameraUnavailableError, Detection, Listener, MicrophoneUnavailableError, Speaker
+from .ports import Camera, CameraUnavailableError, Detection, Listener, MicrophoneUnavailableError, Speaker, TextReader
 from .speech_text import Phrases, choose
 from .spoken_names import SpokenNames
 
 log = logging.getLogger(__name__)
 
-MODES = ("find", "around", "settings")
+MODES = ("find", "around", "read", "settings")
 VOLUME_STEP = 10
 #: Speech is the only way out of silence, so the volume never reaches zero.
 MIN_VOLUME = 20
@@ -35,6 +36,7 @@ GUIDE_SECONDS = 0.5
 
 VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "uk": {
+        "read": ("прочитай", "читай", "що написано"),
         "around": ("що навколо", "що бачиш", "опиши"),
         "volumeUp": ("гучніше", "голосніше"),
         "volumeDown": ("тихіше",),
@@ -46,6 +48,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "find": ("знайди", "знайти", "де", "шукай"),
     },
     "en": {
+        "read": ("read", "what is written"),
         "around": ("what is around", "what do you see", "describe"),
         "volumeUp": ("louder",),
         "volumeDown": ("quieter",),
@@ -96,13 +99,17 @@ class Runtime:
         personal: PersonalItems | None = None,
         updates: Updates | None = None,
         refused: str | None = None,
+        reader: TextReader | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """``refused``: the id of the installed package when it did not start and ``package`` is the one before it."""
+        """``refused``: the id of the installed package when it did not start and ``package`` is the one before it.
+        ``reader``: None when the device has nothing to read text with; the mode is then left out."""
         self._listener = listener
         self._home = home
         self._updates = updates
         self._refused = refused
+        self._reader = reader
+        self._modes = tuple(mode for mode in MODES if mode != "read" or reader)
         self._mode = 0
         self._last = ""
         self._clock = clock
@@ -110,6 +117,8 @@ class Runtime:
         self._asked_off: float | None = None
         #: The camera was still starting when the person was told that the device is on.
         self._starting = False
+        #: The reading that the person is waiting for; anything else they do calls it off.
+        self._reading: object | None = None
         #: Leads to the thing the person has asked for.
         self._guide: Guide | None = None
         #: Where (0..1 across the picture) and when each thing was last seen, by class and own name.
@@ -132,6 +141,7 @@ class Runtime:
         self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
         self._target = 0
         self._guide = None
+        self._reading = None
 
     # ---- lifecycle ----
 
@@ -162,7 +172,7 @@ class Runtime:
                 return None
             return self.phrases.text("notReady", reason=self.phrases.text(error.phrase))
         works = self._listener is None or self._listener.hears()
-        return self.phrases.text("ready" if works else "readyNoVoice", mode=self.phrases.mode(MODES[self._mode]))
+        return self.phrases.text("ready" if works else "readyNoVoice", mode=self.phrases.mode(self._modes[self._mode]))
 
     def _finish_start(self) -> None:
         if self._speaker.speaking():
@@ -260,6 +270,7 @@ class Runtime:
     def action(self, action: str) -> None:
         if action not in WHILE_GUIDING:
             self._guide = None
+            self._reading = None
         handler = getattr(self, f"_on_{action}", None)
         if handler is not None:
             handler()
@@ -312,9 +323,11 @@ class Runtime:
         self._scroll(1)
 
     def _on_confirm(self) -> None:
-        mode = MODES[self._mode]
+        mode = self._modes[self._mode]
         if mode == "around":
             self._describe()
+        elif mode == "read":
+            self._read()
         elif mode == "find":
             if not self._targets:
                 self._say(self.phrases.text("noClasses"))
@@ -341,7 +354,7 @@ class Runtime:
         self._say(
             self.phrases.text(
                 "status",
-                mode=self.phrases.mode(MODES[self._mode]),
+                mode=self.phrases.mode(self._modes[self._mode]),
                 model=self.package.model_version,
                 config=self.package.config_version,
             )
@@ -393,10 +406,12 @@ class Runtime:
                 if target is not None:
                     self._find(target, asked_for_own=self._spoken.asks_for_own(wanted, target))
                     return
-        for action in ("around", "volumeUp", "volumeDown", "repeat", "check", "status", "cancel", "powerOff"):
+        for action in ("read", "around", "volumeUp", "volumeDown", "repeat", "check", "status", "cancel", "powerOff"):
             if any(f" {phrase} " in text for phrase in commands[action]):
                 if action == "around":
                     self._describe()
+                elif action == "read":
+                    self._read()
                 else:
                     self.action(action)
                 return
@@ -413,11 +428,11 @@ class Runtime:
         return self.phrases.own_name(target.own) if target.own else self.phrases.name(target.label)
 
     def _switch_mode(self, step: int) -> None:
-        self._mode = (self._mode + step) % len(MODES)
-        self._say(_capital(self.phrases.mode(MODES[self._mode])) + ".")
+        self._mode = (self._mode + step) % len(self._modes)
+        self._say(_capital(self.phrases.mode(self._modes[self._mode])) + ".")
 
     def _scroll(self, step: int) -> None:
-        if MODES[self._mode] != "find" or not self._targets:
+        if self._modes[self._mode] != "find" or not self._targets:
             self._say(self.phrases.text("nothingToScroll"))
             return
         self._target = (self._target + step) % len(self._targets)
@@ -430,7 +445,32 @@ class Runtime:
 
     def _describe(self) -> None:
         self._guide = None
+        self._reading = None
         self._look(lambda seen: self.phrases.describe(seen, self.settings))
+
+    def _read(self) -> None:
+        if self._reader is None:
+            self._say(self.phrases.text("cannotReadHere"))
+            return
+        self._guide = None
+        self._say(self.phrases.text("reading"))
+        self._reading = wanted = object()
+        # It takes a second or two, and "stop" must work meanwhile.
+        threading.Thread(target=self._read_aloud, args=(self._reader, self._camera, wanted), name="read", daemon=True).start()
+
+    def _read_aloud(self, reader: TextReader, camera: Camera, wanted: object) -> None:
+        phrases = self.phrases
+        try:
+            answer = phrases.page(reader(camera.picture()))
+        except CameraUnavailableError as error:
+            answer = phrases.text(error.phrase)
+        except Exception:
+            log.exception("cannot read")
+            answer = phrases.text("cannotRead")
+        with self._lock:
+            if self._reading is wanted and not self.stopped:
+                self._reading = None
+                self._say(answer)
 
     def _find(self, target: Target, asked_for_own: bool = False) -> None:
         own = [target.own] if target.own else []
@@ -438,6 +478,7 @@ class Runtime:
             # «Мої ключі» also stands for things with other names: «ключі від дачі».
             own = [t.own for t in self._targets if t.own and t.label == target.label]
         search = Search(target.label, tuple(own), asked_for_own)
+        self._reading = None
         self._look(lambda seen: self._answer(search, seen))
 
     def _answer(self, search: Search, seen: list[Detection]) -> str:

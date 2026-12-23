@@ -4,4 +4,4 @@ Wearable assistant for fully blind users. Current prototype: laptop + Luxonis OA
 
 Planned for M4:
 - [`agent/`](agent/README.md) — pairs with the service using a 6-digit code, downloads or imports (`.zip` by cable/USB) signed packages, verifies Ed25519 signatures. **Done.**
-- [`runtime/`](runtime/README.md) — OAK-D S2 pipeline (detector on the camera, distance from stereo), spoken output (Piper), offline voice commands (Vosk), keyboard emulation of the joystick, first-start disclaimer. **Done**; personal-item matching and OCR come next.
+- [`runtime/`](runtime/README.md) — OAK-D S2 pipeline (detector on the camera, distance from stereo), spoken output (Piper), offline voice commands (Vosk), keyboard emulation of the joystick, first-start disclaimer. **Done**, own things told from others', reading text aloud.

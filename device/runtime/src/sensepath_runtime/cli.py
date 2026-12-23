@@ -14,12 +14,13 @@ import threading
 import time
 from pathlib import Path
 
-from .adapters.fake_camera import FakeCamera
+from .adapters.fake_camera import FakeCamera, fake_reader
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
+from .adapters.text_reader import PageReader
 from .package import NoPackageError, Package, Settings, load_current, load_last_running
 from .personal import ColorHistogramMatcher, PersonalItems
-from .ports import Camera, ItemFinder, Listener, Matcher, Speaker
+from .ports import Camera, ItemFinder, Listener, Matcher, Speaker, TextReader
 from .runtime import Parts, Runtime
 from .speech_text import Phrases
 
@@ -60,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         listener = VoskListener(args.vosk)
 
     updates = (lambda: load_current(home), lambda new: _open(new, args))
-    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused)
+    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused, _reader(args))
     runtime.start()
     threading.Thread(target=runtime.keep_guiding, name="guide", daemon=True).start()
     run_keyboard(runtime.gesture, lambda: runtime.stopped)
@@ -121,6 +122,17 @@ def _open(package: Package, args: argparse.Namespace) -> Parts:
     personal = PersonalItems.load(package.personal_path, _matcher(package), _item_finder(package))
     # The camera comes last: when something before it fails, nobody is left holding it.
     return Parts(_camera(package, args), speaker, personal)
+
+
+def _reader(args: argparse.Namespace) -> TextReader | None:
+    """The same for every package. The device is of use without it, so whatever is missing only turns the mode off."""
+    if args.camera == "fake":
+        return fake_reader
+    try:
+        return PageReader.open()
+    except Exception as reason:
+        log.warning("reading text is off: %s", reason)
+        return None
 
 
 def _speaker(voice: str, args: argparse.Namespace) -> Speaker:

@@ -42,6 +42,10 @@ class Camera(Protocol):
         """What the detector sees right now; raises CameraUnavailableError without a fresh picture."""
         ...
 
+    def picture(self) -> np.ndarray:
+        """A fresh RGB picture, as sharp as the camera can; raises CameraUnavailableError without one. May take a second."""
+        ...
+
     def close(self) -> None:
         """Lets go of the device, so that another camera object can use it."""
         ...
@@ -68,6 +72,26 @@ class ItemFinder(Protocol):
     def __call__(self, image: np.ndarray, class_key: str) -> np.ndarray | None:
         """The part of an RGB picture with an object of this class, or None when it is not seen there."""
         ...
+
+
+@dataclass(frozen=True)
+class Word:
+    text: str
+    #: 0..1
+    confidence: float
+
+
+@dataclass(frozen=True)
+class PageText:
+    """The text of a picture, row by row in the order a person reads it."""
+
+    rows: tuple[tuple[Word, ...], ...]
+    #: Edges of the picture where the text goes on: "left", "right", "above", "below".
+    cut: tuple[str, ...] = ()
+
+
+class TextReader(Protocol):
+    def __call__(self, picture: np.ndarray) -> PageText: ...
 
 
 class Speaker(Protocol):

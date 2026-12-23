@@ -7,6 +7,7 @@ by ``yolox.decode_yolox`` because DepthAI's built-in YOLO decoder does not cover
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -14,9 +15,12 @@ import numpy as np
 
 from ..latest_frame import LatestFrame
 from ..personal import crop_rgb
-from ..ports import Detection
+from ..ports import CameraUnavailableError, Detection
 from ..yolox import INPUT_SIZE, LOWEST_THRESHOLD, decode_yolox
 from .same_frame import DEPTH_FRAMES, SameFrame
+
+#: The camera answers within a few frames.
+STILL_SECONDS = 2.0
 
 
 class OakCamera:  # pragma: no cover - needs an OAK device
@@ -55,7 +59,16 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         network.out.link(nn_out.input)
         stereo.depth.link(depth_out.input)
 
+        # A full picture is taken only when a text is to be read: a stream of them would fill the cable.
+        still_out, control = pipeline.create(dai.node.XLinkOut), pipeline.create(dai.node.XLinkIn)
+        still_out.setStreamName("still")
+        control.setStreamName("control")
+        camera.still.link(still_out.input)
+        control.out.link(camera.inputControl)
+
         self._device = dai.Device(pipeline)
+        self._still = self._device.getOutputQueue("still", maxSize=1, blocking=False)
+        self._control = self._device.getInputQueue("control")
         self._frames = SameFrame(
             self._device.getOutputQueue("nn", maxSize=1, blocking=False),
             # A few pictures, so that the one belonging to an answer is still there when the answer is read.
@@ -67,6 +80,22 @@ class OakCamera:  # pragma: no cover - needs an OAK device
 
     def latest(self) -> list[Detection]:
         return self._latest.get()
+
+    def picture(self) -> np.ndarray:
+        import depthai as dai
+
+        self._latest.get()  # says what is wrong with the camera
+        self._still.tryGetAll()  # one that came too late for the last reading
+        take = dai.CameraControl()
+        take.setCaptureStill(True)
+        self._control.send(take)
+        until = time.monotonic() + STILL_SECONDS
+        while time.monotonic() < until:
+            frame = self._still.tryGet()
+            if frame is not None:
+                return nv12_to_rgb(np.asarray(frame.getData()), frame.getWidth(), frame.getHeight())
+            time.sleep(0.02)
+        raise CameraUnavailableError("cameraLost")
 
     def close(self) -> None:
         self._closed = True
@@ -94,6 +123,17 @@ class OakCamera:  # pragma: no cover - needs an OAK device
 def to_picture(frame: Any) -> np.ndarray:
     """A BGR picture (height, width, colour). DepthAI's own ``getCvFrame`` needs OpenCV, which the device does without."""
     return frame.getFrame().transpose(1, 2, 0)
+
+
+def nv12_to_rgb(data: np.ndarray, width: int, height: int) -> np.ndarray:
+    """The camera's own format: brightness of every pixel, then one pair of colours for every four."""
+    planes = data[: width * height * 3 // 2]
+    bright = planes[: width * height].reshape(height, width).astype(np.int32) - 16
+    colours = planes[width * height :].reshape(height // 2, width // 2, 2).astype(np.int32) - 128
+    u, v = (colours[..., i].repeat(2, axis=0).repeat(2, axis=1) for i in (0, 1))
+    # BT.601 in 1/256.
+    rgb = np.stack([298 * bright + 409 * v, 298 * bright - 100 * u - 208 * v, 298 * bright + 516 * u], axis=-1)
+    return ((rgb + 128) >> 8).clip(0, 255).astype(np.uint8)
 
 
 def distance_m(depth: np.ndarray | None, box: tuple[float, float, float, float]) -> float | None:
