@@ -135,4 +135,27 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
         var announced = await _scenario.OutboxAsync<ModelPublished>("training.model-events", modelId.ToString()!);
         (announced.Shared, announced.Starter).ShouldBe((true, true));
     }
+
+    /// <summary>A copy of the ready-made dataset has photos of its own next to the shared ones, which stay where they are.</summary>
+    [Fact]
+    public async Task Computer_downloads_the_shared_photos_of_a_copy()
+    {
+        await AnnounceStarterAsync();
+        var (owner, copy) = await _scenario.ReadyDatasetAsync();
+        var connected = await owner.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", "OwnComputer"), Ct);
+        var program = _api.CreateClientForComputer((await connected.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!.Key);
+        await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct);
+        await Scenario.StartAsync(owner, copy);
+        var job = (await (await program.PostAsync("/computer/jobs/next", null, Ct)).Content.ReadFromJsonAsync<ComputerJobResponse>(Ct))!;
+        _api.Files.Images[$"catalog-images/datasets/{DatasetId}/cup.clean"] = [1, 2];
+        _api.Files.Images[$"catalog-images/datasets/{copy}/own.clean"] = [3];
+        _api.Files.Images[$"catalog-images/datasets/{DatasetId}/../{copy}/own.clean"] = [4];
+
+        async Task<HttpResponseMessage> PhotoAsync(string key) =>
+            await program.GetAsync($"/computer/jobs/{job.Id}/photo?key={Uri.EscapeDataString(key)}", Ct);
+
+        (await (await PhotoAsync($"datasets/{DatasetId}/cup.clean")).Content.ReadAsByteArrayAsync(Ct)).ShouldBe([1, 2]);
+        (await (await PhotoAsync($"datasets/{copy}/own.clean")).Content.ReadAsByteArrayAsync(Ct)).ShouldBe([3]);
+        (await PhotoAsync($"datasets/{DatasetId}/../{copy}/own.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
 }
