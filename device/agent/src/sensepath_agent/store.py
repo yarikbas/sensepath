@@ -11,7 +11,8 @@ running.json         written by the runtime: the package it has loaded, which is
 ```
 
 A package is unpacked into a temporary folder and only then made current with an atomic rename,
-so a power cut never leaves the runtime with half a package.
+so a power cut never leaves the runtime with half a package. Files are flushed to the disk before the
+rename: otherwise the new name could outlive a power cut and the bytes could not.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +29,9 @@ from pathlib import Path
 from .package import InvalidPackageError, OlderPackageError, VerifiedPackage, load_trusted_keys, verify_package
 
 KEEP_PACKAGES = 2
+
+#: An unpacking that began longer ago than this was cut off.
+STALE_SECONDS = 24 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -121,7 +126,7 @@ class AgentStore:
                 f"({current.created_at:%Y-%m-%d %H:%M}); to go back, use `sensepath-agent import FILE --older`"
             )
         target = self.package_dir(verified.package_id)
-        if not target.exists():
+        if not _holds(target, verified):
             self._unpack(verified, target)
         installed = InstalledPackage(
             verified.package_id,
@@ -152,7 +157,8 @@ class AgentStore:
             for name, content in verified.files.items():
                 path = staging / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(content)
+                _write_through(path, content)
+            shutil.rmtree(target, ignore_errors=True)  # a damaged copy; usually there is none
             os.replace(staging, target)
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
@@ -168,7 +174,8 @@ class AgentStore:
         if isinstance(running, dict):
             kept = [*kept, running.get("packageId")]
         for folder in (self.root / "packages").iterdir():
-            if folder.is_dir() and not folder.name.startswith(".") and folder.name not in kept:
+            unneeded = _is_stale(folder) if folder.name.startswith(".") else folder.name not in kept
+            if folder.is_dir() and unneeded:
                 shutil.rmtree(folder, ignore_errors=True)
 
     def _read_json(self, name: str) -> dict | list | None:
@@ -180,8 +187,26 @@ class AgentStore:
 
     def _write_json(self, name: str, value: dict | list) -> None:
         tmp = self.root / f".{name}.tmp"
-        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+        _write_through(tmp, json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"))
         os.replace(tmp, self.root / name)
+
+
+def _holds(folder: Path, package: VerifiedPackage) -> bool:
+    try:
+        return all((folder / name).read_bytes() == content for name, content in package.files.items())
+    except OSError:
+        return False
+
+
+def _is_stale(folder: Path) -> bool:
+    return time.time() - folder.stat().st_mtime > STALE_SECONDS
+
+
+def _write_through(path: Path, content: bytes) -> None:
+    with path.open("wb") as f:
+        f.write(content)
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def _safe_name(value: str) -> bool:

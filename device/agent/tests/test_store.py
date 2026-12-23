@@ -1,6 +1,7 @@
 import json
 import os
 import stat
+from pathlib import Path
 
 import pytest
 from helpers import OWNER, Key, package
@@ -67,6 +68,44 @@ def test_installing_the_same_package_again_is_harmless(store):
     store.install(package(KEY, "p1"))
 
     assert store.current().package_id == "p1"
+
+
+def test_installing_a_damaged_package_again_repairs_it(store):
+    store.install(package(KEY, "p1"))
+    folder = store.package_dir("p1")
+    # What a power cut can leave: a name without the bytes, and a file that is gone.
+    (folder / "model" / "detector.onnx").write_bytes(b"")
+    (folder / "labels.json").unlink()
+
+    store.install(package(KEY, "p1"))
+
+    assert (folder / "model" / "detector.onnx").read_bytes() == b"onnx-bytes"
+    assert (folder / "labels.json").exists()
+
+
+def test_the_files_are_on_the_disk_before_the_package_gets_its_name(store, monkeypatch):
+    steps = []
+    fsync, replace = os.fsync, os.replace
+    monkeypatch.setattr(os, "fsync", lambda fd: (steps.append("saved"), fsync(fd)))
+    monkeypatch.setattr(os, "replace", lambda a, b: (steps.append(Path(b).name), replace(a, b)))
+
+    installed = store.install(package(KEY, "p1"))
+
+    files = sum(1 for f in store.package_dir(installed.package_id).rglob("*") if f.is_file())
+    assert steps[: files + 3] == ["saved"] * files + ["p1", "saved", "current.json"]
+
+
+def test_what_an_interrupted_installation_left_is_removed_later(store):
+    left, fresh = (store.root / "packages" / name for name in (".incoming-left", ".incoming-now"))
+    for folder in (left, fresh):
+        folder.mkdir()
+        (folder / "detector.onnx").write_bytes(b"half")
+    os.utime(left, (0, 0))
+
+    store.install(package(KEY, "p1"))
+
+    assert not left.exists()
+    assert fresh.exists()  # perhaps another agent is unpacking into it right now
 
 
 def test_the_package_in_use_stays_until_the_runtime_takes_another(store):
