@@ -111,6 +111,26 @@ describe('openArchive', () => {
     expect(archive.photos.map((p) => p.boxes.length)).toEqual([1, 0]);
   });
 
+  it('keeps classes apart when their names would give the same key', async () => {
+    const long = 'a'.repeat(60);
+    const names = ['A B', 'A_B', `${long}1`, `${long}2`, '!', '?'];
+    const archive = await openArchive(
+      zipOf({
+        'a.jpg': 'a',
+        'coco.json': {
+          images: [image(1, 'a.jpg')],
+          categories: names.map((name, id) => ({ id, name })),
+          annotations: names.map((_, id) => drawn(1, id, [id, 0, 10, 10])),
+        },
+      }),
+    );
+
+    const cut = 'a'.repeat(48);
+    const keys = ['a-b', 'a-b-2', `${cut}aa`, `${cut}-2`, 'class', 'class-2'];
+    expect(archive.classes).toEqual(keys.map((key, i) => ({ key, name: names[i] })));
+    expect(archive.photos[0].boxes.map((b) => b.classKey)).toEqual(keys);
+  });
+
   it('cuts boxes to the photo and drops those that show nothing', async () => {
     const archive = await openArchive(
       zipOf({

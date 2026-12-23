@@ -79,12 +79,14 @@ export async function openArchive(file: File): Promise<Archive> {
 
   const locate = locator(infos);
   const credits = passport?.credits ?? {};
+  const known = passport?.classes ?? [];
+  const keyOf = keyMaker(known.map((c) => c.key));
   const names = new Map<string, string>();
   const used = new Set<string>();
   const photos = new Map<string, ArchivedPhoto>();
   for (const { path: document, coco } of cocos) {
-    const keys = new Map(coco.categories.map((c) => [c.id, classKey(c)]));
-    coco.categories.forEach((c) => names.set(keys.get(c.id)!, c.name.slice(0, MAX_NAME)));
+    const keys = new Map(coco.categories.map((c) => [c.id, keyOf(c.name.trim())]));
+    coco.categories.forEach((c) => names.set(keys.get(c.id)!, c.name.trim().slice(0, MAX_NAME)));
     const drawn = groupBy(coco.annotations, (a) => a.image_id);
     for (const image of coco.images) {
       const path = locate(document, image.file_name);
@@ -112,7 +114,6 @@ export async function openArchive(file: File): Promise<Archive> {
   }
 
   // Other tools list every class they know, most of them on no photo.
-  const known = passport?.classes ?? [];
   const extra = [...(used.size + known.length > 0 ? used : names.keys())]
     .filter((key) => known.every((c) => c.key !== key))
     .map((key) => ({ key, name: names.get(key)! }));
@@ -218,8 +219,24 @@ function boxOf(
   return width > 0 && height > 0 ? [{ classKey: key, x, y, width, height }] : [];
 }
 
-const classKey = (category: { id: number; name: string }): string =>
-  fileSlug(category.name).slice(0, MAX_KEY).replace(/-$/, '') || `class-${category.id}`;
+/** A class key for every name; names that would give the same one («A B» and «A_B») stay different classes. */
+function keyMaker(known: readonly string[]): (name: string) => string {
+  const keys = new Map(known.map((key) => [key, key]));
+  const taken = new Set(known);
+  return (name) => {
+    let key = keys.get(name);
+    if (!key) {
+      const slug = fileSlug(name) || 'class';
+      for (let n = 1; !key || taken.has(key); n++) {
+        const end = n === 1 ? '' : `-${n}`;
+        key = slug.slice(0, MAX_KEY - end.length).replace(/-$/, '') + end;
+      }
+      keys.set(name, key);
+      taken.add(key);
+    }
+    return key;
+  };
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
