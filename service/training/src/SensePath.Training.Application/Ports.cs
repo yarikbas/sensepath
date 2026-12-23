@@ -127,7 +127,7 @@ public interface ITrainingFiles
 /// <summary>A model trained on the ready-made dataset before the release.</summary>
 /// <param name="Id">Follows from the file, so a new release with another model adds a new version.</param>
 /// <param name="Labels">In label order; the model fits only a dataset with exactly these classes.</param>
-public sealed record StarterModel(Guid Id, IReadOnlyList<string> Labels, int Epochs, ModelMetrics Metrics);
+public sealed record StarterModel(Guid Id, IReadOnlyList<string> Labels, int Epochs, ModelMetrics Metrics, ModelEvaluation? Evaluation = null);
 
 /// <summary>Port to the model that comes with a release (files next to the service).</summary>
 public interface IStarterModelFile

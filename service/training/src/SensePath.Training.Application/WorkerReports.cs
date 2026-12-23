@@ -27,7 +27,7 @@ public sealed class WorkerReports(ITrainingStore store, ITrainingFiles files)
     public async Task ProgressAsync(Guid jobId, int epoch, int epochs, double loss, double map50, DateTimeOffset at, CancellationToken ct) =>
         (await store.FindJobAsync(jobId, ct))?.Progress(epoch, epochs, loss, map50, at);
 
-    public async Task SucceededAsync(Guid jobId, ModelMetrics metrics, string onnxKey, string? blobKey, DateTimeOffset at, CancellationToken ct)
+    public async Task SucceededAsync(Guid jobId, ModelMetrics metrics, ModelEvaluation? evaluation, string onnxKey, string? blobKey, DateTimeOffset at, CancellationToken ct)
     {
         var job = await store.FindJobAsync(jobId, ct);
         if (job is null)
@@ -43,7 +43,7 @@ public sealed class WorkerReports(ITrainingStore store, ITrainingFiles files)
         }
 
         var version = await store.NextVersionAsync(job.DatasetId, ct);
-        var model = job.Succeed(metrics, onnxKey, blobKey, version, at, job.DatasetName);
+        var model = job.Succeed(metrics, onnxKey, blobKey, version, at, job.DatasetName, evaluation);
         if (model is not null)
         {
             store.Add(model);

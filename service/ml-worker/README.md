@@ -17,7 +17,8 @@ Outside the cluster the same worker talks only to the site ("Connected computer"
    their id, so always the same ones) go to validation.
 3. Train, sending `TrainingProgress` (loss, validation mAP@0.5) after every epoch.
 4. Export ONNX, try to compile an OAK `.blob`, upload both plus `labels.json`, send `TrainingSucceeded`
-   with mAP@0.5, mAP@0.5:0.95, precision and recall. Any error becomes `TrainingFailed` with the reason.
+   with mAP, precision, recall and the counts behind them for every class. Any error becomes
+   `TrainingFailed` with the reason.
 
 A cancel stops the job after the current epoch; nothing is uploaded. A job that was cancelled while no worker
 ran is dropped without starting. The training service cancels a job itself when the worker is silent for a day.
@@ -35,7 +36,8 @@ ran is dropped without starting. The training service cancels a job itself when 
 | `trainers/yolox_trainer.py` | YOLOX-Tiny on PyTorch, on an NVIDIA GPU or the CPU |
 | `trainers/fake.py` | pretend trainer for the cluster smoke test (writes a placeholder, not a model) |
 | `blob.py` | ONNX → OAK `.blob` through Luxonis' blobconverter |
-| `metrics.py` | precision and recall at IoU 0.5, score 0.3 |
+| `evaluate.py` | measures the model of a release and writes `model.json` (see `service/training/starter/`) |
+| `metrics.py` | what a model finds and mistakes, per class, at the certainty from which the device speaks (0.5) |
 
 ## Settings
 

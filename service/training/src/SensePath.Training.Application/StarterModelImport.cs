@@ -12,9 +12,14 @@ public sealed class StarterModelImport(IStarterModelFile file, ITrainingStore st
     {
         if (file.Model is not { } shipped
             || await store.FindStarterAsync(ct) is not { } dataset
-            || !dataset.Labels.SequenceEqual(shipped.Labels, StringComparer.Ordinal)
-            || await store.FindJobAsync(shipped.Id, ct) is not null)
+            || !dataset.Labels.SequenceEqual(shipped.Labels, StringComparer.Ordinal))
         {
+            return;
+        }
+
+        if (await store.FindJobAsync(shipped.Id, ct) is { } added)
+        {
+            await AddEvaluationAsync(added, shipped, ct);
             return;
         }
 
@@ -36,11 +41,30 @@ public sealed class StarterModelImport(IStarterModelFile file, ITrainingStore st
             }
         }
 
-        var model = job.Succeed(shipped.Metrics, key, blobKey, await store.NextVersionAsync(dataset.DatasetId, ct), now, dataset.Name)!;
+        var model = job.Succeed(shipped.Metrics, key, blobKey, await store.NextVersionAsync(dataset.DatasetId, ct), now, dataset.Name, shipped.Evaluation)!;
         model.Publish(now);
         store.Add(job);
         store.Add(model);
         events.ModelPublished(model);
+        await store.SaveChangesAsync(ct);
+    }
+
+    /// <summary>An installation may have the model since before its counts were kept.</summary>
+    private async Task AddEvaluationAsync(TrainingJob job, StarterModel shipped, CancellationToken ct)
+    {
+        if (shipped.Evaluation is not { } evaluation
+            || job.ModelId is not { } id
+            || await store.FindModelAsync(id, ct) is not { Evaluation: null } model)
+        {
+            return;
+        }
+
+        model.Measured(shipped.Metrics, evaluation);
+        if (model.IsPublished)
+        {
+            events.ModelPublished(model);
+        }
+
         await store.SaveChangesAsync(ct);
     }
 }

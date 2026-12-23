@@ -9,6 +9,7 @@ from sensepath.training.v1.events_pb2 import (
 )
 
 from sensepath_ml_worker.events import EventFactory, decode_request
+from sensepath_ml_worker.metrics import ClassQuality, Confusion, Evaluation, ThresholdPoint
 from sensepath_ml_worker.ports import EpochReport, Metrics
 from sensepath_ml_worker.runner import Job
 
@@ -85,3 +86,26 @@ def test_success_carries_metrics_and_keys():
     EventEnvelope.FromString(msg.value).payload.Unpack(done)
     assert done.metrics.map50 == 0.8 and done.metrics.recall == 0.7
     assert (done.onnx_key, done.blob_key) == ("jobs/j1/model.onnx", "")
+    assert not done.HasField("evaluation")
+
+
+def test_success_carries_the_counts_behind_the_metrics():
+    evaluation = Evaluation(
+        threshold=0.5,
+        photos=8,
+        map75=0.4,
+        classes=(ClassQuality("uah-100", objects=5, found=4, named=6, ap50=0.7),),
+        curve=(ThresholdPoint(0.5, 4, 6),),
+        confusions=(Confusion("uah-100", "uah-500", 1),),
+    )
+
+    msg = EventFactory(attempt="a1").succeeded("j1", Metrics(0.8, 0.5, 0.67, 0.8, evaluation), "m.onnx", "")
+
+    done = TrainingSucceeded()
+    EventEnvelope.FromString(msg.value).payload.Unpack(done)
+    sent = done.evaluation
+    assert (sent.threshold, sent.photos, sent.map75) == (0.5, 8, 0.4)
+    (quality,), (point,), (confusion,) = sent.classes, sent.curve, sent.confusions
+    assert (quality.label, quality.objects, quality.found, quality.named, quality.ap50) == ("uah-100", 5, 4, 6, 0.7)
+    assert (point.threshold, point.found, point.named) == (0.5, 4, 6)
+    assert (confusion.label, confusion.named_as, confusion.count) == ("uah-100", "uah-500", 1)

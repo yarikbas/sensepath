@@ -509,6 +509,57 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task A_model_tells_its_name_purpose_author_and_what_it_finds()
+    {
+        var (id, ownerId) = (Guid.NewGuid(), Guid.NewGuid());
+        var published = new ModelPublished
+        {
+            ModelId = id.ToString(),
+            DatasetId = Guid.NewGuid().ToString(),
+            OwnerId = ownerId.ToString(),
+            Shared = true,
+            Version = 2,
+            OnnxKey = "m.onnx",
+            Labels = { "cup", "plate" },
+            Name = "Моя кухня",
+            Purpose = "Kitchen",
+            Author = "Олена",
+            Evaluation = new ModelEvaluation
+            {
+                Threshold = 0.5,
+                Photos = 12,
+                Classes = { new ClassQuality { Label = "cup", Objects = 9, Found = 7, Named = 8 }, new ClassQuality { Label = "plate", Objects = 4 } },
+            },
+            PublishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+        };
+        await DeliverAsync(published, id.ToString());
+        var user = factory.CreateClientFor();
+
+        var model = (await ReadAsync<List<ModelResponse>>(await user.GetAsync("/models", Ct))).Single(m => m.Id == id);
+
+        (model.Title, model.Name, model.Purpose, model.Author, model.Mine).ShouldBe(("Моя кухня", "Моя кухня (v2)", "Kitchen", "Олена", false));
+        model.Quality!.Photos.ShouldBe(12);
+        model.Quality.Items.ShouldBe([new("cup", 9, 7, 8), new("plate", 4, 0, 0)]);
+        (await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor(ownerId).GetAsync("/models", Ct))).Single(m => m.Id == id).Mine.ShouldBeTrue();
+        (await ReadAsync<PackageResponse>(await user.PostAsJsonAsync("/packages", new RequestPackage(id), Ct))).ModelName.ShouldBe("Моя кухня (v2)");
+
+        // The owner took the model back for themselves; the news has no signature any more.
+        (published.Shared, published.Author) = (false, "");
+        await DeliverAsync(published, id.ToString());
+        (await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor(ownerId).GetAsync("/models", Ct))).Single(m => m.Id == id).Author.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_model_published_before_models_had_names_is_called_by_its_classes()
+    {
+        var id = await PublishModelAsync("cup", "keys");
+
+        var model = (await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor().GetAsync("/models", Ct))).Single(m => m.Id == id);
+
+        (model.Title, model.Name, model.Purpose, model.Author, model.Quality).ShouldBe(("", "cup, keys (v3)", "General", null, null));
+    }
+
+    [Fact]
     public async Task Class_names_go_together_with_their_dataset()
     {
         var datasetId = Guid.NewGuid();

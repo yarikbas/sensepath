@@ -11,7 +11,7 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         store.TrainableByAsync(caller.UserId, caller.IsAdmin, ct);
 
     /// <summary>One active job per dataset: a second request while one runs is refused.</summary>
-    public async Task<TrainingJob> RequestAsync(Caller caller, Guid datasetId, int? epochs, CancellationToken ct)
+    public async Task<TrainingJob> RequestAsync(Caller caller, Guid datasetId, int? epochs, string? modelName, ModelPurpose purpose, CancellationToken ct)
     {
         var dataset = await store.FindDatasetAsync(datasetId, ct);
         if (dataset is null || (dataset.OwnerId != caller.UserId && !caller.IsAdmin))
@@ -31,7 +31,7 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         }
 
         var (place, waitsForComputer) = await RouteAsync(caller, dataset, ct);
-        var job = TrainingJob.Queue(dataset, epochs ?? DefaultEpochs, clock.GetUtcNow(), place, waitsForComputer);
+        var job = TrainingJob.Queue(dataset, epochs ?? DefaultEpochs, clock.GetUtcNow(), place, waitsForComputer, modelName, purpose);
         store.Add(job);
         if (!job.WaitsForComputer)
         {
@@ -69,6 +69,20 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
     public Task<IReadOnlyList<ModelVersion>> ModelsAsync(Caller caller, CancellationToken ct) =>
         store.ModelsAsync(caller.IsAdmin ? null : caller.UserId, ct);
 
+    public async Task<ModelVersion> ModelAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var model = await store.FindModelAsync(id, ct);
+        return model is not null && (model.OwnerId == caller.UserId || caller.IsAdmin)
+            ? model
+            : throw new NotFoundException("Model not found.");
+    }
+
+    public async Task<ModelVersion> RenameAsync(Caller caller, Guid id, string? name, ModelPurpose purpose, CancellationToken ct)
+    {
+        var model = await OwnModelAsync(caller, id, ct);
+        return await SaveAsync(model, model.Rename(name, purpose), ct);
+    }
+
     public async Task<ModelVersion> PublishAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var model = await AdminModelAsync(caller, id, ct);
@@ -94,25 +108,16 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
     }
 
     /// <summary>The owner lets everyone use the model or takes that back. Packages built before keep working.</summary>
-    public async Task<ModelVersion> ShareAsync(Caller caller, Guid id, bool shared, CancellationToken ct)
+    public async Task<ModelVersion> ShareAsync(Caller caller, Guid id, string? author, CancellationToken ct)
     {
-        var model = await store.FindModelAsync(id, ct);
-        if (model?.OwnerId != caller.UserId)
-        {
-            throw new NotFoundException("Model not found.");
-        }
+        var model = await OwnModelAsync(caller, id, ct);
+        return await SaveAsync(model, model.Share(author, clock.GetUtcNow()), ct);
+    }
 
-        if (model.Share(shared, clock.GetUtcNow()))
-        {
-            if (model.IsPublished)
-            {
-                events.ModelPublished(model); // devices replace what they know about the model
-            }
-
-            await store.SaveChangesAsync(ct);
-        }
-
-        return model;
+    public async Task<ModelVersion> UnshareAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        var model = await OwnModelAsync(caller, id, ct);
+        return await SaveAsync(model, model.Unshare(), ct);
     }
 
     /// <summary>
@@ -131,6 +136,24 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         return await store.HasOwnComputerAsync(caller.UserId, ct)
             ? (TrainingPlace.OwnComputer, true)
             : throw new DomainException("NoComputer", "Connect a computer before training on it.");
+    }
+
+    private async Task<ModelVersion> OwnModelAsync(Caller caller, Guid id, CancellationToken ct) =>
+        await store.FindModelAsync(id, ct) is { } model && model.OwnerId == caller.UserId ? model : throw new NotFoundException("Model not found.");
+
+    private async Task<ModelVersion> SaveAsync(ModelVersion model, bool changed, CancellationToken ct)
+    {
+        if (changed)
+        {
+            if (model.IsPublished)
+            {
+                events.ModelPublished(model); // devices replace what they know about the model
+            }
+
+            await store.SaveChangesAsync(ct);
+        }
+
+        return model;
     }
 
     private async Task<ModelVersion> AdminModelAsync(Caller caller, Guid id, CancellationToken ct)

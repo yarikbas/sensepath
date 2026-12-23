@@ -271,6 +271,10 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ModelId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Author")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<string>("BlobKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -285,6 +289,11 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.Property<double>("Map50")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<string>("OnnxKey")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -295,6 +304,16 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("General");
+
+                    b.Property<string>("Quality")
+                        .HasColumnType("jsonb");
 
                     b.Property<bool>("Shared")
                         .HasColumnType("boolean");

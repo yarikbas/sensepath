@@ -22,9 +22,13 @@ internal sealed class ModelEventsHandler(PackageResults results) : IHandleEvent<
         }
 
         var model = PublishedModel.From(
-            modelId, datasetId, ownerId, message.Version, [.. message.Labels], message.OnnxKey, message.BlobKey, message.Metrics?.Map50 ?? 0, message.PublishedAt.ToDateTimeOffset(), message.Shared, message.Starter);
+            modelId, datasetId, ownerId, message.Version, [.. message.Labels], message.OnnxKey, message.BlobKey, message.Metrics?.Map50 ?? 0, message.PublishedAt.ToDateTimeOffset(), message.Shared, message.Starter,
+            message.Name, message.Purpose, message.Author, QualityOf(message.Evaluation));
         return results.ModelPublishedAsync(model, cancellationToken);
     }
+
+    private static ModelQuality? QualityOf(ModelEvaluation? e) =>
+        e is null ? null : new(e.Photos, [.. e.Classes.Select(c => new ItemQuality(c.Label, c.Objects, c.Found, c.Named))]);
 
     public Task HandleAsync(ModelUnpublished message, EventContext context, CancellationToken cancellationToken)
     {

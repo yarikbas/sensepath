@@ -63,10 +63,20 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
         (await _scenario.DeliverAsync(ready, DatasetId.ToString())).ShouldBe(InboxResult.Handled);
     }
 
+    private static readonly object Evaluation = new
+    {
+        threshold = 0.5,
+        photos = 8,
+        map75 = 0.4,
+        classes = new[] { new { label = "cup", objects = 5, found = 3, named = 4, ap50 = 0.7 }, new { label = "keys", objects = 5, found = 3, named = 4, ap50 = 0.7 } },
+        curve = new[] { new { threshold = 0.5, found = 6, named = 8 } },
+        confusions = new[] { new { label = "cup", namedAs = "keys", count = 1 } },
+    };
+
     /// <summary>What the background job does with the files of a release.</summary>
     private Task ImportAsync(byte[] onnx, params string[] labels) => ImportAsync(onnx, null, labels);
 
-    private async Task ImportAsync(byte[] onnx, byte[]? blob, string[] labels)
+    private async Task ImportAsync(byte[] onnx, byte[]? blob, string[] labels, bool evaluated = false)
     {
         await File.WriteAllBytesAsync(Path.Combine(_folder, "model.onnx"), onnx, Ct);
         if (blob is not null)
@@ -76,7 +86,7 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
 
         await File.WriteAllTextAsync(
             Path.Combine(_folder, "model.json"),
-            JsonSerializer.Serialize(new { labels, epochs = 60, map50 = 0.7, map50To95 = 0.4, precision = 0.8, recall = 0.6 }),
+            JsonSerializer.Serialize(new { labels, epochs = 60, map50 = 0.7, map50To95 = 0.4, precision = 0.8, recall = 0.6, evaluation = evaluated ? Evaluation : null }),
             Ct);
         await using var scope = _api.Services.CreateAsyncScope();
         var file = new StarterModelFile(Options.Create(new StarterOptions { Path = _folder }));
@@ -124,6 +134,23 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
         _api.Files.Models[announced.BlobKey].ShouldBe(blob);
     }
 
+    [Fact]
+    public async Task Installation_that_has_the_model_already_gets_its_counts()
+    {
+        var onnx = RandomNumberGenerator.GetBytes(50);
+        var before = (await StarterModelsAsync("cup", "keys")).Select(m => m.Id).ToList();
+        await AnnounceStarterAsync();
+        await ImportAsync(onnx, "cup", "keys");
+
+        await ImportAsync(onnx, null, ["cup", "keys"], evaluated: true);
+        await ImportAsync(onnx, null, ["cup", "keys"], evaluated: true);
+
+        var model = (await StarterModelsAsync("cup", "keys")).Single(m => !before.Contains(m.Id));
+        (model.Metrics.Precision, model.Metrics.Recall, model.Name).ShouldBe((0.75, 0.6, "Побутові речі"));
+        var announced = await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString());
+        announced.Select(e => e.Evaluation?.Photos).ShouldBe([null, 8]);
+    }
+
     /// <summary>Without it a new user cannot run the first package on the OAK-D.</summary>
     [Fact]
     public void Release_has_the_model_compiled_for_the_camera()
@@ -136,7 +163,7 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
 
         var file = new StarterModelFile(Options.Create(new StarterOptions { Path = Path.Combine(service.FullName, "starter") }));
 
-        file.Model.ShouldNotBeNull();
+        file.Model.ShouldNotBeNull().Evaluation.ShouldNotBeNull().Validate(file.Model!.Labels);
         using var blob = file.OpenBlob();
         blob.ShouldNotBeNull().Length.ShouldBeGreaterThan(1_000_000);
     }

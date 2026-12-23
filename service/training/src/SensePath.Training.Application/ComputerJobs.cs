@@ -88,7 +88,7 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         await store.SaveChangesAsync(ct);
     }
 
-    public async Task SucceededAsync(TrainingComputer computer, Guid jobId, ModelMetrics metrics, CancellationToken ct)
+    public async Task SucceededAsync(TrainingComputer computer, Guid jobId, ModelMetrics metrics, ModelEvaluation? evaluation, CancellationToken ct)
     {
         var job = await JobAsync(computer, jobId, ct);
         if (!await files.ModelExistsAsync(job.ArtifactPrefix + OnnxFile, ct))
@@ -97,7 +97,7 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         }
 
         var blobKey = await files.ModelExistsAsync(job.ArtifactPrefix + BlobFile, ct) ? job.ArtifactPrefix + BlobFile : null;
-        await reports.SucceededAsync(jobId, metrics, job.ArtifactPrefix + OnnxFile, blobKey, clock.GetUtcNow(), ct);
+        await reports.SucceededAsync(jobId, metrics, evaluation, job.ArtifactPrefix + OnnxFile, blobKey, clock.GetUtcNow(), ct);
         await store.SaveChangesAsync(ct);
     }
 

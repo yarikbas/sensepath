@@ -70,6 +70,13 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             m.Property(x => x.OnnxKey).HasMaxLength(200);
             m.Property(x => x.BlobKey).HasMaxLength(200);
             m.PrimitiveCollection(x => x.Labels);
+            m.Property(x => x.Name).HasMaxLength(60);
+            m.Property(x => x.Purpose).HasMaxLength(20).HasDefaultValue("General");
+            m.Property(x => x.Author).HasMaxLength(50);
+            // Always read and written whole (immutable value).
+            m.Property(x => x.Quality).HasColumnType("jsonb").HasConversion(
+                q => JsonSerializer.Serialize(q, Json),
+                q => JsonSerializer.Deserialize<ModelQuality>(q, Json));
             m.Ignore(x => x.DisplayName);
         });
 

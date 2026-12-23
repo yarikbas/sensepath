@@ -32,6 +32,11 @@ internal sealed class TrainingEvents(IEventOutbox outbox) : ITrainingEvents
             PublishedAt = Timestamp.FromDateTimeOffset(model.PublishedAt ?? DateTimeOffset.UtcNow),
             Shared = model.IsShared,
             Starter = model.IsStarter,
+            Name = model.Name,
+            Purpose = model.Purpose.ToString(),
+            // The signature is for the people the model is shared with; until then it stays here.
+            Author = model.IsShared ? model.Author ?? string.Empty : string.Empty,
+            Evaluation = EvaluationMessage.Write(model.Evaluation),
         };
         published.Labels.AddRange(model.Labels);
         outbox.Add(ModelTopic, model.Id.ToString(), published);

@@ -6,10 +6,13 @@ queues training jobs for workers, follows their progress and keeps every trained
 | Endpoint (through the gateway: `/api/training/...`) | What |
 |---|---|
 | `GET /datasets` | The caller's reviewed datasets (ready to train); an admin also gets the ready-made one |
-| `POST /jobs` `{datasetId, epochs?}` | Queue a training (default 100 epochs, 1–300). One active job per dataset (`409 AlreadyTraining`) |
+| `POST /jobs` `{datasetId, epochs?, name?, purpose?}` | Queue a training (default 100 epochs, 1–300) of a model with this name (else the dataset's) and purpose: `General`, `Kitchen`, `Home`, `Yard`, `Shop`. One active job per dataset (`409 AlreadyTraining`) |
 | `GET /jobs`, `GET /jobs/{id}` | Own jobs (admin: all) with status, progress, per-epoch curve, metrics, error |
 | `POST /jobs/{id}/cancel` | Stop a queued or running job |
 | `GET /models` | Own model versions (admin: all) with metrics |
+| `GET /models/{id}` | The same with the counts behind the metrics: per class, by certainty, what was taken for what |
+| `PUT /models/{id}` `{name, purpose}` | Owner: rename |
+| `POST /models/{id}/share` `{author?}`, `…/unshare` | Owner: let everyone use the model. It has to be signed (`400 AuthorRequired`); the name is up to the owner, need not be the one of the account, and leaves this service only while the model is shared |
 | `POST /models/{id}/publish`, `…/unpublish` | Admin: make a model available for device packages (`ModelPublished` / `ModelUnpublished`) |
 | `GET /preferences`, `PUT /preferences` `{place}` | Where the caller's models are trained: `RemoteServer` (default) or `OwnComputer` |
 | `GET /computers`, `POST /computers` `{name, place}`, `DELETE /computers/{id}` | Connected computers. The key is returned once, on creation. Only an admin connects a `RemoteServer` |
