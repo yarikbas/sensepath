@@ -83,16 +83,60 @@ def test_installing_a_damaged_package_again_repairs_it(store):
     assert (folder / "labels.json").exists()
 
 
-def test_the_files_are_on_the_disk_before_the_package_gets_its_name(store, monkeypatch):
+def test_a_failed_repair_leaves_the_copy_that_was_there(store, monkeypatch):
+    store.install(package(KEY, "p1"))
+    folder = store.package_dir("p1")
+    (folder / "labels.json").unlink()
+    replace = os.replace
+
+    def refuse_the_new_one(old, new):
+        if Path(new) == folder and (Path(old) / "labels.json").exists():
+            raise OSError("the disk is gone")
+        replace(old, new)
+
+    monkeypatch.setattr(os, "replace", refuse_the_new_one)
+    with pytest.raises(OSError):
+        store.install(package(KEY, "p1"))
+
+    assert (folder / "model" / "detector.onnx").read_bytes() == b"onnx-bytes"
+
+
+def test_a_package_whose_folder_is_gone_is_not_installed(store):
+    store.install(package(KEY, "p1"))
+    store.package_dir("p1").rename(store.root / "elsewhere")
+
+    assert store.current() is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="only there a folder can be flushed")
+def test_everything_is_on_the_disk_before_the_next_step(store, monkeypatch):
     steps = []
     fsync, replace = os.fsync, os.replace
-    monkeypatch.setattr(os, "fsync", lambda fd: (steps.append("saved"), fsync(fd)))
-    monkeypatch.setattr(os, "replace", lambda a, b: (steps.append(Path(b).name), replace(a, b)))
 
-    installed = store.install(package(KEY, "p1"))
+    def saved(fd):
+        path = Path(os.readlink(f"/proc/self/fd/{fd}"))
+        steps.append("packages/new" if path.name.startswith(".incoming-") else path.name)
+        fsync(fd)
 
-    files = sum(1 for f in store.package_dir(installed.package_id).rglob("*") if f.is_file())
-    assert steps[: files + 3] == ["saved"] * files + ["p1", "saved", "current.json"]
+    def renamed(old, new):
+        steps.append(f"-> {Path(new).name}")
+        replace(old, new)
+
+    monkeypatch.setattr(os, "fsync", saved)
+    monkeypatch.setattr(os, "replace", renamed)
+
+    store.install(package(KEY, "p1"))
+
+    published = steps.index("-> p1")
+    assert {"detector.onnx", "detector.blob", "labels.json", "config.json", "model"} <= set(steps[:published])
+    assert steps[published - 1] == "packages/new"
+    assert steps[published : published + 5] == [
+        "-> p1",
+        "packages",
+        ".current.json.tmp",
+        "-> current.json",
+        store.root.name,
+    ]
 
 
 def test_what_an_interrupted_installation_left_is_removed_later(store):
