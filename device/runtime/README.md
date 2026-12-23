@@ -29,6 +29,18 @@ On the keyboard: arrows, Shift+arrows (hold), Enter, Shift+Enter or `T` (push to
 
 The very first start speaks the "not a medical device" warning (decision 11.7), then never again.
 
+Every start ends with a check (UC-01): the camera gives pictures and the microphone gives sound.
+
+| What it finds | What it says |
+| --- | --- |
+| all is well | «Готово. Режим: пошук речей.» |
+| the camera needs a few seconds | «Вмикаюся, зачекайте.», and the rest when it is there |
+| no sound from the microphone | «Працюю, але мікрофон не чує, тому голосових команд не буде.» |
+| no pictures | «Не готово. Камера не працює. Перевірте кабель і перезапустіть пристрій.» |
+| no camera, no package or another failure | «Не готово.» with the reason, and the program ends |
+
+«Перевір пристрій» repeats the check and tells the version of the model.
+
 ## What it says
 
 Following the user's settings from the website:

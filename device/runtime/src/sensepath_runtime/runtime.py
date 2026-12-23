@@ -18,7 +18,7 @@ from pathlib import Path
 from .guide import SEARCH_SECONDS, Guide, Search
 from .package import NoPackageError, Package
 from .personal import PersonalItems
-from .ports import Camera, CameraUnavailableError, Detection, Listener, Speaker
+from .ports import Camera, CameraUnavailableError, Detection, Listener, MicrophoneUnavailableError, Speaker
 from .speech_text import Phrases, choose
 from .spoken_names import SpokenNames
 
@@ -39,6 +39,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "volumeUp": ("гучніше", "голосніше"),
         "volumeDown": ("тихіше",),
         "repeat": ("повтори", "ще раз"),
+        "check": ("перевір пристрій", "перевірка", "самоперевірка"),
         "status": ("стан", "статус"),
         "cancel": ("стоп", "замовкни"),
         "powerOff": ("вимкнись", "вимкнути"),
@@ -49,6 +50,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "volumeUp": ("louder",),
         "volumeDown": ("quieter",),
         "repeat": ("repeat", "again"),
+        "check": ("check the device", "self check"),
         "status": ("status",),
         "cancel": ("stop", "quiet"),
         "powerOff": ("turn off", "power off"),
@@ -106,6 +108,8 @@ class Runtime:
         self._clock = clock
         #: When the person was asked whether to turn off; None once anything else has happened.
         self._asked_off: float | None = None
+        #: The camera was still starting when the person was told that the device is on.
+        self._starting = False
         #: Leads to the thing the person has asked for.
         self._guide: Guide | None = None
         #: Where (0..1 across the picture) and when each thing was last seen, by class and own name.
@@ -141,11 +145,32 @@ class Runtime:
             said.append(self.phrases.text("disclaimer"))
         if self._refused is not None:
             said.append(self.phrases.text("updateRefused"))
-        said.append(self.phrases.text("ready", mode=self.phrases.mode(MODES[self._mode])))
+        verdict = self._verdict()
+        self._starting = verdict is None
+        said.append(verdict or self.phrases.text("starting"))
         self._say(" ".join(said))
         if first:
             self._write("runtime.json", {"disclaimerHeard": True})
         self._tell_agent()
+
+    def _verdict(self) -> str | None:
+        """What the check at the start has shown (UC-01): ready, with limits or not ready. None: too early to tell."""
+        try:
+            self._camera.latest()
+        except CameraUnavailableError as error:
+            if error.phrase == "cameraStarting":
+                return None
+            return self.phrases.text("notReady", reason=self.phrases.text(error.phrase))
+        works = self._listener is None or self._listener.hears()
+        return self.phrases.text("ready" if works else "readyNoVoice", mode=self.phrases.mode(MODES[self._mode]))
+
+    def _finish_start(self) -> None:
+        if self._speaker.speaking():
+            return
+        verdict = self._verdict()
+        if verdict:
+            self._starting = False
+            self._say(verdict)
 
     def _start_update(self) -> bool:
         """Takes the package the agent has installed meanwhile. Only when the person presses something, never while
@@ -252,8 +277,13 @@ class Runtime:
 
     def tick(self) -> None:
         with self._lock:
+            if self.updating or self.stopped:
+                return
+            if self._starting:
+                self._finish_start()
+                return
             guide = self._guide
-            if guide is None or self.updating or self.stopped:
+            if guide is None:
                 return
             try:
                 seen = self._seen()
@@ -317,6 +347,18 @@ class Runtime:
             )
         )
 
+    def _on_check(self) -> None:
+        said = []
+        try:
+            self._camera.latest()
+            said.append(self.phrases.text("cameraWorks"))
+        except CameraUnavailableError as error:
+            said.append(self.phrases.text(error.phrase))
+        # The question itself was heard with it.
+        said.append(self.phrases.text("microphoneWorks"))
+        said.append(self.phrases.text("knows", model=self.package.model_version, count=len(self.package.labels)))
+        self._say(" ".join(said))
+
     def _on_powerOff(self) -> None:  # noqa: N802
         # A long press in a pocket or a misheard word must not leave a blind person without the device in the street.
         asked = self._asked_off
@@ -331,7 +373,13 @@ class Runtime:
         if self._listener is None:
             self._say(self.phrases.text("noMicrophone"))
             return
-        self._voice(self._listener.listen_once())
+        try:
+            heard = self._listener.listen_once()
+        except MicrophoneUnavailableError:
+            log.exception("the microphone does not work")
+            self._say(self.phrases.text("noSound"))
+            return
+        self._voice(heard)
 
     # ---- helpers ----
 
@@ -345,7 +393,7 @@ class Runtime:
                 if target is not None:
                     self._find(target, asked_for_own=self._spoken.asks_for_own(wanted, target))
                     return
-        for action in ("around", "volumeUp", "volumeDown", "repeat", "status", "cancel", "powerOff"):
+        for action in ("around", "volumeUp", "volumeDown", "repeat", "check", "status", "cancel", "powerOff"):
             if any(f" {phrase} " in text for phrase in commands[action]):
                 if action == "around":
                     self._describe()
