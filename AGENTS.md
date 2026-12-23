@@ -14,3 +14,6 @@ classes with few photos.
 - If you agree with a claim after checking it, do not comment on it.
 - The repository is public: do not describe unfixed security holes.
 - Write in Ukrainian.
+- This is round 2. Report only what is still wrong or missing; do not repeat what "Taken over from round 1" accepts. Dispute above all the new
+  measurement with the second model and the new order. Bring sources of your own on detectors that only propose while a frozen foundation
+  model names the thing, for and against.
