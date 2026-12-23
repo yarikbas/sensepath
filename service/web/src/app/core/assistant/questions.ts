@@ -29,7 +29,7 @@ export const TOPICS: Record<string, Record<string, readonly PageId[]>> = {
   },
   data: {
     personalItem: ['itemNew'],
-    dataset: ['datasets'],
+    dataset: [],
     createDataset: ['datasetNew'],
     starter: ['starter'],
     photos: ['items', 'datasets'],

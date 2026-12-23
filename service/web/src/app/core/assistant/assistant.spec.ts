@@ -196,6 +196,38 @@ describe('Assistant', () => {
     expect(assistant.takePage()?.path ?? null).toBe(path);
   });
 
+  it.each([
+    ['видалення фото', 'deleteDataset'],
+    ['додавання фото', 'photos'],
+    ['додавання предмета', 'personalItem'],
+    ['навчання моделі', 'train'],
+    ['створення датасету', 'createDataset'],
+    ['збирання пакета', 'buildPackage'],
+    ['встановлення моделі', 'buildPackage'],
+    ['встановлення без інтернету', 'offlineInstall'],
+    ['роботу без інтернету', 'offline'],
+    ['зміну режиму', 'changeMode'],
+    ['пароль', 'password'],
+    ['зміну пароля', 'password'],
+    ['вхід', 'password'],
+    ['лист', 'noLetter'],
+    ['мікрофон', 'voice'],
+    ['знижку', 'discount'],
+    ['безпеку', 'safety'],
+    ['ціну', 'price'],
+    ['закінчення підписки', 'expired'],
+    ['загублений пристрій', 'lostDevice'],
+    ['втрату пристрою', 'lostDevice'],
+    ['розпізнавання', 'recognises'],
+    ['розпізнавання грошей', 'notYet'],
+    ['читання тексту', 'notYet'],
+    ['мову пристрою', 'settings'],
+    ['цей сайт', 'whatIs'],
+    ['готовий датасет', 'starter'],
+  ] as const)('tells more when the subject is only named: "%s"', (said, id) => {
+    expect(assistant.moreAloud(said)).toContain(texts.questions[id].answer);
+  });
+
   it('says what can be asked when it knows nothing more', async () => {
     await TestBed.inject(Router).navigateByUrl('/device');
     expect(assistant.moreAloud('погоду')).toMatch(

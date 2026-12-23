@@ -346,10 +346,13 @@ export class PageVoice {
     const options = this.fields()
       .filter((f) => f.kind === 'choices' || f.kind === 'check')
       .flatMap((f) => f.elements as HTMLInputElement[]);
+    if (options.length === 0) {
+      return this.t('noOptions');
+    }
     const names = options.map(nameOf);
     const [index] = findNames(said, names);
     return index === undefined
-      ? this.t('noOption', { said, options: names.join(', ') || this.t('nothing') })
+      ? this.t('noOption', { said, options: names.join(', ') })
       : this.set(options[index], on, names[index]);
   }
 

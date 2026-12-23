@@ -147,6 +147,11 @@ describe('PageVoice', () => {
     expect([boxes[0].checked, boxes[1].checked]).toEqual([true, false]);
   });
 
+  it('says that there is nothing to mark instead of an empty list', () => {
+    show(FORM);
+    expect(voice.handle('познач ключі')).toBe('На цій сторінці немає чого позначати.');
+  });
+
   it('leaves a field for a button and lets others hear what the field cannot take', () => {
     show(`<form><label>Назва <input type="text"></label>
       <label>Гучність <input type="number"></label>
