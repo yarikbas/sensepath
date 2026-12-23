@@ -36,7 +36,8 @@ Following the user's settings from the website:
 - **certainty:** in words (nothing, «мабуть», «можливо») or in percent;
 - **threshold:** anything less certain is not mentioned;
 - **direction:** sides (ліворуч, прямо, праворуч) or clock face (на 11, 12, 1 годині);
-- **distance:** in half-metre steps from the stereo camera;
+- **distance:** in half-metre steps from the stereo camera, measured at the same moment as the picture; without such a
+  measurement it is not mentioned;
 - **classes to name:** only the chosen ones.
 
 When the last picture is older than 3 seconds (a loose cable, a crashed camera), it says «Камера не працює» instead of
