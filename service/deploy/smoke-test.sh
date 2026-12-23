@@ -341,4 +341,9 @@ retry 60 nothing_left || { traces_of_user >&2; exit 1; }
 photos_are_gone() { [[ $(storage "$main_key" "$photo_path") == 404 && $(storage "$main_key" "$item_photo_path") == 404 ]]; }
 retry 180 photos_are_gone
 
+echo "14. Nothing was killed for using too much memory"
+killed=$(kubectl -n "$NAMESPACE" get pods -o json | jq -r '.items[] | .metadata.name as $pod | .status.containerStatuses[]?
+  | select(.lastState.terminated.reason == "OOMKilled" or .state.terminated.reason == "OOMKilled") | "\($pod): \(.name)"')
+[[ -z $killed ]] || { echo "killed for using too much memory: $killed" >&2; exit 1; }
+
 echo "Smoke test passed."
