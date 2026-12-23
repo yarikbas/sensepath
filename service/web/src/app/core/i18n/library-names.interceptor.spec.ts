@@ -34,9 +34,9 @@ describe('libraryNamesInterceptor', () => {
   });
 
   it('names them in a model too', async () => {
-    const classNames = { keys: 'Ключі', 'my-pan': 'Моя пательня' };
+    const classNames = { keys: 'Ключі', 'my-pan': 'Моя пательня', constructor: 'Конструктор' };
     expect(await answer('en', [{ classNames }, { classNames: null }])).toEqual([
-      { classNames: { keys: 'Keys', 'my-pan': 'Моя пательня' } },
+      { classNames: { ...classNames, keys: 'Keys' } },
       { classNames: null },
     ]);
   });

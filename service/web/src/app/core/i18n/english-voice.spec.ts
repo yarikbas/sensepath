@@ -10,14 +10,16 @@ import { VoiceControlService } from '../voice/voice-control.service';
 
 /** The voice control has no Ukrainian of its own: with the English texts it is an English one. */
 describe('voice control in English', () => {
-  const input = new FakeMicrophone();
-  const output = new FakeSpeech();
+  let input: FakeMicrophone;
+  let output: FakeSpeech;
   let main: HTMLElement;
   let router: Router;
 
   beforeEach(() => {
+    localStorage.clear();
     localStorage.setItem('sensepath.voiceNotice', 'seen');
-    output.said.length = 0;
+    input = new FakeMicrophone();
+    output = new FakeSpeech();
     TestBed.configureTestingModule({
       imports: [translocoTesting('en')],
       providers: [

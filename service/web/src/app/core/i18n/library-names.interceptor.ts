@@ -53,5 +53,10 @@ function renamed(value: unknown, names: Names): unknown {
 function withNames(value: unknown, names: Names): unknown {
   return typeof value !== 'object' || value === null
     ? value
-    : Object.fromEntries(Object.entries(value).map(([key, name]) => [key, names[key] ?? name]));
+    : Object.fromEntries(
+        Object.entries(value).map(([key, name]) => [
+          key,
+          Object.hasOwn(names, key) ? names[key] : name,
+        ]),
+      );
 }
