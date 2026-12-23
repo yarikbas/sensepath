@@ -21,7 +21,7 @@ from .adapters.text_reader import PageReader
 from .package import NoPackageError, Package, Settings, load_current, load_last_running
 from .personal import ColorHistogramMatcher, PersonalItems
 from .ports import Camera, ItemFinder, Listener, Matcher, Speaker, TextReader
-from .runtime import Parts, Runtime
+from .runtime import MIN_VOLUME, Parts, Runtime
 from .speech_text import Phrases
 
 #: Enough for any of the sentences about a failed start.
@@ -100,7 +100,7 @@ def _say_why(home: Path, args: argparse.Namespace, error: Exception) -> None:
     )
     try:
         speaker = _speaker(settings.voice, args)
-        speaker.configure(settings.volume, settings.speech_rate)
+        speaker.configure(max(MIN_VOLUME, settings.volume), settings.speech_rate)
         speaker.say(Phrases(settings.language).text(reason))
         until = time.monotonic() + SAY_WHY_SECONDS
         while speaker.speaking() and time.monotonic() < until:
