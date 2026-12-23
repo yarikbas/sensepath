@@ -18,6 +18,11 @@ The last row is closest to life, and it is low: bottles 34 %, phones 29 %, remot
 headphones and wallets are almost never named there. On the validation photos doors (4 of 11), keys (2 of 7) and glasses (5 of
 11, before 9) are the worst. A person's own photos help more than anything here.
 
+**Keys got worse.** On 53 further photos that no model has seen (21 keys, 39 wallets, not in the repository) this model finds 1
+of the keys at 0.5, the one before found 4 (with 10 wrong ones against 1 now); of the wallets 14, before 15. On the frames of
+ORBIT-India it names keys on 5 %, before on 10 %. Only 40 different photos of keys and 55 of wallets stand against 450 to 580
+of a common kind. It must not go into a release before it is at least as good at keys as the one before.
+
 `model.blob` is the same model compiled for the chip of the OAK-D (OpenVINO 2022.1, half precision, 6 shaves), so the
 first package already has a model for the camera. `compile-blob.sh` makes it from `model.onnx` in Docker, without the camera
 and without Luxonis' online compiler. Checked without a camera: DepthAI 2 reads the file (416×416 bytes in, 3549×18
