@@ -5,9 +5,9 @@ import { ClassNames } from './class-names';
 describe('ClassNames', () => {
   const api = { listClasses: vi.fn() };
 
-  async function load() {
+  async function load(options?: { own: boolean }) {
     TestBed.configureTestingModule({ providers: [{ provide: CatalogApi, useValue: api }] });
-    return TestBed.inject(ClassNames).load();
+    return TestBed.inject(ClassNames).load(options);
   }
 
   beforeEach(() => {
@@ -25,6 +25,12 @@ describe('ClassNames', () => {
 
   it('leaves out own classes: the same key may be another thing in the model of another person', async () => {
     expect((await load()).of('my-mug')).toBe('my-mug');
+  });
+
+  it('knows own classes for what the person made', async () => {
+    const names = await load({ own: true });
+    expect(names.of('my-mug')).toBe('Моя кружка');
+    expect(names.of('keys')).toBe('Ключі');
   });
 
   it('turns a model name made of keys into names, without the version', async () => {

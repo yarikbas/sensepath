@@ -36,12 +36,15 @@ export class ClassNameList {
 export class ClassNames {
   private readonly api = inject(CatalogApi);
 
-  /** Never fails: without catalog the keys are still better than no page. */
-  async load(): Promise<ClassNameList> {
+  /**
+   * Never fails: without catalog the keys are still better than no page.
+   * @param own also the person's own classes: only for what they made themselves.
+   */
+  async load({ own = false } = {}): Promise<ClassNameList> {
     try {
       const classes = await this.api.listClasses();
       return new ClassNameList(
-        new Map(classes.filter((c) => c.library).map((c) => [c.key, c.name])),
+        new Map(classes.filter((c) => own || c.library).map((c) => [c.key, c.name])),
       );
     } catch {
       return new ClassNameList();

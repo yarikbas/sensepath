@@ -107,6 +107,7 @@ export const PAGE_QUESTIONS: Record<string, readonly string[]> = {
   training: ['train', 'trainingTime', 'epochs', 'trainingPlace'],
   trainingJob: ['trainingTime', 'metrics'],
   models: ['metrics', 'publish', 'shareModel'],
+  trainedModel: ['metrics', 'shareModel', 'publish', 'threshold'],
   settings: ['settings', 'settingsNotApplied', 'threshold', 'deviceControl'],
   trainingPlace: ['trainingPlace', 'trainingTime'],
   devices: ['pairDevice', 'lostDevice', 'deviceControl', 'deviceVoice'],

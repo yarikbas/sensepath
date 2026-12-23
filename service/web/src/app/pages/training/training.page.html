@@ -30,18 +30,46 @@
             </p>
             <div class="start-row">
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'training.epochs' | transloco }}</mat-label>
+                <mat-label>{{ 'model.name' | transloco }}</mat-label>
                 <input
                   matInput
-                  type="number"
-                  min="1"
-                  [max]="maxEpochs"
-                  step="1"
-                  [name]="'epochs-' + d.id"
-                  [(ngModel)]="epochs[d.id]"
+                  class="name"
+                  autocomplete="off"
+                  [maxlength]="maxName"
+                  [name]="'name-' + d.id"
+                  [(ngModel)]="plans[d.id].name"
                 />
-                <mat-hint>{{ 'training.epochsHint' | transloco }}</mat-hint>
               </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ 'purposes.label' | transloco }}</mat-label>
+                <select
+                  matNativeControl
+                  [name]="'purpose-' + d.id"
+                  [(ngModel)]="plans[d.id].purpose"
+                >
+                  @for (p of purposes; track p) {
+                    <option [value]="p">{{ 'purposes.' + p | transloco }}</option>
+                  }
+                </select>
+              </mat-form-field>
+              <details>
+                <summary>
+                  {{ 'training.epochsNow' | transloco: { count: plans[d.id].epochs } }}
+                </summary>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'training.epochs' | transloco }}</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="1"
+                    [max]="maxEpochs"
+                    step="1"
+                    [name]="'epochs-' + d.id"
+                    [(ngModel)]="plans[d.id].epochs"
+                  />
+                  <mat-hint>{{ 'training.epochsHint' | transloco }}</mat-hint>
+                </mat-form-field>
+              </details>
               <button
                 mat-flat-button
                 type="button"
@@ -70,7 +98,7 @@
     <ul class="jobs">
       @for (j of jobs(); track j.id) {
         <li>
-          <a class="job" [routerLink]="['/training/jobs', j.id]">{{ j.datasetName }}</a>
+          <a class="job" [routerLink]="['/training/jobs', j.id]">{{ j.modelName }}</a>
           <span>
             ·
             {{
