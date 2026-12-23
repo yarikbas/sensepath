@@ -496,9 +496,10 @@ class Runtime:
         self._guide = None
         self._say(self.phrases.text(meanwhile))
         self._studying = wanted = object()
-        threading.Thread(target=self._study_picture, args=(self._camera, answer, wanted), name="study", daemon=True).start()
+        work = (self._camera, self._speaker, answer, wanted)
+        threading.Thread(target=self._study_picture, args=work, name="study", daemon=True).start()
 
-    def _study_picture(self, camera: Camera, answer: Callable[[np.ndarray], str], wanted: object) -> None:
+    def _study_picture(self, camera: Camera, speaker: Speaker, answer: Callable[[np.ndarray], str], wanted: object) -> None:
         try:
             said = answer(camera.picture())
         except CameraUnavailableError as error:
@@ -506,10 +507,12 @@ class Runtime:
         except Exception:
             log.exception("cannot study the picture")
             said = self.phrases.text("cannotRead")
+        # A long page is not turned into speech at once either.
+        play = speaker.prepare(said)
         with self._lock:
             if self._studying is wanted and not self.stopped:
                 self._studying = None
-                self._say(said)
+                self._say(said, play)
 
     def _find(self, target: Target, asked_for_own: bool = False) -> None:
         own = [target.own] if target.own else []
@@ -566,10 +569,14 @@ class Runtime:
         self._places.update({(d.label, d.name): (d.x, now) for d in seen})
         return seen
 
-    def _say(self, text: str) -> None:
+    def _say(self, text: str, play: Callable[[], None] | None = None) -> None:
+        """``play``: the same text as speech, when it is ready already."""
         self._asked_off = None
         self._last = text
-        self._speaker.say(text)
+        if play:
+            play()
+        else:
+            self._speaker.say(text)
 
 
 def _shows(seen: list[Detection], label: str) -> bool:

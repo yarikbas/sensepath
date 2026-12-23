@@ -142,6 +142,33 @@ def test_spoken_files_are_removed(folders, sound):
     assert len(list(folders[1].iterdir())) == 1
 
 
+def test_a_prepared_page_waits_while_something_else_is_said(folders, sound):
+    speaker = PiperSpeaker(DEFAULT_VOICE, *folders)
+    play = speaker.prepare("Довга сторінка")
+    assert sound.played == []
+
+    speaker.say("Гучність 50.")
+    speaker.configure(volume=50, rate=1.0)
+    play()
+
+    assert sound.played == [[800, -800], [500, -500]]
+    speaker.say("Далі")
+    assert len(list(folders[1].iterdir())) == 1
+
+
+def test_a_long_page_has_more_time(folders, monkeypatch):
+    waited = []
+
+    def run(command, timeout, **_):
+        waited.append(timeout)
+        write_wav(command[-1], [1])
+
+    monkeypatch.setattr(piper.subprocess, "run", run)
+    PiperSpeaker(DEFAULT_VOICE, *folders).prepare("слово " * 400)
+
+    assert waited[0] >= 100
+
+
 def test_knows_whether_the_sentence_is_still_heard(folders, sound):
     speaker = PiperSpeaker(DEFAULT_VOICE, *folders)
     assert not speaker.speaking()
