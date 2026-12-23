@@ -17,10 +17,10 @@ describe('SettingsPage', () => {
     },
   };
 
-  async function setup() {
+  async function setup(settings = SETTINGS) {
     handler = null;
     removed.mockReset();
-    api.config.mockReset().mockResolvedValue(CONFIG);
+    api.config.mockReset().mockResolvedValue({ ...CONFIG, settings });
     api.saveConfig
       .mockReset()
       .mockImplementation(async (settings) => ({ ...CONFIG, version: 2, settings }));
@@ -53,6 +53,13 @@ describe('SettingsPage', () => {
     expect(
       el.querySelector<HTMLInputElement>('input[name=uncertainty][value=words]')!.checked,
     ).toBe(true);
+  });
+
+  it('shows the volume the device really speaks with when an older one was lower', async () => {
+    const { fixture, el } = await setup({ ...SETTINGS, volume: 0 });
+
+    expect(el.querySelector<HTMLInputElement>('input[name=volume]')!.value).toBe('20');
+    expect(fixture.componentInstance.hasUnsaved()).toBe(false);
   });
 
   it('saves what the user changed', async () => {

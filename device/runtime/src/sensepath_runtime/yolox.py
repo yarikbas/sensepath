@@ -13,13 +13,15 @@ Box = tuple[float, float, float, float]
 
 #: Side of the square picture the detector takes.
 INPUT_SIZE = 416
+#: The lowest threshold a person can choose on the website. The phrases leave out what is below the chosen one.
+LOWEST_THRESHOLD = 0.2
 
 
 def decode_yolox(
     output: np.ndarray,
     input_size: int,
     strides: tuple[int, ...] = (8, 16, 32),
-    score_threshold: float = 0.3,
+    score_threshold: float = LOWEST_THRESHOLD,
     iou_threshold: float = 0.45,
 ) -> list[tuple[int, float, float, Box]]:
     """Returns (class index, score, x centre 0..1, box in input pixels) for every kept object."""
