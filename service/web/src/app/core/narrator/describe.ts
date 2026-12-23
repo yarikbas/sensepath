@@ -1,0 +1,107 @@
+import {
+  computeAccessibleDescription,
+  computeAccessibleName,
+  getRole,
+} from 'dom-accessibility-api';
+import { squeeze } from './narrator';
+
+/** Translates a key under `narrator.` of the language file. */
+export type Words = (key: string, params?: Record<string, unknown>) => string;
+
+const NAMED_ROLES = [
+  'button',
+  'link',
+  'checkbox',
+  'radio',
+  'combobox',
+  'listbox',
+  'slider',
+  'spinbutton',
+  'textbox',
+  'searchbox',
+  'progressbar',
+  'heading',
+  'img',
+];
+const GROUPS = 'dialog, [role=dialog], [role=alertdialog], fieldset, [role=group], nav';
+const DIALOGS = 'dialog, [role=dialog], [role=alertdialog]';
+
+/** What a screen reader would say about a control: name, kind, value, state and hint. */
+export function describe(el: Element, words: Words): string {
+  const isPassword = el instanceof HTMLInputElement && el.type === 'password';
+  const role = isPassword ? 'password' : (getRole(el) ?? '');
+  const name = squeeze(computeAccessibleName(el));
+  const value = valueOf(el, words);
+  const parts = [
+    name,
+    isPassword || NAMED_ROLES.includes(role) ? words(`role.${role}`) : '',
+    // The label of a slider often shows its value already.
+    el.matches('[type=range]') && name.includes(value) ? '' : value,
+    el.getAttribute('aria-current') === 'page' ? words('currentPage') : '',
+    el.getAttribute('aria-pressed') === 'true' ? words('pressed') : '',
+    (el as HTMLInputElement).required || el.getAttribute('aria-required') === 'true'
+      ? words('required')
+      : '',
+    el.getAttribute('aria-invalid') === 'true' ? words('invalid') : '',
+    (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true'
+      ? words('disabled')
+      : '',
+  ];
+  return sentence(parts.filter(Boolean).join(', '), squeeze(computeAccessibleDescription(el)));
+}
+
+/** The part that changes while the person works with the control. */
+export function valueOf(el: Element, words: Words): string {
+  if (el instanceof HTMLInputElement) {
+    switch (el.type) {
+      case 'checkbox':
+        return words(el.checked ? 'checked' : 'unchecked');
+      case 'radio':
+        return words(el.checked ? 'chosen' : 'notChosen');
+      case 'range':
+        return el.getAttribute('aria-valuetext') ?? el.value;
+      case 'button':
+      case 'submit':
+      case 'file':
+        return '';
+      case 'password':
+        // Never the password itself: other people may hear it.
+        return el.value ? words('hiddenValue', { count: el.value.length }) : words('empty');
+      default:
+        return el.value || words('empty');
+    }
+  }
+  if (el instanceof HTMLTextAreaElement) {
+    return el.value || words('empty');
+  }
+  if (el instanceof HTMLSelectElement) {
+    return squeeze(el.selectedOptions[0]?.text ?? '') || words('empty');
+  }
+  if (el instanceof HTMLProgressElement) {
+    return `${Math.round(el.position * 100)}%`;
+  }
+  return '';
+}
+
+/** Dialogs, groups of fields and menus around an element, the outer one first. */
+export function groupsOf(el: Element): Element[] {
+  const groups: Element[] = [];
+  for (let g = el.closest(GROUPS); g; g = g.parentElement?.closest(GROUPS) ?? null) {
+    groups.unshift(g);
+  }
+  return groups;
+}
+
+/** Said on the way into a group. The question of a dialog is said in full. */
+export function describeGroup(group: Element): string {
+  const name = squeeze(computeAccessibleName(group));
+  return sentence(name, group.matches(DIALOGS) ? squeeze(computeAccessibleDescription(group)) : '');
+}
+
+/** Joins phrases into sentences, so that the voice makes a pause between them. */
+export function sentence(...phrases: string[]): string {
+  return phrases
+    .filter(Boolean)
+    .map((p) => (/[.!?…:]$/.test(p) ? p : `${p}.`))
+    .join(' ');
+}

@@ -8,8 +8,8 @@
   </div>
 
   @if (state() !== 'deleted') {
-    <p>{{ 'deleteAccount.what' | transloco }}</p>
-    <p>{{ 'deleteAccount.stays' | transloco }}</p>
+    <p id="delete-account-what">{{ 'deleteAccount.what' | transloco }}</p>
+    <p id="delete-account-stays">{{ 'deleteAccount.stays' | transloco }}</p>
   }
 
   @if (state() === 'asking') {
@@ -45,7 +45,13 @@
     @if (isAdmin) {
       <p>{{ 'deleteAccount.adminFirst' | transloco }}</p>
     } @else {
-      <button mat-stroked-button type="button" class="open" (click)="open()">
+      <button
+        mat-stroked-button
+        type="button"
+        class="open"
+        aria-describedby="delete-account-what delete-account-stays"
+        (click)="open()"
+      >
         {{ 'deleteAccount.open' | transloco }}
       </button>
     }

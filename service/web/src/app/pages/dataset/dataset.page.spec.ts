@@ -318,6 +318,58 @@ describe('DatasetPage', () => {
     expect(api.listImages.mock.calls.length).toBe(calls);
   });
 
+  it('says aloud how many photos are fit and which are not once all are cleaned', async () => {
+    const { fixture, el } = await setup(draft, []);
+    const rejected = photo('i2', 'шум.jpg', { status: 'Rejected', rejection: 'Unreadable' });
+    const said = () => el.querySelector('.upload-status')!.textContent!.trim();
+    const sent = [waiting('i1', 'a.jpg'), waiting('i2', 'шум.jpg')];
+    api.uploadImage.mockResolvedValueOnce(sent[0]).mockResolvedValueOnce(sent[1]);
+    // The second photo is refused before the first list comes, the first one is still being cleaned.
+    api.listImages.mockResolvedValueOnce([sent[0], rejected]);
+    api.listImages.mockResolvedValue([photo('i1', 'a.jpg'), rejected]);
+
+    choose(el, [jpeg('a.jpg'), jpeg('шум.jpg')]);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(said()).toBe('Фото оброблено. Придатних: 1, відхилено: 1 (шум.jpg).');
+    });
+  });
+
+  it('does not count photos that were cleaned earlier', async () => {
+    const { fixture, el } = await setup(draft, [photo('i0', 'давня.jpg'), waiting('i1', 'a.jpg')]);
+    api.listImages.mockResolvedValue([photo('i0', 'давня.jpg'), photo('i1', 'a.jpg')]);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('.upload-status')!.textContent!.trim()).toBe(
+        'Фото оброблено. Придатних: 1.',
+      );
+    });
+  });
+
+  it('keeps the keyboard focus on the upload button while photos are sent', async () => {
+    const { fixture, el } = await setup();
+    document.body.append(el);
+    let done: (i: ImageItem) => void = () => undefined;
+    api.uploadImage.mockReturnValue(new Promise((r) => (done = r)));
+    const button = el.querySelector<HTMLButtonElement>('button.add-photos')!;
+    const picker = vi.spyOn(el.querySelector<HTMLInputElement>('input[type="file"]')!, 'click');
+
+    button.focus();
+    choose(el, [jpeg('a.jpg')]);
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    expect(picker).not.toHaveBeenCalled();
+    done(photo('i2', 'a.jpg'));
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(button);
+    button.click();
+    expect(picker).toHaveBeenCalledTimes(1);
+    el.remove();
+  });
+
   it('stops refreshing when the page is closed', async () => {
     const { fixture } = await setup(draft, [waiting('i1', 'чашка.jpg')]);
     fixture.destroy();

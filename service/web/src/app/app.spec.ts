@@ -3,6 +3,8 @@ import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { App } from './app';
 import { AuthService } from './core/auth/auth.service';
+import { Narrator } from './core/narrator/narrator';
+import { PageNarrator } from './core/narrator/page-narrator';
 import { News } from './core/news/news.service';
 import { VoiceControlService } from './core/voice/voice-control.service';
 import { translocoTesting } from '../testing/i18n';
@@ -25,6 +27,17 @@ describe('App shell', () => {
     silence: vi.fn(),
   };
 
+  const pageNarrator = vi.fn(() => ({}));
+  const narrator = {
+    on: signal(false),
+    inviting: signal(false),
+    voiceMissing: signal(false),
+    invite: vi.fn(),
+    turnOn: vi.fn(),
+    turnOff: vi.fn(),
+    useOwnReader: vi.fn(),
+  };
+
   async function render() {
     await TestBed.configureTestingModule({
       imports: [App, translocoTesting()],
@@ -33,6 +46,8 @@ describe('App shell', () => {
         { provide: AuthService, useValue: auth },
         { provide: News, useValue: news },
         { provide: VoiceControlService, useValue: voice },
+        { provide: Narrator, useValue: narrator },
+        { provide: PageNarrator, useFactory: pageNarrator },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(App);
@@ -47,6 +62,13 @@ describe('App shell', () => {
     voice.reading.set(false);
     voice.toggle.mockClear();
     voice.silence.mockClear();
+    pageNarrator.mockClear();
+    narrator.on.set(false);
+    narrator.inviting.set(false);
+    narrator.voiceMissing.set(false);
+    [narrator.invite, narrator.turnOn, narrator.turnOff, narrator.useOwnReader].forEach((f) =>
+      f.mockClear(),
+    );
   });
 
   it('starts with a skip link to the main content', async () => {
@@ -140,8 +162,14 @@ describe('App shell', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
     expect(button.getAttribute('aria-label')).toBe('Увімкнути голосове керування');
     button.click();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', altKey: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', altKey: true }));
     expect(voice.toggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('knows the Alt+V key on the Ukrainian layout too, where it types "м"', async () => {
+    await render();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'м', code: 'KeyV', altKey: true }));
+    expect(voice.toggle).toHaveBeenCalledTimes(1);
   });
 
   it('shows who recognises speech and lets the person agree or not', async () => {
@@ -185,5 +213,50 @@ describe('App shell', () => {
     el.querySelector<HTMLButtonElement>('button.stop-reading')!.click();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(voice.silence).toHaveBeenCalledTimes(2);
+  });
+
+  it('turns reading aloud on and off with a button and with Alt+O on any layout', async () => {
+    const { fixture, el } = await render();
+    const button = el.querySelector<HTMLButtonElement>('button.narration-toggle')!;
+    expect(button.getAttribute('aria-label')).toBe('Читати сайт уголос');
+    button.click();
+    expect(narrator.turnOn).toHaveBeenCalledTimes(1);
+
+    narrator.on.set(true);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'щ', code: 'KeyO', altKey: true }));
+    expect(narrator.turnOff).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers to read aloud on the first Tab and takes three answers', async () => {
+    narrator.inviting.set(true);
+    const { el } = await render();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    expect(narrator.invite).toHaveBeenCalled();
+
+    const panel = el.querySelector('.narration-invite')!;
+    expect(panel.textContent).toContain('Microsoft');
+    panel.querySelector<HTMLButtonElement>('button.narrate')!.click();
+    expect(narrator.turnOn).toHaveBeenCalledTimes(1);
+    panel.querySelector<HTMLButtonElement>('button.own-reader')!.click();
+    expect(narrator.useOwnReader).toHaveBeenCalledTimes(1);
+    panel.querySelector<HTMLButtonElement>('button.no-narration')!.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(narrator.turnOff).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts reading the pages only when the person has chosen it', async () => {
+    const { fixture } = await render();
+    expect(pageNarrator).not.toHaveBeenCalled();
+    narrator.on.set(true);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(pageNarrator).toHaveBeenCalledTimes(1));
+  });
+
+  it('says where to find a Ukrainian voice when the browser has none', async () => {
+    narrator.voiceMissing.set(true);
+    const { el } = await render();
+    expect(el.querySelector('.voice-missing')?.textContent).toContain('Microsoft Edge');
   });
 });

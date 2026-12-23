@@ -8,6 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
 
 interface ProblemDetails {
@@ -31,6 +32,7 @@ interface ProblemDetails {
 export class RegisterPage {
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
+  private readonly focus = injectFocusAfterRender();
   private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
@@ -44,6 +46,10 @@ export class RegisterPage {
   protected readonly sentTo = signal<string | null>(null);
 
   protected async submit(): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy()) {
+      return;
+    }
     this.error.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -59,6 +65,8 @@ export class RegisterPage {
         preferredLanguage: this.i18n.getActiveLang(),
       });
       this.sentTo.set(email.trim());
+      // The form is gone together with the pressed button.
+      this.focus('#register-title');
     } catch (e) {
       this.error.set(this.describe(e));
     } finally {

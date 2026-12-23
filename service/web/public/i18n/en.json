@@ -156,6 +156,8 @@
       "login": ["log in", "login"],
       "register": ["sign up", "register"],
       "help": ["help", "commands"],
+      "narrationOn": ["read aloud"],
+      "narrationOff": ["stop reading aloud"],
       "readPage": ["read page", "read"],
       "logout": ["log out", "logout"],
       "stop": ["stop", "voice off"],

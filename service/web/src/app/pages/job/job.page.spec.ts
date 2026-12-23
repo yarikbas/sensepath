@@ -117,4 +117,22 @@ describe('JobPage', () => {
 
     expect(el.textContent).toContain('Чекає на ваш комп’ютер');
   });
+
+  it('starts from its heading, not from the top of the site, and only once', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const { fixture, el } = await setup(JOB, JOB, JOB);
+    host.append(el);
+    // The heading appears after the answer, so the page is opened again inside the document.
+    fixture.componentInstance.ngOnInit();
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+
+    const back = el.querySelector<HTMLAnchorElement>('a[href="/training"]')!;
+    back.focus();
+    const calls = api.job.mock.calls.length;
+    await vi.waitFor(() => expect(api.job.mock.calls.length).toBeGreaterThan(calls + 1));
+    expect(document.activeElement).toBe(back);
+    fixture.destroy();
+    host.remove();
+  });
 });

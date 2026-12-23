@@ -55,7 +55,8 @@
           class="add-photos"
           aria-describedby="photo-hint"
           [disabled]="uploading()"
-          (click)="fileInput.click()"
+          disabledInteractive
+          (click)="pickPhotos(fileInput)"
         >
           <mat-icon aria-hidden="true"
             ><svg viewBox="0 -960 960 960">
@@ -96,6 +97,7 @@
           type="button"
           class="give-consent"
           [disabled]="consentBusy()"
+          disabledInteractive
           (click)="giveConsent()"
         >
           {{ 'consent.agree' | transloco }}

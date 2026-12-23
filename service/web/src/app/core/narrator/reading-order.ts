@@ -1,0 +1,120 @@
+import { describe, Words } from './describe';
+import { squeeze } from './narrator';
+
+const CONTROLS =
+  'a[href], button, input:not([type=hidden]), select, textarea, progress, [role=button]';
+const BLOCKS = 'h1, h2, h3, h4, h5, h6, p, li, dt, dd, th, td, caption, legend, pre, code, div';
+/** Hints and errors of a field are said together with the field. */
+const SKIPPED =
+  'script, style, svg, noscript, option, .cdk-live-announcer-element, .mat-mdc-form-field-subscript-wrapper';
+
+export interface Piece {
+  element: HTMLElement;
+  text: string;
+  /** Can be focused and used, not only read. */
+  control: boolean;
+}
+
+/** Everything a sighted person sees, in the order of the page: text by blocks, and every control. */
+export function piecesOf(root: Element, words: Words): Piece[] {
+  const pieces: Piece[] = [];
+
+  const addText = (text: string, parent: HTMLElement) => {
+    if (!text.trim()) {
+      return;
+    }
+    const element = parent.closest<HTMLElement>(BLOCKS) ?? parent;
+    const last = pieces.at(-1);
+    if (last && !last.control && last.element === element) {
+      last.text += text;
+    } else {
+      pieces.push({ element, text, control: false });
+    }
+  };
+
+  const walk = (el: HTMLElement) => {
+    if (isHidden(el)) {
+      return;
+    }
+    if (el.matches(CONTROLS)) {
+      pieces.push({ element: el, text: describe(el, words), control: true });
+      return;
+    }
+    if (el instanceof HTMLImageElement) {
+      if (el.alt) {
+        pieces.push({ element: el, text: describe(el, words), control: false });
+      }
+      return;
+    }
+    const label = el.childElementCount === 0 ? el.getAttribute('aria-label') : null;
+    if (label) {
+      addText(label, el);
+      return;
+    }
+    // The label of a field is the name of the field and is said with it.
+    const isName = el instanceof HTMLLabelElement && el.control !== null;
+    for (const child of el.childNodes) {
+      if (child instanceof HTMLElement) {
+        walk(child);
+      } else if (child.nodeType === Node.TEXT_NODE && !isName && !inFieldLabel(el)) {
+        addText(child.textContent ?? '', el);
+      }
+    }
+  };
+
+  walk(root as HTMLElement);
+  return pieces.map((p) => (p.control ? p : { ...p, text: withContext(p, words) }));
+}
+
+/** The text of a message as it should be said; `aria-label` spells what must be read by digits. */
+export function textOf(el: Element): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      parts.push(node.textContent ?? '');
+    } else if (node instanceof HTMLElement && node.getAttribute('aria-hidden') !== 'true') {
+      const label = node.childElementCount === 0 ? node.getAttribute('aria-label') : null;
+      if (label) {
+        parts.push(label);
+      } else {
+        node.childNodes.forEach(walk);
+      }
+      if (node.matches('p, li, div')) {
+        parts.push(' ');
+      }
+    }
+  };
+  walk(el);
+  return squeeze(parts.join(''));
+}
+
+export function isHidden(el: Element): boolean {
+  if (
+    el.matches(SKIPPED) ||
+    el.getAttribute('aria-hidden') === 'true' ||
+    el.hasAttribute('inert')
+  ) {
+    return true;
+  }
+  const style = getComputedStyle(el);
+  return style.display === 'none' || style.visibility === 'hidden';
+}
+
+function inFieldLabel(el: Element): boolean {
+  const label = el.closest('label');
+  return label !== null && label.control !== null;
+}
+
+/** A heading is named as such, and a cell of a table starts with the name of its column. */
+function withContext({ element, text }: Piece, words: Words): string {
+  const clean = squeeze(text);
+  if (/^H[1-6]$/.test(element.tagName)) {
+    return `${clean}, ${words('role.heading')}`;
+  }
+  if (element instanceof HTMLTableCellElement && element.tagName === 'TD') {
+    const head = element.closest('table')?.tHead?.rows[0]?.cells[element.cellIndex];
+    const column = head ? squeeze(head.textContent ?? '') : '';
+    return column ? `${column}: ${clean}` : clean;
+  }
+  return clean;
+}
