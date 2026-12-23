@@ -36,6 +36,10 @@ class Camera(Protocol):
         """What the detector sees right now; raises CameraUnavailableError without a fresh picture."""
         ...
 
+    def close(self) -> None:
+        """Lets go of the device, so that another camera object can use it."""
+        ...
+
 
 class Embedder(Protocol):
     def __call__(self, image: np.ndarray) -> np.ndarray:
