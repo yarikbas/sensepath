@@ -26,8 +26,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "cameraStarting": "Камера ще вмикається. Спробуйте за кілька секунд.",
         "cameraLost": "Камера не працює. Перевірте кабель і перезапустіть пристрій.",
         "notSeen": "{name} не бачу.",
-        "other": "Інша річ: {seen}.",
+        "other": "Є несхожа річ: {seen}.",
         "whose": "Не знаю, чиє це: {seen}.",
+        "looksLike": "Схоже, ",
         "probably": "Мабуть, ",
         "maybe": "Можливо, ",
         "left": "ліворуч",
@@ -62,8 +63,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "cameraStarting": "The camera is starting. Try again in a few seconds.",
         "cameraLost": "The camera does not work. Check the cable and restart the device.",
         "notSeen": "I do not see {name}.",
-        "other": "Another one: {seen}.",
+        "other": "There is one that looks different: {seen}.",
         "whose": "I do not know whose it is: {seen}.",
+        "looksLike": "Looks like ",
         "probably": "Probably ",
         "maybe": "Maybe ",
         "left": "on the left",
@@ -175,15 +177,21 @@ class Phrases:
     def _phrase(self, d: Detection, settings: Settings) -> str:
         name = self.own_name(d.name) if d.name else self.name(d.label)
         where = self._direction(d.x, settings.direction)
+        own_in_doubt = d.name is not None and not d.surely_own
+        if own_in_doubt:
+            name = self.text("looksLike") + name
         if settings.uncertainty == "percent":
             value = round(d.confidence * 100)
             head = f"{name}, {self.text('percent', value=value, unit=_uk_percent(value))}, {where}"
         else:
-            hedge = "" if d.confidence >= 0.85 else self.text("probably") if d.confidence >= 0.6 else self.text("maybe")
+            hedge = "" if own_in_doubt else self._hedge(d.confidence)
             head = f"{hedge}{name} {where}"
         if d.distance_m is not None:
             head += ", " + self.text("distance", meters=self._meters(d.distance_m))
         return head
+
+    def _hedge(self, confidence: float) -> str:
+        return "" if confidence >= 0.85 else self.text("probably") if confidence >= 0.6 else self.text("maybe")
 
     def _direction(self, x: float, style: str) -> str:
         if style == "clock":
