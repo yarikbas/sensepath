@@ -7,7 +7,7 @@ from PIL import Image
 from test_runtime import FakeCamera, FakeSpeaker
 
 from sensepath_runtime.package import load_current
-from sensepath_runtime.personal import ColorHistogramEmbedder, PersonalItems, read_image
+from sensepath_runtime.personal import ColorHistogramMatcher, PersonalItems, read_image
 from sensepath_runtime.ports import Detection
 from sensepath_runtime.runtime import Runtime
 
@@ -40,7 +40,7 @@ def add_personal(folder, items):
 
 
 def test_same_colours_are_close_and_different_ones_far():
-    embed = ColorHistogramEmbedder()
+    embed = ColorHistogramMatcher().look
     red, red2, blue = embed(picture(RED)), embed(picture(RED, noise=15, seed=3)), embed(picture(BLUE))
 
     assert float(red @ red2) > 0.8
@@ -60,14 +60,14 @@ def test_the_package_lists_personal_items(tmp_path):
     package = load_current(tmp_path)
 
     assert package.personal_path == folder / "personal.json"
-    items = PersonalItems.load(package.personal_path, ColorHistogramEmbedder())
-    assert [(i.name, i.class_key, len(i.vectors)) for i in items.items] == [("мої ключі", "keys", 3)]
+    items = PersonalItems.load(package.personal_path, ColorHistogramMatcher())
+    assert [(i.name, i.class_key, len(i.looks)) for i in items.items] == [("мої ключі", "keys", 3)]
 
 
 def test_only_a_matching_object_of_the_same_class_gets_the_personal_name(tmp_path):
     folder = install_package(tmp_path)
     add_personal(folder, [("i1", "мої ключі", "keys", [RED, RED, RED])])
-    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder())
+    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramMatcher())
 
     mine = Detection("keys", 0.9, 0.5, None, crop=picture(RED, noise=12, seed=7))
     other = Detection("keys", 0.9, 0.2, None, crop=picture(BLUE))
@@ -82,7 +82,7 @@ def test_only_a_matching_object_of_the_same_class_gets_the_personal_name(tmp_pat
 def test_one_item_names_only_the_best_match(tmp_path):
     folder = install_package(tmp_path)
     add_personal(folder, [("i1", "мої ключі", "keys", [RED, RED, RED])])
-    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder())
+    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramMatcher())
 
     close = Detection("keys", 0.9, 0.5, None, crop=picture(RED, noise=5, seed=1))
     farther = Detection("keys", 0.9, 0.1, None, crop=picture(RED, noise=40, seed=2))
@@ -96,7 +96,7 @@ def test_the_runtime_says_my_keys(tmp_path):
     package = load_current(tmp_path)
     camera, speaker = FakeCamera(), FakeSpeaker()
     runtime = Runtime(
-        package, camera, speaker, None, tmp_path, personal=PersonalItems.load(package.personal_path, ColorHistogramEmbedder())
+        package, camera, speaker, None, tmp_path, personal=PersonalItems.load(package.personal_path, ColorHistogramMatcher())
     )
     camera.seen = [Detection("keys", 0.95, 0.5, None, crop=picture(RED, noise=8, seed=4))]
 
@@ -145,8 +145,8 @@ def test_a_reference_photo_is_compared_by_the_item_not_by_the_table_around_it(tm
         return image[22:43, 22:43]
 
     mine = Detection("keys", 0.9, 0.5, None, crop=picture(RED, noise=8, seed=4))
-    whole = PersonalItems.load(personal_json, ColorHistogramEmbedder())
-    cropped = PersonalItems.load(personal_json, ColorHistogramEmbedder(), find_item)
+    whole = PersonalItems.load(personal_json, ColorHistogramMatcher())
+    cropped = PersonalItems.load(personal_json, ColorHistogramMatcher(), find_item)
 
     assert whole.identify([mine])[0].name is None
     assert cropped.identify([mine])[0].name == "мої ключі"
@@ -160,9 +160,9 @@ def test_photos_without_a_found_item_are_left_out_when_others_have_it(tmp_path):
     def find_item(image, _):
         return image if image[0, 0, 0] > 128 else None  # nothing found on the blue photo
 
-    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), find_item)
+    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramMatcher(), find_item)
 
-    assert len(items.items[0].vectors) == 1
+    assert len(items.items[0].looks) == 1
     assert items.identify([Detection("keys", 0.9, 0.5, None, crop=picture(BLUE))])[0].name is None
 
 
@@ -170,9 +170,9 @@ def test_whole_photos_are_used_when_the_item_is_found_on_none(tmp_path):
     folder = install_package(tmp_path)
     add_personal(folder, [("i1", "мої ключі", "keys", [RED, RED, RED])])
 
-    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), lambda *_: None)
+    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramMatcher(), lambda *_: None)
 
-    assert len(items.items[0].vectors) == 3
+    assert len(items.items[0].looks) == 3
 
 
 def test_large_photos_are_not_kept_in_memory(tmp_path):
@@ -185,6 +185,6 @@ def test_large_photos_are_not_kept_in_memory(tmp_path):
         seen.append(weakref.ref(image))
         return image[:10, :10].copy()
 
-    PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), find_item)
+    PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramMatcher(), find_item)
 
     assert len(seen) == 3
