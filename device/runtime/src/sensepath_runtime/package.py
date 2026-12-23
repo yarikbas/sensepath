@@ -60,13 +60,25 @@ def load_current(home: Path) -> Package:
     if not current.exists():
         raise NoPackageError("No package installed yet: pair the device and run `sensepath-agent sync` (or `import` a zip).")
     pointer = json.loads(current.read_text(encoding="utf-8"))
-    folder = Path(pointer.get("path") or home / "packages" / pointer["packageId"])
+    return _load(pointer["packageId"], Path(pointer.get("path") or home / "packages" / pointer["packageId"]))
+
+
+def load_last_running(home: Path) -> Package:
+    """The package that this program had loaded last (``running.json``); the agent never removes it."""
+    running = home / "running.json"
+    if not running.exists():
+        raise NoPackageError("No package has run on this device yet.")
+    package_id = json.loads(running.read_text(encoding="utf-8"))["packageId"]
+    return _load(package_id, home / "packages" / package_id)
+
+
+def _load(package_id: str, folder: Path) -> Package:
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     model = manifest.get("model", {})
     blob = folder / model["blob"] if model.get("blob") else None
     names = folder / "names.json"
     return Package(
-        package_id=pointer["packageId"],
+        package_id=package_id,
         folder=folder,
         labels=tuple(json.loads((folder / "labels.json").read_text(encoding="utf-8"))),
         settings=Settings.from_json(json.loads((folder / "config.json").read_text(encoding="utf-8"))),

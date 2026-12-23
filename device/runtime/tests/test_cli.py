@@ -70,3 +70,48 @@ def test_what_cannot_start_says_why(tmp_path, capsys, arguments, reason):
 
     assert cli.main(["--home", str(tmp_path), *arguments]) == 2
     assert reason in capsys.readouterr().out
+
+
+def test_after_a_restart_a_package_that_does_not_start_is_left_for_the_one_that_ran(tmp_path, press, capsys, monkeypatch):
+    install_package(tmp_path, "p1", labels=("keys",))
+    press("center")
+    assert cli.main(["--home", str(tmp_path)]) == 0
+    install_package(tmp_path, "p2", labels=("cup",))
+    works = cli._camera
+
+    def camera(package, args):
+        if package.package_id == "p2":
+            raise RuntimeError("the camera cannot run this model")
+        return works(package, args)
+
+    monkeypatch.setattr(cli, "_camera", camera)
+    press("center", WAIT, "center")
+
+    assert cli.main(["--home", str(tmp_path)]) == 0
+
+    said = capsys.readouterr().out
+    assert "Оновлення не запустилося. Працюю з попереднім. Готово." in said  # in one go
+    assert said.count("Оновлення не запустилося") == 1
+    assert said.count("Ключі ліворуч") == 3
+    assert "Чашка" not in said
+
+
+@pytest.mark.parametrize("damaged", ["current.json", "packages/p2/labels.json", "packages/p2/manifest.json"])
+def test_a_file_damaged_by_a_power_cut_does_not_leave_the_person_without_the_device(tmp_path, press, capsys, damaged):
+    install_package(tmp_path, "p1", labels=("keys",))
+    press("center")
+    cli.main(["--home", str(tmp_path)])
+    install_package(tmp_path, "p2", labels=("cup",))
+    (tmp_path / damaged).write_text("", encoding="utf-8")
+
+    assert cli.main(["--home", str(tmp_path)]) == 0
+
+    assert capsys.readouterr().out.count("Ключі ліворуч") == 2
+
+
+def test_when_the_only_package_is_damaged_the_reason_is_not_hidden(tmp_path):
+    folder = install_package(tmp_path, "p1")
+    (folder / "labels.json").write_text("", encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        cli.main(["--home", str(tmp_path)])

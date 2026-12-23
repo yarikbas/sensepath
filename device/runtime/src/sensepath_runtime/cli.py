@@ -8,16 +8,19 @@ sensepath-runtime --camera oak --speech piper --voices ~/piper-voices --vosk ~/v
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 from pathlib import Path
 
 from .adapters.fake_camera import FakeCamera
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
-from .package import NoPackageError, Package, load_current
+from .package import NoPackageError, Package, load_current, load_last_running
 from .personal import ColorHistogramEmbedder, PersonalItems
 from .ports import Camera, ItemFinder, Listener, Speaker
 from .runtime import Parts, Runtime
+
+log = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,8 +35,7 @@ def main(argv: list[str] | None = None) -> int:
 
     home = Path(args.home)
     try:
-        package = load_current(home)
-        parts = _open(package, args)
+        package, parts, refused = _start(home, args)
     except (NoPackageError, NoVoiceError, CannotStartError) as error:
         print(error)
         return 2
@@ -45,10 +47,31 @@ def main(argv: list[str] | None = None) -> int:
         listener = VoskListener(args.vosk)
 
     updates = (lambda: load_current(home), lambda new: _open(new, args))
-    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates)
+    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused)
     runtime.start()
     run_keyboard(runtime.gesture, lambda: runtime.stopped)
     return 0
+
+
+def _start(home: Path, args: argparse.Namespace) -> tuple[Package, Parts, str | None]:
+    """The installed package or, when it does not start, the one that ran before, and the id of the refused one."""
+    installed: Package | None = None
+    try:
+        installed = load_current(home)
+        return installed, _open(installed, args), None
+    except NoPackageError:
+        raise
+    except Exception as reason:  # whatever is wrong with it, the person must not be left without the device
+        refused = installed.package_id if installed else ""
+        try:
+            previous = load_last_running(home)
+            if previous.package_id == refused:
+                raise reason
+            parts = _open(previous, args)
+        except Exception:
+            raise reason from None
+        log.exception("package %s does not start", refused or "in current.json")
+        return previous, parts, refused
 
 
 class CannotStartError(Exception):

@@ -57,10 +57,21 @@ def test_first_start_reads_the_disclaimer_once(tmp_path):
     speaker.said.clear()
     Runtime(runtime.package, FakeCamera(), speaker, None, tmp_path).start()
 
+    # In one go: the next thing said would cut this one short.
+    assert len(first) == 1
     assert "не є медичним виробом" in first[0]
-    assert "не є медичним виробом" not in " ".join(speaker.said)
-    assert speaker.said[-1] == "Готово. Режим: пошук речей."
+    assert first[0].endswith("Готово. Режим: пошук речей.")
+    assert speaker.said == ["Готово. Режим: пошук речей."]
     assert (speaker.volume, speaker.rate) == (80, 1.0)
+
+
+def test_a_damaged_note_about_the_disclaimer_does_not_stop_the_start(tmp_path):
+    runtime, _, speaker = make(tmp_path)
+    (tmp_path / "runtime.json").write_text("", encoding="utf-8")
+
+    runtime.start()
+
+    assert "не є медичним виробом" in speaker.said[0]
 
 
 def test_joystick_moves_between_modes_and_describes_around(tmp_path):
