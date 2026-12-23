@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
@@ -35,13 +36,13 @@ internal static class ImageEndpoints
 {
     public static void MapImageEndpoints(this IEndpointRouteBuilder app)
     {
-        var consent = app.MapGroup("/photo-consent").RequireAuthorization().WithTags("Images");
+        var consent = app.MapGroup("/photo-consent").RequireAnyRole(SiteRoles.User, SiteRoles.Helper).WithTags("Images");
         consent.MapGet("/", async (ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
             new PhotoConsentResponse(await service.ConsentAsync(user.ToCaller(), ct)));
         consent.MapPost("/", async (ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
             new PhotoConsentResponse(await service.GiveConsentAsync(user.ToCaller(), ct)));
 
-        var images = app.MapGroup("/datasets/{datasetId:guid}/images").RequireAuthorization().WithTags("Images");
+        var images = app.MapGroup("/datasets/{datasetId:guid}/images").RequireAnyRole(SiteRoles.User, SiteRoles.Helper, SiteRoles.Admin).WithTags("Images");
 
         images.MapGet("/", async (Guid datasetId, ClaimsPrincipal user, ImageService service, CancellationToken ct) =>
             (await service.ListAsync(user.ToCaller(), datasetId, ct)).Select(i => ToResponse(i.Image, i.DownloadUrl, i.ThumbnailUrl)));

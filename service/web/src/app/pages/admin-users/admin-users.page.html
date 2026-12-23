@@ -46,7 +46,7 @@
                 <legend class="cdk-visually-hidden">
                   {{ 'admin.rolesOf' | transloco: { name: u.displayName } }}
                 </legend>
-                @for (role of rolesOffered(u); track role) {
+                @for (role of allRoles; track role) {
                   <label>
                     <input
                       type="checkbox"

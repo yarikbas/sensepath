@@ -14,13 +14,17 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 
 ## 2. Roles
 
-| Role | Can do |
-|---|---|
-| `user` | Own account, own datasets, personal objects, trainings, configs, devices, packages; voice control on configuration pages. |
-| `helper` | Planned, does nothing yet and is not offered: same as `user`, on behalf of a linked user (relative/assistant). |
-| `annotator` | Planned, does nothing yet and is not offered: invited only, labels images in assigned tasks. |
-| `admin` | Everything: users/roles, blocking an account, label review, trainings, model publishing, devices, tickets, statistics. |
-| `support` | Tickets, read-only view of users/devices/trainings. |
+A person may have several roles. The site works in one **mode** (one of these roles) at a time and shows only what that mode needs.
+
+| Role | Given by | Can do |
+|---|---|---|
+| `user` | registration | Uses a device: personal items, device settings (also by voice), devices, packages, buying the device, subscription, own tickets. |
+| `helper` | first switch to the mode | A sighted helper or volunteer: training datasets, the ready-made dataset, labeling, trainings, models, where to train, subscription and contributions, own tickets. |
+| `annotator` | admin | Everybody's datasets that wait for boxes (`/labeling`), own tickets. |
+| `support` | admin | Ticket queue, read-only list of users. |
+| `admin` | admin | Users and roles, blocking an account, labeling, label review, trainings (no subscription needed), model publishing, ticket queue, statistics. |
+
+Everybody starts as `user`. The mode is switched on `/settings/mode` (from the settings, the profile or by voice) and remembered per person in the browser; the first switch to `helper` adds the role. Staff roles come only from an admin, and staff start in their staff mode. The data of the other modes stays. The web app follows the mode (`core/auth/access.ts`: menu, routes, voice commands); the servers follow the roles: the gateway (a policy per service) and each service (`SiteRoles`, per endpoint and per kind of dataset). Not built: acting on behalf of a linked blind person.
 
 ## 3. Services
 

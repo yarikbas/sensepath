@@ -10,6 +10,12 @@ public enum SetRolesOutcome
     Updated,
     UserNotFound,
     UnknownRole,
+
+    /// <summary>The person would be left without any role.</summary>
+    NoRole,
+
+    /// <summary>The account was being changed at the same moment.</summary>
+    Conflict,
 }
 
 /// <summary>Administrative access to users (admin and support screens).</summary>
@@ -18,6 +24,11 @@ public interface IUserDirectory
     Task<UserPage> ListAsync(string? search, int page, int pageSize, CancellationToken cancellationToken);
 
     Task<SetRolesOutcome> SetRolesAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The person's own choice among <c>Roles.SelfChosen</c>. Roles given by an admin are neither added nor taken away.
+    /// </summary>
+    Task<SetRolesOutcome> ChooseRolesAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken);
 
     /// <summary>Counts, users per role and the registration times at or after <paramref name="since"/>.</summary>
     Task<UserStats> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);

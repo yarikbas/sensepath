@@ -2,13 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AdminApi } from '../../core/admin/admin-api';
-import {
-  ALL_ROLES,
-  AdminUser,
-  USERS_PAGE_SIZE,
-  UserPage,
-  rolesOffered,
-} from '../../core/admin/admin.models';
+import { ALL_ROLES, AdminUser, USERS_PAGE_SIZE, UserPage } from '../../core/admin/admin.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Role } from '../../core/auth/auth.models';
 import { Confirm } from '../../core/ui/confirm';
@@ -26,7 +20,7 @@ export class AdminUsersPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly confirm = inject(Confirm);
 
-  protected readonly rolesOffered = rolesOffered;
+  protected readonly allRoles = ALL_ROLES;
   protected readonly canEdit = this.auth.hasAnyRole(['admin']);
   protected readonly me = this.auth.user()?.id;
   protected readonly search = signal('');
@@ -78,6 +72,9 @@ export class AdminUsersPage implements OnInit {
       await this.api.setRoles(user.id, roles);
       this.show({ ...user, roles });
       this.message.set({ key: 'admin.rolesSaved' });
+      if (user.id === this.me) {
+        await this.auth.reloadRoles(); // the own menu changes at once
+      }
     } catch (e) {
       this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.rolesFailed');
     }

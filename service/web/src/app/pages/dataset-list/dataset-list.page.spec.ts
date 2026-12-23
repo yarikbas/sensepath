@@ -2,8 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { DatasetsPage } from './dataset-list.page';
+import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DatasetPage } from '../../core/catalog/catalog.models';
+import { fakeAuth } from '../../../testing/auth';
+import { Role } from '../../core/auth/auth.models';
 import { translocoTesting } from '../../../testing/i18n';
 
 const twoDatasets: DatasetPage = {
@@ -22,6 +25,7 @@ describe('DatasetsPage', () => {
   async function setup(
     query: Record<string, string> = {},
     result: Promise<DatasetPage> = Promise.resolve(twoDatasets),
+    mode: Role = 'helper',
   ) {
     api.listDatasets.mockReset().mockReturnValue(result);
     await TestBed.configureTestingModule({
@@ -29,6 +33,7 @@ describe('DatasetsPage', () => {
       providers: [
         provideRouter([]),
         { provide: CatalogApi, useValue: api },
+        { provide: AuthService, useValue: fakeAuth(mode) },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
@@ -45,7 +50,12 @@ describe('DatasetsPage', () => {
 
   it('shows the newest datasets first with translated statuses and a spoken summary', async () => {
     const { el } = await setup();
-    expect(api.listDatasets).toHaveBeenCalledWith({ sort: '-updatedAt', page: 1, pageSize: 20 });
+    expect(api.listDatasets).toHaveBeenCalledWith({
+      kind: 'training',
+      sort: '-updatedAt',
+      page: 1,
+      pageSize: 20,
+    });
     const rows = el.querySelectorAll('tr.dataset-row');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('Кухня');
@@ -65,6 +75,7 @@ describe('DatasetsPage', () => {
   it('restores search, filter, sorting and page from the address bar', async () => {
     await setup({ search: 'кух', status: 'Ready', sort: 'name', page: '2' });
     expect(api.listDatasets).toHaveBeenCalledWith({
+      kind: 'training',
       search: 'кух',
       status: 'Ready',
       sort: 'name',
@@ -82,6 +93,7 @@ describe('DatasetsPage', () => {
     await fixture.whenStable();
 
     expect(api.listDatasets).toHaveBeenLastCalledWith({
+      kind: 'training',
       search: 'гроші',
       sort: '-updatedAt',
       page: 1,
@@ -100,6 +112,7 @@ describe('DatasetsPage', () => {
     select.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     expect(api.listDatasets).toHaveBeenLastCalledWith({
+      kind: 'training',
       status: 'InReview',
       sort: '-updatedAt',
       page: 1,
@@ -111,6 +124,16 @@ describe('DatasetsPage', () => {
     const { el } = await setup({}, Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }));
     expect(el.textContent).toContain('Датасетів ще немає');
     expect(el.querySelector('table')).toBeNull();
+  });
+
+  it('speaks of things, not datasets, to a person who only uses a device', async () => {
+    const { el } = await setup({}, undefined, 'user');
+    expect(api.listDatasets.mock.lastCall![0].kind).toBe('personal');
+    expect(el.querySelector('h1')?.textContent).toContain('Мої речі');
+    expect(el.textContent).not.toMatch(/датасет/i);
+    expect(el.querySelector('a.starter')).toBeNull();
+    const statuses = [...el.querySelectorAll('option')].map((o) => o.getAttribute('value'));
+    expect(statuses).toEqual(['', 'Draft', 'Ready']);
   });
 
   it('reports a failure as an alert', async () => {

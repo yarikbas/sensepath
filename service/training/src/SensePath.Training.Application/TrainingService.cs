@@ -19,7 +19,8 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
             throw new NotFoundException("Dataset not found or not reviewed yet.");
         }
 
-        if (!await entitlements.IsActiveAsync(caller.UserId, ct))
+        // Admins train for the project and have no subscription page.
+        if (!caller.IsAdmin && !await entitlements.IsActiveAsync(caller.UserId, ct))
         {
             throw new DomainException("SubscriptionRequired", "The trial or subscription has ended.");
         }
