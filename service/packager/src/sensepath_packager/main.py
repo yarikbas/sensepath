@@ -13,6 +13,7 @@ from .health import serve_health
 from .kafka import PackagerWorker
 from .s3 import S3Storage
 from .signing import Signer
+from .specialists import OWN_THINGS
 
 log = logging.getLogger("sensepath_packager")
 
@@ -23,7 +24,7 @@ def main() -> None:
     signer = Signer.from_pem(config.private_key_pem)
     storage = S3Storage(config.storage_url, config.access_key, config.secret_key, config.storage_region)
     storage.ensure_bucket(config.package_bucket)
-    builder = PackageBuilder(storage, signer, config.package_bucket)
+    builder = PackageBuilder(storage, signer, config.package_bucket, OWN_THINGS)
     public_key = builder.publish_public_key()
 
     worker = PackagerWorker(config.kafka_brokers, config.kafka_group, builder)

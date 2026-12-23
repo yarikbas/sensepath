@@ -1,12 +1,11 @@
 """Telling the user's own item ("мої ключі") apart from any other item of the same class.
 
 The detector only says "keys". For each personal item the package carries a few reference photos;
-a found object's crop is turned into a vector and compared with the photos' vectors (cosine similarity).
-The closest item above the threshold gives its name; one item names at most one object in a frame.
+a found object's crop is compared with them by a ``Matcher``. The closest item above the threshold gives its name;
+one item names at most one object in a frame.
 
-The default embedder is a colour histogram: no extra model to ship, works on a CPU, and is good enough
-to tell a red key fob from a blue one. A learned embedder (a small CNN) can replace it through the
-``Embedder`` port without touching the matching.
+The package brings a small model for that (``adapters/patch_matcher.py``). Without it the colours are compared:
+no model is needed, and it is good enough to tell a red key fob from a blue one.
 """
 
 from __future__ import annotations
@@ -15,24 +14,24 @@ import json
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
-from .ports import Detection, Embedder, ItemFinder
+from .ports import Detection, ItemFinder, Matcher
 from .yolox import Box
 
-DEFAULT_THRESHOLD = 0.75
-#: From here a match is said without "looks like" (README.md, "Personal items"). Both numbers belong to the embedder.
-SURE_THRESHOLD = 0.94
 
-
-class ColorHistogramEmbedder:
+class ColorHistogramMatcher:
     """A joint RGB histogram (``bins``³ cells), lightly smoothed, square-rooted and L2-normalised (Hellinger form)."""
+
+    threshold = 0.75
+    sure_threshold = 0.94
 
     def __init__(self, bins: int = 8) -> None:
         self._bins = bins
 
-    def __call__(self, image: np.ndarray) -> np.ndarray:
+    def look(self, image: np.ndarray) -> np.ndarray:
         pixels = np.asarray(image, dtype=np.uint8).reshape(-1, 3).astype(np.int64)
         cells = (pixels * self._bins) // 256
         index = (cells[:, 0] * self._bins + cells[:, 1]) * self._bins + cells[:, 2]
@@ -44,6 +43,9 @@ class ColorHistogramEmbedder:
         vector = np.sqrt(histogram.ravel() / max(1, pixels.shape[0]))
         norm = np.linalg.norm(vector)
         return vector / norm if norm else vector
+
+    def compare(self, look: np.ndarray, reference: np.ndarray) -> float:
+        return float(look @ reference)
 
 
 def _shift(values: np.ndarray, step: int, axis: int) -> np.ndarray:
@@ -78,17 +80,15 @@ def read_image(path: Path) -> np.ndarray:
         return np.asarray(image.convert("RGB"))
 
 
-def _vectors(
-    photos: Iterable[np.ndarray], class_key: str, embedder: Embedder, find_item: ItemFinder | None
-) -> tuple[np.ndarray, ...]:
-    """One vector per photo. The photos are large, so they are read one by one and not kept."""
+def _looks(photos: Iterable[np.ndarray], class_key: str, matcher: Matcher, find_item: ItemFinder | None) -> tuple[Any, ...]:
+    """One look per photo. The photos are large, so they are read one by one and not kept."""
     items, whole = [], []
     for photo in photos:
         item = find_item(photo, class_key) if find_item else None
         if item is not None:
-            items.append(embedder(item))
+            items.append(matcher.look(item))
         elif not items:
-            whole.append(embedder(photo))
+            whole.append(matcher.look(photo))
     # A photo without a found item is mostly background; it only helps when there is nothing better.
     return tuple(items or whole)
 
@@ -98,52 +98,38 @@ class PersonalItem:
     item_id: str
     name: str
     class_key: str
-    vectors: tuple[np.ndarray, ...]
+    #: What the matcher remembers of each reference photo.
+    looks: tuple[Any, ...]
 
 
 class PersonalItems:
-    def __init__(
-        self,
-        items: list[PersonalItem],
-        embedder: Embedder | None,
-        threshold: float = DEFAULT_THRESHOLD,
-        sure_threshold: float = SURE_THRESHOLD,
-    ) -> None:
+    def __init__(self, items: list[PersonalItem], matcher: Matcher | None) -> None:
         self.items = items
-        self._embedder = embedder
-        self._threshold = threshold
-        self._sure_threshold = sure_threshold
+        self._matcher = matcher
 
     @classmethod
     def empty(cls) -> PersonalItems:
         return cls([], None)
 
     @classmethod
-    def load(
-        cls,
-        personal_json: Path | None,
-        embedder: Embedder,
-        find_item: ItemFinder | None = None,
-        threshold: float = DEFAULT_THRESHOLD,
-    ) -> PersonalItems:
+    def load(cls, personal_json: Path | None, matcher: Matcher, find_item: ItemFinder | None = None) -> PersonalItems:
         """``find_item`` cuts the item out of its photos, so that it is compared and not the table under it."""
         if personal_json is None or not personal_json.exists():
-            return cls([], embedder, threshold)
+            return cls([], matcher)
         folder = personal_json.parent
         items = []
         for entry in json.loads(personal_json.read_text(encoding="utf-8")):
-            vectors = _vectors(
-                (read_image(folder / photo) for photo in entry.get("photos", [])), entry["classKey"], embedder, find_item
-            )
-            if vectors:
-                items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], vectors))
-        return cls(items, embedder, threshold)
+            photos = (read_image(folder / photo) for photo in entry.get("photos", []))
+            looks = _looks(photos, entry["classKey"], matcher, find_item)
+            if looks:
+                items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], looks))
+        return cls(items, matcher)
 
     def identify(self, found: list[Detection]) -> list[Detection]:
         """Returns the detections with ``name`` set on the best match of each personal item."""
-        if not self.items or self._embedder is None:
+        if not self.items or self._matcher is None:
             return found
-        vectors: dict[int, np.ndarray] = {}
+        looks: dict[int, Any] = {}
         best: dict[str, tuple[float, int]] = {}
         for i, detection in enumerate(found):
             if detection.crop is None or detection.crop.size == 0:
@@ -151,9 +137,10 @@ class PersonalItems:
             for item in self.items:
                 if item.class_key != detection.label:
                     continue
-                vector = vectors.setdefault(i, self._embedder(detection.crop))
-                score = max(float(vector @ reference) for reference in item.vectors)
-                if score >= self._threshold and score > best.get(item.item_id, (-1.0, -1))[0]:
+                if i not in looks:
+                    looks[i] = self._matcher.look(detection.crop)
+                score = max(self._matcher.compare(looks[i], reference) for reference in item.looks)
+                if score >= self._matcher.threshold and score > best.get(item.item_id, (-1.0, -1))[0]:
                     best[item.item_id] = (score, i)
         names: dict[int, tuple[float, str]] = {}
         for item in self.items:
@@ -162,6 +149,6 @@ class PersonalItems:
                 if score > names.get(i, (-1.0, ""))[0]:
                     names[i] = (score, item.name)
         return [
-            replace(d, name=names[i][1], surely_own=names[i][0] >= self._sure_threshold) if i in names else d
+            replace(d, name=names[i][1], surely_own=names[i][0] >= self._matcher.sure_threshold) if i in names else d
             for i, d in enumerate(found)
         ]
