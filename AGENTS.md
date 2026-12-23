@@ -13,3 +13,4 @@ from others' more exactly.
 - If you agree with a proposal after checking it, do not comment on it.
 - The repository is public: do not describe unfixed security holes.
 - Write in Ukrainian.
+- This is round 2. Report only what is still wrong or missing; do not repeat what the section "Taken over from round 1" accepts.
