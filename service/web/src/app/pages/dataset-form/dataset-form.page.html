@@ -117,3 +117,7 @@
     </a>
   </div>
 </form>
+
+@if (!id()) {
+  <app-dataset-import [itemsOnly]="itemsOnly" />
+}
