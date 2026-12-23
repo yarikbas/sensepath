@@ -62,7 +62,8 @@ another thing as if it were the own one:
 | Asked | In sight | Answer |
 | --- | --- | --- |
 | «знайди мої ключі» | mine and somebody else's | «Мої ключі ліворуч.» |
-| «знайди мої ключі» | only somebody else's | «Мої ключі не бачу. Інша річ: ключі праворуч.» |
+| «знайди мої ключі» | only somebody else's | «Мої ключі не бачу. Є несхожа річ: ключі праворуч.» |
+| «знайди мої ключі» | keys that look like mine, but not enough to be sure | «Схоже, мої ключі ліворуч.» |
 | «знайди мої ключі», no photos of them in the package | some keys | «Не знаю, чиє це: ключі праворуч.» |
 | «знайди ключі» | mine and somebody else's | mine, otherwise any |
 
@@ -118,7 +119,9 @@ user's name for it. One item names at most one object in a frame.
 The vector is a smoothed colour histogram (`ColorHistogramEmbedder`): no extra model, fast on a CPU, and it
 tells a red key fob from a blue one. It does not tell apart two items of the same colour,
 and it is weak in general: on the starter dataset about half of the pairs of different things of one class pass the
-threshold. So «мої» means "looks like mine". A learned embedder can replace it through the `Embedder` port.
+threshold. On photos by blind people (24 things of ORBIT-India, centre crops) 58 % of other people's things pass it. So a match
+is said as «схоже, мої ключі», and without «схоже» only from 0.94, where about one foreign thing in ten passes, but also
+only 36 % of the own ones. A learned embedder can replace it through the `Embedder` port.
 
 ## Not yet
 

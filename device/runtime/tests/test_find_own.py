@@ -45,12 +45,37 @@ def test_points_at_the_own_thing_also_when_another_one_is_clearer(tmp_path):
 def test_something_too_uncertain_to_be_named_does_not_take_the_name(tmp_path):
     almost = (0.9, 0.0, 0.0)
     said = ask(tmp_path, "знайди мої ключі", [thing(almost, 0.9, 0.1), thing(RED, 0.3, 0.9)], MINE)
-    assert said == "Мої ключі ліворуч."
+    assert said == "Схоже, мої ключі ліворуч."
+
+
+def like(closeness: float):
+    """A thing as close to ``RED`` as told."""
+    return (closeness, (1 - closeness**2) ** 0.5, 0.0)
+
+
+@pytest.mark.parametrize(
+    ("closeness", "confidence", "said"),
+    [
+        (0.95, 0.9, "Мої ключі ліворуч."),
+        (0.95, 0.7, "Мабуть, мої ключі ліворуч."),
+        (0.85, 0.9, "Схоже, мої ключі ліворуч."),
+        (0.85, 0.55, "Схоже, мої ключі ліворуч."),  # one doubt is enough
+        (0.6, 0.9, "Мої ключі не бачу. Є несхожа річ: ключі ліворуч."),
+    ],
+)
+def test_the_more_alike_the_surer_the_answer(tmp_path, closeness, confidence, said):
+    assert ask(tmp_path, "знайди мої ключі", [thing(like(closeness), confidence, 0.1)], MINE) == said
+
+
+def test_in_percent_the_doubt_is_said_too(tmp_path):
+    settings = dict(SETTINGS, uncertainty="percent")
+    said = ask(tmp_path, "знайди мої ключі", [thing(like(0.85), 0.9, 0.1)], MINE, settings=settings)
+    assert said == "Схоже, мої ключі, 90 відсотків, ліворуч."
 
 
 def test_says_that_a_thing_in_sight_is_another_one(tmp_path):
     said = ask(tmp_path, "знайди мої ключі", [thing(BLUE, 0.7, 0.9)], MINE)
-    assert said == "Мої ключі не бачу. Інша річ: мабуть, ключі праворуч."
+    assert said == "Мої ключі не бачу. Є несхожа річ: мабуть, ключі праворуч."
     assert ask(tmp_path / "2", "знайди мої ключі", [], MINE) == "Мої ключі не бачу."
 
 
@@ -112,6 +137,6 @@ def test_speaks_english(tmp_path):
     settings = dict(SETTINGS, language="en")
     seen = [thing(BLUE, 0.9, 0.9)]
     assert ask(tmp_path, "find my keys", seen, own("My keys", RED), settings=settings) == (
-        "I do not see my keys. Another one: keys on the right."
+        "I do not see my keys. There is one that looks different: keys on the right."
     )
     assert ask(tmp_path / "2", "find my keys", seen, settings=settings) == "I do not know whose it is: keys on the right."

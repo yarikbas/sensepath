@@ -22,6 +22,8 @@ from .ports import Detection, Embedder, ItemFinder
 from .yolox import Box
 
 DEFAULT_THRESHOLD = 0.75
+#: From here a match is said without "looks like" (README.md, "Personal items"). Both numbers belong to the embedder.
+SURE_THRESHOLD = 0.94
 
 
 class ColorHistogramEmbedder:
@@ -100,10 +102,17 @@ class PersonalItem:
 
 
 class PersonalItems:
-    def __init__(self, items: list[PersonalItem], embedder: Embedder | None, threshold: float = DEFAULT_THRESHOLD) -> None:
+    def __init__(
+        self,
+        items: list[PersonalItem],
+        embedder: Embedder | None,
+        threshold: float = DEFAULT_THRESHOLD,
+        sure_threshold: float = SURE_THRESHOLD,
+    ) -> None:
         self.items = items
         self._embedder = embedder
         self._threshold = threshold
+        self._sure_threshold = sure_threshold
 
     @classmethod
     def empty(cls) -> PersonalItems:
@@ -152,4 +161,7 @@ class PersonalItems:
                 score, i = best[item.item_id]
                 if score > names.get(i, (-1.0, ""))[0]:
                     names[i] = (score, item.name)
-        return [replace(d, name=names[i][1]) if i in names else d for i, d in enumerate(found)]
+        return [
+            replace(d, name=names[i][1], surely_own=names[i][0] >= self._sure_threshold) if i in names else d
+            for i, d in enumerate(found)
+        ]

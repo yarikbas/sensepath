@@ -20,6 +20,8 @@ class Detection:
     crop: np.ndarray | None = field(default=None, compare=False, repr=False)
     #: The user's own name for it ("мої ключі") once it matched a personal item.
     name: str | None = None
+    #: So close to the photos that few other things would be. Says nothing about ``confidence``, which is that of the kind.
+    surely_own: bool = False
 
 
 class CameraUnavailableError(Exception):
