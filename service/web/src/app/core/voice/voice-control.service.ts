@@ -13,6 +13,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { Subject, Subscription } from 'rxjs';
 import { Assistant } from '../assistant/assistant';
 import { AuthService } from '../auth/auth.service';
+import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
@@ -35,7 +36,8 @@ type Action =
   | 'assistant'
   | 'hint'
   | 'nextStep'
-  | 'go';
+  | 'go'
+  | 'language';
 
 type VoiceCommandId = PageId | Action;
 type Phrases = Record<VoiceCommandId, string[]>;
@@ -63,6 +65,7 @@ export class VoiceControlService {
   private readonly output = inject(SPEECH_OUTPUT);
   private readonly narrator = inject(Narrator);
   private readonly router = inject(Router);
+  private readonly siteLanguage = inject(SiteLanguage);
   private readonly auth = inject(AuthService);
   private readonly assistant = inject(Assistant);
   private readonly i18n = inject(TranslocoService);
@@ -328,6 +331,9 @@ export class VoiceControlService {
         break;
       case 'nextStep':
         void this.assistant.nextStepAloud().then((step) => this.tell(step));
+        break;
+      case 'language':
+        this.siteLanguage.change();
         break;
       case 'go':
         this.goToOffered();

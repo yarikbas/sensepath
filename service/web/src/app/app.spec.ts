@@ -5,6 +5,7 @@ import { App } from './app';
 import { Assistant } from './core/assistant/assistant';
 import { AssistantSwitch } from './core/assistant/assistant-switch';
 import { AuthService } from './core/auth/auth.service';
+import { SiteLanguage } from './core/i18n/site-language';
 import { Narrator } from './core/narrator/narrator';
 import { PageNarrator } from './core/narrator/page-narrator';
 import { News } from './core/news/news.service';
@@ -87,6 +88,18 @@ describe('App shell', () => {
       f.set(false),
     );
     vi.clearAllMocks();
+  });
+
+  it('offers the other language on every page, in that language', async () => {
+    const { el } = await render();
+    const change = vi
+      .spyOn(TestBed.inject(SiteLanguage), 'change')
+      .mockImplementation(() => undefined);
+    const button = el.querySelector<HTMLButtonElement>('button.language')!;
+    expect([button.lang, button.textContent?.trim()]).toEqual(['en', 'English']);
+    expect(button.getAttribute('aria-label')).toBe('English: read the site in English');
+    button.click();
+    expect(change).toHaveBeenCalledTimes(1);
   });
 
   it('starts with the switch of the assistant, for the eye and for the keyboard', async () => {

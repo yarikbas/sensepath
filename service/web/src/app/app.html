@@ -79,6 +79,16 @@
         'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
       }}</a>
     }
+    <button
+      mat-button
+      type="button"
+      class="language"
+      [lang]="language.other()"
+      [attr.aria-label]="'language.switch' | transloco"
+      (click)="language.change()"
+    >
+      {{ 'language.other' | transloco }}
+    </button>
   </mat-toolbar>
 </header>
 

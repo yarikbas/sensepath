@@ -79,26 +79,7 @@
         {{ 'consent.given' | transloco: { date: date | localDate } }}
       </p>
     } @else {
-      <section class="consent" aria-labelledby="consent-title">
-        <h3 id="consent-title">{{ 'consent.title' | transloco }}</h3>
-        <p>{{ 'consent.intro' | transloco }}</p>
-        <ul>
-          <li>{{ 'consent.cleaning' | transloco }}</li>
-          <li>{{ 'consent.whoSees' | transloco }}</li>
-          <li>{{ 'consent.storage' | transloco }}</li>
-          <li>{{ 'consent.others' | transloco }}</li>
-        </ul>
-        <button
-          mat-flat-button
-          type="button"
-          class="give-consent"
-          [disabled]="consentBusy()"
-          disabledInteractive
-          (click)="giveConsent()"
-        >
-          {{ 'consent.agree' | transloco }}
-        </button>
-      </section>
+      <app-photo-consent (given)="consentGiven($event)" />
     }
     @if (hasCleanPhotos()) {
       <p class="check-faces">{{ 'dataset.checkFaces' | transloco }}</p>
