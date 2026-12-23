@@ -7,7 +7,7 @@ Device settings, pairing of wearables, signed packages and the delivery log.
 | `GET /config`, `PUT /config`, `GET /config/history` | user | Settings: language, voice, speech rate, volume, how uncertainty and direction are spoken, confidence threshold, active classes, joystick mapping. Every save is a new version. |
 | `POST /pairing-codes` | user | A 6-digit code, valid 10 minutes, one use |
 | `GET /devices`, `DELETE /devices/{id}` | user | Paired wearables; delete revokes the device's token |
-| `GET /models` | user | Models an admin published (from `training.model-events`): the caller's own and the shared ones, with the names their owners gave to the classes |
+| `GET /models` | user | Models an admin published (from `training.model-events`): the caller's own and the shared ones, with the names their owners gave to the classes, the purpose, the author (shared models only) and how many things each model found on the check photos |
 | `POST /packages` `{modelId}` | user | Request a package with the model and the current settings version (`202`) |
 | `GET /packages`, `GET /packages/{id}/file` | user | Package status (`Requested`, `Ready`, `Failed`, `Removed`) and the zip |
 | `GET /deliveries` | user | What each device downloaded or installed |

@@ -17,6 +17,7 @@ from urllib.parse import quote, urlsplit
 
 import urllib3
 
+from .metrics import evaluation_json
 from .ports import BlobCompiler, EpochReport, Metrics, Trainer
 from .runner import Job, JobRunner, Outcome
 
@@ -119,7 +120,8 @@ class _SiteReporter:
             "precision": metrics.precision,
             "recall": metrics.recall,
         }
-        self._client.post(f"/jobs/{job_id}/succeeded", {"metrics": body})
+        evaluation = evaluation_json(metrics.evaluation) if metrics.evaluation else None
+        self._client.post(f"/jobs/{job_id}/succeeded", {"metrics": body, "evaluation": evaluation})
 
     def failed(self, job_id: str, reason: str) -> None:
         self._client.post(f"/jobs/{job_id}/failed", {"reason": reason[:1000]})

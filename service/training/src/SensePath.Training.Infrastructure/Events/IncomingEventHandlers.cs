@@ -71,7 +71,7 @@ internal sealed class WorkerEventsHandler(WorkerReports reports)
         }
 
         var metrics = new Domain.ModelMetrics(message.Metrics.Map50, message.Metrics.Map5095, message.Metrics.Precision, message.Metrics.Recall);
-        return reports.SucceededAsync(id, metrics, message.OnnxKey, message.BlobKey, message.FinishedAt.ToDateTimeOffset(), cancellationToken);
+        return reports.SucceededAsync(id, metrics, EvaluationMessage.Read(message.Evaluation), message.OnnxKey, message.BlobKey, message.FinishedAt.ToDateTimeOffset(), cancellationToken);
     }
 
     public Task HandleAsync(TrainingFailed message, EventContext context, CancellationToken cancellationToken)

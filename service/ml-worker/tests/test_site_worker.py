@@ -100,6 +100,15 @@ def test_a_job_goes_from_the_site_and_back_as_a_model(site, tmp_path):
     assert worker(site, tmp_path).run_once() is None
 
 
+def test_the_site_gets_the_counts_behind_the_metrics(site, tmp_path):
+    assert worker(site, tmp_path).run_once() == "succeeded"
+
+    evaluation = site.reports[-1][1]["evaluation"]
+    assert evaluation.keys() == {"threshold", "photos", "map75", "classes", "curve", "confusions"}
+    assert evaluation["classes"][0].keys() == {"label", "objects", "found", "named", "ap50"}
+    assert evaluation["curve"][0].keys() == {"threshold", "found", "named"}
+
+
 def test_a_cancel_on_the_site_stops_the_training(site, tmp_path):
     site.active = False
 

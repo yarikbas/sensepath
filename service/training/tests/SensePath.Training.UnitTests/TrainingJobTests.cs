@@ -150,4 +150,103 @@ public sealed class TrainingJobTests
         dataset.ImageCount.ShouldBe(50);
         dataset.ReadyAt.ShouldBe(Now.AddDays(1));
     }
+
+    [Fact]
+    public void Model_is_called_what_its_maker_chose_or_after_the_dataset()
+    {
+        var named = TrainingJob.Queue(Dataset(), 50, Now, modelName: "  Моя \n кухня ", purpose: ModelPurpose.Kitchen).Succeed(Good, "a", null, 1, Now, "Дім")!;
+        var unnamed = TrainingJob.Queue(Dataset(), 50, Now, modelName: " ").Succeed(Good, "a", null, 1, Now, "Дім")!;
+
+        (named.Name, named.Purpose).ShouldBe(("Моя кухня", ModelPurpose.Kitchen));
+        (unnamed.Name, unnamed.Purpose).ShouldBe(("Дім", ModelPurpose.General));
+        Should.Throw<DomainException>(() => TrainingJob.Queue(Dataset(), 50, Now, modelName: new string('я', 61))).Code.ShouldBe("InvalidModelName");
+    }
+
+    [Fact]
+    public void Dataset_with_a_long_name_can_be_trained_without_naming_the_model()
+    {
+        var dataset = TrainableDataset.FromReady(Guid.NewGuid(), Owner, new string('я', 100), ["keys"], 40, 95, "b", "k", Now);
+
+        TrainingJob.Queue(dataset, 50, Now).ModelName.Length.ShouldBe(ModelCard.MaxNameLength);
+    }
+
+    [Fact]
+    public void Precision_and_recall_follow_from_the_counts()
+    {
+        var evaluation = Evaluation(found: 3, named: 4);
+
+        var model = Running().Succeed(Good, "a", null, 1, Now, "Дім", evaluation)!;
+
+        (model.Metrics.Map50, model.Metrics.Precision, model.Metrics.Recall).ShouldBe((0.81, 0.75, 0.5));
+        model.Metrics.F1.ShouldBe(0.6, 1e-9);
+        model.Evaluation.ShouldBe(evaluation);
+    }
+
+    [Fact]
+    public void F1_of_a_model_that_finds_nothing_is_zero() => new ModelMetrics(0, 0, 0, 0).F1.ShouldBe(0);
+
+    /// <summary>The computer that trained the model may belong to anybody.</summary>
+    [Fact]
+    public void Evaluation_that_cannot_be_true_is_refused()
+    {
+        var good = Evaluation(found: 3, named: 4);
+        ModelEvaluation[] impossible =
+        [
+            good with { Classes = [good.Classes[0]] },
+            good with { Classes = [.. good.Classes.Reverse()] },
+            good with { Classes = [good.Classes[0] with { Found = 5 }, good.Classes[1]] },
+            good with { Classes = [good.Classes[0] with { Found = -1 }, good.Classes[1]] },
+            good with { Classes = [good.Classes[0] with { Ap50 = double.NaN }, good.Classes[1]] },
+            good with { Classes = null! },
+            good with { Photos = -1 },
+            good with { Map75 = 1.1 },
+            good with { Curve = [new(0.5, 1, 1), new(0.5, 1, 1)] },
+            good with { Curve = [new(0.5, 2, 1)] },
+            good with { Curve = [new(0.5, 7, 7)] },
+            good with { Confusions = [new("keys", "door", 1)] },
+            good with { Confusions = [new("keys", "keys", 1)] },
+            good with { Confusions = [new("keys", "uah-500", 0)] },
+            good with { Confusions = [new("keys", "uah-500", 1), new("keys", "uah-500", 2)] },
+        ];
+
+        Should.NotThrow(() => good.Validate(["keys", "uah-500"]));
+        foreach (var evaluation in impossible)
+        {
+            Should.Throw<DomainException>(() => evaluation.Validate(["keys", "uah-500"])).Code.ShouldBe("InvalidMetrics");
+        }
+    }
+
+    [Fact]
+    public void Model_is_shared_only_with_a_signature_and_the_signature_can_be_changed()
+    {
+        var model = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
+
+        Should.Throw<DomainException>(() => model.Share(null, Now)).Code.ShouldBe("AuthorRequired");
+        model.IsShared.ShouldBeFalse();
+        model.Share(" Олена ", Now).ShouldBeTrue();
+        model.Share("Олена", Now.AddDays(1)).ShouldBeFalse();
+        model.Share("Олена К.", Now.AddDays(1)).ShouldBeTrue();
+        (model.Author, model.SharedAt).ShouldBe(("Олена К.", Now));
+
+        model.Unshare().ShouldBeTrue();
+        model.Unshare().ShouldBeFalse();
+        model.Share(null, Now.AddDays(2)).ShouldBeTrue();
+        (model.Author, model.SharedAt).ShouldBe(("Олена К.", Now.AddDays(2)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("olena@example.com")]
+    [InlineData("Команда SensePath")]
+    [InlineData("a\u0007b")]
+    public void Address_or_the_name_of_the_service_is_no_signature(string author) =>
+        Should.Throw<DomainException>(() => ModelCard.Author(author)).Code.ShouldBe("InvalidAuthor");
+
+    private static ModelEvaluation Evaluation(int found, int named) => new(
+        0.5,
+        8,
+        0.4,
+        [new("keys", 4, found, named, 0.8), new("uah-500", 2, 0, 0, 0)],
+        [new(0.3, found, named + 1), new(0.5, found, named)],
+        [new("uah-500", "keys", 1)]);
 }

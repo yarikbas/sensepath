@@ -53,8 +53,8 @@ public sealed class StarterModelFile : IStarterModelFile
             hash.AppendData(File.ReadAllBytes(path));
         }
 
-        return new StarterModel(new Guid(hash.GetHashAndReset().AsSpan(0, 16)), d.Labels, d.Epochs, new ModelMetrics(d.Map50, d.Map50To95, d.Precision, d.Recall));
+        return new StarterModel(new Guid(hash.GetHashAndReset().AsSpan(0, 16)), d.Labels, d.Epochs, new ModelMetrics(d.Map50, d.Map50To95, d.Precision, d.Recall), d.Evaluation);
     }
 
-    private sealed record Description(IReadOnlyList<string> Labels, int Epochs, double Map50, double Map50To95, double Precision, double Recall);
+    private sealed record Description(IReadOnlyList<string> Labels, int Epochs, double Map50, double Map50To95, double Precision, double Recall, ModelEvaluation? Evaluation = null);
 }

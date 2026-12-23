@@ -14,7 +14,11 @@ from google.protobuf.message import DecodeError, Message
 from google.protobuf.timestamp_pb2 import Timestamp
 from sensepath.common.v1.envelope_pb2 import EventEnvelope
 from sensepath.training.v1.events_pb2 import (
+    ClassQuality,
+    Confusion,
+    ModelEvaluation,
     ModelMetrics,
+    ThresholdPoint,
     TrainingCancelled,
     TrainingFailed,
     TrainingProgress,
@@ -23,6 +27,7 @@ from sensepath.training.v1.events_pb2 import (
     TrainingSucceeded,
 )
 
+from .metrics import Evaluation
 from .ports import EpochReport, Metrics
 from .runner import Job
 
@@ -109,6 +114,7 @@ class EventFactory:
             onnx_key=onnx_key,
             blob_key=blob_key,
             finished_at=_now(),
+            evaluation=_evaluation(metrics.evaluation) if metrics.evaluation else None,
         )
         return self._wrap(job_id, "succeeded", event)
 
@@ -136,6 +142,17 @@ class EventFactory:
         if self._traceparent:
             headers.append(("traceparent", self._traceparent))
         return OutgoingMessage(key=job_id, value=envelope.SerializeToString(), headers=headers)
+
+
+def _evaluation(e: Evaluation) -> ModelEvaluation:
+    return ModelEvaluation(
+        threshold=e.threshold,
+        photos=e.photos,
+        map75=e.map75,
+        classes=[ClassQuality(**vars(c)) for c in e.classes],
+        curve=[ThresholdPoint(**vars(p)) for p in e.curve],
+        confusions=[Confusion(**vars(c)) for c in e.confusions],
+    )
 
 
 def _now() -> Timestamp:

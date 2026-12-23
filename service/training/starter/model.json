@@ -15,8 +15,200 @@
     "wallet"
   ],
   "epochs": 60,
-  "map50": 0.6846,
-  "precision": 0.7373,
-  "recall": 0.6304,
-  "map50To95": 0.444
+  "map50": 0.6982,
+  "precision": 0.8469,
+  "recall": 0.6148,
+  "map50To95": 0.4618,
+  "evaluation": {
+    "threshold": 0.5,
+    "photos": 83,
+    "map75": 0.4943,
+    "classes": [
+      {
+        "label": "bag",
+        "objects": 7,
+        "found": 4,
+        "named": 5,
+        "ap50": 0.5446
+      },
+      {
+        "label": "bottle",
+        "objects": 10,
+        "found": 6,
+        "named": 7,
+        "ap50": 0.9263
+      },
+      {
+        "label": "chair",
+        "objects": 15,
+        "found": 10,
+        "named": 11,
+        "ap50": 0.7362
+      },
+      {
+        "label": "cup",
+        "objects": 12,
+        "found": 9,
+        "named": 10,
+        "ap50": 0.7773
+      },
+      {
+        "label": "door",
+        "objects": 11,
+        "found": 3,
+        "named": 5,
+        "ap50": 0.3168
+      },
+      {
+        "label": "glasses",
+        "objects": 11,
+        "found": 9,
+        "named": 9,
+        "ap50": 0.8119
+      },
+      {
+        "label": "headphones",
+        "objects": 8,
+        "found": 6,
+        "named": 7,
+        "ap50": 0.9151
+      },
+      {
+        "label": "keys",
+        "objects": 7,
+        "found": 3,
+        "named": 5,
+        "ap50": 0.5487
+      },
+      {
+        "label": "phone",
+        "objects": 9,
+        "found": 7,
+        "named": 9,
+        "ap50": 0.8103
+      },
+      {
+        "label": "plate",
+        "objects": 13,
+        "found": 9,
+        "named": 9,
+        "ap50": 0.8564
+      },
+      {
+        "label": "remote-control",
+        "objects": 8,
+        "found": 6,
+        "named": 7,
+        "ap50": 0.8173
+      },
+      {
+        "label": "table",
+        "objects": 22,
+        "found": 10,
+        "named": 12,
+        "ap50": 0.5107
+      },
+      {
+        "label": "wallet",
+        "objects": 2,
+        "found": 1,
+        "named": 2,
+        "ap50": 0.505
+      }
+    ],
+    "curve": [
+      {
+        "threshold": 0.3,
+        "found": 86,
+        "named": 114
+      },
+      {
+        "threshold": 0.35,
+        "found": 86,
+        "named": 111
+      },
+      {
+        "threshold": 0.4,
+        "found": 86,
+        "named": 104
+      },
+      {
+        "threshold": 0.45,
+        "found": 85,
+        "named": 102
+      },
+      {
+        "threshold": 0.5,
+        "found": 83,
+        "named": 98
+      },
+      {
+        "threshold": 0.55,
+        "found": 80,
+        "named": 93
+      },
+      {
+        "threshold": 0.6,
+        "found": 78,
+        "named": 90
+      },
+      {
+        "threshold": 0.65,
+        "found": 77,
+        "named": 86
+      },
+      {
+        "threshold": 0.7,
+        "found": 75,
+        "named": 83
+      },
+      {
+        "threshold": 0.75,
+        "found": 73,
+        "named": 80
+      },
+      {
+        "threshold": 0.8,
+        "found": 67,
+        "named": 74
+      },
+      {
+        "threshold": 0.85,
+        "found": 60,
+        "named": 65
+      },
+      {
+        "threshold": 0.9,
+        "found": 46,
+        "named": 46
+      },
+      {
+        "threshold": 0.95,
+        "found": 5,
+        "named": 5
+      }
+    ],
+    "confusions": [
+      {
+        "label": "glasses",
+        "count": 1,
+        "namedAs": "keys"
+      },
+      {
+        "label": "keys",
+        "count": 1,
+        "namedAs": "headphones"
+      },
+      {
+        "label": "phone",
+        "count": 1,
+        "namedAs": "remote-control"
+      },
+      {
+        "label": "table",
+        "count": 1,
+        "namedAs": "chair"
+      }
+    ]
+  }
 }

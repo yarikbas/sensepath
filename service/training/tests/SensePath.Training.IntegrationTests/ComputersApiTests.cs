@@ -133,7 +133,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         (await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/progress", new ProgressRequest(1, 2, 2.1, 0.4), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.History.ShouldHaveSingleItem().Map50.ShouldBe(0.4);
 
-        var success = new SucceededRequest(new MetricsResponse(0.82, 0.51, 0.9, 0.77));
+        var success = new SucceededRequest(new MetricsRequest(0.82, 0.51, 0.9, 0.77));
         var early = await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/succeeded", success, Ct);
         early.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeOf(early)).ShouldBe("ModelMissing");

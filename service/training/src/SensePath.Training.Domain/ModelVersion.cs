@@ -22,9 +22,20 @@ public sealed class ModelVersion
 
     public int Version { get; private set; }
 
+    /// <summary>What the owner calls the model.</summary>
+    public string Name { get; private set; } = string.Empty;
+
+    public ModelPurpose Purpose { get; private set; }
+
+    /// <summary>The name the owner signed the model with when they shared it. Others see it only while it is shared.</summary>
+    public string? Author { get; private set; }
+
     public IReadOnlyList<string> Labels { get; private set; } = [];
 
     public ModelMetrics Metrics { get; private set; } = null!;
+
+    /// <summary><c>null</c> for models trained before the counts were kept, or without photos to check on.</summary>
+    public ModelEvaluation? Evaluation { get; private set; }
 
     public string OnnxKey { get; private set; } = string.Empty;
 
@@ -45,7 +56,7 @@ public sealed class ModelVersion
     /// <summary>Trained on the ready-made dataset. It has no real owner to ask, so it is shared from the start.</summary>
     public bool IsStarter { get; private set; }
 
-    internal static ModelVersion Create(TrainingJob job, int version, ModelMetrics metrics, string onnxKey, string? blobKey, string datasetName, DateTimeOffset now) => new()
+    internal static ModelVersion Create(TrainingJob job, int version, ModelMetrics metrics, ModelEvaluation? evaluation, string onnxKey, string? blobKey, string datasetName, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
         JobId = job.Id,
@@ -53,8 +64,11 @@ public sealed class ModelVersion
         OwnerId = job.OwnerId,
         DatasetName = datasetName,
         Version = version,
+        Name = job.ModelName,
+        Purpose = job.Purpose,
         Labels = [.. job.Labels],
         Metrics = metrics,
+        Evaluation = evaluation,
         OnnxKey = onnxKey,
         BlobKey = string.IsNullOrEmpty(blobKey) ? null : blobKey,
         CreatedAt = now,
@@ -74,17 +88,53 @@ public sealed class ModelVersion
         return true;
     }
 
+    /// <summary>
+    /// Everyone may use the model from now on. Sharing is the moment a person's name becomes public, so they sign the
+    /// model here and not earlier; without <paramref name="author"/> the signature given before stays.
+    /// </summary>
     /// <returns><c>false</c> when nothing changed.</returns>
-    public bool Share(bool shared, DateTimeOffset now)
+    public bool Share(string? author, DateTimeOffset now)
     {
-        if (IsShared == shared)
+        var signed = author is null
+            ? Author ?? throw new DomainException("AuthorRequired", "Sign the model before sharing it.")
+            : ModelCard.Author(author);
+        if (IsShared && signed == Author)
         {
             return false;
         }
 
-        SharedAt = shared ? now : null;
+        Author = signed;
+        SharedAt ??= now;
         return true;
     }
+
+    /// <returns><c>false</c> when nothing changed.</returns>
+    public bool Unshare()
+    {
+        if (!IsShared)
+        {
+            return false;
+        }
+
+        SharedAt = null;
+        return true;
+    }
+
+    /// <returns><c>false</c> when nothing changed.</returns>
+    public bool Rename(string? name, ModelPurpose purpose)
+    {
+        var clean = ModelCard.Name(name);
+        if (clean == Name && purpose == Purpose)
+        {
+            return false;
+        }
+
+        (Name, Purpose) = (clean, purpose);
+        return true;
+    }
+
+    /// <summary>The same model was measured in more detail.</summary>
+    public void Measured(ModelMetrics metrics, ModelEvaluation evaluation) => (Metrics, Evaluation) = (metrics.With(evaluation), evaluation.Validate(Labels));
 
     public bool Unpublish()
     {

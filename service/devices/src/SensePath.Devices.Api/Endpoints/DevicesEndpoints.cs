@@ -11,12 +11,29 @@ public sealed record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt);
 
 public sealed record DeviceResponse(Guid Id, string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Revoked, Guid? InstalledPackageId);
 
-public sealed record ModelResponse(Guid Id, string Name, int Version, IReadOnlyList<string> Labels, IReadOnlyDictionary<string, string> ClassNames, double Map50, bool HasBlob, DateTimeOffset PublishedAt, bool Starter)
+/// <param name="Name">With the version, as packages call the model.</param>
+/// <param name="Title">What the owner calls the model; empty when it was published before models had names.</param>
+/// <param name="Author">The name its owner signed the model with; <c>null</c> while the model is only theirs.</param>
+public sealed record ModelResponse(
+    Guid Id,
+    string Name,
+    string Title,
+    int Version,
+    string Purpose,
+    string? Author,
+    bool Mine,
+    IReadOnlyList<string> Labels,
+    IReadOnlyDictionary<string, string> ClassNames,
+    double Map50,
+    ModelQuality? Quality,
+    bool HasBlob,
+    DateTimeOffset PublishedAt,
+    bool Starter)
 {
-    public static ModelResponse Of(NamedModel named)
+    public static ModelResponse Of(NamedModel named, Guid userId)
     {
         var m = named.Model;
-        return new(m.ModelId, m.DisplayName, m.Version, m.Labels, named.ClassNames, m.Map50, m.BlobKey is not null, m.PublishedAt, m.Starter);
+        return new(m.ModelId, m.DisplayName, m.Name, m.Version, m.Purpose, m.Author, m.OwnerId == userId, m.Labels, named.ClassNames, m.Map50, m.Quality, m.BlobKey is not null, m.PublishedAt, m.Starter);
     }
 }
 
@@ -83,7 +100,7 @@ internal static class DevicesEndpoints
         });
 
         api.MapGet("/models", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            (await devices.ModelsAsync(user.ToCaller(), ct)).Select(ModelResponse.Of).ToList());
+            (await devices.ModelsAsync(user.ToCaller(), ct)).Select(m => ModelResponse.Of(m, user.ToCaller().UserId)).ToList());
 
         api.MapGet("/personal-items", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.PersonalItemsAsync(user.ToCaller(), ct))
