@@ -10,7 +10,7 @@ from test_runtime import FakeCamera, FakeListener, FakeSpeaker
 from sensepath_runtime.package import load_current
 from sensepath_runtime.personal import PersonalItems
 from sensepath_runtime.ports import Detection, PageText, Word
-from sensepath_runtime.runtime import Parts, Runtime
+from sensepath_runtime.runtime import Parts, Readers, Runtime
 
 
 class Camera(FakeCamera):
@@ -261,7 +261,9 @@ def test_a_page_read_before_an_update_is_not_heard_during_it(device):
     parts.camera.picture = lambda: None
     updates = (lambda: load_current(device.home), device.open)
     heard = FakeListener("прочитай")
-    runtime = Runtime(load_current(device.home), parts.camera, parts.speaker, heard, device.home, reader=reader, updates=updates)
+    runtime = Runtime(
+        load_current(device.home), parts.camera, parts.speaker, heard, device.home, readers=Readers(reader), updates=updates
+    )
     runtime.start()
     runtime.gesture("hold-center")
     assert device.speaker.said[-1] == "Читаю."
@@ -270,7 +272,7 @@ def test_a_page_read_before_an_update_is_not_heard_during_it(device):
     runtime.gesture("center")
     reads.set()
     for thread in threading.enumerate():
-        if thread.name == "read":
+        if thread.name == "study":
             thread.join(5)
     assert device.speaker.said[-1] == "Встановлюю оновлення, зачекайте."
     device.loaded.set()

@@ -12,16 +12,18 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
-from .adapters.fake_camera import FakeCamera, fake_reader
+from .adapters.banknotes import BanknoteFinder
+from .adapters.fake_camera import FakeCamera, fake_money, fake_reader
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .adapters.text_reader import PageReader
 from .package import NoPackageError, Package, Settings, load_current, load_last_running
 from .personal import ColorHistogramMatcher, PersonalItems, Strangers
-from .ports import Camera, ItemFinder, Listener, Matcher, Speaker, TextReader
-from .runtime import MIN_VOLUME, Parts, Runtime
+from .ports import Camera, ItemFinder, Listener, Matcher, Speaker
+from .runtime import MIN_VOLUME, Parts, Readers, Runtime
 from .speech_text import Phrases
 
 #: Enough for any of the sentences about a failed start.
@@ -61,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         listener = VoskListener(args.vosk)
 
     updates = (lambda: load_current(home), lambda new: _open(new, args))
-    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused, _reader(args))
+    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused, _readers(args))
     runtime.start()
     threading.Thread(target=runtime.keep_guiding, name="guide", daemon=True).start()
     run_keyboard(runtime.gesture, lambda: runtime.stopped)
@@ -125,14 +127,18 @@ def _open(package: Package, args: argparse.Namespace) -> Parts:
     return Parts(_camera(package, args), speaker, personal)
 
 
-def _reader(args: argparse.Namespace) -> TextReader | None:
-    """The same for every package. The device is of use without it, so whatever is missing only turns the mode off."""
+def _readers(args: argparse.Namespace) -> Readers:
+    """The device is of use without them, so whatever is missing only turns its mode off."""
     if args.camera == "fake":
-        return fake_reader
+        return Readers(fake_reader, fake_money)
+    return Readers(_open_reader("reading text", PageReader.open), _open_reader("recognising banknotes", BanknoteFinder.open))
+
+
+def _open_reader[T](what: str, open_it: Callable[[], T]) -> T | None:
     try:
-        return PageReader.open()
+        return open_it()
     except Exception as reason:
-        log.warning("reading text is off: %s", reason)
+        log.warning("%s is off: %s", what, reason)
         return None
 
 

@@ -8,7 +8,7 @@ from test_runtime import FakeListener, make
 
 from sensepath_runtime.package import load_current
 from sensepath_runtime.ports import CameraUnavailableError, PageText, Word
-from sensepath_runtime.runtime import Runtime
+from sensepath_runtime.runtime import Readers, Runtime
 from sensepath_runtime.speech_text import Phrases
 
 MILK = PageText(((Word("Молоко", 0.96), Word("2,5", 0.93), Word("%", 0.9)), (Word("Вжити", 0.95), Word("сьогодні", 0.95))))
@@ -32,25 +32,25 @@ class Reader:
         return self.text
 
 
-def device(tmp_path, reader, heard="прочитай"):
+def device(tmp_path, readers, heard="прочитай"):
     runtime, camera, speaker = make(tmp_path, FakeListener(heard))
     camera.picture = lambda: np.zeros((4, 4, 3), np.uint8)
-    runtime = Runtime(load_current(tmp_path), camera, speaker, FakeListener(heard), tmp_path, reader=reader)
+    runtime = Runtime(load_current(tmp_path), camera, speaker, FakeListener(heard), tmp_path, readers=readers)
     return runtime, camera, speaker
 
 
-def wait_for_reading() -> None:
+def wait_for_study() -> None:
     for thread in threading.enumerate():
-        if thread.name == "read":
+        if thread.name == "study":
             thread.join(5)
 
 
 def test_reads_what_is_in_front_of_the_camera(tmp_path):
-    runtime, _, speaker = device(tmp_path, Reader())
+    runtime, _, speaker = device(tmp_path, Readers(Reader()))
     runtime.gesture("down")
     runtime.gesture("down")
     runtime.gesture("center")
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said == ["Що навколо.", "Читання тексту.", "Читаю.", "Молоко 2,5 %. Вжити сьогодні."]
 
     runtime.gesture("hold-right")
@@ -58,9 +58,9 @@ def test_reads_what_is_in_front_of_the_camera(tmp_path):
 
 
 def test_reads_when_asked_by_voice(tmp_path):
-    runtime, _, speaker = device(tmp_path, Reader())
+    runtime, _, speaker = device(tmp_path, Readers(Reader()))
     runtime.gesture("hold-center")
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said == ["Читаю.", "Молоко 2,5 %. Вжити сьогодні."]
 
 
@@ -68,28 +68,28 @@ def test_reads_when_asked_by_voice(tmp_path):
 def test_whatever_else_the_person_does_calls_the_reading_off(tmp_path, gesture):
     reader = Reader()
     reader.may_go_on.clear()
-    runtime, _, speaker = device(tmp_path, reader)
+    runtime, _, speaker = device(tmp_path, Readers(reader))
     runtime.gesture("hold-center")
     runtime.gesture(gesture)
     said = list(speaker.said)
     reader.may_go_on.set()
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said == said
 
 
 def test_the_volume_does_not_call_it_off(tmp_path):
     reader = Reader()
     reader.may_go_on.clear()
-    runtime, _, speaker = device(tmp_path, reader)
+    runtime, _, speaker = device(tmp_path, Readers(reader))
     runtime.gesture("hold-center")
     runtime.gesture("hold-up")
     reader.may_go_on.set()
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said[-1] == "Молоко 2,5 %. Вжити сьогодні."
 
 
 def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
-    runtime, _, speaker = device(tmp_path, Reader())
+    runtime, _, speaker = device(tmp_path, Readers(Reader()))
     preparing, may_go_on = threading.Event(), threading.Event()
 
     def prepare(text):
@@ -105,7 +105,7 @@ def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
     stopping.join(timeout=2)
     assert not stopping.is_alive()
     may_go_on.set()
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said == ["Читаю."]
 
 
@@ -118,20 +118,20 @@ def test_pages_asked_for_meanwhile_do_not_pile_up(tmp_path):
         pictures.append(picture)
         return reader(picture)
 
-    runtime, _, speaker = device(tmp_path, read)
+    runtime, _, speaker = device(tmp_path, Readers(read))
     prepare = speaker.prepare
     speaker.prepare = lambda text: made.append(text) or prepare(text)
     for _ in range(4):
         runtime.gesture("hold-center")
     reader.may_go_on.set()
-    wait_for_reading()
+    wait_for_study()
     assert len(pictures) <= 2  # the one that had begun and the last one
     assert len(made) == 1
     assert speaker.said == ["Читаю."] * 4 + ["Молоко 2,5 %. Вжити сьогодні."]
 
 
 def test_a_repeated_page_is_not_turned_into_speech_again(tmp_path):
-    runtime, _, speaker = device(tmp_path, Reader())
+    runtime, _, speaker = device(tmp_path, Readers(Reader()))
     made = []
 
     def prepare(text):
@@ -140,7 +140,7 @@ def test_a_repeated_page_is_not_turned_into_speech_again(tmp_path):
 
     speaker.prepare = prepare
     runtime.gesture("hold-center")
-    wait_for_reading()
+    wait_for_study()
     runtime.gesture("hold-right")
     runtime.gesture("hold-right")
     assert speaker.said == ["Читаю."] + ["ready page"] * 3
@@ -156,9 +156,9 @@ def test_says_why_it_cannot_read(tmp_path):
     def broken(_picture):
         raise OSError("tesseract is gone")
 
-    runtime, camera, speaker = device(tmp_path, broken)
+    runtime, camera, speaker = device(tmp_path, Readers(broken))
     runtime.gesture("hold-center")
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said[-1] == "Не вдалося прочитати. Спробуйте ще раз."
 
     def lost():
@@ -166,12 +166,12 @@ def test_says_why_it_cannot_read(tmp_path):
 
     camera.picture = lost
     runtime.gesture("hold-center")
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said[-1].startswith("Камера не працює.")
 
 
 def test_the_mode_is_left_out_where_nothing_can_read(tmp_path):
-    runtime, _, speaker = device(tmp_path, None)
+    runtime, _, speaker = device(tmp_path, Readers())
     runtime.gesture("down")
     runtime.gesture("down")
     assert speaker.said[-1] == "Налаштування."

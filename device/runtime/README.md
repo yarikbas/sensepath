@@ -15,13 +15,13 @@ voice (Vosk, push to talk) ────────┘──────┘
 
 | Gesture | Default action |
 | --- | --- |
-| ↑ / ↓ | previous / next mode: find things → what is around → read text → settings |
+| ↑ / ↓ | previous / next mode: find things → what is around → read text → banknotes → settings |
 | ← / → | scroll inside a mode (in "find things": which object to look for) |
-| ● | run: say where the chosen object is, describe what is around, or read the text |
+| ● | run: say where the chosen object is, describe what is around, read the text or name the banknotes |
 | hold ↑ / ↓ | louder / quieter, never below 20 % |
 | hold ← | stop speaking |
 | hold → | repeat the last sentence |
-| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «гучніше», «повтори», «стан», «стоп», «вимкнись» |
+| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «яка це купюра», «гучніше», «повтори», «стан», «стоп», «вимкнись» |
 | ● ×2 | status: mode, model and settings versions |
 | ● long | power off |
 
@@ -121,6 +121,28 @@ Of the numbers read with a confidence of 90 % or more about one in fifty was wro
 pictures. On 22 real photos of bottles, 640 pixels wide, only the largest words were read, and most often the device said that it
 could not make the text out. It has not been tried on a real OAK-D.
 
+### Banknotes
+
+«Яка це купюра» or ● in the mode "banknotes" names the hryvnias in front of the camera, from left to right, and adds them up: «200 гривень
+ліворуч, 50 гривень праворуч. Разом 250 гривень.» Any side and turn will do; a folded note is enough when about half of it is seen. Paper
+notes of 1, 2, 5 and 10 hryvnias and all series before 2003 are named too, but with «вже не приймають» and outside the sum. It does
+**not** tell whether a note is genuine.
+
+There is no trained model (`adapters/banknotes.py`): small details of the picture are compared with 76 known sides of notes of 1 to 2000
+hryvnias, and a note counts only when at least 12 details lie as on one flat sheet of paper. Measured in the cloud, about a second a picture:
+
+| | Named right | Named wrong | Not seen |
+| --- | --- | --- | --- |
+| 20 notes on 8 real photos (values 1 to 100 and 500, most of older series) | 17 | 0 | 3 |
+| 110 other scans laid into photos of rooms, at an angle | 110 | 0 | 0 |
+| the same, folded in half | 103 | 0 | 7 |
+| the same, small (a quarter of the width) | 96 | 0 | 14 |
+| the same, very dark | 96 | 0 | 14 |
+| the same, badly out of focus | 57 | 0 | 53 |
+
+No note was seen on 124 photos of other money, 207 photos of rooms and 42 of text. Not tried: crumpled and worn notes, notes in a hand, 200, 1000 and
+2000 on a real photo, a real OAK-D. A new note is added with `tools/build_banknotes.py`.
+
 ## Run
 
 ```bash
@@ -135,7 +157,7 @@ uv run sensepath-runtime --camera photo --photo table.jpg   # the same model on 
 ```
 
 Reading text needs Tesseract with Ukrainian: `apt install tesseract-ocr tesseract-ocr-ukr`, on Windows the
-[installer](https://github.com/UB-Mannheim/tesseract/wiki) with "Ukrainian" ticked. Without it the mode is left out.
+[installer](https://github.com/UB-Mannheim/tesseract/wiki) with "Ukrainian" ticked. Without it the mode is left out. Banknotes need only the extra `read`.
 
 Downloads for the real device: [Piper](https://github.com/rhasspy/piper/releases) with the `uk_UA-ukrainian_tts-medium` voice,
 and a Ukrainian [Vosk model](https://alphacephei.com/vosk/models).

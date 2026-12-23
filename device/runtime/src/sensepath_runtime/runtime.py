@@ -1,7 +1,7 @@
 """The wearable's behaviour: modes, joystick actions, voice commands (decision 11.8).
 
-Modes, switched with up/down: find things → what is around → read text → settings. Reading is left out where
-nothing is installed for it.
+Modes, switched with up/down: find things → what is around → read text → banknotes → settings. Reading and
+banknotes are left out where nothing is installed for them.
 Left/right scroll inside a mode (in "find things": which class to look for); centre runs it.
 """
 
@@ -16,16 +16,27 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 from .guide import SEARCH_SECONDS, Guide, Search
 from .package import NoPackageError, Package
 from .personal import PersonalItems
-from .ports import Camera, CameraUnavailableError, Detection, Listener, MicrophoneUnavailableError, Speaker, TextReader
+from .ports import (
+    BanknoteReader,
+    Camera,
+    CameraUnavailableError,
+    Detection,
+    Listener,
+    MicrophoneUnavailableError,
+    Speaker,
+    TextReader,
+)
 from .speech_text import Phrases, choose
 from .spoken_names import SpokenNames
 
 log = logging.getLogger(__name__)
 
-MODES = ("find", "around", "read", "settings")
+MODES = ("find", "around", "read", "money", "settings")
 VOLUME_STEP = 10
 #: Speech is the only way out of silence, so the volume never reaches zero.
 MIN_VOLUME = 20
@@ -37,6 +48,7 @@ GUIDE_SECONDS = 0.5
 VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "uk": {
         "read": ("прочитай", "читай", "що написано"),
+        "money": ("купюра", "купюри", "купюру", "банкнота", "банкноти", "гроші", "грошей"),
         "around": ("що навколо", "що бачиш", "опиши"),
         "volumeUp": ("гучніше", "голосніше"),
         "volumeDown": ("тихіше",),
@@ -49,6 +61,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "en": {
         "read": ("read", "what is written"),
+        "money": ("banknote", "banknotes", "money"),
         "around": ("what is around", "what do you see", "describe"),
         "volumeUp": ("louder",),
         "volumeDown": ("quieter",),
@@ -79,6 +92,14 @@ class Parts:
     personal: PersonalItems
 
 
+@dataclass(frozen=True)
+class Readers:
+    """What looks closer at one picture when asked. The same for every package."""
+
+    text: TextReader | None = None
+    money: BanknoteReader | None = None
+
+
 #: How to read the package that is installed now, and how to build the parts for a package.
 Updates = tuple[Callable[[], Package], Callable[[Package], Parts]]
 
@@ -99,17 +120,18 @@ class Runtime:
         personal: PersonalItems | None = None,
         updates: Updates | None = None,
         refused: str | None = None,
-        reader: TextReader | None = None,
+        readers: Readers | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         """``refused``: the id of the installed package when it did not start and ``package`` is the one before it.
-        ``reader``: None when the device has nothing to read text with; the mode is then left out."""
+        ``readers``: the modes of those that are missing are left out."""
         self._listener = listener
         self._home = home
         self._updates = updates
         self._refused = refused
-        self._reader = reader
-        self._modes = tuple(mode for mode in MODES if mode != "read" or reader)
+        self._readers = readers or Readers()
+        missing = {mode for mode, reader in (("read", self._readers.text), ("money", self._readers.money)) if reader is None}
+        self._modes = tuple(mode for mode in MODES if mode not in missing)
         self._mode = 0
         self._last = ""
         #: The last sentence as speech, when it was ready before it was said: a page takes long to make again.
@@ -119,9 +141,9 @@ class Runtime:
         self._asked_off: float | None = None
         #: The camera was still starting when the person was told that the device is on.
         self._starting = False
-        #: The reading that the person is waiting for; anything else they do calls it off.
-        self._reading: object | None = None
-        self._read_turn = threading.Lock()
+        #: The answer about a picture that the person is waiting for; anything else they do calls it off.
+        self._studying: object | None = None
+        self._study_turn = threading.Lock()
         #: Leads to the thing the person has asked for.
         self._guide: Guide | None = None
         #: Where (0..1 across the picture) and when each thing was last seen, by class and own name.
@@ -144,7 +166,7 @@ class Runtime:
         self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
         self._target = 0
         self._guide = None
-        self._reading = None
+        self._studying = None
 
     # ---- lifecycle ----
 
@@ -197,7 +219,7 @@ class Runtime:
             return False
         if new.package_id in (self.package.package_id, self._refused):
             return False
-        self._reading = None
+        self._studying = None
         self._say(self.phrases.text("updating"))
         self.updating = True
         # Loading takes seconds, and stop, volume and power off must work meanwhile.
@@ -274,7 +296,7 @@ class Runtime:
     def action(self, action: str) -> None:
         if action not in WHILE_GUIDING:
             self._guide = None
-            self._reading = None
+            self._studying = None
         handler = getattr(self, f"_on_{action}", None)
         if handler is not None:
             handler()
@@ -332,6 +354,8 @@ class Runtime:
             self._describe()
         elif mode == "read":
             self._read()
+        elif mode == "money":
+            self._recognise_money()
         elif mode == "find":
             if not self._targets:
                 self._say(self.phrases.text("noClasses"))
@@ -410,12 +434,14 @@ class Runtime:
                 if target is not None:
                     self._find(target, asked_for_own=self._spoken.asks_for_own(wanted, target))
                     return
-        for action in ("read", "around", "volumeUp", "volumeDown", "repeat", "check", "status", "cancel", "powerOff"):
+        for action in ("read", "money", "around", "volumeUp", "volumeDown", "repeat", "check", "status", "cancel", "powerOff"):
             if any(f" {phrase} " in text for phrase in commands[action]):
                 if action == "around":
                     self._describe()
                 elif action == "read":
                     self._read()
+                elif action == "money":
+                    self._recognise_money()
                 else:
                     self.action(action)
                 return
@@ -449,42 +475,51 @@ class Runtime:
 
     def _describe(self) -> None:
         self._guide = None
-        self._reading = None
+        self._studying = None
         self._look(lambda seen: self.phrases.describe(seen, self.settings))
 
     def _read(self) -> None:
-        if self._reader is None:
+        reader = self._readers.text
+        if reader is None:
             self._say(self.phrases.text("cannotReadHere"))
             return
-        self._guide = None
-        self._say(self.phrases.text("reading"))
-        self._reading = wanted = object()
-        # It takes a second or two, and "stop" must work meanwhile.
-        threading.Thread(
-            target=self._read_aloud, args=(self._reader, self._camera, self._speaker, wanted), name="read", daemon=True
-        ).start()
+        self._study("reading", lambda picture: self.phrases.page(reader(picture)))
 
-    def _read_aloud(self, reader: TextReader, camera: Camera, speaker: Speaker, wanted: object) -> None:
-        phrases = self.phrases
-        # One page at a time: those called off meanwhile must not take the processor from the one that is wanted.
-        with self._read_turn:
-            if self._reading is not wanted:
+    def _recognise_money(self) -> None:
+        reader = self._readers.money
+        if reader is None:
+            self._say(self.phrases.text("cannotSeeMoney"))
+            return
+        self._study("lookingAtMoney", lambda picture: self.phrases.money(reader(picture), self.settings))
+
+    def _study(self, meanwhile: str, answer: Callable[[np.ndarray], str]) -> None:
+        """Looks at a full-size picture for a second or two; "stop" must work meanwhile, so another thread does it."""
+        self._guide = None
+        self._say(self.phrases.text(meanwhile))
+        self._studying = wanted = object()
+        work = (self._camera, self._speaker, answer, wanted)
+        threading.Thread(target=self._study_picture, args=work, name="study", daemon=True).start()
+
+    def _study_picture(self, camera: Camera, speaker: Speaker, answer: Callable[[np.ndarray], str], wanted: object) -> None:
+        # One picture at a time: those called off meanwhile must not take the processor from the one that is wanted.
+        with self._study_turn:
+            if self._studying is not wanted:
                 return
             try:
-                answer = phrases.page(reader(camera.picture()))
+                said = answer(camera.picture())
             except CameraUnavailableError as error:
-                answer = phrases.text(error.phrase)
+                said = self.phrases.text(error.phrase)
             except Exception:
-                log.exception("cannot read")
-                answer = phrases.text("cannotRead")
-            if self._reading is not wanted:
+                log.exception("cannot study the picture")
+                said = self.phrases.text("cannotRead")
+            if self._studying is not wanted:
                 return
             # A long page is not turned into speech at once either.
-            play = speaker.prepare(answer)
+            play = speaker.prepare(said)
         with self._lock:
-            if self._reading is wanted and not self.stopped:
-                self._reading = None
-                self._say(answer, play)
+            if self._studying is wanted and not self.stopped:
+                self._studying = None
+                self._say(said, play)
 
     def _find(self, target: Target, asked_for_own: bool = False) -> None:
         own = [target.own] if target.own else []
@@ -492,7 +527,7 @@ class Runtime:
             # «Мої ключі» also stands for things with other names: «ключі від дачі».
             own = [t.own for t in self._targets if t.own and t.label == target.label]
         search = Search(target.label, tuple(own), asked_for_own)
-        self._reading = None
+        self._studying = None
         self._look(lambda seen: self._answer(search, seen))
 
     def _answer(self, search: Search, seen: list[Detection]) -> str:

@@ -97,6 +97,21 @@ class TextReader(Protocol):
     def __call__(self, picture: np.ndarray) -> PageText: ...
 
 
+@dataclass(frozen=True)
+class Banknote:
+    value: int
+    #: Horizontal centre in the picture, 0 = left edge, 1 = right edge.
+    x: float
+    #: False for paper notes that shops do not take any more.
+    accepted: bool = True
+
+
+class BanknoteReader(Protocol):
+    def __call__(self, picture: np.ndarray) -> list[Banknote]:
+        """Hryvnia notes from left to right."""
+        ...
+
+
 class Speaker(Protocol):
     def say(self, text: str) -> None: ...
 
