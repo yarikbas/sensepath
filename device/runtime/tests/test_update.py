@@ -5,11 +5,11 @@ import time
 
 import pytest
 from helpers import SETTINGS, install_package
-from test_runtime import FakeCamera, FakeSpeaker
+from test_runtime import FakeCamera, FakeListener, FakeSpeaker
 
 from sensepath_runtime.package import load_current
 from sensepath_runtime.personal import PersonalItems
-from sensepath_runtime.ports import Detection, PageText
+from sensepath_runtime.ports import Detection, PageText, Word
 from sensepath_runtime.runtime import Parts, Runtime
 
 
@@ -255,14 +255,16 @@ def test_a_page_read_before_an_update_is_not_heard_during_it(device):
 
     def reader(_picture) -> PageText:
         reads.wait(5)
-        return PageText((("Молоко",),))
+        return PageText(((Word("Молоко", 0.9),),))
 
     parts = device.open(load_current(device.home))
     parts.camera.picture = lambda: None
     updates = (lambda: load_current(device.home), device.open)
-    runtime = Runtime(load_current(device.home), parts.camera, parts.speaker, None, device.home, reader=reader, updates=updates)
+    heard = FakeListener("прочитай")
+    runtime = Runtime(load_current(device.home), parts.camera, parts.speaker, heard, device.home, reader=reader, updates=updates)
     runtime.start()
     runtime.gesture("hold-center")
+    assert device.speaker.said[-1] == "Читаю."
     install_package(device.home, "p2")
     device.loaded.clear()
     runtime.gesture("center")
