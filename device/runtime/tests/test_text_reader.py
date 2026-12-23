@@ -73,6 +73,15 @@ def test_a_page_that_makes_no_sense_is_tried_upside_down():
     assert words(read) == [["двері"]]
 
 
+def test_a_line_that_gives_no_word_is_counted():
+    read = PageReader(ink((100, 160, 200, 20), (100, 60, 200, 20)), lambda _page: table(("Вхід", 20, 95)))(PICTURE)
+    assert words(read) == [["Вхід"]]
+    assert read.unread == 1
+
+    nothing = PageReader(ink((100, 160, 200, 20)), lambda _page: table())(PICTURE)
+    assert (nothing.rows, nothing.unread) == ((), 1)
+
+
 def test_nothing_is_recognised_where_there_is_no_text():
     def never(_page):
         raise AssertionError

@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import wave
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +22,8 @@ log = logging.getLogger(__name__)
 DEFAULT_VOICE = "uk_UA-ukrainian_tts-medium"
 #: One sentence takes well under a second; a hung Piper must not freeze the device.
 PIPER_TIMEOUT_SECONDS = 20
+#: A whole page takes longer.
+LETTERS_PER_SECOND = 20
 
 
 class NoVoiceError(Exception):
@@ -63,6 +66,8 @@ class PiperSpeaker:
         self._volume = 80
         self._lock = threading.Lock()
         self._player: subprocess.Popen | None = None
+        #: Made by ``prepare`` and not played yet.
+        self._waiting: Path | None = None
 
     def configure(self, volume: int, rate: float) -> None:
         self._volume, self._rate = volume, rate
@@ -70,21 +75,48 @@ class PiperSpeaker:
     def say(self, text: str) -> None:
         self.stop()
         self._remove_spoken()
-        path = self._speech_dir / f"{time.time_ns()}.wav"
+        path = self._new_file()
+        self._synthesise(text, path)
+        self._start(path)
+
+    def prepare(self, text: str) -> Callable[[], None]:
+        path = self._new_file()
+        self._waiting = path
+        self._synthesise(text, path)
+
+        def play() -> None:
+            self.stop()
+            self._remove_spoken()
+            self._waiting = None
+            self._start(path)
+
+        return play
+
+    def _new_file(self) -> Path:
+        return self._speech_dir / f"{time.time_ns()}.wav"
+
+    def _synthesise(self, text: str, path: Path) -> None:
+        """Leaves no file when no voice can say it."""
+        seconds = PIPER_TIMEOUT_SECONDS + len(text) / LETTERS_PER_SECOND
         for voice in self._voices:
             try:
                 command = piper_command(self._piper, voice, self._rate, path)
-                subprocess.run(
-                    command, input=text.encode("utf-8"), check=True, capture_output=True, timeout=PIPER_TIMEOUT_SECONDS
-                )
-                set_volume(path, self._volume)
-                with self._lock:
-                    self._player = _play(path)
-                return
+                subprocess.run(command, input=text.encode("utf-8"), check=True, capture_output=True, timeout=seconds)
+                with wave.open(str(path)):  # it may have written nothing and said that all is well
+                    return
             except (OSError, EOFError, wave.Error, subprocess.SubprocessError) as error:
                 log.error("cannot speak with %s: %s", voice.stem, error)
-        # A blind person must at least hear that the device is alive and something is wrong.
-        print("\a", end="", flush=True)
+        path.unlink(missing_ok=True)
+
+    def _start(self, path: Path) -> None:
+        try:
+            set_volume(path, self._volume)
+            with self._lock:
+                self._player = _play(path)
+        except (OSError, EOFError, wave.Error) as error:
+            log.error("cannot speak: %s", error)
+            # A blind person must at least hear that the device is alive and something is wrong.
+            print("\a", end="", flush=True)
 
     def stop(self) -> None:
         with self._lock:
@@ -100,6 +132,8 @@ class PiperSpeaker:
 
     def _remove_spoken(self) -> None:
         for old in self._speech_dir.glob("*.wav"):
+            if old == self._waiting:
+                continue
             with contextlib.suppress(OSError):  # Windows may still hold the file; the next sentence removes it
                 old.unlink()
 
@@ -121,6 +155,9 @@ class PrintSpeaker:
 
     def say(self, text: str) -> None:
         print(f"🔊 {text}", flush=True)
+
+    def prepare(self, text: str) -> Callable[[], None]:
+        return lambda: self.say(text)
 
     def stop(self) -> None:
         pass

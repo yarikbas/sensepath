@@ -210,14 +210,14 @@ class Phrases:
         return self.text(f"mode.{mode}")
 
     def page(self, page: PageText) -> str:
-        if not page.rows:
+        if not page.rows and not page.unread:
             return self.text("noText")
         words = [word for row in page.rows for word in row if _says_something(word.text)]
         clear = [word for word in words if word.confidence >= CLEAR_WORD]
         if not clear:
             return self.text("unreadable")
         said = [_sentences([self._row(row) for row in page.rows])]
-        if len(clear) < MOSTLY_CLEAR * len(words):
+        if len(clear) < MOSTLY_CLEAR * (len(words) + page.unread):
             said.append(self.text("partly"))
         if page.cut:
             said.append(self.text("cutOff", sides=", ".join(self.text(side) for side in page.cut)))

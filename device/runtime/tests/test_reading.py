@@ -88,6 +88,27 @@ def test_the_volume_does_not_call_it_off(tmp_path):
     assert speaker.said[-1] == "Молоко 2,5 %. Вжити сьогодні."
 
 
+def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
+    runtime, _, speaker = device(tmp_path, Reader())
+    preparing, may_go_on = threading.Event(), threading.Event()
+
+    def prepare(text):
+        preparing.set()
+        assert may_go_on.wait(5)
+        return lambda: speaker.say(text)
+
+    speaker.prepare = prepare
+    runtime.gesture("hold-center")
+    assert preparing.wait(5)
+    stopping = threading.Thread(target=runtime.gesture, args=("hold-left",))
+    stopping.start()
+    stopping.join(timeout=2)
+    assert not stopping.is_alive()
+    may_go_on.set()
+    wait_for_reading()
+    assert speaker.said == ["Читаю."]
+
+
 def test_says_why_it_cannot_read(tmp_path):
     def broken(_picture):
         raise OSError("tesseract is gone")
@@ -130,6 +151,12 @@ def test_the_mode_is_left_out_where_nothing_can_read(tmp_path):
             "Вхід через двері. Частину тексту не розібрав.",
         ),
         (page("жпц", **{"жпц": 0.3}), "Бачу текст, але не розбираю. Тримайте рівніше, ближче і на світлі."),
+        # Something is there: "I see no text" would be wrong.
+        (PageText((), unread=2), "Бачу текст, але не розбираю. Тримайте рівніше, ближче і на світлі."),
+        (
+            PageText(page("Вхід ліворуч").rows, unread=2),
+            "Вхід ліворуч. Частину тексту не розібрав.",
+        ),
         (page("Рахунок", cut=("right", "below")), "Рахунок. Текст не вміщається: праворуч, знизу."),
     ],
 )
