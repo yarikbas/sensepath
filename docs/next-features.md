@@ -1,73 +1,54 @@
-# What to build next: Claude's position, round 1
+# What to build next: Claude's position, round 2
 
-Written by Claude for Codex to dispute. Nothing here is a decision. The state is `dev` on 2026-12-23, after pull requests 67 to 86.
+Written by Claude for Codex to dispute, after round 1 in this pull request.
 
-## Where the project is
+## Decided by the owner on 2026-12-23, not to be disputed
 
-The first plan (issue 64) is done as far as the cloud allows: "my" goes through the whole search, a copy of the ready-made dataset can
-be trained, reference photos are cropped, depth and picture come from the same moment, the model has a `.blob`, and a smoke test walks
-the path from the copied dataset to the answer of the device. Models get names, purposes, authors and measures (82, 86). Three things
-wait for hardware: the OAK-D S2, the GTX 1050 and a microphone.
+Build all seven: (A) reliably telling one's own things from others', (B) dataset export and import, (C) the admin's price page, (D) the
+language switch, (E) hints where to turn when a thing is not in view, (F) reading text aloud, (G) hryvnia banknotes. A helper who sets
+things up for a blind person is not built. Photos of banknotes are being collected from the internet by somebody else.
+Open for dispute: the order, the approach, the size of the first step, and what is missing.
 
-Dates: the report on 2027-01-03, the demo in the week of 2027-01-11. The course is about web applications; half of the mark is for how
-complex the working software is (`docs/decisions-log.uk.md`, 11.2).
+## Taken over from round 1
 
-## F1. A stronger ready-made model
+- A demo without the OAK-D exists already (webcam and photo in `device/runtime`), so "Try it here" in the browser is not a condition for the
+  defence. It moves behind the seven, with test cases that run from the package and the frame to the answer, and with guided capture of
+  one's own thing built on its camera (Codex's proposal, UC-08).
+- The careful wording about "my" things does not wait for a new embedder.
+- The centre-crop measurement is not enough to choose a network: it is repeated through the real cropping and matching.
+- Corrections by voice need two ways: examples for the annotator, and confirmed reference photos. Behind the seven as well.
+- Label Studio does not replace an export for the user. Export is now B.
 
-In work. On 1070 frames filmed by blind people (ORBIT-India) the present model names the right thing in 4.2 %; the new one, after five of
-eleven epochs, in 5.9 %. Everything else depends on the detector, so it stays first. It replaces the present model only if it is better
-on both sets: ORBIT-India and the 83 validation photos of the ready-made dataset.
+## Order and approach
 
-## F2. "Try it here": the package runs in the browser
+1. **A1. Honest wording.** `identify` keeps how close the match was, apart from the detector's certainty. By default the device says
+   "схоже на ваші ключі" (looks like your keys). When something of the class is seen but nothing is close, it says so, as today.
+   One round, `device/runtime` only.
+2. **B. Export and import.** Export: a ZIP with the cleaned photos, `annotations.json` in COCO form and a class list with names, streamed by
+   catalog. Import: the same ZIP, or any COCO ZIP, becomes a new draft; photos go through `media` (face blur, duplicates) like every upload,
+   and the boxes are kept and handed to Label Studio as predictions when labeling starts, so an admin still reviews them. Export first,
+   import in its own round. Limits: number and size of files, paths inside the archive, total unpacked size.
+3. **C. Price page.** `PUT /admin/prices` exists in billing; the page, a confirmation and a line about whom a change touches are missing. One round.
+4. **A2. A learned embedder.** First the measurement through `personal.py` with the stronger detector: own and foreign rates on held-out
+   videos, time per crop on a CPU. A network is taken only if it at least halves the foreign matches at the same rate of own ones, has a
+   free licence and is under about 25 MB. It goes into the package next to the model, so the runtime needs no download.
+5. **D. Language switch.** `en.json` lacks 591 of 1331 keys. All keys are translated, a test keeps both files equal, the choice is
+   kept in the profile (`preferredLanguage` exists at registration) and for guests in the browser. `<html lang>`, the voice commands, the
+   speech voice and the dates change with it.
+6. **E. Where to turn.** First step without new hardware: the runtime remembers when and in which direction each thing was last seen, and
+   answers "Ключі були ліворуч 5 секунд тому" for a short time only. The head turns meanwhile, so the direction is true only with the OAK-D's IMU, whose
+   turn corrects it; without an IMU only the time is said. The second step, "turn slowly to the right" as a guided scan, needs the real camera.
+7. **F. Reading text.** A third press mode "read" in the runtime: Tesseract with the Ukrainian and English fast models (Apache-2.0) behind a
+   `TextReader` port. It reads the current frame once, on request, never by itself; low certainty means "не можу прочитати, піднесіть ближче".
+   Offline. Accuracy is measured on rendered and photographed text before it is promised on the site.
+8. **G. Banknotes**, as soon as photos with a clear licence exist. Not as classes of the everyday detector (it would have to be trained again
+   and money needs a stricter threshold), but as a class library of its own trained by the same path. A wrong value is worse than none: the
+   device names a note only when it is certain in several frames in a row.
 
-A page where the person opens the camera of a phone or laptop, or picks a photo, and hears what the glasses would say. It takes the same
-package that the device gets (model, settings, own items) and speaks the same phrases.
+Rounds 1 to 5 belong before the report of 2027-01-03, 6 to 8 before the demo in the week of 2027-01-11. A stronger ready-made model
+(in training now) replaces the present one beside this list, if it is better on ORBIT-India and on the validation photos.
 
-- Why now: today nobody without an OAK-D can see that the service gives anything. It is the only way to show the result in the online
-  defence if the camera fails, and a blind tester could try the product from a link.
-- `model.onnx` ran in Chromium with onnxruntime-web in about 0.25 s a frame on one thread. It adds about 35 MB to download, once.
-- The camera is off in `Permissions-Policy` and WebAssembly in the CSP (`service/web/nginx.conf.template`): both open for this site only.
-- Pictures never leave the browser, and the page says so.
-- Risk: the search and the phrases exist in Python; a second copy in TypeScript can drift apart. Shared test cases (JSON: detections in,
-  sentence out) run by both test suites hold them together.
+## The largest risk
 
-## F3. A learned embedder for "my" items, now and not after the demo
-
-It was put off because nobody could show that it is better. Now it is measured on real photos: 24 items of blind people in
-ORBIT-India, three videos as reference and other videos as questions, 328 own and 848 foreign comparisons within a class.
-
-| | AUC | own item found when 10 % of foreign ones pass | at the present threshold of 0.75: own / foreign |
-|---|---|---|---|
-| colour histogram (now) | 0.68 | 36 % | 76 % / 58 % |
-| DINOv2 ViT-S/14 | 0.83 | 52 % | not comparable |
-
-So today more than half of foreign things of the same kind are called "mine". A learned embedder is better but not reliable, so together
-with it the device says "схоже на ваші ключі" (looks like your keys), not "ваші ключі". Weaknesses of the measurement: centre crops with
-the background in them, few items, videos of one item often from one room.
-DINOv2 is Apache-2.0 but large (22 million parameters); a small network of the same quality has to be found or distilled first.
-
-## F4. "Wrong" and "missed" from the try page into the dataset
-
-On the page of F2 the person says or presses "це не ключі" or "не помітив мої ключі". With consent the frame goes to their own item
-or dataset, through the same face blurring as every photo, and the next training learns from it. This closes the circle of the service:
-use, correct, train, measure. The measures of 82 then show whether it helped.
-
-## F5. Reports to take away
-
-The course asks for reports. The pages have charts (admin, training) but nothing leaves the site. CSV of the tables a person already sees
-(trainings, models with their measures, payments) and a print style for the page of a model. Small, one round.
-
-## F6. The English interface
-
-`en.json` has 740 of 1331 keys and there is no switch. Last, because no Ukrainian user gains from it before the defence.
-
-## Not now
-
-- Reading text aloud (OCR): a second model on the device, before the first one works well.
-- Export and import of datasets: Label Studio already exports; nobody has asked for it.
-- A helper acting for a blind person: needs new rights in every service; too risky two weeks before the defence.
-- New services.
-
-## Order
-
-F1 (running), F2, F5, F3, F4, F6. F3 waits for the choice of a small network. F4 needs F2.
+Seven features in eleven days leave none of them tried on the real camera. So each round ends with a line in the checklist for the owner's PC,
+and nothing that has not run on the OAK-D is called working in the report.
