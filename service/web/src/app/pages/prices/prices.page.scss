@@ -1,0 +1,11 @@
+form {
+  max-width: 40rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+mat-form-field {
+  width: min(100%, 24rem);
+}

@@ -183,4 +183,16 @@ public sealed class StripeApiTests : IAsyncDisposable
 
         (await ReadAsync<PricesResponse>(await _factory.CreateClient().GetAsync("/prices", Ct))).Provider.ShouldBe("Fake");
     }
+
+    [Fact]
+    public async Task A_price_stripe_would_refuse_cannot_be_set()
+    {
+        var admin = _app.CreateClient();
+        admin.DefaultRequestHeaders.Authorization = _factory.CreateClientFor(null, "admin").DefaultRequestHeaders.Authorization;
+
+        var response = await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(15_000, 49, 30), TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("PriceBelowMinimum");
+    }
 }

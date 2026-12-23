@@ -128,6 +128,15 @@ describe('PageVoice', () => {
     expect($('[type=checkbox]').checked).toBe(false);
   });
 
+  it('replaces a sum of money instead of adding words to it', () => {
+    show('<label>Ціна за місяць <input inputmode="decimal" value="5,00"></label>');
+    voice.handle('заповни форму');
+    expect(voice.handle('7,50')).toBe('Записано: 7.5.');
+    expect($('input').value).toBe('7.5');
+    voice.handle('сім');
+    expect($('input').value).toBe('7');
+  });
+
   it('treats a group of buttons or boxes as one field', () => {
     show(`<fieldset><legend>Речі</legend><label><input type="checkbox"> Ключі</label>
         <label><input type="checkbox"> Чашка</label></fieldset>

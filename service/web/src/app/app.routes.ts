@@ -232,6 +232,13 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/admin/admin.page').then((m) => m.AdminPage),
   },
   {
+    path: 'admin/prices',
+    title: 'pages.prices',
+    canActivate: [areaGuard('admin')],
+    canDeactivate: [unsavedGuard],
+    loadComponent: () => import('./pages/prices/prices.page').then((m) => m.PricesPage),
+  },
+  {
     path: 'admin/users',
     title: 'pages.adminUsers',
     canActivate: [areaGuard('users')],
