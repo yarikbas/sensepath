@@ -1,0 +1,102 @@
+<ng-template #link let-page>
+  @if (page) {
+    <a mat-stroked-button class="go" [routerLink]="page.path" (click)="leave()">{{
+      'assistant.goTo' | transloco: { page: page.title }
+    }}</a>
+  }
+</ng-template>
+
+<ng-template #list let-questions let-name="name">
+  <ul>
+    @for (q of questions; track q.id) {
+      @let key = name + '/' + q.id;
+      <li>
+        <button
+          mat-button
+          type="button"
+          class="question"
+          [attr.aria-expanded]="opened() === key"
+          (click)="toggle(key)"
+        >
+          {{ q.title }}
+        </button>
+        <!-- Always there: a screen reader notices only changes of a status it already knows. -->
+        <div role="status">
+          @if (opened() === key) {
+            <p>{{ q.answer }}</p>
+          }
+        </div>
+        @if (opened() === key) {
+          <ng-container *ngTemplateOutlet="link; context: { $implicit: q.page }" />
+        }
+      </li>
+    }
+  </ul>
+</ng-template>
+
+<h2 mat-dialog-title>{{ 'assistant.title' | transloco }}</h2>
+<mat-dialog-content>
+  <p [id]="hintId">{{ hint }}</p>
+
+  <form (submit)="ask($event)" novalidate>
+    <label for="assistant-question">{{ 'assistant.question' | transloco }}</label>
+    <div class="field">
+      <input
+        #questionField
+        id="assistant-question"
+        type="text"
+        autocomplete="off"
+        maxlength="200"
+        aria-describedby="assistant-intro"
+        [value]="text()"
+        (input)="setText($event)"
+      />
+      <app-dictate [for]="questionField" />
+    </div>
+    <p id="assistant-intro" class="note">{{ 'assistant.intro' | transloco }}</p>
+    <button mat-flat-button type="submit" class="ask">{{ 'assistant.ask' | transloco }}</button>
+    <button
+      mat-stroked-button
+      type="button"
+      class="next-step"
+      disabledInteractive
+      [disabled]="checking()"
+      (click)="tellNextStep()"
+    >
+      {{ 'assistant.nextStep' | transloco }}
+    </button>
+  </form>
+
+  <div class="reply" [class.shown]="reply()">
+    <div role="status">
+      @if (reply(); as r) {
+        @if (r.title) {
+          <h3>{{ r.title }}</h3>
+        }
+        <p>{{ r.answer }}</p>
+      }
+    </div>
+    <ng-container *ngTemplateOutlet="link; context: { $implicit: reply()?.page }" />
+    @if (similar().length > 0) {
+      <ng-container *ngTemplateOutlet="list; context: { $implicit: similar(), name: 'similar' }" />
+    }
+  </div>
+
+  @if (pageQuestions.length > 0) {
+    <h3>{{ 'assistant.pageQuestions' | transloco }}</h3>
+    <ng-container *ngTemplateOutlet="list; context: { $implicit: pageQuestions, name: 'page' }" />
+  }
+
+  <details>
+    <summary>{{ 'assistant.allQuestions' | transloco }}</summary>
+    @for (topic of topics; track topic.title) {
+      <h3>{{ topic.title | transloco }}</h3>
+      <ng-container
+        *ngTemplateOutlet="list; context: { $implicit: topic.questions, name: topic.title }"
+      />
+    }
+  </details>
+</mat-dialog-content>
+<mat-dialog-actions>
+  <button mat-button type="button" mat-dialog-close>{{ 'assistant.close' | transloco }}</button>
+</mat-dialog-actions>

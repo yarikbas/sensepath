@@ -5,6 +5,7 @@ import { DOCUMENT, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { VoiceControlService } from './voice-control.service';
 import { SPEECH_INPUT, SPEECH_OUTPUT, SpeechInput, SpeechOutput } from './speech';
+import { Assistant } from '../assistant/assistant';
 import { Narrator } from '../narrator/narrator';
 import { AuthService } from '../auth/auth.service';
 import { translocoTesting } from '../../../testing/i18n';
@@ -401,5 +402,53 @@ describe('VoiceControlService', () => {
     await vi.waitFor(() => expect(voice.dictating()).toBe(field));
     expect(voice.notice()).toBe(false);
     main.remove();
+  });
+
+  it('answers a question instead of taking the command inside it', async () => {
+    voice.start();
+    input.heard.next('як навчити модель');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toContain('Почати навчання');
+
+    input.heard.next('перейти');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/training');
+    input.heard.next('перейти');
+    expect(output.said.at(-1)).toContain('Спершу поставте питання');
+  });
+
+  it('still opens the page named after "перейти"', () => {
+    voice.start();
+    input.heard.next('перейти в моделі');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/models');
+  });
+
+  it('answers a phrase without a question word when no command fits, or suggests a question', () => {
+    voice.start();
+    input.heard.next('забула пароль');
+    expect(output.said.at(-1)).toContain('Надіслати посилання');
+    input.heard.next('пакет і модель');
+    expect(output.said.at(-1)).toMatch(/^Не зрозумів.*Можливо, ви хотіли запитати/);
+  });
+
+  it('writes a question down when it is dictated into a field', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Тема <input></label>';
+    await voice.dictate(main.querySelector('input')!);
+    input.heard.next('як навчити модель');
+    expect(main.querySelector('input')!.value).toBe('Як навчити модель');
+    main.remove();
+  });
+
+  it('gives a hint and the next step, and opens the assistant', async () => {
+    const assistant = TestBed.inject(Assistant);
+    vi.spyOn(assistant, 'open').mockResolvedValue();
+    vi.spyOn(assistant, 'nextStepAloud').mockResolvedValue('Зберіть пакет.');
+    voice.start();
+    input.heard.next('підкажи');
+    expect(output.said.at(-1)).toContain('Це головна сторінка');
+    input.heard.next('що далі');
+    await vi.waitFor(() => expect(output.said.at(-1)).toBe('Зберіть пакет.'));
+    input.heard.next('відкрий асистента');
+    expect(assistant.open).toHaveBeenCalled();
   });
 });

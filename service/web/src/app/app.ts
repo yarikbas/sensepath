@@ -13,6 +13,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { Assistant } from './core/assistant/assistant';
 import { AuthService } from './core/auth/auth.service';
 import { Narrator } from './core/narrator/narrator';
 import { News } from './core/news/news.service';
@@ -35,6 +36,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
     // The key itself, not its letter: on the Ukrainian layout the same key types "м".
     '(document:keydown.code.alt.keyv)': 'toggleVoice($event)',
     '(document:keydown.code.alt.keyg)': 'dictate($event)',
+    '(document:keydown.code.alt.keyq)': 'openAssistant($event)',
     '(document:keydown.code.alt.keyo)': 'toggleNarration($event)',
     '(document:keydown.tab)': 'narrator.invite()',
     '(document:keydown.escape)': 'escape()',
@@ -42,6 +44,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
 })
 export class App {
   protected readonly auth = inject(AuthService);
+  private readonly assistant = inject(Assistant);
   protected readonly news = inject(News);
   protected readonly voice = inject(VoiceControlService);
   protected readonly narrator = inject(Narrator);
@@ -74,6 +77,11 @@ export class App {
     if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
       void this.voice.dictate(field);
     }
+  }
+
+  protected openAssistant(event?: Event): void {
+    event?.preventDefault();
+    void this.assistant.open();
   }
 
   protected toggleNarration(event?: Event): void {

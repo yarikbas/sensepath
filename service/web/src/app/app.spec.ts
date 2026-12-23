@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { App } from './app';
+import { Assistant } from './core/assistant/assistant';
 import { AuthService } from './core/auth/auth.service';
 import { Narrator } from './core/narrator/narrator';
 import { PageNarrator } from './core/narrator/page-narrator';
@@ -27,6 +28,7 @@ describe('App shell', () => {
     silence: vi.fn(),
   };
 
+  const assistant = { open: vi.fn() };
   const pageNarrator = vi.fn(() => ({}));
   const narrator = {
     on: signal(false),
@@ -45,6 +47,7 @@ describe('App shell', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: auth },
+        { provide: Assistant, useValue: assistant },
         { provide: News, useValue: news },
         { provide: VoiceControlService, useValue: voice },
         { provide: Narrator, useValue: narrator },
@@ -243,5 +246,14 @@ describe('App shell', () => {
     narrator.voiceMissing.set(true);
     const { el } = await render();
     expect(el.querySelector('.voice-missing')?.textContent).toContain('Microsoft Edge');
+  });
+
+  it('opens the assistant with a button and with Alt+Q on any layout', async () => {
+    const { el } = await render();
+    const button = el.querySelector<HTMLButtonElement>('button.open-assistant')!;
+    expect(button.getAttribute('aria-label')).toBe('Асистент: підказки та відповіді');
+    button.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'й', code: 'KeyQ', altKey: true }));
+    expect(assistant.open).toHaveBeenCalledTimes(2);
   });
 });

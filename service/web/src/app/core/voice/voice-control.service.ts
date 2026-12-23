@@ -11,6 +11,7 @@ import { Router } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription } from 'rxjs';
+import { Assistant } from '../assistant/assistant';
 import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
 import type { TextField } from '../dictation/fields';
@@ -36,7 +37,11 @@ export type VoiceCommandId =
   | 'narrationOn'
   | 'narrationOff'
   | 'logout'
-  | 'stop';
+  | 'stop'
+  | 'assistant'
+  | 'hint'
+  | 'nextStep'
+  | 'go';
 
 const PAGES: Partial<Record<VoiceCommandId, string>> = {
   home: '/',
@@ -75,6 +80,7 @@ export class VoiceControlService {
   private readonly narrator = inject(Narrator);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  private readonly assistant = inject(Assistant);
   private readonly i18n = inject(TranslocoService);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly document = inject(DOCUMENT);
@@ -244,7 +250,13 @@ export class VoiceControlService {
       return;
     }
     this.narrator.noteCommand();
-    const answer = this.pageVoice()?.handle(transcript) ?? this.pageHandler?.(transcript) ?? null;
+    // "Як навчити модель" holds the command "навчити модель", so questions go first. But a field
+    // takes every word that is dictated into it.
+    const answer =
+      (this.dictating() ? null : this.assistant.answerAloud(transcript)) ??
+      this.pageVoice()?.handle(transcript) ??
+      this.pageHandler?.(transcript) ??
+      null;
     if (answer !== null) {
       if (answer) {
         this.say(answer);
@@ -254,7 +266,13 @@ export class VoiceControlService {
       }
       return;
     }
-    const command = new VoiceCommandMatcher<VoiceCommandId>(phrases).match(transcript);
+    const { go, ...commands } = phrases;
+    // Only the bare word: "перейти в моделі" names its page itself.
+    if (go.includes(normalizeTranscript(transcript))) {
+      this.goToOffered();
+      return;
+    }
+    const command = new VoiceCommandMatcher<VoiceCommandId>(commands).match(transcript);
     const page = command ? PAGES[command] : undefined;
 
     if (command && page) {
@@ -287,9 +305,33 @@ export class VoiceControlService {
       case 'stop':
         this.stop();
         break;
+      case 'assistant':
+        void this.assistant.open();
+        break;
+      case 'hint':
+        this.say(this.assistant.hintAloud());
+        break;
+      case 'nextStep':
+        void this.assistant.nextStepAloud().then((step) => this.say(step));
+        break;
       default:
-        this.say(this.t('voice.notUnderstood', { text: transcript.trim() }));
+        this.say(this.notUnderstood(transcript));
     }
+  }
+
+  private notUnderstood(transcript: string): string {
+    const { answered, text } = this.assistant.guessAloud(transcript);
+    return answered
+      ? text
+      : `${this.t('voice.notUnderstood', { text: transcript.trim() })} ${text}`.trim();
+  }
+
+  private goToOffered(): void {
+    const page = this.assistant.takePage();
+    if (page) {
+      void this.router.navigateByUrl(page.path);
+    }
+    this.say(page ? this.t('voice.opening', { page: page.title }) : this.t('assistant.nowhere'));
   }
 
   /** Not announced as well when the browser can speak: the screen reader reads the page by itself. */
