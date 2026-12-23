@@ -42,6 +42,12 @@ def test_points_at_the_own_thing_also_when_another_one_is_clearer(tmp_path):
     assert said == "Мої ключі ліворуч."
 
 
+def test_something_too_uncertain_to_be_named_does_not_take_the_name(tmp_path):
+    almost = (0.9, 0.0, 0.0)
+    said = ask(tmp_path, "знайди мої ключі", [thing(almost, 0.9, 0.1), thing(RED, 0.3, 0.9)], MINE)
+    assert said == "Мої ключі ліворуч."
+
+
 def test_says_that_a_thing_in_sight_is_another_one(tmp_path):
     said = ask(tmp_path, "знайди мої ключі", [thing(BLUE, 0.7, 0.9)], MINE)
     assert said == "Мої ключі не бачу. Інша річ: мабуть, ключі праворуч."

@@ -85,11 +85,13 @@ class Runtime:
         home: Path,
         personal: PersonalItems | None = None,
         updates: Updates | None = None,
+        refused: str | None = None,
     ) -> None:
+        """``refused``: the id of the installed package when it did not start and ``package`` is the one before it."""
         self._listener = listener
         self._home = home
         self._updates = updates
-        self._refused: str | None = None
+        self._refused = refused
         self._mode = 0
         self._last = ""
         self._volume = max(MIN_VOLUME, package.settings.volume)
@@ -114,13 +116,13 @@ class Runtime:
 
     def start(self) -> None:
         self._speaker.configure(self._volume, self.settings.speech_rate)
-        state_file = self._home / "runtime.json"
-        state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
-        if not state.get("disclaimerHeard"):
+        if not self._disclaimer_heard():
             # Decision 11.7: the "not a medical device" warning is spoken on the very first start only.
             self._say(self.phrases.text("disclaimer"))
-            state_file.write_text(json.dumps({**state, "disclaimerHeard": True}), encoding="utf-8")
+            self._write("runtime.json", {"disclaimerHeard": True})
         self._tell_agent()
+        if self._refused is not None:
+            self._say(self.phrases.text("updateRefused"))
         self._say(self.phrases.text("ready", mode=self.phrases.mode(MODES[self._mode])))
 
     def _start_update(self) -> bool:
@@ -175,13 +177,22 @@ class Runtime:
 
     def _tell_agent(self) -> None:
         """The agent removes old packages, but not the one to go back to when a new one does not start."""
+        self._write("running.json", {"packageId": self.package.package_id})
+
+    def _disclaimer_heard(self) -> bool:
         try:
-            # Renamed into place, so that the agent never reads half of it.
-            half = self._home / ".running.json.tmp"
-            half.write_text(json.dumps({"packageId": self.package.package_id}), encoding="utf-8")
-            os.replace(half, self._home / "running.json")
+            return bool(json.loads((self._home / "runtime.json").read_text(encoding="utf-8")).get("disclaimerHeard"))
+        except (OSError, ValueError, AttributeError):  # no file yet, or damaged by a power cut: better heard twice
+            return False
+
+    def _write(self, name: str, value: dict) -> None:
+        """Renamed into place, so that nobody, not even after a power cut, reads half of it."""
+        try:
+            half = self._home / f".{name}.tmp"
+            half.write_text(json.dumps(value), encoding="utf-8")
+            os.replace(half, self._home / name)
         except OSError:  # a full disk is no reason to stop speaking
-            log.exception("cannot write running.json")
+            log.exception("cannot write %s", name)
 
     # ---- input ----
 
@@ -329,7 +340,8 @@ class Runtime:
 
     def _seen(self) -> list[Detection]:
         """What the camera sees, with the user's own items named ("мої ключі")."""
-        return self._personal.identify(self._camera.latest())
+        # What will not be spoken of must not take the name from the thing that will.
+        return self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold])
 
     def _say(self, text: str) -> None:
         self._last = text

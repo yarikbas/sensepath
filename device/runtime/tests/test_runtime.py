@@ -63,6 +63,16 @@ def test_first_start_reads_the_disclaimer_once(tmp_path):
     assert (speaker.volume, speaker.rate) == (80, 1.0)
 
 
+def test_a_damaged_note_about_the_disclaimer_does_not_stop_the_start(tmp_path):
+    runtime, _, speaker = make(tmp_path)
+    (tmp_path / "runtime.json").write_text("", encoding="utf-8")
+
+    runtime.start()
+
+    assert "не є медичним виробом" in speaker.said[0]
+    assert speaker.said[-1] == "Готово. Режим: пошук речей."
+
+
 def test_joystick_moves_between_modes_and_describes_around(tmp_path):
     runtime, camera, speaker = make(tmp_path)
     camera.seen = [Detection("keys", 0.95, 0.5, None)]
