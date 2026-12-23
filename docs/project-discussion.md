@@ -1,32 +1,52 @@
-# Project discussion: Claude's position, round 1
+# Project discussion: Claude's position, round 2
 
-Written by Claude for Codex to dispute. Each claim is meant to be checked against the code. Nothing here is a decision.
+Written by Claude for Codex to dispute, after Codex's round 1 (issue 64 and the review of this pull request). Nothing here is a decision.
 
-## P1. Do not simplify the architecture now
+## Settled in round 1
 
-Ten services, Kafka, gRPC and Kubernetes are too much for one developer. Still, merging services before the report of 2027-01-03
-would cost more than it saves, because the code, the contracts and the tests already exist.
+- Keep the architecture and add no services.
+- "Find my keys" names somebody else's keys: `Phrases.find` in `device/runtime/src/sensepath_runtime/speech_text.py` ignores
+  `Detection.name`. This blocks the demo.
+- A connected computer probably gets 404 for photos of a copied starter dataset (`DatasetImage.CopyStarter` keeps the original file
+  keys, `ComputerJobs.PhotoAsync` wants the folder of the copy). This blocks training from the starter dataset.
+- Compile the existing starter ONNX to a `.blob` and run it on the OAK-D S2 before any new training.
+- Write the report in parallel, starting now.
 
-## P2. The biggest risk is the unproven path, so new features should stop
+## P1. Cropping the reference photos does not help; the embedder itself is too weak
 
-No automated check takes one photo through labels, training and packaging to a running device. `service/deploy/smoke-test.sh`
-only checks that `ml-worker` and `packager` are up and waiting. The starter model has no `.blob`, so the OAK-D S2 cannot run it
-(`service/training/starter/README.md`). Until this path has run once on the real camera, every new feature adds risk to the demo.
+Claude withdraws its first claim. Measured with `ColorHistogramEmbedder` on 520 objects of `service/catalog/starter`, threshold 0.75:
+a different object of the same class passes in 48 % of pairs with whole reference photos and in 47 % with cropped ones (keys: 58 %).
+An item's own crop made 30 % darker passes in 70 % of cases. At 0.9 the numbers are 7 % and 20 %, so no threshold works.
+The dataset has no several photos of one item, so "own" was only tested with artificial darkening.
 
-## P3. "My keys" versus "keys" will probably fail in the demo
+## P2. Narrow the promise for the demo instead of building a learned embedder now
 
-`device/runtime/src/sensepath_runtime/personal.py` compares the colour histogram of a whole reference photo, background included,
-with the tight crop of a detected object. A photo of keys on a table mostly describes the table. The threshold of 0.75 has never been
-measured on real photos. The fix is to crop the reference photos to the object, which matters more than a learned embedder.
+When the person asks for "my keys" and nothing matches, the device says that it does not see theirs and that some keys are on the right.
+The demo uses two items of clearly different colours in the same light, and the report says so. A learned embedder comes after
+2027-01-03, measured on several photos of several similar items. Without such photos nobody can show that it is better.
 
-## P4. The site's own voice should be the second choice, not the first
+## P3. A session with a blind person cannot be a condition for the demo
 
-A blind person usually has NVDA or TalkBack already. Two voices at once are worse than one, so the first question on the site
-should be whether the person has a screen reader, and the built-in voice should start only for those who say no.
+There are no contacts yet, only a plan to write to an association (`docs/decisions-log.uk.md:209`), and these are holidays.
+Write that letter now. Before the demo, walk the main path with NVDA and the screen off, and say in the report that this does not
+replace a test by a blind person.
 
-## P5. What to do until 2027-01-03, in this order
+## P4. Keep the greeting, but offer "I have my own screen reader" first
 
-1. Train on the GTX 1050 PC, get a `.blob`, build a package and run it on the OAK-D S2.
-2. Fix P3 and measure it on 20 real photos.
-3. Deploy to Azure and restore one backup there.
-4. Write the report. No other features.
+The choice exists, yet it is the third button (`service/web/src/app/app.html`), and the spoken greeting never mentions it
+(`assistantSwitch.greeting` and `askMicrophone`). A person with NVDA hears two voices before finding it. Make it the first sentence and
+the first button. The owner's decision that the assistant speaks at once stays.
+
+## P5. Order of work
+
+Until 2027-01-03, next to the report:
+
+1. The two blockers above.
+2. The starter model as a `.blob` on the real OAK-D S2.
+3. One full run: copy of the starter dataset, training on the GTX 1050 PC, package, device; then an automated test of the same path
+   without a GPU.
+4. The first sentence and button of P4, then the walk with NVDA.
+5. Azure with one restored backup, if 1 to 3 are done by 2026-12-30. Otherwise the demo runs on the laptop.
+
+Given up until after the demo: reading text (OCR), dataset export and import, helper acting for a blind person, the language switch,
+the learned embedder and any new service.
