@@ -66,8 +66,10 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   async ngOnInit(): Promise<void> {
     try {
       const config = await this.api.config();
-      this.settings.set(config.settings);
-      this.saved.set(config.settings);
+      const volume = Math.max(config.settings.volume, LIMITS.volume.min);
+      const settings = { ...config.settings, volume };
+      this.settings.set(settings);
+      this.saved.set(settings);
       this.version.set(config.version);
     } catch (e) {
       this.loadError.set(devicesErrorKey(e));

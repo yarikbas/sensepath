@@ -95,7 +95,8 @@ export interface Delivery {
 /** Limits of DeviceSettings.Validate in the devices service. */
 export const LIMITS = {
   speechRate: { min: 0.5, max: 2, step: 0.25 },
-  volume: { min: 0, max: 100, step: 10 },
+  /** The device never speaks more quietly (MIN_VOLUME in its runtime): speech is the only way out of silence. */
+  volume: { min: 20, max: 100, step: 10 },
   confidenceThreshold: { min: 0.2, max: 0.95, step: 0.05 },
 } as const;
 
