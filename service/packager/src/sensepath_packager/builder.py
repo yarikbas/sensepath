@@ -11,6 +11,7 @@ from typing import BinaryIO, Protocol
 
 from .package import PackageRequest, build_package
 from .signing import Signer
+from .specialists import Specialist
 
 log = logging.getLogger(__name__)
 
@@ -42,16 +43,17 @@ class Failed:
 
 
 class PackageBuilder:
-    def __init__(self, storage: Storage, signer: Signer, bucket: str) -> None:
+    def __init__(self, storage: Storage, signer: Signer, bucket: str, own_things: Specialist | None = None) -> None:
         self._storage = storage
         self._signer = signer
         self._bucket = bucket
+        self._own_things = own_things
 
     def build(self, request: PackageRequest) -> Built | Failed:
         """A missing model or a bad config is the request's fault: Failed. Storage outages raise, so the request is retried."""
         try:
             with tempfile.TemporaryFile(suffix=".zip") as package:
-                build_package(request, self._storage, self._signer, package)
+                build_package(request, self._storage, self._signer, package, self._own_things)
                 size = package.tell()
                 package.seek(0)
                 sha256 = hashlib.file_digest(package, "sha256").hexdigest()

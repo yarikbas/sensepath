@@ -57,6 +57,9 @@ public interface ICatalogStore
     /// <summary>All photos of a dataset (any status), oldest first.</summary>
     Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    /// <summary>Photos of any dataset with one of these files and no <see cref="DatasetImage.Credit"/>.</summary>
+    Task<IReadOnlyList<DatasetImage>> UncreditedImagesAsync(IReadOnlyCollection<string> objectKeys, CancellationToken cancellationToken);
+
     /// <summary>Hashes of the photos in every approved training dataset except this one, whoever owns it, deleted ones included.</summary>
     Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken);
 

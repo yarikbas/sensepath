@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -47,9 +47,20 @@ class Camera(Protocol):
         ...
 
 
-class Embedder(Protocol):
-    def __call__(self, image: np.ndarray) -> np.ndarray:
-        """An RGB picture as a unit-length vector; similar things give vectors with a high dot product."""
+class Matcher(Protocol):
+    """Tells how much two pictures show the same thing. What it remembers of a picture is its own business."""
+
+    #: From here the thing is taken for the own one, and from ``sure_threshold`` said without "looks like".
+    #: The numbers belong to the matcher: another one has another scale (README.md, "Personal items").
+    threshold: float
+    sure_threshold: float
+
+    def look(self, image: np.ndarray) -> Any:
+        """What there is to compare on an RGB picture."""
+        ...
+
+    def compare(self, look: Any, reference: Any) -> float:
+        """1 for the same picture, less for less alike ones."""
         ...
 
 

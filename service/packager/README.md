@@ -20,11 +20,38 @@ devices ──PackageRequested──▶ devices.package-requested ──▶ pack
 | `labels.json` | class keys in the detector's output order |
 | `names.json` | what the device calls the classes: `{"my-cup": "Моя чашка"}`, copied from catalog |
 | `personal.json`, `personal/<id>/<n>.jpg` or `.png` | the owner's personal items and their reference photos |
+| `specialists/own-things.onnx` | the model that tells the owner's thing from another one of its kind (only with personal items) |
 | `config.json` | the user's device settings, copied from devices |
 
 The device checks the signature with a public key it trusts, then every file's hash, before it
 switches to the new package. The same request always gives byte-for-byte the same zip, so a retry is harmless:
 `createdAt` in the manifest is the time of the request. The device uses it to refuse an older package.
+
+## The model for own things
+
+`manifest.json` lists under `specialists` the small models that look closer at what the detector has found: the task, the
+file, the size of the picture and the limits. A device passes over a task it does not know. The one task so far is
+`own-things`: is this *my* key ring or just a key ring?
+
+`models/own-things.onnx` is [DINOv2](https://github.com/facebookresearch/dinov2) ViT-S/14 by Meta AI (code and weights:
+Apache-2.0), unchanged but for the output (patches as unit vectors) and int8 weights: 22 MB, about 70 ms a picture on two
+busy cores of a cloud computer. `tools/export_own_things.py` makes it. It was not trained on anybody's photos here.
+
+Measured with the runtime's `PatchMatcher`, up to 6 reference photos for a thing, compared only within one kind:
+
+| | own thing recognised | another one taken for it |
+| --- | --- | --- |
+| 24 things of blind people (ORBIT-India), cut out by our detector: colours, 0.75 | 80 % | 72 % |
+| the same, model, 0.68 («схоже, мої») | 77 % | 15 % |
+| the same, model, 0.76 («мої») | 58 % | 7 % |
+| 86 things (CO3D) on foreign backgrounds, other light and size: colours, 0.75 | 97 % | 80 % |
+| the same, model, 0.68 | 76 % | 10 % |
+| the same, model, 0.76 | 41 % | 1 % |
+
+The limits were chosen on these same pictures, so expect a bit less at home; on either half of the things the numbers are
+close. ORBIT is small: 115 foreign pictures. Weakest are glasses (38 % of the foreign ones pass 0.68) and phones (29 %):
+many of them really look the same. The photos of CO3D (CC BY-NC) were only used to measure and are not in the
+repository. Another file needs its own limits; they stand next to it in `specialists.py`.
 
 ## Signing key
 
@@ -50,6 +77,7 @@ in one package may take up to 1 GB.
 | --- | --- |
 | `package.py` | builds and verifies the zip |
 | `signing.py` | Ed25519 key loading, signing, verifying |
+| `specialists.py`, `models/` | the small models that come with the packager, and their limits |
 | `builder.py` | one request: build, upload, Built or Failed |
 | `events.py` | protobuf envelopes in and out (same `EventEnvelope` as the other services) |
 | `kafka.py` | the consume → build → produce → commit loop |

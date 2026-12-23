@@ -21,6 +21,8 @@ public sealed class StarterTests
         return starter;
     }
 
+    private static readonly PhotoCredit Credit = new("Open Images V7", "Ann", new("https://example.com/1"), "CC BY 2.0", new("https://example.com/by"));
+
     [Fact]
     public void Copy_belongs_to_the_person_and_is_ready_at_once()
     {
@@ -36,7 +38,7 @@ public sealed class StarterTests
     public void Files_of_a_copied_photo_stay_when_the_copy_goes()
     {
         var starter = Starter(ready: false);
-        var photo = DatasetImage.ForStarter(starter, Guid.NewGuid(), "cup.jpg", 100, Now);
+        var photo = DatasetImage.ForStarter(starter, Guid.NewGuid(), "cup.jpg", 100, Credit, Now);
         photo.MarkProcessed(new ProcessedPhoto($"{photo.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{photo.ObjectKey}.thumb", 1, 0), Now);
         starter.MarkStarterReady(Now);
 
@@ -45,6 +47,7 @@ public sealed class StarterTests
         copy.Id.ShouldNotBe(photo.Id);
         copy.StoredKey.ShouldBe(photo.StoredKey);
         copy.Leftovers(Now).ShouldBeEmpty();
+        copy.Credit.ShouldBe(Credit);
     }
 
     [Fact]
