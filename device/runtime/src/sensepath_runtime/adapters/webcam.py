@@ -6,7 +6,6 @@ import threading
 import time
 
 from ..latest_frame import LatestFrame
-from ..personal import cut
 from ..ports import Detection
 from .onnx_detector import OnnxDetector
 
@@ -29,10 +28,4 @@ class WebcamCamera:  # pragma: no cover - needs a camera
             if not ok:
                 time.sleep(0.1)  # unplugged: do not spin the CPU
                 continue
-            image = frame[..., ::-1]  # OpenCV gives BGR
-            width = image.shape[1]
-            found = [
-                Detection(label, score, min(1.0, (box[0] + box[2]) / 2 / width), None, crop=cut(image, box))
-                for label, score, box in self._detector.detect(image)
-            ]
-            self._latest.put(found)
+            self._latest.put(self._detector.look(frame[..., ::-1]))  # OpenCV gives BGR

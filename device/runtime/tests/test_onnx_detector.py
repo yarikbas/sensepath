@@ -1,6 +1,8 @@
 import numpy as np
+from PIL import Image
 
 from sensepath_runtime.adapters.onnx_detector import OnnxDetector
+from sensepath_runtime.adapters.photo import PhotoCamera
 from sensepath_runtime.yolox import INPUT_SIZE
 
 LABELS = ("keys", "wallet")
@@ -57,3 +59,15 @@ def test_cuts_out_the_most_certain_item_of_the_class():
     assert detector.cut_out(image, "keys").shape == (80, 80, 3)
     assert detector.cut_out(image, "wallet").shape == (40, 40, 3)
     assert detector.cut_out(image, "phone") is None
+
+
+def test_a_photo_can_stand_in_for_the_camera(tmp_path):
+    path = tmp_path / "table.jpg"
+    Image.fromarray(np.full((832, 416, 3), (200, 30, 30), dtype=np.uint8)).save(path)
+
+    (seen,) = PhotoCamera(OnnxDetector(lambda _: one_object((10, 10), 40, 1, 0.9), LABELS), path).latest()
+
+    assert (seen.label, round(seen.confidence, 3), seen.distance_m) == ("wallet", 0.9, None)
+    assert round(seen.x, 2) == 0.4  # 168 of 416 pixels
+    assert seen.crop.shape == (80, 80, 3)
+    assert seen.crop[40, 40, 0] > 150  # RGB

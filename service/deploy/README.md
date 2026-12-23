@@ -43,10 +43,10 @@ Tilt rebuilds and redeploys a service when you change its files; its dashboard (
 ### Check that everything works
 
 ```bash
-service/deploy/smoke-test.sh
+service/deploy/smoke-test.sh   # needs curl, jq, kubectl, helm and uv
 ```
 
-This registers a user through the web origin, reads the letter from Mailpit, sets a password with the three words from it, reads the profile, uploads and labels a photo, tries the other services, checks that their traces reached Tempo, and puts data back from a backup. The backup step restarts every service. CI runs the same script (`.github/workflows/deploy.yml`).
+This registers a user through the web origin, reads the letter from Mailpit, sets a password with the three words from it, reads the profile, uploads and labels a photo, tries the other services, trains a copy of the ready-made dataset with the program of a connected computer (a pretended training, no GPU), installs a package with the real device agent and lets the real runtime name the user's own keys on a photo, checks that their traces reached Tempo, and puts data back from a backup. The backup step restarts every service. CI runs the same script (`.github/workflows/deploy.yml`).
 
 ### Pay with Stripe's test cards (optional)
 

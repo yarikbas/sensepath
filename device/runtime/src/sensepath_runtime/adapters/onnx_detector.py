@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 
 from ..personal import cut
+from ..ports import Detection
 from ..yolox import INPUT_SIZE, Box, decode_yolox
 
 
@@ -35,6 +36,14 @@ class OnnxDetector:
         tensor, scale = _fit(image)
         found = decode_yolox(self._run(tensor), INPUT_SIZE, score_threshold=self._threshold)
         return [(self._labels[label], score, tuple(v / scale for v in box)) for label, score, _, box in found]
+
+    def look(self, image: np.ndarray) -> list[Detection]:
+        """The same for the runtime. One camera cannot tell the distance."""
+        width = image.shape[1]
+        return [
+            Detection(label, score, min(1.0, (box[0] + box[2]) / 2 / width), None, crop=cut(image, box))
+            for label, score, box in self.detect(image)
+        ]
 
     def cut_out(self, image: np.ndarray, class_key: str) -> np.ndarray | None:
         """The part of the picture with the object of this class, or None when there is none."""

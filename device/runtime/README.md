@@ -6,7 +6,7 @@ joystick (a keyboard for now) or the voice controls it. Works offline.
 ```
 ~/.sensepath/current.json ──▶ package: model/detector.blob | .onnx, labels.json, names.json, config.json
                                    │
-camera (OAK-D S2 / webcam / fake) ─┤──▶ Runtime ──▶ Speaker (Piper / print)
+camera (OAK-D / webcam / photo) ─┤──▶ Runtime ──▶ Speaker (Piper / print)
 joystick (keyboard) ───────────────┤      ▲
 voice (Vosk, push to talk) ────────┘──────┘
 ```
@@ -73,6 +73,7 @@ uv sync --extra oak --extra voice         # the real wearable
 uv run sensepath-runtime --camera oak --speech piper --voices ~/piper-voices --vosk ~/vosk-model-small-uk-v3-nano
 uv sync --extra webcam                    # a laptop webcam and the ONNX model, no distance
 uv run sensepath-runtime --camera webcam
+uv run sensepath-runtime --camera photo --photo table.jpg   # the same model on one picture
 ```
 
 Downloads for the real device: [Piper](https://github.com/rhasspy/piper/releases) with the `uk_UA-ukrainian_tts-medium` voice,

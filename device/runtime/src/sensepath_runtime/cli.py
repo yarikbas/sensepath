@@ -1,6 +1,7 @@
 """``sensepath-runtime``: runs the installed package.
 
 sensepath-runtime                       # fake camera, printed speech: try it anywhere
+sensepath-runtime --camera photo --photo table.jpg
 sensepath-runtime --camera oak --speech piper --voices ~/piper-voices --vosk ~/vosk-model-uk
 """
 
@@ -22,7 +23,8 @@ from .runtime import Runtime
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sensepath-runtime", description="SensePath wearable runtime")
     parser.add_argument("--home", default=os.environ.get("SENSEPATH_HOME", str(Path.home() / ".sensepath")))
-    parser.add_argument("--camera", choices=("fake", "oak", "webcam"), default="fake")
+    parser.add_argument("--camera", choices=("fake", "photo", "webcam", "oak"), default="fake")
+    parser.add_argument("--photo", type=Path, help="with --camera photo: the picture to look at")
     parser.add_argument("--speech", choices=("print", "piper"), default="print")
     parser.add_argument("--voices", type=Path, default=Path.home() / "piper-voices", help="folder with Piper voice files")
     parser.add_argument("--vosk", type=Path, help="Vosk model folder; voice commands are off without it")
@@ -56,6 +58,14 @@ def main(argv: list[str] | None = None) -> int:
         from .adapters.webcam import WebcamCamera
 
         camera = WebcamCamera(OnnxDetector.open(package.onnx_path, package.labels))
+    elif args.camera == "photo":
+        from .adapters.onnx_detector import OnnxDetector
+        from .adapters.photo import PhotoCamera
+
+        if args.photo is None:
+            print("--camera photo needs --photo FILE")
+            return 2
+        camera = PhotoCamera(OnnxDetector.open(package.onnx_path, package.labels), args.photo)
     else:
         camera = FakeCamera(package.labels)
 
