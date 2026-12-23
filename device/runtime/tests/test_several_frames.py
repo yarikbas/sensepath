@@ -130,6 +130,19 @@ def test_a_thing_that_one_picture_misses_is_still_there(tmp_path, monkeypatch):
     assert ask(tmp_path, monkeypatch, good, [thing(GOOD, 0.9, 0.1)], [])[0] == "Мої ключі ліворуч."
 
 
+def test_another_ones_thing_that_stays_in_view_does_not_hide_the_own_one(tmp_path, monkeypatch):
+    def both():
+        return [thing(GOOD, 0.9, 0.1), thing(like(0.1), 0.9, 0.9)]
+
+    assert ask(tmp_path, monkeypatch, both(), both(), [both()[1]])[0] == "Мої ключі ліворуч."
+
+
+def test_a_first_lucky_picture_gives_way_to_the_next_ones(tmp_path, monkeypatch):
+    lucky, poor = [thing(GOOD, 0.9, 0.1)], [thing(like(0.6), 0.9, 0.1)]
+
+    assert ask(tmp_path, monkeypatch, lucky, poor, [thing(like(0.6), 0.9, 0.1)])[0] != "Мої ключі ліворуч."
+
+
 def test_without_such_a_thing_in_view_nobody_waits(tmp_path, monkeypatch):
     said, paused = ask(tmp_path, monkeypatch, [thing(GOOD, 0.9, 0.1, label="cup")])
 
