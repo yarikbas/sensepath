@@ -4,6 +4,7 @@ import { CatalogApi } from './catalog-api';
 import { catalogErrorKey } from './catalog-errors';
 import { Dataset, DatasetKind } from './catalog.models';
 import { Archive, ArchiveError, ArchivedPhoto } from './dataset-archive';
+import { uprightBoxes } from './photo-orientation';
 
 /** The gateway takes a limited number of requests a minute from one person. */
 export const BUSY_WAIT_MS = new InjectionToken<number>('BUSY_WAIT_MS', { factory: () => 10_000 });
@@ -73,7 +74,8 @@ export class DatasetImport {
     if (kind === 'personal' || (photo.boxes.length === 0 && !photo.credit)) {
       return;
     }
-    const boxes = photo.boxes.map(({ classKey, ...box }) => ({
+    const upright = await uprightBoxes(photo.boxes, file, photo.drawnOn);
+    const boxes = upright.map(({ classKey, ...box }) => ({
       ...box,
       classId: ids.get(classKey)!,
     }));

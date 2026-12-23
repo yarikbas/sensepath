@@ -118,6 +118,8 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
         db.Set<Annotation>().AddRange(annotations);
     }
 
+    public void Remove(IEnumerable<Annotation> annotations) => db.Set<Annotation>().RemoveRange(annotations);
+
     public async Task ReplaceAnnotationsOfAsync(DatasetImage image, IReadOnlyList<Annotation> annotations, CancellationToken cancellationToken)
     {
         db.Set<Annotation>().RemoveRange(await db.Set<Annotation>().Where(a => a.ImageId == image.Id).ToListAsync(cancellationToken));

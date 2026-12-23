@@ -30,6 +30,8 @@ export interface ArchivedBox {
 export interface ArchivedPhoto {
   name: string;
   boxes: ArchivedBox[];
+  /** Size of the photo the boxes were drawn on, as the tool gives it. */
+  drawnOn: { width: number; height: number };
   credit: PhotoCredit | null;
   /** Unpacked only when it is needed: a large archive would not fit in memory twice. */
   file(): File;
@@ -101,6 +103,7 @@ export async function openArchive(file: File): Promise<Archive> {
       photos.set(path, {
         name,
         boxes,
+        drawnOn: { width: image.width, height: image.height },
         credit: Object.hasOwn(credits, name) ? credits[name] : null,
         file: () => unpack(bytes, path, name),
       });

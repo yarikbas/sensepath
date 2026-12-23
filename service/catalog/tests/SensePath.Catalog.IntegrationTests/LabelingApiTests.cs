@@ -177,11 +177,14 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     public async Task Boxes_of_a_class_that_leaves_the_draft_go_with_it()
     {
         var s = await DatasetWithPhotosAsync();
-        (await SaveLabelsAsync(s, 0, null, new BoxResponse(s.KeysClassId, 0.1, 0.1, 0.1, 0.1))).EnsureSuccessStatusCode();
+        var cup = (await (await s.Owner.PostAsJsonAsync("/classes", new CreateClassRequest($"cup-{Guid.NewGuid():N}"[..20], "Чашка"), Ct)).Content.ReadFromJsonAsync<ClassResponse>(Ct))!;
+        (await s.Owner.PutAsJsonAsync($"/datasets/{s.DatasetId}", new SaveDatasetRequest("Дім", null, [s.KeysClassId, cup.Id]), Ct)).EnsureSuccessStatusCode();
+        var box = new BoxResponse(s.KeysClassId, 0.1, 0.1, 0.1, 0.1);
+        (await SaveLabelsAsync(s, 0, null, box, box with { ClassId = cup.Id })).EnsureSuccessStatusCode();
 
-        (await s.Owner.PutAsJsonAsync($"/datasets/{s.DatasetId}", new SaveDatasetRequest("Дім", null, []), Ct)).EnsureSuccessStatusCode();
+        (await s.Owner.PutAsJsonAsync($"/datasets/{s.DatasetId}", new SaveDatasetRequest("Дім", null, [cup.Id]), Ct)).EnsureSuccessStatusCode();
 
-        (await AnnotatedAsync(s))!.ShouldAllBe(i => i.Boxes.Count == 0);
+        (await AnnotatedAsync(s))!.SelectMany(i => i.Boxes).ShouldHaveSingleItem().ClassId.ShouldBe(cup.Id);
         (await s.Owner.DeleteAsync($"/classes/{s.KeysClassId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 

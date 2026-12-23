@@ -2,11 +2,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { CatalogApi } from './catalog-api';
 import { Archive, ArchiveError, ArchivedPhoto } from './dataset-archive';
+import { jpegHeld } from '../../../testing/jpeg';
 import { BUSY_WAIT_MS, DatasetImport } from './dataset-import';
 
 const photo = (name: string, extra: Partial<ArchivedPhoto> = {}): ArchivedPhoto => ({
   name,
   boxes: [],
+  drawnOn: { width: 40, height: 20 },
   credit: null,
   file: () => new File([name], name, { type: 'image/jpeg' }),
   ...extra,
@@ -76,6 +78,18 @@ describe('DatasetImport', () => {
     ]);
     expect(result).toEqual({ dataset: { id: 'd1', name: 'Кухня' }, added: 3, failed: [] });
     expect(progress.mock.calls.at(-1)).toEqual([3, 3]);
+  });
+
+  it('turns the boxes together with the photo', async () => {
+    const stored = photo('1.jpg', {
+      boxes: [{ ...box, classKey: 'cup' }],
+      file: () => jpegHeld(6, 40, 20),
+    });
+    await run({ ...kitchen, photos: [stored] });
+
+    const [turned] = api.saveLabels.mock.calls[0][2];
+    expect(turned.x).toBeCloseTo(0.4);
+    expect(turned).toMatchObject({ y: 0.1, width: 0.4, height: 0.3, classId: 'c1' });
   });
 
   it('sends only photos for a personal item', async () => {
