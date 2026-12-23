@@ -69,10 +69,11 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             $"""INSERT INTO photo_consents ("UserId", "GivenAt") VALUES ({consent.UserId}, {consent.GivenAt}) ON CONFLICT DO NOTHING""",
             cancellationToken);
 
-    public async Task DeleteClassesAndConsentAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task DeletePersonAsync(Guid userId, CancellationToken cancellationToken)
     {
         await db.Classes.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.PhotoConsents.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.RewardedPhotos.Where(p => p.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
     public Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken) =>
@@ -81,11 +82,25 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public async Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
         await db.Set<DatasetImage>().Where(i => i.DatasetId == datasetId).OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken) =>
-        await (from image in db.Set<DatasetImage>()
-               join dataset in db.Datasets on image.DatasetId equals dataset.Id
-               where dataset.Id != exceptDatasetId && dataset.Status == DatasetStatus.Ready && dataset.Kind == DatasetKind.Training && image.PerceptualHash != null
-               select image.PerceptualHash!.Value).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken)
+    {
+        var present = await (from image in db.Set<DatasetImage>()
+                             join dataset in db.Datasets on image.DatasetId equals dataset.Id
+                             where dataset.Id != exceptDatasetId && dataset.Status == DatasetStatus.Ready && dataset.Kind == DatasetKind.Training && image.PerceptualHash != null
+                             select image.PerceptualHash!.Value).ToListAsync(cancellationToken);
+        return [.. present, .. await db.RewardedPhotos.Select(p => p.Hash).ToListAsync(cancellationToken)];
+    }
+
+    /// <summary>In SQL, because the same photo may be there from an earlier dataset. Photos of the ready-made dataset are never deleted.</summary>
+    public Task RememberRewardedAsync(Guid datasetId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO rewarded_photos ("OwnerId", "Hash")
+            SELECT "OwnerId", "PerceptualHash" FROM dataset_images
+            WHERE "DatasetId" = {datasetId} AND "PerceptualHash" IS NOT NULL AND NOT "SharesFiles"
+            ON CONFLICT DO NOTHING
+            """,
+            cancellationToken);
 
     public async Task<IReadOnlyList<Dataset>> TrainingDatasetsAsync(DatasetStatus status, CancellationToken cancellationToken) =>
         await db.Datasets.Where(d => d.Status == status && d.Kind == DatasetKind.Training).OrderBy(d => d.UpdatedAt).ToListAsync(cancellationToken);

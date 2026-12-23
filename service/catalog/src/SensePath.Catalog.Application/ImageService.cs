@@ -90,6 +90,12 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         var image = await OwnImageAsync(caller, datasetId, imageId, ct);
         store.Remove(image);
         store.AddRange(image.Leftovers(clock.GetUtcNow()));
+        var rest = (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Id != imageId).ToList();
+        foreach (var copy in rest.Where(i => i.DuplicateOfId == imageId))
+        {
+            copy.FindOriginal(rest);
+        }
+
         await store.SaveChangesAsync(ct);
     }
 

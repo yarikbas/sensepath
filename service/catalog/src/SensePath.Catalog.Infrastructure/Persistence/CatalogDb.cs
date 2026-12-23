@@ -15,6 +15,8 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
 
     public DbSet<PhotoConsent> PhotoConsents => Set<PhotoConsent>();
 
+    public DbSet<RewardedPhoto> RewardedPhotos => Set<RewardedPhoto>();
+
     public DbSet<Leftover> Leftovers => Set<Leftover>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -71,6 +73,14 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             c.ToTable("photo_consents");
             c.HasKey(x => x.UserId);
             c.Property(x => x.UserId).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<RewardedPhoto>(p =>
+        {
+            p.ToTable("rewarded_photos");
+            p.HasKey(x => new { x.OwnerId, x.Hash });
+            p.Property(x => x.OwnerId).ValueGeneratedNever();
+            p.Property(x => x.Hash).ValueGeneratedNever().HasConversion(h => unchecked((long)h), v => unchecked((ulong)v));
         });
 
         modelBuilder.Entity<Leftover>(l =>

@@ -132,6 +132,22 @@ public sealed class MediaResultsTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task When_the_original_is_deleted_its_copies_point_at_a_photo_that_is_still_there()
+    {
+        var (user, datasetId, first) = await UploadedPhotoAsync();
+        var (_, _, second) = await UploadedPhotoAsync(user, datasetId);
+        var (_, _, third) = await UploadedPhotoAsync(user, datasetId);
+        await MediaProcessedAsync(datasetId, first);
+        await MediaProcessedAsync(datasetId, second);
+        await MediaProcessedAsync(datasetId, third);
+
+        (await user.DeleteAsync($"/datasets/{datasetId}/images/{first}", Ct)).EnsureSuccessStatusCode();
+
+        (await PhotoAsync(user, datasetId, second)).DuplicateOf.ShouldBeNull();
+        (await PhotoAsync(user, datasetId, third)).DuplicateOf.ShouldBe(second);
+    }
+
+    [Fact]
     public async Task Rejected_photo_stays_listed_with_the_reason_and_no_link()
     {
         var (user, datasetId, imageId) = await UploadedPhotoAsync();

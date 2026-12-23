@@ -303,6 +303,27 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task A_photo_earns_once_even_when_its_dataset_was_deleted_meanwhile()
+    {
+        var (first, second) = ((ulong)Random.Shared.NextInt64(), (ulong)Random.Shared.NextInt64());
+        var original = await LabelledAsync(first);
+        (await ApproveAsync(original, Guid.NewGuid())).LabeledImageCount.ShouldBe(1);
+        (await original.Owner.DeleteAsync($"/datasets/{original.DatasetId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await ApproveAsync(await LabelledAsync(first, second), Guid.NewGuid())).LabeledImageCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Photos_of_a_dataset_nobody_approved_still_earn_after_it_is_deleted()
+    {
+        var hash = (ulong)Random.Shared.NextInt64();
+        var draft = await LabelledAsync(hash);
+        (await draft.Owner.DeleteAsync($"/datasets/{draft.DatasetId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await ApproveAsync(await LabelledAsync(hash), Guid.NewGuid())).LabeledImageCount.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Approval_writes_the_manifest_a_trainer_reads()
     {
         var s = await InReviewAsync();
