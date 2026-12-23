@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -15,6 +16,7 @@ from ..latest_frame import LatestFrame
 from ..personal import crop_rgb
 from ..ports import Detection
 from ..yolox import INPUT_SIZE, decode_yolox
+from .same_frame import DEPTH_FRAMES, SameFrame
 
 
 class OakCamera:  # pragma: no cover - needs an OAK device
@@ -54,35 +56,37 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         stereo.depth.link(depth_out.input)
 
         self._device = dai.Device(pipeline)
-        self._nn = self._device.getOutputQueue("nn", maxSize=1, blocking=False)
-        self._depth = self._device.getOutputQueue("depth", maxSize=1, blocking=False)
-        self._rgb = self._device.getOutputQueue("rgb", maxSize=1, blocking=False)
+        self._frames = SameFrame(
+            self._device.getOutputQueue("nn", maxSize=1, blocking=False),
+            # A few pictures, so that the one belonging to an answer is still there when the answer is read.
+            self._device.getOutputQueue("rgb", maxSize=4, blocking=False),
+            self._device.getOutputQueue("depth", maxSize=DEPTH_FRAMES, blocking=False),
+        )
         threading.Thread(target=self._run, name="oak", daemon=True).start()
 
     def latest(self) -> list[Detection]:
         return self._latest.get()
 
     def _run(self) -> None:
-        depth = None
-        picture = None
         while True:
-            packet = self._nn.get()
-            frame = self._depth.tryGet()
-            if frame is not None:
-                depth = frame.getFrame()
-            rgb = self._rgb.tryGet()
-            if rgb is not None:
-                picture = rgb.getCvFrame()
+            packet, rgb, stereo = self._frames.next()
+            picture = to_picture(rgb) if rgb is not None else None
+            depth = stereo.getFrame() if stereo is not None else None
             layer = np.array(packet.getFirstLayerFp16(), dtype=np.float32)
             output = layer.reshape(1, -1, 5 + len(self._labels))
             found = []
             for label, score, x, box in decode_yolox(output, INPUT_SIZE, score_threshold=self._threshold):
                 crop = crop_rgb(picture, box) if picture is not None else None
-                found.append(Detection(self._labels[label], score, x, _distance(depth, box), crop=crop))
+                found.append(Detection(self._labels[label], score, x, distance_m(depth, box), crop=crop))
             self._latest.put(found)
 
 
-def _distance(depth: np.ndarray | None, box: tuple[float, float, float, float]) -> float | None:
+def to_picture(frame: Any) -> np.ndarray:
+    """A BGR picture (height, width, colour). DepthAI's own ``getCvFrame`` needs OpenCV, which the device does without."""
+    return frame.getFrame().transpose(1, 2, 0)
+
+
+def distance_m(depth: np.ndarray | None, box: tuple[float, float, float, float]) -> float | None:
     if depth is None:
         return None
     x0, y0, x1, y1 = (int(max(0, v)) for v in box)
