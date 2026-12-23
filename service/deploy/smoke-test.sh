@@ -259,7 +259,7 @@ synced=$(agent sync) || { echo "$synced" >&2; exit 1; }
 
 echo "10k. The real runtime with that package names the user's own keys on a photo"
 uv sync --quiet --locked --no-dev --extra webcam --project "$repo/device/runtime"
-said=$(printf 'down\ncenter\nlong-center\n' | uv run --quiet --no-sync --project "$repo/device/runtime" \
+said=$(printf 'down\ncenter\nlong-center\nlong-center\n' | uv run --quiet --no-sync --project "$repo/device/runtime" \
   sensepath-runtime --home "$wearable" --camera photo --photo "${keys_photos[0]}")
 echo "$said"
 grep -qi "мої ключі" <<<"$said" || { echo "the device did not recognise the user's keys" >&2; exit 1; }
@@ -273,6 +273,12 @@ has_traces() {
   done
 }
 retry 90 has_traces
+
+echo "11a. Logs hold events, not every query to the database"
+for svc in identity catalog training devices billing support; do
+  queries=$(kubectl -n "$NAMESPACE" logs "deployment/$svc" | grep -c 'Executed DbCommand' || true)
+  [[ $queries == 0 ]] || { echo "$svc logged $queries database queries" >&2; exit 1; }
+done
 
 echo "12. The nightly backup brings lost data back (here it goes to another bucket of the same storage)"
 main_key="$(secret storage-credentials Storage__AccessKey):$(secret storage-credentials Storage__SecretKey)"

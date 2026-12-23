@@ -49,6 +49,12 @@ def test_boxes_come_back_in_pixels_of_the_picture():
     assert [round(v) for v in box] == [128, 128, 208, 208]
 
 
+def test_everything_the_lowest_threshold_of_the_website_lets_through_is_seen():
+    detector = OnnxDetector(lambda _: one_object((10, 10), 40, 0, 0.21), LABELS)
+
+    assert [d.label for d in detector.look(np.zeros((INPUT_SIZE, INPUT_SIZE, 3), dtype=np.uint8))] == ["keys"]
+
+
 def test_cuts_out_the_most_certain_item_of_the_class():
     output = one_object((10, 10), 40, 0, 0.6)
     one_object((30, 30), 80, 0, 0.8, output)
