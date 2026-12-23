@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> words from the letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
-# -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo
+# -> labeling project in Label Studio -> training, ml-worker and packager up
+# -> a copy of the ready-made dataset trained on "this computer" -> a package installed by the real agent -> the real runtime
+#    names the user's own keys on a photo -> traces in Tempo
 # -> everything comes back from a backup -> a deleted account leaves nothing behind.
-# Needs: curl, jq, kubectl, helm.
+# Needs: curl, jq, kubectl, helm, uv.
 set -euo pipefail
 
 WEB=${WEB:-http://localhost:8080}
@@ -192,6 +194,74 @@ curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e -
 echo "10h. admin statistics are for admins only"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/admin/stats" -H "Authorization: Bearer $access") == 403 ]] \
   || { echo "a regular user could read admin statistics" >&2; exit 1; }
+
+echo "10i. A copy of the ready-made dataset is trained on this computer"
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+starter() { curl -sf "$WEB/api/catalog/starter" -H "Authorization: Bearer $access"; }
+starter_ready() { starter | jq -e .ready >/dev/null; }
+retry 300 starter_ready
+keys_class=$(starter | jq -r '.classes[] | select(.key == "keys") | .id')
+copy_id=$(curl -sf -X POST "$WEB/api/catalog/starter/copy" "${auth[@]}" \
+  -d "$(jq -n --arg c "$keys_class" '{name:"Ключі", classIds:[$c]}')" | jq -r .id)
+training_knows_copy() {
+  curl -sf "$WEB/api/training/datasets" -H "Authorization: Bearer $access" | jq -e --arg id "$copy_id" 'any(.[]; .id == $id)' >/dev/null
+}
+retry 60 training_knows_copy
+computer_key=$(curl -sf -X POST "$WEB/api/training/computers" "${auth[@]}" -d '{"name":"smoke-computer","place":"OwnComputer"}' | jq -r .key)
+curl -sf -X PUT "$WEB/api/training/preferences" "${auth[@]}" -d '{"place":"OwnComputer"}' -o /dev/null
+job_id=$(curl -sf -X POST "$WEB/api/training/jobs" "${auth[@]}" -d "{\"datasetId\":\"$copy_id\",\"epochs\":2}" | jq -r .id)
+# The same program as connect.sh starts, without the hours of real training: it downloads every photo and uploads a model.
+uv sync --quiet --locked --no-dev --project "$repo/service/ml-worker"
+Site__Url="$WEB" Site__Key="$computer_key" Worker__Trainer=fake \
+  uv run --quiet --no-sync --project "$repo/service/ml-worker" ml-worker >/tmp/smoke-worker.log 2>&1 &
+pids+=($!)
+job() { curl -sf "$WEB/api/training/jobs/$job_id" -H "Authorization: Bearer $access"; }
+job_over() { job | jq -e '.status == "Succeeded" or .status == "Failed"' >/dev/null; }
+retry 180 job_over || { cat /tmp/smoke-worker.log >&2; exit 1; }
+[[ $(job | jq -r '"\(.status) \(.place)"') == "Succeeded OwnComputer" ]] || { job >&2; cat /tmp/smoke-worker.log >&2; exit 1; }
+kill "${pids[-1]}" 2>/dev/null || true
+
+echo "10j. The real agent installs a package with the ready-made model and the user's own keys"
+keys_photo="$repo/service/catalog/starter/photos/oi-055d6d9576c7fcf4.jpg"
+keys_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
+  -d "$(jq -n --arg c "$keys_class" '{name:"мої ключі", classIds:[$c], kind:"personal"}')" | jq -r .id)
+for n in 1 2 3; do
+  upload=$(curl -sf -X POST "$WEB/api/catalog/datasets/$keys_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"keys.jpg"}')
+  curl -sf -X PUT "$(jq -r .uploadUrl <<<"$upload")" -H 'Content-Type: image/jpeg' --data-binary @"$keys_photo" -o /dev/null
+  curl -sf -X POST "$WEB/api/catalog/datasets/$keys_id/images/$(jq -r .id <<<"$upload")/complete" -H "Authorization: Bearer $access" -o /dev/null
+done
+keys_photos_processed() {
+  curl -sf "$WEB/api/catalog/datasets/$keys_id/images" -H "Authorization: Bearer $access" | jq -e 'map(select(.status == "Processed")) | length == 3' >/dev/null
+}
+retry 120 keys_photos_processed
+curl -sf -X POST "$WEB/api/catalog/datasets/$keys_id/personal/ready" -H "Authorization: Bearer $access" -o /dev/null
+devices_knows_keys() {
+  curl -sf "$WEB/api/devices/personal-items" -H "Authorization: Bearer $access" | jq -e --arg id "$keys_id" 'any(.[]; .id == $id)' >/dev/null
+}
+retry 60 devices_knows_keys
+starter_model() { curl -sf "$WEB/api/devices/models" -H "Authorization: Bearer $access" | jq -ec 'first(.[] | select(.starter))'; }
+retry 60 starter_model >/dev/null
+[[ $(starter_model | jq -r .hasBlob) == true ]] || { echo "the ready-made model has no file for the OAK-D" >&2; exit 1; }
+wearable=$(mktemp -d)
+agent() { uv run --quiet --no-sync --project "$repo/device/agent" sensepath-agent --home "$wearable" --service "$WEB/api/devices" "$@"; }
+uv sync --quiet --locked --no-dev --project "$repo/device/agent"
+pair_code=$(curl -sf -X POST "$WEB/api/devices/pairing-codes" -H "Authorization: Bearer $access" | jq -r .code)
+agent pair "$pair_code" --name smoke-agent
+package_id=$(curl -sf -X POST "$WEB/api/devices/packages" "${auth[@]}" -d "{\"modelId\":\"$(starter_model | jq -r .id)\"}" | jq -r .id)
+package() { curl -sf "$WEB/api/devices/packages" -H "Authorization: Bearer $access" | jq -c --arg id "$package_id" '.[] | select(.id == $id)'; }
+package_over() { package | jq -e '.status != "Requested"' >/dev/null; }
+retry 120 package_over
+[[ $(package | jq -r .status) == Ready ]] || { echo "the package was not built: $(package)" >&2; exit 1; }
+synced=$(agent sync) || { echo "$synced" >&2; exit 1; }
+[[ $synced == *"Installed package $package_id"* ]] || { echo "the agent installed something else: $synced" >&2; exit 1; }
+[[ -s $wearable/packages/$package_id/model/detector.blob ]] || { echo "no OAK-D model in the package" >&2; exit 1; }
+
+echo "10k. The real runtime with that package names the user's own keys on a photo"
+uv sync --quiet --locked --no-dev --extra webcam --project "$repo/device/runtime"
+said=$(printf 'down\ncenter\nlong-center\n' | uv run --quiet --no-sync --project "$repo/device/runtime" \
+  sensepath-runtime --home "$wearable" --camera photo --photo "$keys_photo")
+echo "$said"
+grep -qi "мої ключі" <<<"$said" || { echo "the device did not recognise the user's keys" >&2; exit 1; }
 
 echo "11. Traces of gateway, identity, catalog, media, training, devices, billing and support reach Tempo"
 kubectl -n "$NAMESPACE" port-forward svc/lgtm 3200:3200 >/dev/null 2>&1 &

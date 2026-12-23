@@ -32,6 +32,8 @@ on:
       - "service/web/nginx.conf.template"
       - "service/*/Dockerfile"
       - "service/e2e/**"
+      - "device/agent/**"
+      - "device/runtime/**"
       - ".github/workflows/deploy.yml"
   push:
     branches: [main, dev]
@@ -80,6 +82,8 @@ jobs:
           cluster_name: sensepath
           config: service/deploy/kind/cluster.yaml
       - uses: azure/setup-helm@v4
+      # The smoke test runs the device agent, the device runtime and the training program of a connected computer.
+      - uses: astral-sh/setup-uv@v6
       - name: Build images and install the chart
         run: service/deploy/up.sh
       - name: Smoke test
