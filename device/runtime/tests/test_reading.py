@@ -89,7 +89,7 @@ def test_the_volume_does_not_call_it_off(tmp_path):
 
 
 def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
-    runtime, _, speaker = device(tmp_path, Reader())
+    runtime, _, speaker = device(tmp_path, Readers(Reader()))
     preparing, may_go_on = threading.Event(), threading.Event()
 
     def prepare(text):
@@ -105,7 +105,7 @@ def test_stop_works_while_a_long_page_becomes_speech(tmp_path):
     stopping.join(timeout=2)
     assert not stopping.is_alive()
     may_go_on.set()
-    wait_for_reading()
+    wait_for_study()
     assert speaker.said == ["Читаю."]
 
 
