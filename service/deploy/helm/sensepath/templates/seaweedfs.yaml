@@ -88,6 +88,10 @@ spec:
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef: { name: storage-credentials, key: Storage__SecretKey }
+            # Without it Go does not know about the limit below and may be killed while garbage is still waiting to be
+            # collected. That stopped the storage in the middle of a request after a backup (2026-12-23).
+            - name: GOMEMLIMIT
+              value: 600MiB
           ports:
             - { name: s3, containerPort: 8333 }
           readinessProbe:
@@ -95,7 +99,7 @@ spec:
             periodSeconds: 5
           resources:
             requests: { cpu: 50m, memory: 128Mi }
-            limits: { memory: 512Mi }
+            limits: { memory: 768Mi }
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: users, mountPath: /etc/seaweedfs, readOnly: true }

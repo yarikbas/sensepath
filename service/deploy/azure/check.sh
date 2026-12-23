@@ -25,6 +25,12 @@ images=$(grep -oE 'image: "?[^" ]*sensepath-[^" ]+' <<<"$site" | sort -u)
 ! grep -v ':0123abc$' <<<"$images" || fail "a service has its own version"
 echo "ok: all services have one version"
 
+storage=$(render -s templates/seaweedfs.yaml)
+soft=$(grep -A1 'name: GOMEMLIMIT' <<<"$storage" | grep -oE '[0-9]+MiB' | tr -dc 0-9 || true)
+hard=$(grep -oE 'limits: \{ memory: [0-9]+Mi' <<<"$storage" | tr -dc 0-9)
+[[ -n $soft ]] && (( soft < hard )) || fail "storage does not free memory before its limit, so it can be killed while it works"
+echo "ok: storage frees memory at $soft MiB, before the limit of $hard MiB"
+
 refuses "the test mailbox" --set mailpit.enabled=true
 refuses "letters without encryption" --set identity.env.Email__Security=None
 refuses "the pretend trainer" --set ml-worker.enabled=true
