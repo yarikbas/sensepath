@@ -32,7 +32,7 @@ public class AuthFlowTests(IdentityApiFactory factory)
         var response = await factory.RegisterOnlyAsync(client, "dup@example.com", "Stranger");
 
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        (await response.Content.ReadAsStringAsync(Ct)).ShouldBeEmpty();
+        (await IdentityApiFactory.CodeIdAsync(response)).ShouldNotBe(Guid.Empty);
         factory.Mailbox.LettersTo("dup@example.com").Count.ShouldBe(2);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", owner.AccessToken);
         (await client.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.DisplayName.ShouldBe("Test User");
@@ -54,7 +54,9 @@ public class AuthFlowTests(IdentityApiFactory factory)
     [InlineData("/auth/login", """{"email":"zero\u0000@example.com","password":"x"}""")]
     [InlineData("/auth/refresh", "{}")]
     [InlineData("/auth/logout", """{"refreshToken":null}""")]
-    [InlineData("/auth/send-link", "null")]
+    [InlineData("/auth/code", "null")]
+    [InlineData("/auth/code", "{}")]
+    [InlineData("/auth/code/confirm", "{}")]
     public async Task A_broken_request_is_refused_without_a_server_error(string path, string body)
     {
         using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");

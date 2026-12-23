@@ -214,6 +214,34 @@ namespace SensePath.Identity.Infrastructure.Persistence.Migrations
                     b.ToTable("refresh_tokens", "identity");
                 });
 
+            modelBuilder.Entity("SensePath.Identity.Domain.SignInCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("sign_in_codes", "identity");
+                });
+
             modelBuilder.Entity("SensePath.Identity.Infrastructure.Users.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -431,6 +459,15 @@ namespace SensePath.Identity.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("SensePath.Identity.Domain.RefreshToken", b =>
+                {
+                    b.HasOne("SensePath.Identity.Infrastructure.Users.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SensePath.Identity.Domain.SignInCode", b =>
                 {
                     b.HasOne("SensePath.Identity.Infrastructure.Users.ApplicationUser", null)
                         .WithMany()

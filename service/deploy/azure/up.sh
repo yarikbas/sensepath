@@ -107,7 +107,6 @@ helm upgrade --install sensepath service/deploy/helm/sensepath --namespace "$NAM
   -f service/deploy/helm/sensepath/values-azure.yaml \
   --set-string global.imageTag="$TAG" \
   --set ingress.host="$HOST" \
-  --set identity.env.Auth__SetPasswordUrl="https://$HOST/set-password" \
   --set-string identity.env.Auth__AdminEmails__0="$ADMIN_EMAIL" \
   --set catalog.env.Storage__PublicUrl="https://$HOST" \
   --set billing.env.Payments__ResultUrl="https://$HOST/billing" \

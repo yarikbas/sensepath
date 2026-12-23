@@ -6,15 +6,16 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/auth/register` | — | `{email, displayName, preferredLanguage?}`: create an account without a password (role `user`) and email a link → `202`; an address that is already taken gets the same answer and its owner a letter |
-| POST | `/auth/set-password` | — | `{userId, token, password}` from the link → tokens (the person is signed in, older sessions end); broken rules → `400 errors.password`; invalid/used/expired link → `400 errors.link` |
-| POST | `/auth/send-link` | — | `{email}` → `202` always; a letter only if the account exists (new account, forgotten password, lockout), at most 3 an hour |
+| POST | `/auth/register` | — | `{email, displayName, preferredLanguage?}`: create an account without a password (role `user`) and email three words → `202 {codeId}`; an address that is already taken gets the same answer and its owner a letter |
+| POST | `/auth/code` | — | `{email}` → `202 {codeId}` always; a letter with three words only if the account exists, at most 5 an hour |
+| POST | `/auth/code/confirm` | — | `{codeId, code}`: the words that were said → tokens; wrong, used or expired → `400 errors.code` |
+| POST | `/auth/set-password` | — | `{codeId, code, password}` → tokens (older sessions end); broken rules → `400 errors.password` and the words stay valid; wrong words → `400 errors.code` |
 | POST | `/auth/login` | — | Email + password → tokens (lockout for 15 minutes after 5 failures); the right password of a blocked account → `403`; anything else → `401` |
 | POST | `/auth/refresh` | — | Rotate refresh token; reuse of an old token revokes the whole session |
 | POST | `/auth/logout` | — | Revoke the session of a refresh token |
 | GET | `/users/me` | bearer | Current user profile and roles |
 | PUT | `/users/me/roles` | bearer | `{roles}`: choose `user` and/or `helper` → `204`; staff roles stay as they are; another role → `400 UnknownRole`, no role at all → `400 NoRole`. New tokens carry the change |
-| POST | `/users/me/delete` | bearer | `{password}`: delete the account for good → `204`; wrong password → `400 errors.password` (counts towards the lockout); an admin → `400 errors.roles`: hand the role over first |
+| POST | `/users/me/delete` | bearer | `{codeId, code}`: delete the account for good → `204`; wrong words → `400 errors.code`; an admin → `400 errors.roles`: hand the role over first |
 | GET | `/admin/users?search=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |
 | PUT, DELETE | `/admin/users/{id}/block` | admin | Block an account, take the block back → `204`; the own account → `400 errors.user` |
@@ -22,15 +23,17 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 | GET | `/health/live`, `/health/ready` | — | Probes |
 | GET | `/openapi/v1.json` | — | OpenAPI document |
 
-## Passwords are set only through a letter
+## Signing in with spoken words
 
-1. Registration creates an account without a password and sends a letter (in the person's language, Ukrainian by default) with a link to the web app: `Auth:SetPasswordUrl?userId=…&token=…`. The letter repeats nothing typed at registration.
-2. The web page asks for a password and posts it with `userId` + `token` to `/auth/set-password`; the email is now confirmed and the person is signed in.
-3. The same link, sent by `/auth/send-link`, replaces a forgotten password and lifts a lockout.
+1. Registration (`/auth/register`) or signing in on a new device (`/auth/code`) sends a letter with three everyday words and **no link**. The words are also in the subject, so a phone reads them out with the notification.
+2. The browser that asked keeps the `codeId`. The person goes back to it and says (or types) the words; `/auth/code/confirm` takes both. The words alone are worth nothing on another device, so this confirms the device as well as the address.
+3. The email is now confirmed and the device stays signed in for 30 days.
 
-So nobody can take a stranger's address with their own password and wait until the owner opens the letter.
+The words are valid for 15 minutes (`Auth:CodeLifetime`), once, for 5 attempts; only their hash is stored (`sign_in_codes`). Every word is known by its first 4 letters, so an ending that speech recognition heard wrong does not matter (`SpokenCode`).
 
-The token is an ASP.NET Core Identity data-protection token, valid for 2 days and single-use (it is bound to the account's security stamp). Data-protection keys live in the `data_protection_keys` table, so any replica can check a link issued by another one. The time of an answer does not tell which addresses exist either: letters are sent in the background (`EmailQueue`) and login always hashes one password.
+A password is optional and is also set only with the words of a letter (`/auth/set-password`), so nobody can take a stranger's address with their own password and wait until the owner opens the letter. This lifts a lockout too.
+
+The time of an answer does not tell which addresses exist: letters are sent in the background (`EmailQueue`), an unknown address gets a `codeId` as well, and login always hashes one password.
 
 Letters go through the `IEmailSender` port. Adapter: `EmailQueue`, which sends in the background through `SmtpEmailSender` (MailKit). Locally use **Mailpit** as a fake mail server and read the letters in its web UI:
 
@@ -71,4 +74,4 @@ dotnet run --project src/SensePath.Identity.Api   # needs PostgreSQL, see appset
 dotnet ef migrations add <Name> -p src/SensePath.Identity.Infrastructure -s src/SensePath.Identity.Api -o Persistence/Migrations
 ```
 
-Configuration: `ConnectionStrings__IdentityDb`, `Jwt__SigningKeyPem` (required outside Development), `DataProtection__CertificatePem` and `DataProtection__KeyPem` (required outside Development: they encrypt the keys of the links in letters, which are kept in the database), `Jwt__Issuer`, `Jwt__Audience`, `Auth__SetPasswordUrl`, `Email__*` (see above), `OTEL_EXPORTER_OTLP_ENDPOINT`.
+Configuration: `ConnectionStrings__IdentityDb`, `Jwt__SigningKeyPem` (required outside Development), `DataProtection__CertificatePem` and `DataProtection__KeyPem` (required outside Development: they encrypt the ASP.NET Core data-protection keys, which are kept in the database), `Jwt__Issuer`, `Jwt__Audience`, `Auth__CodeLifetime`, `Email__*` (see above), `OTEL_EXPORTER_OTLP_ENDPOINT`.

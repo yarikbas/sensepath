@@ -6,14 +6,15 @@ using SensePath.Identity.Domain;
 namespace SensePath.Identity.Application.Auth;
 
 /// <summary>
-/// Registration, passwords set through a link in a letter, login, and refresh-token rotation with reuse detection.
-/// Nobody can choose a password for an address they do not read mail at.
+/// Registration, sign-in with the spoken password of a letter, optional ordinary passwords, and refresh-token rotation
+/// with reuse detection. Nobody gets into an account, or chooses its password, without reading its mail.
 /// </summary>
 public sealed partial class AuthService(
     IUserAccounts users,
     IAccessTokenIssuer accessTokens,
     IRefreshTokenSecrets secrets,
     IRefreshTokenRepository refreshTokens,
+    ISignInCodes codes,
     IEmailSender email,
     ILetterQuota letterQuota,
     IUnitOfWork unitOfWork,
@@ -26,9 +27,9 @@ public sealed partial class AuthService(
 
     /// <summary>
     /// Creates the account and records <c>UserRegistered</c> in one transaction, then sends the letter with the
-    /// link that sets the password. An address that is already taken gets the same answer and its owner a letter.
+    /// spoken password. An address that is already taken gets the same answer and its owner a letter.
     /// </summary>
-    public async Task<AccountResult> RegisterAsync(NewUser newUser, CancellationToken cancellationToken)
+    public async Task<RegistrationResult> RegisterAsync(NewUser newUser, CancellationToken cancellationToken)
     {
         AccountResult registration;
         await using (var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken))
@@ -48,12 +49,9 @@ public sealed partial class AuthService(
             registration = AccountResult.Success(owner);
         }
 
-        if (registration.Succeeded)
-        {
-            await SendLinkAsync(registration.Account!, cancellationToken);
-        }
-
-        return registration;
+        return registration.Succeeded
+            ? new RegistrationResult(await SendCodeAsync(registration.Account, cancellationToken), [])
+            : new RegistrationResult(Guid.Empty, registration.Errors);
     }
 
     public async Task<AuthResult> LoginAsync(string email, string password, CancellationToken cancellationToken)
@@ -68,35 +66,39 @@ public sealed partial class AuthService(
     }
 
     /// <summary>
-    /// The page behind the link in a letter, for a new account and for a forgotten password alike.
-    /// Ends every older session and signs the person in.
+    /// Sends a letter with a new spoken password if the account exists. The caller always gets the same answer: the id
+    /// that the browser shows together with the words.
     /// </summary>
-    public async Task<AuthResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken)
+    public async Task<Guid> SendCodeAsync(string email, CancellationToken cancellationToken) =>
+        await SendCodeAsync(await users.FindByEmailAsync(email, cancellationToken), cancellationToken);
+
+    /// <summary>The person has said the words of the letter in the browser that asked for them: this device is signed in.</summary>
+    public async Task<AuthResult> ConfirmAsync(Guid codeId, string code, CancellationToken cancellationToken) =>
+        await TakeCodeAsync(codeId, code, cancellationToken) is { } owner
+        && await users.ConfirmEmailAsync(owner.Id, cancellationToken) is { } account
+            ? await IssueNewFamilyAsync(account, cancellationToken)
+            : AuthResult.Failure(AuthError.InvalidCode);
+
+    /// <summary>
+    /// Sets an ordinary password, for a new account and for a forgotten password alike.
+    /// Ends every older session and signs the person in. A weak password does not use up the code.
+    /// </summary>
+    public async Task<AuthResult> SetPasswordAsync(Guid codeId, string code, string password, CancellationToken cancellationToken)
     {
-        if (await users.FindByIdAsync(userId, cancellationToken) is { Blocked: true })
+        var broken = await users.BrokenPasswordRulesAsync(password, cancellationToken);
+        if (broken.Count > 0)
         {
-            return AuthResult.Failure(AuthError.InvalidLink);
+            return AuthResult.Failure(AuthError.PasswordRejected, [.. broken]);
         }
 
-        var result = await users.SetPasswordAsync(userId, token, password, cancellationToken);
-        if (!result.Succeeded)
+        if (await TakeCodeAsync(codeId, code, cancellationToken) is not { } owner
+            || await users.SetPasswordAsync(owner.Id, password, cancellationToken) is not { } account)
         {
-            return result.Errors.Count == 0
-                ? AuthResult.Failure(AuthError.InvalidLink)
-                : AuthResult.Failure(AuthError.PasswordRejected, [.. result.Errors]);
+            return AuthResult.Failure(AuthError.InvalidCode);
         }
 
-        await refreshTokens.RevokeAllAsync(userId, clock.GetUtcNow(), cancellationToken);
-        return await IssueNewFamilyAsync(result.Account!, cancellationToken);
-    }
-
-    /// <summary>Sends a letter with a new link if the account exists. The caller always gets the same answer.</summary>
-    public async Task SendLinkAsync(string email, CancellationToken cancellationToken)
-    {
-        if (await users.FindByEmailAsync(email, cancellationToken) is { } account)
-        {
-            await SendLinkAsync(account, cancellationToken);
-        }
+        await refreshTokens.RevokeAllAsync(account.Id, clock.GetUtcNow(), cancellationToken);
+        return await IssueNewFamilyAsync(account, cancellationToken);
     }
 
     public async Task<AuthResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
@@ -149,11 +151,11 @@ public sealed partial class AuthService(
     }
 
     /// <summary>
-    /// Deletes the account and tells every service to delete the person's data. Asks for the password again, so a
+    /// Deletes the account and tells every service to delete the person's data. Asks for the words of a new letter, so a
     /// session left open on somebody's computer is not enough. An admin gives the role to someone else first, so the
     /// site is never left without one.
     /// </summary>
-    public async Task<AuthError> DeleteAccountAsync(Guid userId, string password, CancellationToken cancellationToken)
+    public async Task<AuthError> DeleteAccountAsync(Guid userId, Guid codeId, string code, CancellationToken cancellationToken)
     {
         if (await users.FindByIdAsync(userId, cancellationToken) is not { } account)
         {
@@ -165,9 +167,9 @@ public sealed partial class AuthService(
             return AuthError.OwnAdminRole;
         }
 
-        if (await users.FindByCredentialsAsync(account.Email, password, cancellationToken) is null)
+        if ((await TakeCodeAsync(codeId, code, cancellationToken))?.Id != userId)
         {
-            return AuthError.InvalidCredentials;
+            return AuthError.InvalidCode;
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
@@ -203,26 +205,31 @@ public sealed partial class AuthService(
     public async Task<AuthError> UnblockAsync(Guid userId, CancellationToken cancellationToken) =>
         await users.SetBlockedAsync(userId, null, cancellationToken) ? AuthError.None : AuthError.AccountNotFound;
 
-    private async Task SendLinkAsync(UserAccount account, CancellationToken cancellationToken)
+    private async Task<Guid> SendCodeAsync(UserAccount? account, CancellationToken cancellationToken)
     {
-        if (account.Blocked)
+        var receiver = account is { Blocked: false } ? account : null;
+        if (receiver is not null && !letterQuota.TryTake(receiver.Id))
         {
-            return;
+            LogTooManyLetters(logger, receiver.Id);
+            receiver = null;
         }
 
-        if (!letterQuota.TryTake(account.Id))
+        var words = SpokenCode.Generate(account?.PreferredLanguage ?? "uk");
+        var id = await codes.KeepAsync(receiver?.Id, SpokenCode.Normalize(string.Join(' ', words)), cancellationToken);
+        if (receiver is not null)
         {
-            LogTooManyLetters(logger, account.Id);
-            return;
+            await email.SendAsync(CodeLetter.Create(receiver, words, _options.CodeLifetime), cancellationToken);
         }
 
-        var token = await users.CreatePasswordTokenAsync(account.Id, cancellationToken);
-        var link = new UriBuilder(_options.SetPasswordUrl)
-        {
-            Query = $"userId={account.Id}&token={Uri.EscapeDataString(token)}",
-        }.Uri;
-        await email.SendAsync(PasswordLetter.Create(account, link), cancellationToken);
+        return id;
     }
+
+    /// <summary>Whose code it was; null when the words are wrong or old, or the person was blocked meanwhile.</summary>
+    private async Task<UserAccount?> TakeCodeAsync(Guid codeId, string code, CancellationToken cancellationToken) =>
+        await codes.TakeAsync(codeId, SpokenCode.Normalize(code), cancellationToken) is { } userId
+        && await users.FindByIdAsync(userId, cancellationToken) is { Blocked: false } account
+            ? account
+            : null;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "User {UserId} has received too many letters; this one is not sent")]
     private static partial void LogTooManyLetters(ILogger logger, Guid userId);
