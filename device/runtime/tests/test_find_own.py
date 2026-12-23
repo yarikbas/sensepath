@@ -6,15 +6,18 @@ from helpers import SETTINGS, install_package
 from test_runtime import FakeCamera, FakeListener, FakeSpeaker
 
 from sensepath_runtime.package import load_current
-from sensepath_runtime.personal import PersonalItem, PersonalItems
+from sensepath_runtime.personal import ColorHistogramMatcher, PersonalItem, PersonalItems
 from sensepath_runtime.ports import Detection
 from sensepath_runtime.runtime import Runtime
 
 RED, BLUE, GREEN = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)
 
 
-def embed(image: np.ndarray) -> np.ndarray:
-    return image[0, 0].astype(float)
+class ByColour(ColorHistogramMatcher):
+    """The colour of the first pixel is the whole look."""
+
+    def look(self, image: np.ndarray) -> np.ndarray:
+        return image[0, 0].astype(float)
 
 
 def thing(colour, confidence: float, x: float, label: str = "keys") -> Detection:
@@ -29,7 +32,7 @@ def ask(tmp_path, heard: str, seen: list[Detection], *items: PersonalItem, **pac
     install_package(tmp_path, **package)
     camera, speaker = FakeCamera(), FakeSpeaker()
     camera.seen = seen
-    personal = PersonalItems(list(items), embed)
+    personal = PersonalItems(list(items), ByColour())
     Runtime(load_current(tmp_path), camera, speaker, FakeListener(heard), tmp_path, personal).gesture("hold-center")
     return speaker.said[-1]
 
@@ -121,7 +124,7 @@ def test_own_things_come_first_when_scrolling(tmp_path):
     install_package(tmp_path)
     camera, speaker = FakeCamera(), FakeSpeaker()
     camera.seen = [thing(BLUE, 0.99, 0.9), thing(RED, 0.9, 0.1)]
-    runtime = Runtime(load_current(tmp_path), camera, speaker, None, tmp_path, PersonalItems([MINE], embed))
+    runtime = Runtime(load_current(tmp_path), camera, speaker, None, tmp_path, PersonalItems([MINE], ByColour()))
 
     runtime.gesture("center")
     assert speaker.said[-1] == "Мої ключі ліворуч."

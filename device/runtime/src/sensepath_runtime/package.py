@@ -40,6 +40,16 @@ class Settings:
 
 
 @dataclass(frozen=True)
+class OwnThingsModel:
+    """The model that tells the own thing from another one of its kind, and its own two limits."""
+
+    path: Path
+    input_size: int
+    threshold: float
+    sure_threshold: float
+
+
+@dataclass(frozen=True)
 class Package:
     package_id: str
     folder: Path
@@ -53,6 +63,8 @@ class Package:
     personal_path: Path | None = None
     #: Class key -> what its owner called it; empty in packages made before names were added.
     names: dict[str, str] = field(default_factory=dict)
+    #: None in packages without own things and in those made before the model was added.
+    own_things: OwnThingsModel | None = None
 
 
 def load_current(home: Path) -> Package:
@@ -88,4 +100,15 @@ def _load(package_id: str, folder: Path) -> Package:
         blob_path=blob,
         personal_path=folder / manifest["personal"] if manifest.get("personal") else None,
         names=json.loads(names.read_text(encoding="utf-8")) if names.exists() else {},
+        own_things=_own_things(folder, manifest),
     )
+
+
+def _own_things(folder: Path, manifest: dict) -> OwnThingsModel | None:
+    """The specialists' list may name tasks this program does not know yet; they are passed over."""
+    for entry in manifest.get("specialists", []):
+        if entry.get("task") == "own-things":
+            return OwnThingsModel(
+                folder / entry["model"], int(entry["inputSize"]), float(entry["threshold"]), float(entry["sureThreshold"])
+            )
+    return None

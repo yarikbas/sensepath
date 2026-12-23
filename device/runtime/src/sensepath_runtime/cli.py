@@ -17,8 +17,8 @@ from .adapters.fake_camera import FakeCamera
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .package import NoPackageError, Package, load_current, load_last_running
-from .personal import ColorHistogramEmbedder, PersonalItems
-from .ports import Camera, ItemFinder, Listener, Speaker
+from .personal import ColorHistogramMatcher, PersonalItems
+from .ports import Camera, ItemFinder, Listener, Matcher, Speaker
 from .runtime import Parts, Runtime
 
 log = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ def _open(package: Package, args: argparse.Namespace) -> Parts:
     speaker: Speaker = PrintSpeaker()
     if args.speech == "piper":
         speaker = PiperSpeaker(package.settings.voice, args.voices, Path(args.home) / "speech")
-    personal = PersonalItems.load(package.personal_path, ColorHistogramEmbedder(), _item_finder(package))
+    personal = PersonalItems.load(package.personal_path, _matcher(package), _item_finder(package))
     # The camera comes last: when something before it fails, nobody is left holding it.
     return Parts(_camera(package, args), speaker, personal)
 
@@ -116,6 +116,19 @@ def _oak(package: Package) -> Camera:  # pragma: no cover - needs an OAK device
 
     assert package.blob_path is not None
     return OakCamera(package.blob_path, package.labels)
+
+
+def _matcher(package: Package) -> Matcher:
+    """What compares the person's own things. Without the package's model the device still works, only less exactly."""
+    if package.personal_path is None or package.own_things is None:
+        return ColorHistogramMatcher()
+    from .adapters.patch_matcher import PatchMatcher
+
+    try:
+        return PatchMatcher.open(package.own_things)
+    except Exception as reason:
+        log.warning("own things are compared by colours only, which is less exact: %s", reason)
+        return ColorHistogramMatcher()
 
 
 def _item_finder(package: Package) -> ItemFinder | None:

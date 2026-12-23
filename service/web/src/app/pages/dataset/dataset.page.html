@@ -302,6 +302,31 @@
     </section>
   }
 
+  @if (hasCleanPhotos()) {
+    <section class="export" aria-labelledby="export-title">
+      <h2 id="export-title">{{ 'export.title' | transloco }}</h2>
+      <p id="export-hint">
+        {{ (personal() ? 'export.hintPersonal' : 'export.hint') | transloco }}
+      </p>
+      <button
+        mat-stroked-button
+        type="button"
+        class="export-start"
+        aria-describedby="export-hint"
+        [disabled]="exporting()"
+        disabledInteractive
+        (click)="exportDataset(d)"
+      >
+        {{ 'export.start' | transloco }}
+      </button>
+      <p role="status" class="export-status">
+        @if (exportStatus(); as s) {
+          {{ s.key | transloco: s.params }}
+        }
+      </p>
+    </section>
+  }
+
   <section class="danger">
     <button mat-stroked-button type="button" class="delete" (click)="deleteDataset()">
       {{ (personal() ? 'items.delete' : 'dataset.delete') | transloco }}

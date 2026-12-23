@@ -10,6 +10,7 @@ names.json            what the device calls the classes: key -> name (only when 
 config.json           the user's device settings (language, voice, joystick, ...)
 personal.json         the user's own things ("мої ключі"): name, class and reference photos (only when there are any)
 personal/<id>/<n>.jpg reference photos the device compares a found object with (.png for a PNG)
+specialists/own-things.onnx  tells the own thing from another one of its kind (only when there are any)
 ```
 
 The zip is built byte-for-byte the same for the same request, so a retry uploads an identical file.
@@ -31,6 +32,7 @@ from itertools import chain
 from typing import Any, BinaryIO, Protocol
 
 from .signing import Signer, verify
+from .specialists import Specialist
 
 FORMAT = 1
 MANIFEST = "manifest.json"
@@ -110,8 +112,10 @@ class _PackageWriter:
         self._archive.writestr(_entry(SIGNATURE), base64.b64encode(signer.sign(content)))
 
 
-def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, out: BinaryIO) -> None:
-    """Writes the zip to ``out``."""
+def build_package(
+    request: PackageRequest, files: SourceFiles, signer: Signer, out: BinaryIO, own_things: Specialist | None = None
+) -> None:
+    """Writes the zip to ``out``. ``own_things`` is the model that recognises the personal items, if there are any."""
     if not request.labels:
         raise ValueError("The model has no labels")
     config = _config(request.config_json)
@@ -126,6 +130,9 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, o
             package.add(BLOB_PATH, files.read(request.bucket, request.blob_key))
         if request.personal_items:
             package.add(PERSONAL_PATH, [_json(_add_personal(request.personal_items, files, package))])
+        specialists = [own_things] if own_things and request.personal_items else []
+        for specialist in specialists:
+            package.add(specialist.packed_path, specialist.read())
 
         manifest = {
             "format": FORMAT,
@@ -143,6 +150,7 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, o
             },
             "configVersion": request.config_version,
             "personal": PERSONAL_PATH if request.personal_items else None,
+            "specialists": [specialist.describe() for specialist in specialists],
             "files": sorted(package.files, key=lambda f: f["path"]),
         }
         package.sign(manifest, signer)

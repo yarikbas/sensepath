@@ -111,6 +111,11 @@ export class CatalogApi {
     return firstValueFrom(this.http.post<ImageItem>(`${images}/${ticket.id}/complete`, {}));
   }
 
+  /** The cleaned photo itself, by the signed link from `listImages` or `annotations`. */
+  downloadPhoto(url: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(url, { responseType: 'blob' }));
+  }
+
   async deleteImage(datasetId: string, imageId: string): Promise<void> {
     await firstValueFrom(
       this.http.delete(`${CATALOG_API}/datasets/${datasetId}/images/${imageId}`),

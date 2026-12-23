@@ -129,16 +129,18 @@ On the website a user makes a dataset of kind "personal item": one class (for ex
 3 photos of their own thing. The packager puts those photos into the package (`personal.json`,
 `personal/<id>/<n>.jpg` or `.png`). At start the package's own `detector.onnx` cuts the item out of each photo, so
 that a small item on a big table is not compared as a table; photos where it finds nothing are used only when it
-finds the item on none of them. Each cut-out becomes a vector; when the detector finds an object of that class, the
-object's crop is compared with the photos (cosine similarity, threshold 0.75) and the best match is spoken by the
-user's name for it. One item names at most one object in a frame.
+finds the item on none of them. When the detector finds an object of that class, the object's crop is compared with
+the photos, and the best match is spoken by the user's name for it. One item names at most one object in a frame.
 
-The vector is a smoothed colour histogram (`ColorHistogramEmbedder`): no extra model, fast on a CPU, and it
-tells a red key fob from a blue one. It does not tell apart two items of the same colour,
-and it is weak in general: on the starter dataset about half of the pairs of different things of one class pass the
-threshold. On photos by blind people (24 things of ORBIT-India, centre crops) 58 % of other people's things pass it. So a match
-is said as «схоже, мої ключі», and without «схоже» only from 0.94, where about one foreign thing in ten passes, but also
-only 36 % of the own ones. A learned embedder can replace it through the `Embedder` port.
+The comparing is done by a second small model that the package brings (`specialists/own-things.onnx`, run on the CPU by
+`PatchMatcher`): the detector says "keys", and this one looks whose. It describes each of 16 x 16 parts of the picture
+and looks for every part anywhere in the other picture, so a turned key ring still matches; the colours count a little,
+too. The manifest carries the model's own two limits: from the first the thing is «схоже, мої ключі», from the second
+«мої ключі». How they were measured is in the [README of the packager](../../service/packager/README.md).
+
+A package made before that, or a model that does not open, leaves the colours alone (`ColorHistogramMatcher`, limits 0.75
+and 0.94). That tells a red key fob from a blue one, but is weak: at 0.75 it takes most other things of the
+kind for the own one.
 
 ## Not yet
 
