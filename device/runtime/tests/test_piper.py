@@ -156,6 +156,31 @@ def test_a_prepared_page_waits_while_something_else_is_said(folders, sound):
     assert len(list(folders[1].iterdir())) == 1
 
 
+def test_an_abandoned_page_does_not_take_the_other_one_away(folders, sound, capsys):
+    speaker = PiperSpeaker(DEFAULT_VOICE, *folders)
+    play = speaker.prepare("Потрібна сторінка")
+    speaker.prepare("Кинута сторінка")
+
+    play()
+
+    assert sound.played == [[800, -800]]
+    assert "\a" not in capsys.readouterr().out
+    assert len(list(folders[1].iterdir())) == 1
+
+
+def test_a_clock_with_large_steps_does_not_mix_the_files(folders, sound, monkeypatch):
+    # Two files within one tick of the Windows clock.
+    monkeypatch.setattr("time.time_ns", lambda: 1)
+    speaker = PiperSpeaker(DEFAULT_VOICE, *folders)
+    speaker.configure(volume=50, rate=1.0)
+    play = speaker.prepare("Довга сторінка")
+    speaker.say("Гучність 50.")
+
+    play()
+
+    assert sound.played == [[500, -500], [500, -500]]
+
+
 def test_a_long_page_has_more_time(folders, monkeypatch):
     waited = []
 

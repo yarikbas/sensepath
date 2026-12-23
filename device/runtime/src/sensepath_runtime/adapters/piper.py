@@ -9,8 +9,9 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
-import time
+import uuid
 import wave
 from collections.abc import Callable
 from pathlib import Path
@@ -66,8 +67,6 @@ class PiperSpeaker:
         self._volume = 80
         self._lock = threading.Lock()
         self._player: subprocess.Popen | None = None
-        #: Made by ``prepare`` and not played yet.
-        self._waiting: Path | None = None
 
     def configure(self, volume: int, rate: float) -> None:
         self._volume, self._rate = volume, rate
@@ -80,20 +79,24 @@ class PiperSpeaker:
         self._start(path)
 
     def prepare(self, text: str) -> Callable[[], None]:
-        path = self._new_file()
-        self._waiting = path
-        self._synthesise(text, path)
+        # Kept in memory: several pages may be on their way, and an abandoned one must leave no file behind.
+        with tempfile.TemporaryDirectory(dir=self._speech_dir) as folder:
+            made = Path(folder) / "page.wav"
+            self._synthesise(text, made)
+            sound = made.read_bytes() if made.exists() else b""
 
         def play() -> None:
             self.stop()
             self._remove_spoken()
-            self._waiting = None
+            path = self._new_file()
+            path.write_bytes(sound)
             self._start(path)
 
         return play
 
     def _new_file(self) -> Path:
-        return self._speech_dir / f"{time.time_ns()}.wav"
+        # Not the time: the Windows clock gives two files in a row the same one.
+        return self._speech_dir / f"{uuid.uuid4()}.wav"
 
     def _synthesise(self, text: str, path: Path) -> None:
         """Leaves no file when no voice can say it."""
@@ -132,8 +135,6 @@ class PiperSpeaker:
 
     def _remove_spoken(self) -> None:
         for old in self._speech_dir.glob("*.wav"):
-            if old == self._waiting:
-                continue
             with contextlib.suppress(OSError):  # Windows may still hold the file; the next sentence removes it
                 old.unlink()
 
