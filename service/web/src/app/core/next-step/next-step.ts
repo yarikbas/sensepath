@@ -4,6 +4,7 @@ import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
 import { DevicesApi } from '../devices/devices-api';
+import { TrainingApi } from '../training/training-api';
 
 export type Step =
   | 'guest'
@@ -17,6 +18,14 @@ export type Step =
   | 'photos'
   | 'finish'
   | 'item'
+  | 'dataset'
+  | 'train'
+  | 'fill'
+  | 'label'
+  | 'helped'
+  | 'annotate'
+  | 'answer'
+  | 'check'
   | 'done'
   | 'unknown';
 
@@ -35,12 +44,14 @@ export interface Advice {
 }
 
 const UNKNOWN: Advice = { step: 'unknown', page: null, path: null };
+const EXPIRED = advice('expired', 'billing', '/billing');
 
 const MOST_DATASETS = 100;
 
 /**
- * Looks at what the person has already done and names the one next step on the way to a device
- * that knows their things: package, device, own items.
+ * Looks at what the person has already done and names the one next step in the current mode of the
+ * site. With a device it is the way to a device that knows their things: package, device, own items;
+ * for a helper the way to a trained model; staff are sent to their work.
  */
 @Injectable({ providedIn: 'root' })
 export class NextStep {
@@ -48,25 +59,39 @@ export class NextStep {
   private readonly billing = inject(BillingApi);
   private readonly devices = inject(DevicesApi);
   private readonly catalog = inject(CatalogApi);
+  private readonly training = inject(TrainingApi);
 
   async find(): Promise<Advice> {
     if (!this.auth.isAuthenticated()) {
       return advice('guest', 'register', '/register');
     }
-    const [account, packages, models, devices, datasets] = await Promise.all([
+    switch (this.auth.mode()) {
+      case 'user':
+        return this.withDevice();
+      case 'helper':
+        return this.forHelper();
+      case 'annotator':
+        return advice('annotate', 'labeling', '/labeling');
+      case 'support':
+        return advice('answer', 'supportQueue', '/support-queue');
+      case 'admin':
+        return advice('check', 'reviewQueue', '/review');
+      default:
+        return UNKNOWN;
+    }
+  }
+
+  private async withDevice(): Promise<Advice> {
+    const [account, packages, models, devices, items] = await Promise.all([
       orNull(this.billing.account()),
       orNull(this.devices.packages()),
       orNull(this.devices.models()),
       orNull(this.devices.devices()),
-      orNull(this.catalog.listDatasets({ pageSize: MOST_DATASETS })),
+      orNull(this.catalog.listDatasets({ kind: 'personal', pageSize: MOST_DATASETS })),
     ]);
 
     if (account?.status === 'expired') {
-      return advice('expired', 'billing', '/billing');
-    }
-    const returned = datasets?.items.find((d) => d.returned);
-    if (returned) {
-      return aboutDataset('returned', returned);
+      return EXPIRED;
     }
 
     if (!packages) {
@@ -77,7 +102,7 @@ export class NextStep {
         return advice('building', 'packages', '/packages');
       }
       return models?.length === 0
-        ? advice('model', 'starter', '/datasets/starter')
+        ? advice('model', 'support', '/support')
         : advice('package', 'packages', '/packages');
     }
 
@@ -92,17 +117,48 @@ export class NextStep {
       return advice('install', 'devices', '/devices');
     }
 
-    if (!datasets) {
+    if (!items) {
       return UNKNOWN;
     }
-    const items = datasets.items.filter((d) => d.kind === 'personal');
-    const unfinished = items.find((d) => d.status === 'Draft');
+    const unfinished = items.items.find((d) => d.status === 'Draft');
     if (unfinished) {
       return this.finishItem(unfinished);
     }
-    return items.length === 0
-      ? advice('item', 'datasetNew', '/datasets/new')
+    return items.items.length === 0
+      ? advice('item', 'itemNew', '/datasets/new')
       : advice('done', 'settings', '/settings');
+  }
+
+  private async forHelper(): Promise<Advice> {
+    const [account, datasets, jobs] = await Promise.all([
+      orNull(this.billing.account()),
+      orNull(this.catalog.listDatasets({ kind: 'training', pageSize: MOST_DATASETS })),
+      orNull(this.training.jobs()),
+    ]);
+
+    if (account?.status === 'expired') {
+      return EXPIRED;
+    }
+    if (!datasets) {
+      return UNKNOWN;
+    }
+    const own = datasets.items;
+    if (own.length === 0) {
+      return advice('dataset', 'starter', '/datasets/starter');
+    }
+    const returned = own.find((d) => d.returned);
+    if (returned) {
+      return aboutDataset('returned', returned);
+    }
+    if (jobs?.length === 0 && own.some((d) => d.status === 'Ready')) {
+      return advice('train', 'training', '/training');
+    }
+    const labeling = own.find((d) => d.status === 'Labeling');
+    if (labeling) {
+      return aboutDataset('label', labeling);
+    }
+    const draft = own.find((d) => d.status === 'Draft');
+    return draft ? aboutDataset('fill', draft) : advice('helped', 'models', '/models');
   }
 
   private async finishItem(item: DatasetSummary): Promise<Advice> {
@@ -112,7 +168,7 @@ export class NextStep {
     }
     const fit = photos.filter((p) => p.status !== 'Rejected').length;
     const count = Math.max(0, MIN_PERSONAL_PHOTOS - fit);
-    return { ...aboutDataset(count > 0 ? 'photos' : 'finish', item), count };
+    return { ...aboutDataset(count > 0 ? 'photos' : 'finish', item), page: 'item', count };
   }
 }
 

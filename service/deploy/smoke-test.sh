@@ -52,9 +52,16 @@ token=$(grep -o 'token=[A-Za-z0-9_-]*' <<<"$body" | head -1 | cut -d= -f2)
 [[ -n $user_id && -n $token ]] || { echo "no link in letter: $body" >&2; exit 1; }
 
 echo "5. Set the password -> signed in"
-access=$(curl -sf -X POST "$WEB/api/identity/auth/set-password" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg u "$user_id" --arg t "$token" --arg p "$PASSWORD" '{userId:$u, token:$t, password:$p}')" | jq -r .accessToken)
+tokens=$(curl -sf -X POST "$WEB/api/identity/auth/set-password" -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg u "$user_id" --arg t "$token" --arg p "$PASSWORD" '{userId:$u, token:$t, password:$p}')")
+access=$(jq -r .accessToken <<<"$tokens")
 [[ -n $access && $access != null ]] || { echo "set-password failed" >&2; exit 1; }
+# The first switch to the helper mode adds the role; it is in the next access token.
+curl -sf -X PUT "$WEB/api/identity/users/me/roles" -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+  -d '{"roles":["user","helper"]}' || { echo "the helper role was refused" >&2; exit 1; }
+access=$(curl -sf -X POST "$WEB/api/identity/auth/refresh" -H 'Content-Type: application/json' \
+  -d "$(jq '{refreshToken}' <<<"$tokens")" | jq -r .accessToken)
+[[ -n $access && $access != null ]] || { echo "refresh failed" >&2; exit 1; }
 
 echo "6. Profile through the gateway"
 me=$(curl -sf "$WEB/api/identity/users/me" -H "Authorization: Bearer $access")

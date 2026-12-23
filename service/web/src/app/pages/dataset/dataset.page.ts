@@ -1,6 +1,5 @@
 import {
   Component,
-  DOCUMENT,
   DestroyRef,
   InjectionToken,
   OnInit,
@@ -13,6 +12,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { keepsOnlyItems } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
@@ -24,7 +24,7 @@ import {
   LabelingState,
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
-import { HttpErrorResponse } from '@angular/common/http';
+import { SITE_HOST, isTeamOnly, submitProblem } from '../../core/catalog/labeling-tool';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { News } from '../../core/news/news.service';
 import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
@@ -35,13 +35,6 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
   factory: () => 3000,
 });
-
-/** Where the web app itself is open. */
-export const SITE_HOST = new InjectionToken<string>('SITE_HOST', {
-  factory: () => inject(DOCUMENT).location.hostname,
-});
-
-const isLocal = (host: string) => host === 'localhost' || host === '127.0.0.1';
 
 interface Message {
   key: string;
@@ -93,7 +86,9 @@ export class DatasetPage implements OnInit {
   protected readonly labelingBusy = signal(false);
   protected readonly labelingError = signal<Message | null>(null);
   protected readonly minPersonalPhotos = MIN_PERSONAL_PHOTOS;
-  protected readonly isAdmin = inject(AuthService).hasAnyRole(['admin']);
+  private readonly auth = inject(AuthService);
+  protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
+  protected readonly itemsOnly = keepsOnlyItems(this.auth);
   protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
 
   constructor() {
@@ -103,9 +98,8 @@ export class DatasetPage implements OnInit {
     });
   }
 
-  /** A public site has no public Label Studio: it holds the photos of all users, so the team opens it through a tunnel. */
   protected isTeamOnly(labelingUrl: string): boolean {
-    return isLocal(new URL(labelingUrl).hostname) && !isLocal(this.siteHost);
+    return isTeamOnly(labelingUrl, this.siteHost);
   }
 
   async ngOnInit(): Promise<void> {
@@ -304,20 +298,10 @@ export class DatasetPage implements OnInit {
       this.focus('#labeling-title');
       void this.news.refresh();
     } catch (e) {
-      const body = e instanceof HttpErrorResponse ? e.error : null;
-      if (body?.code === 'LabelingIncomplete') {
-        this.labelingError.set({
-          key: 'labeling.incomplete',
-          params: { done: body.done, total: body.total },
-        });
-        this.labeling.update((l) => (l ? { ...l, done: body.done, total: body.total } : l));
-      } else if (body?.code === 'ClassWithoutPhotos') {
-        this.labelingError.set({
-          key: 'labeling.classWithoutPhotos',
-          params: { classes: body.classes.join(', ') },
-        });
-      } else {
-        this.labelingError.set({ key: catalogErrorKey(e) });
+      const { progress, ...message } = submitProblem(e);
+      this.labelingError.set(message);
+      if (progress) {
+        this.labeling.update((l) => (l ? { ...l, ...progress } : l));
       }
     } finally {
       this.labelingBusy.set(false);

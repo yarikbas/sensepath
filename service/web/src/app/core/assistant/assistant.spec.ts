@@ -1,18 +1,34 @@
-import { Component, signal } from '@angular/core';
+import { Component, EnvironmentInjector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Route, Router, provideRouter } from '@angular/router';
 import uk from '../../../../public/i18n/uk.json';
 import { routes } from '../../app.routes';
+import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
+import { SITE_MODES } from '../auth/access';
+import { Role } from '../auth/auth.models';
 import { AuthService } from '../auth/auth.service';
 import { Assistant } from './assistant';
 import { NextStep } from '../next-step/next-step';
-import { PAGES, PAGE_QUESTIONS, QUESTION_PAGES, TOPICS } from './questions';
+import { PAGES, PAGE_QUESTIONS, PlaceOnSite, QUESTION_PAGES, TOPICS } from './questions';
 
 @Component({ template: '' })
 class Blank {}
 
 const texts = uk.assistant;
+
+/** The end of the title key of a route in this mode: with a device "datasets" are "things". */
+function titleIn(mode: Role, { title }: Route): string {
+  if (typeof title !== 'function') {
+    return String(title).replace('pages.', '');
+  }
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [{ provide: AuthService, useValue: fakeAuth(mode) }],
+  });
+  const resolve = title as unknown as () => string;
+  return runInInjectionContext(TestBed.inject(EnvironmentInjector), resolve).replace('pages.', '');
+}
 
 describe('texts of the assistant', () => {
   it('has a text for every question and a place for every text', () => {
@@ -21,7 +37,7 @@ describe('texts of the assistant', () => {
   });
 
   it('has a hint for every page of the site', () => {
-    const titles = routes.map((r) => String(r.title).replace('pages.', ''));
+    const titles = SITE_MODES.flatMap((mode) => routes.map((r) => titleIn(mode, r)));
     expect(titles.filter((t) => !(t in texts.hints))).toEqual([]);
     expect(Object.keys(PAGE_QUESTIONS).filter((t) => !titles.includes(t))).toEqual([]);
     const listed = Object.values(PAGE_QUESTIONS).flat();
@@ -29,19 +45,22 @@ describe('texts of the assistant', () => {
   });
 
   it('sends people only to pages that exist, by their right names', () => {
-    for (const [title, path] of Object.entries(PAGES)) {
-      expect(routes.find((r) => `/${r.path}` === path)?.title).toBe(`pages.${title}`);
+    for (const [title, { path, modes }] of Object.entries<PlaceOnSite>(PAGES)) {
+      const route = routes.find((r) => `/${r.path}` === path)!;
+      for (const mode of typeof modes === 'string' ? SITE_MODES : modes) {
+        expect(titleIn(mode, route)).toBe(title);
+      }
     }
   });
 });
 
 describe('Assistant', () => {
-  const signedIn = signal(true);
+  let auth: ReturnType<typeof fakeAuth>;
   const next = { find: vi.fn() };
   let assistant: Assistant;
 
   beforeEach(async () => {
-    signedIn.set(true);
+    auth = fakeAuth('user');
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
       providers: [
@@ -49,7 +68,7 @@ describe('Assistant', () => {
           { path: 'devices', title: 'pages.devices', component: Blank },
           { path: 'review', title: 'pages.review', component: Blank },
         ]),
-        { provide: AuthService, useValue: { isAuthenticated: signedIn } },
+        { provide: AuthService, useValue: auth },
         { provide: NextStep, useValue: next },
       ],
     });
@@ -67,7 +86,7 @@ describe('Assistant', () => {
 
   it('forgets the page of an older answer', () => {
     assistant.answerAloud('як прив’язати пристрій');
-    expect(assistant.answerAloud('що таке пакет')).not.toContain('перейти');
+    expect(assistant.answerAloud('чи працює пристрій без інтернету')).not.toContain('перейти');
     expect(assistant.takePage()).toBeNull();
   });
 
@@ -96,9 +115,41 @@ describe('Assistant', () => {
   it('does not offer pages the person cannot open now', () => {
     expect(assistant.question('password').page).toBeNull();
     expect(assistant.question('pairDevice').page?.path).toBe('/devices');
-    signedIn.set(false);
+    auth.isAuthenticated.set(false);
+    auth.mode.set(null);
     expect(assistant.question('password').page?.path).toBe('/login');
     expect(assistant.question('pairDevice').page).toBeNull();
+  });
+
+  it('names the mode for what the current one does not have', () => {
+    const training = assistant.question('train');
+    expect(training.elsewhere).toBe(true);
+    expect(training.answer).toContain('в іншому режимі сайту: Помічник.');
+    expect(training.page?.path).toBe('/settings/mode');
+    expect(assistant.question('photos').page?.title).toBe('Мої речі');
+
+    auth.mode.set('helper');
+    expect(assistant.question('train').page?.path).toBe('/training');
+    expect(assistant.question('photos').page?.title).toBe('Датасети');
+    expect(assistant.question('personalItem').answer).toContain('Користувач пристрою');
+  });
+
+  it('explains the modes', () => {
+    for (const [phrase, id] of [
+      ['як змінити режим', 'changeMode'],
+      ['як перейти в інший режим', 'changeMode'],
+      ['як стати помічником', 'becomeHelper'],
+      ['як навчити пристрій впізнавати мої ключі', 'personalItem'],
+    ]) {
+      expect(assistant.find(phrase).answer).toBe(id);
+    }
+    expect(assistant.question('becomeHelper').page?.path).toBe('/settings/mode');
+  });
+
+  it('speaks of the site as it is: no choice that the form does not have', () => {
+    expect(JSON.stringify(texts)).not.toContain('Моя особиста річ');
+    expect(texts.questions.personalItem.answer).toContain(`«${uk.items.create}»`);
+    expect(texts.questions.personalItem.answer).toContain(`«${uk.personal.markReady}»`);
   });
 
   it('gives the hint of the open page with its questions', async () => {

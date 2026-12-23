@@ -33,7 +33,7 @@ export class DeleteAccount {
   protected readonly busy = signal(false);
 
   /** Somebody must stay who can run the site: an admin hands the role over first. */
-  protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
+  protected readonly isAdmin = this.auth.roles().includes('admin');
 
   protected open(): void {
     this.state.set('asking');

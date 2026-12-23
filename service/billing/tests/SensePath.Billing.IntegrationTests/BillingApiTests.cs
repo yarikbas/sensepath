@@ -375,7 +375,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
 
         await DatasetApprovedAsync(Guid.NewGuid(), adminId, labeledPhotos: 120, adminId, boxes: 300);
 
-        (await AccountAsync(factory.CreateClientFor(adminId, "admin"))).CreditCents.ShouldBe(0);
+        (await AccountAsync(factory.CreateClientFor(adminId, "admin", "user"))).CreditCents.ShouldBe(0);
     }
 
     [Fact]

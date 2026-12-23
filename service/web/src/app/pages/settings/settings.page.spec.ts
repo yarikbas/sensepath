@@ -181,10 +181,11 @@ describe('SettingsPage', () => {
     expect(removed).toHaveBeenCalled();
   });
 
-  it('links to the choice of the training computer', async () => {
+  it('leads to the other modes of the site and says nothing about training', async () => {
     const { el } = await setup();
 
-    expect(el.querySelector('a.training-place')!.getAttribute('href')).toBe('/settings/training');
+    expect(el.querySelector('a.mode')!.getAttribute('href')).toBe('/settings/mode');
+    expect(el.querySelector('a[href="/settings/training"]')).toBeNull();
   });
 
   it('knows about changes that are not saved yet', async () => {

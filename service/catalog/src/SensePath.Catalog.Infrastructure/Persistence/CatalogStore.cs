@@ -30,9 +30,9 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public async Task<IReadOnlyList<Dataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await db.Datasets.Where(d => d.OwnerId == ownerId).ToListAsync(cancellationToken);
 
-    public async Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, DatasetQuery query, CancellationToken cancellationToken)
+    public async Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, IReadOnlyCollection<DatasetKind> kinds, DatasetQuery query, CancellationToken cancellationToken)
     {
-        var datasets = db.Datasets.Where(d => d.OwnerId == ownerId);
+        var datasets = db.Datasets.Where(d => d.OwnerId == ownerId && kinds.Contains(d.Kind));
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var pattern = $"%{EscapeLike(query.Search.Trim())}%";
@@ -87,8 +87,8 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
                where dataset.Id != exceptDatasetId && dataset.Status == DatasetStatus.Ready && dataset.Kind == DatasetKind.Training && image.PerceptualHash != null
                select image.PerceptualHash!.Value).ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Dataset>> DatasetsInReviewAsync(CancellationToken cancellationToken) =>
-        await db.Datasets.Where(d => d.Status == DatasetStatus.InReview).OrderBy(d => d.UpdatedAt).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<Dataset>> TrainingDatasetsAsync(DatasetStatus status, CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.Status == status && d.Kind == DatasetKind.Training).OrderBy(d => d.UpdatedAt).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Annotation>> AnnotationsOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
         await db.Set<Annotation>().Where(a => a.DatasetId == datasetId).OrderBy(a => a.Id).ToListAsync(cancellationToken);

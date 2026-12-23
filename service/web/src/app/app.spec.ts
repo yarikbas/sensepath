@@ -15,7 +15,8 @@ describe('App shell', () => {
     isAuthenticated: signal(false),
     user: signal(null),
     roles: signal<string[]>([]),
-    hasAnyRole: (roles: string[]) => roles.some((r) => auth.roles().includes(r)),
+    mode: () => auth.roles()[0] ?? null,
+    hasAnyRole: (roles: string[]) => roles.includes(auth.roles()[0]),
     logout: vi.fn(async () => undefined),
   };
   const news = { answers: signal<unknown[]>([]), returned: signal<unknown[]>([]) };
@@ -91,13 +92,15 @@ describe('App shell', () => {
     expect(nav).not.toContain('Профіль');
   });
 
-  it('shows profile and logout to signed-in people', async () => {
+  it('shows device pages, profile and logout to a device user, and nothing about training', async () => {
     auth.isAuthenticated.set(true);
+    auth.roles.set(['user']);
     const { el } = await render();
     const nav = el.querySelector('nav')!.textContent!;
     expect(nav).toContain('Профіль');
-    expect(el.querySelector('nav a[href="/training"]')?.textContent).toContain('Навчання');
-    expect(el.querySelector('nav a[href="/models"]')?.textContent).toContain('Моделі');
+    expect(el.querySelector('nav a[href="/datasets"]')?.textContent).toContain('Мої речі');
+    expect(el.querySelector('nav a[href="/training"]')).toBeNull();
+    expect(el.querySelector('nav a[href="/models"]')).toBeNull();
     expect(el.querySelector('nav a[href="/settings"]')?.textContent).toContain('Налаштування');
     expect(el.querySelector('nav a[href="/devices"]')?.textContent).toContain('Пристрої');
     expect(el.querySelector('nav a[href="/packages"]')?.textContent).toContain('Пакети');
@@ -106,8 +109,36 @@ describe('App shell', () => {
     expect(el.textContent).toContain('Вийти');
   });
 
+  const pages = (el: HTMLElement) =>
+    [...el.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
+
+  it.each([
+    ['helper', ['/', '/datasets', '/training', '/models', '/billing', '/support', '/profile']],
+    ['annotator', ['/', '/labeling', '/support', '/profile']],
+    ['support', ['/', '/support-queue', '/admin/users', '/profile']],
+  ])('shows a person with the role %s only its pages', async (role, expected) => {
+    auth.isAuthenticated.set(true);
+    auth.roles.set([role]);
+    const { el } = await render();
+    expect(pages(el)).toEqual(expected);
+  });
+
+  it('names the mode and leads back when the person left the usual one', async () => {
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['helper', 'user']);
+    const { el, fixture } = await render();
+    const link = el.querySelector('a.mode')!;
+    expect(link.textContent).toContain('Режим: Помічник');
+    expect(link.getAttribute('href')).toBe('/settings/mode');
+
+    auth.roles.set(['user', 'helper']);
+    await fixture.whenStable();
+    expect(el.querySelector('a.mode')).toBeNull();
+  });
+
   it('counts in the menu what waits for the person', async () => {
     auth.isAuthenticated.set(true);
+    auth.roles.set(['helper']);
     const { fixture, el } = await render();
     expect(el.querySelector('nav .count')).toBeNull();
 
@@ -127,6 +158,7 @@ describe('App shell', () => {
     auth.roles.set(['admin']);
     const { el } = await render();
     expect(el.querySelector('nav a[href="/review"]')?.textContent).toContain('Перевірка');
+    expect(el.querySelector('nav a[href="/devices"]')).toBeNull();
   });
 
   it('toggles voice control with the button and with Alt+V', async () => {

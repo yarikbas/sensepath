@@ -1,9 +1,10 @@
 import { Injectable, Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
+import { offeredModes } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { NextStep } from '../next-step/next-step';
-import { GUEST_PAGES, PAGES, PAGE_QUESTIONS, PageId, QUESTION_PAGES } from './questions';
+import { PAGES, PAGE_QUESTIONS, PageId, PlaceOnSite, QUESTION_PAGES } from './questions';
 import { Match, PreparedQuestion, QuestionMatcher } from './question-matcher';
 
 export interface PageLink {
@@ -20,6 +21,8 @@ export interface Answer {
 export interface Question extends Answer {
   id: string;
   title: string;
+  /** It is done in another mode of the site, and the page is where to change the mode. */
+  elsewhere: boolean;
 }
 
 /** More questions than this are not remembered by ear. */
@@ -53,8 +56,21 @@ export class Assistant {
 
   question(id: string): Question {
     const { title, answer } = this.prepared()[id];
-    const page = QUESTION_PAGES[id];
-    return { id, title, answer, page: page && this.canOpen(page) ? this.link(page) : null };
+    const pages = QUESTION_PAGES[id];
+    const open = pages.find((page) => this.canOpen(page));
+    if (open) {
+      return { id, title, answer, page: this.link(open), elsewhere: false };
+    }
+    const modes = this.otherModes(pages);
+    return modes
+      ? {
+          id,
+          title,
+          answer: `${answer} ${this.t('inOtherMode', { modes })}`,
+          page: this.link('mode'),
+          elsewhere: true,
+        }
+      : { id, title, answer, page: null, elsewhere: false };
   }
 
   hint(): string {
@@ -119,11 +135,27 @@ export class Assistant {
   }
 
   private canOpen(page: PageId): boolean {
-    return GUEST_PAGES.includes(page) !== this.auth.isAuthenticated();
+    const { modes }: PlaceOnSite = PAGES[page];
+    if (!this.auth.isAuthenticated() || modes === 'guest') {
+      return modes === 'guest' && !this.auth.isAuthenticated();
+    }
+    return modes === 'all' || this.auth.hasAnyRole(modes);
+  }
+
+  /** Names of the modes this person can switch to and find one of these pages there. */
+  private otherModes(pages: readonly PageId[]): string {
+    if (!this.auth.isAuthenticated()) {
+      return '';
+    }
+    const places: PlaceOnSite[] = pages.map((page) => PAGES[page]);
+    return offeredModes(this.auth)
+      .filter((mode) => places.some(({ modes }) => Array.isArray(modes) && modes.includes(mode)))
+      .map((mode) => this.i18n.translate(`roles.${mode}`))
+      .join(', ');
   }
 
   private link(page: PageId): PageLink {
-    return { title: this.i18n.translate(`pages.${page}`), path: PAGES[page] };
+    return { title: this.i18n.translate(`pages.${page}`), path: PAGES[page].path };
   }
 
   /** Every route has its title key, e.g. `pages.devices`. */

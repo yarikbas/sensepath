@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Role } from './auth.models';
+import { Area, canOpen } from './access';
 import { AuthService } from './auth.service';
 
 const toLogin = (returnUrl: string) =>
@@ -14,13 +14,15 @@ export const authGuard: CanActivateFn = (_route, state) =>
 export const guestGuard: CanActivateFn = () =>
   inject(AuthService).isAuthenticated() ? inject(Router).createUrlTree(['/']) : true;
 
-/** Only people with at least one of the roles. The server checks roles again. */
-export const roleGuard =
-  (...roles: Role[]): CanActivateFn =>
+/** Only in a mode that has this part of the site. The home page explains to the others; the server checks again. */
+export const areaGuard =
+  (area: Area): CanActivateFn =>
   (_route, state) => {
     const auth = inject(AuthService);
     if (!auth.isAuthenticated()) {
       return toLogin(state.url);
     }
-    return auth.hasAnyRole(roles) ? true : inject(Router).createUrlTree(['/']);
+    return canOpen(auth, area)
+      ? true
+      : inject(Router).createUrlTree(['/'], { queryParams: { closed: area } });
   };

@@ -2,6 +2,7 @@ import { InjectionToken, Injectable, computed, effect, inject, signal } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
+import { canOpen } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DatasetSummary } from '../catalog/catalog.models';
@@ -26,6 +27,8 @@ export class News {
   private readonly gapMs = inject(NEWS_GAP_MS);
 
   private readonly userId = computed(() => this.auth.user()?.id ?? null);
+  /** Another mode of the site waits for other things. */
+  private readonly viewer = computed(() => `${this.userId()} ${this.auth.mode()}`);
   private readonly answered = signal<TicketSummary[]>([]);
   private readonly sentBack = signal<DatasetSummary[]>([]);
   private readonly readAt = signal<Record<string, string>>(loadRead());
@@ -38,7 +41,7 @@ export class News {
 
   constructor() {
     effect(() => {
-      this.userId();
+      this.viewer();
       this.answered.set([]);
       this.sentBack.set([]);
       void this.refresh();
@@ -57,16 +60,19 @@ export class News {
 
   /** A service that does not answer changes nothing: the next page asks again. */
   async refresh(): Promise<void> {
-    const user = this.userId();
-    if (user === null) {
+    const viewer = this.viewer();
+    if (this.userId() === null) {
       return;
     }
     this.askedAt = Date.now();
     const [tickets, datasets] = await Promise.allSettled([
-      this.support.mine(),
-      this.catalog.listDatasets({ status: 'Labeling', pageSize: PAGE }),
+      canOpen(this.auth, 'support') ? this.support.mine() : [],
+      // Only training datasets are ever sent back.
+      canOpen(this.auth, 'starter')
+        ? this.catalog.listDatasets({ status: 'Labeling', pageSize: PAGE })
+        : { items: [] },
     ]);
-    if (this.userId() !== user) {
+    if (this.viewer() !== viewer) {
       return;
     }
     if (tickets.status === 'fulfilled') {
