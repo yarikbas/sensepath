@@ -9,6 +9,7 @@ import {
   DevicePackage,
   DeviceSettings,
   PairingCode,
+  PersonalItem,
   PublishedModel,
 } from './devices.models';
 
@@ -43,6 +44,11 @@ export class DevicesApi {
 
   models(): Promise<PublishedModel[]> {
     return firstValueFrom(this.http.get<PublishedModel[]>(`${DEVICES_API}/models`));
+  }
+
+  /** Only the ready ones. */
+  personalItems(): Promise<PersonalItem[]> {
+    return firstValueFrom(this.http.get<PersonalItem[]>(`${DEVICES_API}/personal-items`));
   }
 
   requestPackage(modelId: string): Promise<DevicePackage> {

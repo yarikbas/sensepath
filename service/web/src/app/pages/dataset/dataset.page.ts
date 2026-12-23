@@ -25,6 +25,8 @@ import {
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
 import { SITE_HOST, isTeamOnly, submitProblem } from '../../core/catalog/labeling-tool';
+import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
+import { kindFit } from '../../core/devices/own-items';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { News } from '../../core/news/news.service';
 import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
@@ -90,6 +92,14 @@ export class DatasetPage implements OnInit {
   protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
   protected readonly itemsOnly = keepsOnlyItems(this.auth);
   protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
+  private readonly device = inject(DeviceModel);
+  private readonly chosen = signal<ChosenModel | null>(null);
+  /** Whether the device can recognise a personal item at all; null while that is not known. */
+  protected readonly fit = computed(() => {
+    const chosen = this.chosen();
+    const kind = this.dataset()?.classes[0];
+    return chosen && kind ? kindFit(kind.key, chosen) : null;
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -112,6 +122,10 @@ export class DatasetPage implements OnInit {
       this.consentAt.set(consentAt);
       this.dataset.set(dataset);
       this.showImages(images);
+      if (this.personal() && this.itemsOnly) {
+        // The photos are useful without it, so a failure is not shown.
+        this.chosen.set(await this.device.load().catch(() => null));
+      }
       if (dataset.status === 'Labeling') {
         await this.refreshLabeling();
       }

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { PACKAGES_POLL_MS, PackagesPage, SAVE_FILE } from './packages.page';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
@@ -12,10 +13,14 @@ describe('PackagesPage', () => {
     packages: vi.fn(),
     devices: async () => [DEVICE],
     config: async () => CONFIG,
+    personalItems: vi.fn(),
     requestPackage: vi.fn(),
     packageFile: vi.fn(),
   };
   const saveFile = vi.fn();
+  beforeEach(() => {
+    api.personalItems.mockReset().mockResolvedValue([]);
+  });
   let models = [PUBLISHED];
   beforeEach(() => (models = [PUBLISHED]));
   const waiting: DevicePackage = {
@@ -40,6 +45,7 @@ describe('PackagesPage', () => {
     await TestBed.configureTestingModule({
       imports: [PackagesPage, translocoTesting()],
       providers: [
+        provideRouter([]),
         { provide: DevicesApi, useValue: api },
         {
           provide: CatalogApi,
@@ -66,6 +72,28 @@ describe('PackagesPage', () => {
     expect(row.textContent).toContain('v3');
     expect(row.textContent).toContain('Готовий');
     expect(row.textContent).toContain('2,4 МБ');
+  });
+
+  it('names the own items that the package will not have', async () => {
+    api.personalItems.mockResolvedValue([
+      { id: 'i1', name: 'Мій термос', classKey: 'thermos', photos: 3 },
+      { id: 'i2', name: 'Моя сотня', classKey: 'uah-100', photos: 3 },
+    ]);
+    const { fixture, el } = await setup([PACKAGE]);
+    fixture.destroy();
+    const note = el.querySelector('.left-out')!;
+    expect(note.textContent).toContain('Не потраплять: Мій термос.');
+    expect(note.textContent).not.toContain('Моя сотня');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/device/model/items');
+  });
+
+  it('works without the list of own items', async () => {
+    api.personalItems.mockRejectedValue(new Error('down'));
+    const { fixture, el } = await setup([PACKAGE]);
+    fixture.destroy();
+    expect(el.querySelector('button.build')).not.toBeNull();
+    expect(el.querySelector('.left-out')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('says so when there is no model to build from', async () => {

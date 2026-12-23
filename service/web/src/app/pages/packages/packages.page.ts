@@ -8,12 +8,14 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
-import { DevicePackage, isWaiting } from '../../core/devices/devices.models';
+import { DevicePackage, PersonalItem, isWaiting } from '../../core/devices/devices.models';
+import { leftOut } from '../../core/devices/own-items';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
 /** How often the list is fetched again while a package is being built. */
@@ -75,7 +77,7 @@ const TRANSLIT: Record<string, string> = {
 /** Build a package for the wearable from its model, and download it for offline install (`/packages`). */
 @Component({
   selector: 'app-packages-page',
-  imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './packages.page.html',
   styleUrl: './packages.page.scss',
 })
@@ -89,6 +91,12 @@ export class PackagesPage implements OnInit {
   private destroyed = false;
 
   protected readonly chosen = signal<ChosenModel | null>(null);
+  private readonly own = signal<readonly PersonalItem[]>([]);
+  /** The model does not know their kinds, so the packager leaves them out without a word. */
+  protected readonly missing = computed(() => {
+    const chosen = this.chosen();
+    return chosen ? leftOut(this.own(), chosen).map((i) => i.name) : [];
+  });
   protected readonly packages = signal<DevicePackage[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
@@ -105,7 +113,11 @@ export class PackagesPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const chosen = await this.device.load();
+      const [chosen, own] = await Promise.all([
+        this.device.load(),
+        this.api.personalItems().catch(() => []),
+      ]);
+      this.own.set(own);
       this.chosen.set(chosen);
       this.show([...chosen.packages]);
       // People come here right after they have changed the model or the items.

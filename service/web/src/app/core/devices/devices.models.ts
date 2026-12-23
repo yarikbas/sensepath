@@ -76,6 +76,14 @@ export interface DevicePackage {
   readyAt: string | null;
 }
 
+/** A ready personal item, as the devices service knows it. */
+export interface PersonalItem {
+  id: string;
+  name: string;
+  classKey: string;
+  photos: number;
+}
+
 export interface Delivery {
   deviceId: string;
   packageId: string;

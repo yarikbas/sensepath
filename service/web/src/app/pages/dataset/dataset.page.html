@@ -184,8 +184,29 @@
   @if (personal()) {
     <section class="personal" aria-labelledby="personal-title">
       <h2 id="personal-title" tabindex="-1">{{ 'personal.title' | transloco }}</h2>
+      @if (fit(); as f) {
+        @if (f !== 'known') {
+          <p class="kind-note">
+            {{ 'personal.kind.' + f | transloco: { kind: d.classes[0].name } }}
+            @if (f === 'elsewhere') {
+              <a routerLink="/device/community">{{ 'pages.community' | transloco }}</a>
+            } @else if (f === 'muted') {
+              <a routerLink="/device/model/add/provided">{{ 'pages.provided' | transloco }}</a>
+            }
+          </p>
+        }
+      }
       @if (d.status === 'Ready') {
-        <p>{{ 'personal.ready' | transloco }}</p>
+        <p>
+          {{
+            (fit() === 'known'
+              ? 'personal.ready'
+              : fit() === null
+                ? 'personal.readyIf'
+                : 'personal.saved'
+            ) | transloco
+          }}
+        </p>
         <button
           mat-stroked-button
           type="button"

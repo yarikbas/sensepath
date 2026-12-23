@@ -20,12 +20,18 @@ import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { ObjectClass } from '../../core/catalog/catalog.models';
+import { DeviceModel } from '../../core/devices/device-model';
 import { focusFirstInvalid } from '../form-utils';
 import { Dictate } from '../../core/dictation/dictate';
 
 export const MAX_NAME = 100;
 export const MAX_DESCRIPTION = 1000;
 const MAX_KEY = 50;
+
+interface ClassGroup {
+  legend: string;
+  has: (c: ObjectClass) => boolean;
+}
 
 /** Create a dataset (`/datasets/new`) or edit a draft (`/datasets/:id/edit`). */
 @Component({
@@ -65,8 +71,25 @@ export class DatasetFormPage implements OnInit {
   });
 
   protected readonly classes = signal<ObjectClass[]>([]);
-  protected readonly library = computed(() => this.classes().filter((c) => c.library));
-  protected readonly own = computed(() => this.classes().filter((c) => !c.library));
+  private readonly device = inject(DeviceModel);
+  /** Class keys of the model on the device; null when they are not known or do not matter. */
+  private readonly labels = signal<readonly string[] | null>(null);
+  /** The device finds a personal item only when its model knows the kind, so that comes first. */
+  protected readonly groups = computed(() => {
+    const labels = this.labels();
+    const [first, second]: [ClassGroup, ClassGroup] = labels
+      ? [
+          { legend: 'items.kindsKnown', has: (c) => labels.includes(c.key) },
+          { legend: 'items.kindsUnknown', has: (c) => !labels.includes(c.key) },
+        ]
+      : [
+          { legend: 'datasetForm.library', has: (c) => c.library },
+          { legend: 'datasetForm.own', has: (c) => !c.library },
+        ];
+    return [first, second]
+      .map(({ legend, has }) => ({ legend, classes: this.classes().filter(has) }))
+      .filter((g) => g.classes.length > 0);
+  });
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
 
   protected readonly loaded = signal(false);
@@ -78,10 +101,13 @@ export class DatasetFormPage implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       const id = this.id();
-      const [classes, dataset] = await Promise.all([
+      const [classes, dataset, chosen] = await Promise.all([
         this.api.listClasses(),
-        id ? this.api.getDataset(id) : Promise.resolve(null),
+        id ? this.api.getDataset(id) : null,
+        // The form is useful without it, so a failure is not shown.
+        this.itemsOnly ? this.device.load().catch(() => null) : null,
       ]);
+      this.labels.set(chosen?.model?.labels ?? null);
       this.classes.set(classes);
       if (dataset) {
         this.form.patchValue({ name: dataset.name, description: dataset.description ?? '' });

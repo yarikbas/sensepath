@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -6,7 +6,10 @@ import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { DatasetSummary } from '../../core/catalog/catalog.models';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
+import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
+import { PersonalItem } from '../../core/devices/devices.models';
+import { kindFit } from '../../core/devices/own-items';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 
 const PAGE = 100;
@@ -75,6 +78,9 @@ const PAGE = 100;
             <li>
               <a [routerLink]="['/datasets', item.id]">{{ item.name }}</a>,
               {{ (item.status === 'Ready' ? 'items.ownReady' : 'items.ownDraft') | transloco }}
+              @if (problems().get(item.id); as problem) {
+                {{ problem | transloco }}
+              }
             </li>
           }
         </ul>
@@ -126,12 +132,26 @@ const PAGE = 100;
 })
 export class ItemsPage implements OnInit {
   protected readonly device = inject(DeviceModel);
+  private readonly devices = inject(DevicesApi);
   private readonly catalog = inject(CatalogApi);
   private readonly router = inject(Router);
   private readonly focus = injectFocusAfterRender();
 
   protected readonly chosen = signal<ChosenModel | null>(null);
   protected readonly own = signal<DatasetSummary[] | null>(null);
+  private readonly kinds = signal<readonly PersonalItem[]>([]);
+  /** Why the device will not name a ready item, by its id. */
+  protected readonly problems = computed(() => {
+    const chosen = this.chosen();
+    return new Map(
+      this.kinds().flatMap(({ id, classKey }) => {
+        const fit = chosen && kindFit(classKey, chosen);
+        return fit && fit !== 'known'
+          ? [[id, fit === 'muted' ? 'items.ownMuted' : 'items.ownUnknown'] as const]
+          : [];
+      }),
+    );
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly status = signal<{ key: string; name: string } | null>(null);
@@ -146,6 +166,10 @@ export class ItemsPage implements OnInit {
       this.catalog.listDatasets({ kind: 'personal', pageSize: PAGE }).then(
         ({ items }) => this.own.set(items),
         (e) => this.error.set(catalogErrorKey(e)),
+      ),
+      this.devices.personalItems().then(
+        (kinds) => this.kinds.set(kinds),
+        () => undefined, // the page only says less
       ),
     ]);
   }
