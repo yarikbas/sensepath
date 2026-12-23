@@ -1,4 +1,12 @@
-import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+import {
+  DOCUMENT,
+  DestroyRef,
+  Injectable,
+  Injector,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
@@ -6,6 +14,8 @@ import { Subscription } from 'rxjs';
 import { Area, canOpen, keepsOnlyItems, modesWith } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
+import type { TextField } from '../dictation/fields';
+import type { PageVoice } from '../dictation/page-voice';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
@@ -84,7 +94,15 @@ export class VoiceControlService {
   private readonly announcer = inject(LiveAnnouncer);
   private readonly document = inject(DOCUMENT);
 
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+
   private readonly isActive = signal(false);
+  private readonly pageVoice = signal<PageVoice | null>(null);
+  /** The microphone was turned on for one field and goes off with it. */
+  private forField = false;
+  /** The field waits for the agreement to use the microphone. */
+  private wanted: TextField | null = null;
   private readonly isNotice = signal(false);
   private readonly isReading = signal(false);
   private phrase = 0;
@@ -92,6 +110,9 @@ export class VoiceControlService {
   private pageHandler: PageVoiceHandler | null = null;
 
   readonly active = this.isActive.asReadonly();
+  readonly supported = this.input.supported;
+  /** The field that takes the dictation now. */
+  readonly dictating = computed(() => this.pageVoice()?.field() ?? null);
   /** The person is being told who recognises speech; the microphone is still off. */
   readonly notice = this.isNotice.asReadonly();
   /** A long text is being read aloud and can be stopped with {@link silence}. */
@@ -118,13 +139,50 @@ export class VoiceControlService {
       if (this.isNotice()) {
         this.rememberNotice();
       }
-      this.start();
+      if (this.wanted) {
+        const field = this.wanted;
+        this.isNotice.set(false);
+        void this.dictate(field);
+      } else {
+        this.start();
+      }
     }
+  }
+
+  /** Dictation into one field; the second call for the same field ends it. */
+  async dictate(field: TextField): Promise<void> {
+    if (!this.input.supported) {
+      this.say(this.t('voice.unsupported'));
+      return;
+    }
+    if (!this.noticeSeen()) {
+      this.wanted = field;
+      this.isNotice.set(true);
+      this.say(this.t('voice.notice'));
+      return;
+    }
+    this.wanted = null;
+    const page = await this.loadPageVoice();
+    if (!page) {
+      return;
+    }
+    if (this.dictating() === field) {
+      page.end();
+      this.say(this.t('dictation.done'));
+      this.finishField();
+      return;
+    }
+    if (!this.isActive()) {
+      this.forField = true;
+      this.listen();
+    }
+    this.say(page.begin(field));
   }
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
   silence(): void {
     this.isNotice.set(false);
+    this.wanted = null;
     this.isReading.set(false);
     this.narrator.stop();
   }
@@ -138,24 +196,54 @@ export class VoiceControlService {
       return;
     }
     this.isNotice.set(false);
-    this.isActive.set(true);
-    this.subscription = this.input.listen(this.lang()).subscribe({
-      next: (text) => this.handle(text),
-      error: () => {
-        this.isActive.set(false);
-        this.say(this.t('voice.failed'));
-      },
-    });
+    void this.loadPageVoice();
+    this.listen();
     this.say(this.t('voice.listening'));
   }
 
+  private listen(): void {
+    this.isActive.set(true);
+    this.narrator.followVoiceControl(true);
+    this.subscription = this.input.listen(this.lang()).subscribe({
+      next: (text) => this.handle(text),
+      error: () => {
+        this.turnOff();
+        this.say(this.t('voice.failed'));
+      },
+    });
+  }
+
   stop(): void {
-    this.subscription?.unsubscribe();
-    this.subscription = null;
     if (this.isActive()) {
-      this.isActive.set(false);
+      this.turnOff();
       this.say(this.t('voice.stopped'));
     }
+  }
+
+  private turnOff(): void {
+    this.subscription?.unsubscribe();
+    this.subscription = null;
+    this.forField = false;
+    this.pageVoice()?.end();
+    this.isActive.set(false);
+    this.narrator.followVoiceControl(false);
+  }
+
+  private finishField(): void {
+    if (this.forField) {
+      this.turnOff();
+    }
+  }
+
+  /** Loaded with the microphone: most people never need it. */
+  private async loadPageVoice(): Promise<PageVoice | null> {
+    const { PageVoice } = await import('../dictation/page-voice');
+    if (this.destroyRef.destroyed) {
+      return null;
+    }
+    const page = this.injector.get(PageVoice);
+    this.pageVoice.set(page);
+    return page;
   }
 
   private handle(transcript: string): void {
@@ -167,9 +255,18 @@ export class VoiceControlService {
       }
       return;
     }
-    const answer = this.pageHandler?.(transcript) ?? null;
+    if (this.narrator.isEcho(transcript)) {
+      return;
+    }
+    this.narrator.noteCommand();
+    const answer = this.pageVoice()?.handle(transcript) ?? this.pageHandler?.(transcript) ?? null;
     if (answer !== null) {
-      this.say(answer);
+      if (answer) {
+        this.say(answer);
+      }
+      if (!this.dictating()) {
+        this.finishField();
+      }
       return;
     }
     const command = new VoiceCommandMatcher<VoiceCommandId>(phrases).match(transcript);
@@ -190,7 +287,7 @@ export class VoiceControlService {
     }
     switch (command) {
       case 'help':
-        this.say(this.help(phrases));
+        this.say(`${this.t('dictation.help')} ${this.help(phrases)}`);
         break;
       case 'readPage':
         this.readPage();

@@ -7,11 +7,12 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Role } from '../../core/auth/auth.models';
 import { Confirm } from '../../core/ui/confirm';
 import { isNetworkError } from '../form-utils';
+import { Dictate } from '../../core/dictation/dictate';
 
 /** Users and their roles: support can look, an admin can change roles and block people (`/admin/users`). */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [MatButtonModule, TranslocoPipe],
+  imports: [Dictate, MatButtonModule, TranslocoPipe],
   templateUrl: './admin-users.page.html',
   styleUrl: './admin-users.page.scss',
 })

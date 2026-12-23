@@ -10,6 +10,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
+import { Dictate } from '../../core/dictation/dictate';
 
 interface ProblemDetails {
   errors?: Record<string, string[]>;
@@ -18,6 +19,7 @@ interface ProblemDetails {
 @Component({
   selector: 'app-register-page',
   imports: [
+    Dictate,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,

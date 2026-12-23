@@ -97,6 +97,21 @@ describe('Narrator', () => {
     expect(speech.said).toEqual(['кнопка', '2 з 3']);
   });
 
+  it('knows its own voice coming back through the microphone', async () => {
+    const narrator = create();
+    void narrator.say('Назва. Диктуйте. Щоб закінчити, скажіть «готово».');
+    await speech.finish();
+    expect(narrator.isEcho('назва диктуйте щоб закінчити')).toBe(true);
+    expect(narrator.isEcho('скажіть готово')).toBe(true);
+    // Two words from the middle are more likely an answer: an option just listed.
+    expect(narrator.isEcho('назва диктуйте')).toBe(false);
+    expect(narrator.isEcho('готово')).toBe(false);
+    expect(narrator.isEcho('мої ключі')).toBe(false);
+    vi.setSystemTime(Date.now() + 1500);
+    expect(narrator.isEcho('скажіть готово')).toBe(false);
+    vi.useRealTimers();
+  });
+
   it('stops at once', async () => {
     const narrator = create();
     void narrator.say('один');

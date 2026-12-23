@@ -19,7 +19,8 @@
 >
   <mat-form-field>
     <mat-label>{{ 'datasets.search' | transloco }}</mat-label>
-    <input matInput type="search" formControlName="search" autocomplete="off" />
+    <input matInput #searchField type="search" formControlName="search" autocomplete="off" />
+    <app-dictate matSuffix [for]="searchField" />
   </mat-form-field>
   <mat-form-field>
     <mat-label>{{ 'datasets.status' | transloco }}</mat-label>

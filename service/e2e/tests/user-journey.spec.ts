@@ -26,8 +26,8 @@ test.describe('a new user', () => {
 
   test('registers and sets a password through the letter', async ({ page }) => {
     await page.goto('/register');
-    await page.getByLabel("Ім'я").fill('Тест E2E');
-    await page.getByLabel('Електронна пошта').fill(email);
+    await page.getByRole('textbox', { name: "Ім'я" }).fill('Тест E2E');
+    await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
     await page.getByRole('checkbox', { name: /не є медичним виробом/ }).check();
     await page.getByRole('button', { name: 'Зареєструватися' }).click();
     await expect(page.getByRole('status').filter({ hasText: email })).toBeVisible();
@@ -82,7 +82,7 @@ test.describe('a new user', () => {
       await box.uncheck();
     }
     await page.getByRole('checkbox', { name: 'Ключі' }).check();
-    await page.getByLabel('Назва вашого датасету').fill('E2E: ключі');
+    await page.getByRole('textbox', { name: 'Назва вашого датасету' }).fill('E2E: ключі');
     await page.getByRole('button', { name: 'Створити мій датасет' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: ключі');
     await expect(page.getByText('готовий до навчання моделі')).toBeVisible();
@@ -111,7 +111,7 @@ test.describe('a new user', () => {
     await page.goto('/settings/training');
     await page.getByRole('radio', { name: 'на моєму комп’ютері' }).check();
     await expect(page.getByText('Збережено.')).toBeVisible();
-    await page.getByLabel('Назва комп’ютера').fill('Ноутбук');
+    await page.getByRole('textbox', { name: 'Назва комп’ютера' }).fill('Ноутбук');
     await page.getByRole('button', { name: 'Підключити', exact: true }).click();
     await expect(page.locator('.command code').first()).toContainText('connect.ps1 -Site http');
     await expect(page.locator('.computers li')).toContainText('Не на зв’язку');
@@ -124,8 +124,8 @@ test.describe('a new user', () => {
   test('asks support and sees the conversation', async ({ browser }) => {
     const page = await signedIn(browser);
     await page.goto('/support');
-    await page.getByLabel('Тема').fill('Пристрій мовчить');
-    await page.getByLabel('Що сталося').fill('Після оновлення не говорить.');
+    await page.getByRole('textbox', { name: 'Тема' }).fill('Пристрій мовчить');
+    await page.getByRole('textbox', { name: 'Що сталося' }).fill('Після оновлення не говорить.');
     await page.getByRole('button', { name: 'Надіслати' }).click();
     await expect(page).toHaveURL(/\/support\/[0-9a-f-]{36}$/);
     await expect(page.locator('.status')).toHaveText('Чекає на підтримку');
@@ -149,7 +149,7 @@ test.describe('a new user', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Акаунт видалено' })).toBeVisible();
 
     await page.goto('/login');
-    await page.getByLabel('Електронна пошта').fill(email);
+    await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
     await page.getByLabel('Пароль').fill(password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page.getByRole('alert')).toContainText('Неправильна пошта або пароль');

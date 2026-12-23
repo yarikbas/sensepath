@@ -1,9 +1,21 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { SPEECH_OUTPUT, speechLang } from '../voice/speech';
+import { normalizeTranscript } from '../voice/voice-command-matcher';
 
 const ON_KEY = 'sensepath.narration';
 const OWN_READER_KEY = 'sensepath.ownReader';
+
+/** The microphone hands over the end of our own phrase a moment after it was said. */
+const ECHO_MS = 1000;
+const LONG_ECHO = 4;
+/** The page answers a voice command within this time. */
+const ANSWER_MS = 3000;
+
+/**
+ * What the site says by itself: the whole interface, only what comes of voice commands, or nothing.
+ */
+export type NarrationMode = 'all' | 'answers' | 'off';
 
 interface Phrase {
   text: string;
@@ -32,6 +44,10 @@ export class Narrator {
   /** Said here and announced to screen readers at the same time; the page must not repeat it. */
   private announced: string | null = null;
   private urgent = 0;
+  private lastSaid = { text: '', at: 0 };
+  private handledElement: Element | null = null;
+  private commandAt = -Infinity;
+  private readonly voiceControl = signal(false);
 
   /** How many phrases have asked to be said at once. */
   get urgentCount(): number {
@@ -42,6 +58,10 @@ export class Narrator {
   readonly on = computed(() => this.stored() === 'on');
   /** The person's own screen reader reads the site, so the site says nothing itself. */
   readonly ownReader = computed(() => !this.on() && this.own());
+  /** A person who only speaks to the site has to hear what came of it. */
+  readonly mode = computed<NarrationMode>(() =>
+    this.on() ? 'all' : this.voiceControl() && !this.own() ? 'answers' : 'off',
+  );
   readonly inviting = this.isInviting.asReadonly();
   /** The browser has no voice for the language of the site. */
   readonly voiceMissing = computed(() => this.on() && this.isVoiceMissing());
@@ -116,6 +136,43 @@ export class Narrator {
     this.output.cancel();
   }
 
+  followVoiceControl(active: boolean): void {
+    this.voiceControl.set(active);
+  }
+
+  /** A voice command is being carried out now. */
+  noteCommand(): void {
+    this.commandAt = Date.now();
+  }
+
+  get isAnswering(): boolean {
+    return Date.now() - this.commandAt < ANSWER_MS;
+  }
+
+  /** What happens to this element right now is told by the caller, so the page must not repeat it. */
+  handle(element: Element): void {
+    this.handledElement = element;
+    queueMicrotask(() => (this.handledElement = null));
+  }
+
+  isHandled(element: Element): boolean {
+    return this.handledElement === element;
+  }
+
+  /**
+   * The site has just said this itself: the end of a phrase or a long piece of it. A short piece
+   * may well be an answer, like an option from a list that was read out.
+   */
+  isEcho(transcript: string): boolean {
+    if (Date.now() - this.lastSaid.at >= ECHO_MS) {
+      return false;
+    }
+    const said = ` ${normalizeTranscript(this.lastSaid.text)} `;
+    const heard = ` ${normalizeTranscript(transcript)} `;
+    const words = heard.trim().split(' ').length;
+    return (words >= 2 && said.endsWith(heard)) || (words >= LONG_ECHO && said.includes(heard));
+  }
+
   /** The same text is about to appear in the screen reader's live region. */
   willBeAnnounced(text: string): void {
     this.announced = text;
@@ -137,6 +194,7 @@ export class Narrator {
     }
     this.current = phrase;
     void this.output.speak(phrase.text, phrase.lang).then(() => {
+      this.lastSaid = { text: phrase.text, at: Date.now() };
       if (this.current === phrase) {
         this.current = null;
         phrase.done();

@@ -20,6 +20,7 @@ import {
 } from '../../core/catalog/catalog.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TranslatedPaginatorIntl } from '../../core/i18n/translated-paginator-intl';
+import { Dictate } from '../../core/dictation/dictate';
 
 const DEFAULT_SORT: DatasetSort = '-updatedAt';
 const SORTS: readonly DatasetSort[] = [
@@ -38,6 +39,7 @@ const SORTS: readonly DatasetSort[] = [
 @Component({
   selector: 'app-datasets-page',
   imports: [
+    Dictate,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,

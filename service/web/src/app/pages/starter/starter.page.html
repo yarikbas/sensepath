@@ -36,7 +36,15 @@
 
       <mat-form-field>
         <mat-label>{{ 'starter.name' | transloco }}</mat-label>
-        <input matInput formControlName="name" required [maxlength]="maxName" autocomplete="off" />
+        <input
+          matInput
+          #nameField
+          formControlName="name"
+          required
+          [maxlength]="maxName"
+          autocomplete="off"
+        />
+        <app-dictate matSuffix [for]="nameField" />
         @if (form.controls.name.hasError('required')) {
           <mat-error>{{ 'datasetForm.required' | transloco }}</mat-error>
         }

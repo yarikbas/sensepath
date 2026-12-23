@@ -8,10 +8,12 @@ import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { focusFirstInvalid, safeReturnUrl, serviceErrorKey } from '../form-utils';
+import { Dictate } from '../../core/dictation/dictate';
 
 @Component({
   selector: 'app-login-page',
   imports: [
+    Dictate,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,

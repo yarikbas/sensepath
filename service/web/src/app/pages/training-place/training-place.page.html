@@ -81,8 +81,10 @@
           aria-describedby="name-hint"
           [value]="name()"
           (input)="name.set($any($event.target).value)"
+          #computerField
         />
       </label>
+      <app-dictate [for]="computerField" />
       <p class="hint" id="name-hint">{{ 'trainingPlace.nameHint' | transloco }}</p>
       @if (isAdmin) {
         <label class="choice">
