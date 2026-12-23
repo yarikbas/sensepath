@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -124,7 +125,10 @@ def tesseract(program: str, languages: str) -> Recognise:
     def recognise(page: np.ndarray) -> str:
         png = io.BytesIO()
         Image.fromarray(page).save(png, "PNG", compress_level=1)
-        done = subprocess.run(command, input=png.getvalue(), capture_output=True, timeout=TESSERACT_SECONDS, check=True)
+        # One thread: several wait for each other in a busy loop, and the camera's model already keeps the cores busy.
+        env = os.environ | {"OMP_THREAD_LIMIT": "1"}
+        sent = png.getvalue()
+        done = subprocess.run(command, input=sent, env=env, capture_output=True, timeout=TESSERACT_SECONDS, check=True)
         return done.stdout.decode("utf-8")
 
     return recognise
