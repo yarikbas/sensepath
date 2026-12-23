@@ -115,10 +115,10 @@ describe('PageVoice', () => {
     expect(voice.handle('чернетку')).toBe('Вибрано: Чернетка.');
     expect($<HTMLSelectElement>('select').selectedIndex).toBe(1);
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(voice.handle('готовий')).toContain('Немає варіанта');
+    expect(voice.insist('готовий')).toContain('Немає варіанта');
 
     voice.handle('далі');
-    expect(voice.handle('двісті')).toBe('Не розчув числа.');
+    expect(voice.insist('двісті')).toBe('Не розчув числа.');
     expect(voice.handle('150')).toBe('Записано: 100.');
 
     expect(voice.handle('далі')).toContain('Згода: ні.');
@@ -145,6 +145,45 @@ describe('PageVoice', () => {
     expect(voice.handle('познач ключі')).toBe('Вибрано: Ключі.');
     expect(voice.handle('зніми чашку')).toBe('Знято: Чашка.');
     expect([boxes[0].checked, boxes[1].checked]).toEqual([true, false]);
+  });
+
+  it('says that there is nothing to mark instead of an empty list', () => {
+    show(FORM);
+    expect(voice.handle('познач ключі')).toBe('На цій сторінці немає чого позначати.');
+  });
+
+  it('leaves a field for a button and lets others hear what the field cannot take', () => {
+    show(`<form><label>Назва <input type="text"></label>
+      <label>Гучність <input type="number"></label>
+      <fieldset><legend>Речі</legend><label><input type="checkbox"> Ключі</label>
+        <label><input type="checkbox"> Чашка</label></fieldset>
+      <button type="button">Зберегти</button></form>`);
+    const pressed = vi.fn();
+    $('button').addEventListener('click', pressed);
+    voice.handle('заповни форму');
+    // Any words may be a text, except the name of a button of this page.
+    expect(voice.takes('профіль')).toBe(true);
+    expect(voice.takes('натисни дзвінок')).toBe(true);
+    expect(voice.takes('натисни зберегти')).toBe(false);
+
+    voice.handle('далі');
+    expect(voice.takes('60')).toBe(true);
+    expect(voice.takes('гучність шістдесят')).toBe(true);
+    expect(voice.takes('поріг 70')).toBe(false);
+    expect(voice.handle('поріг 70')).toBeNull();
+
+    voice.handle('далі');
+    expect(voice.takes('чашку')).toBe(true);
+    expect(voice.takes('профіль')).toBe(false);
+    expect(voice.handle('профіль')).toBeNull();
+    expect(voice.insist('профіль')).toContain('Немає варіанта');
+    expect(voice.handle('познач ключі')).toBe('Вибрано: Ключі.');
+    expect(voice.field()).not.toBeNull();
+    expect(voice.handle('натисни зберегти')).toBe('Натискаю: Зберегти');
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(voice.field()).toBeNull();
+    expect(voice.takes('чашку')).toBe(false);
+    expect(voice.insist('чашку')).toBeNull();
   });
 
   it('presses a button by its name and asks for a number when there are several', () => {

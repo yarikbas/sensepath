@@ -8,6 +8,7 @@ import { ACCESS, Area, canOpen, modesWith } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
+import { Choices } from '../choices/choices';
 
 /** Nothing to press; and a returned dataset is already among the news. */
 const SILENT: readonly Step[] = [
@@ -24,11 +25,16 @@ const SILENT: readonly Step[] = [
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [Choices, RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'home.title' | transloco }}</h1>
     @if (closed(); as c) {
       <p role="alert" class="closed">{{ c.key | transloco: { modes: c.modes } }}</p>
+      @if (c.modes) {
+        <p>
+          <a class="mode" routerLink="/settings/mode">{{ 'pages.mode' | transloco }}</a>
+        </p>
+      }
     }
     @if (auth.user(); as user) {
       <p>{{ 'home.user' | transloco: { name: user.displayName } }}</p>
@@ -59,25 +65,11 @@ const SILENT: readonly Step[] = [
           </ul>
         </section>
       }
-      <p>
-        {{ 'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco } }}.
-        <a class="mode" routerLink="/settings/mode">{{ 'home.changeMode' | transloco }}</a>
-      </p>
     } @else {
       <p>{{ 'home.guest' | transloco }}</p>
-      <p class="actions">
-        <a mat-flat-button routerLink="/login">{{ 'nav.login' | transloco }}</a>
-        <a mat-stroked-button routerLink="/register">{{ 'nav.register' | transloco }}</a>
-      </p>
     }
+    <app-choices page="home" />
     <p>{{ 'home.voiceHint' | transloco }}</p>
-  `,
-  styles: `
-    .actions {
-      display: flex;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
   `,
 })
 export class HomePage {

@@ -85,23 +85,32 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Mailbox));
     }
 
-    /// <summary>Registers an account; it has no password until the link in the letter is opened.</summary>
+    /// <summary>Registers an account; nobody is signed in until the words of the letter are said.</summary>
     public async Task<HttpResponseMessage> RegisterOnlyAsync(HttpClient client, string email, string displayName = "Test User") =>
         await client.PostAsJsonAsync(
             "/auth/register",
             new RegisterRequest(email, displayName, "uk"),
             TestContext.Current.CancellationToken);
 
-    /// <summary>Registers, sets a password through the link in the letter and returns the issued tokens.</summary>
+    /// <summary>The id a browser keeps from the answer to a registration or to a request for a code.</summary>
+    public static async Task<Guid> CodeIdAsync(HttpResponseMessage sent)
+    {
+        sent.StatusCode.ShouldBe(System.Net.HttpStatusCode.Accepted);
+        return (await sent.Content.ReadFromJsonAsync<CodeSentResponse>(TestContext.Current.CancellationToken))!.CodeId;
+    }
+
+    /// <summary>Asks for a letter and returns what a browser and a mailbox know after it.</summary>
+    public async Task<(Guid Id, string Words)> AskForCodeAsync(HttpClient client, string email) =>
+        (await CodeIdAsync(await client.PostAsJsonAsync("/auth/code", new SendCodeRequest(email), TestContext.Current.CancellationToken)), Mailbox.LastCode(email));
+
+    /// <summary>Registers, sets a password with the words of the letter and returns the issued tokens.</summary>
     public async Task<TokenResponse> RegisterAsync(HttpClient client, string? email = null, string password = "Password123")
     {
         email ??= $"user-{Guid.NewGuid():N}@example.com";
-        (await RegisterOnlyAsync(client, email)).EnsureSuccessStatusCode();
-
-        var (userId, token) = Mailbox.LastLink(email);
+        var codeId = await CodeIdAsync(await RegisterOnlyAsync(client, email));
         var confirmed = await client.PostAsJsonAsync(
             "/auth/set-password",
-            new SetPasswordRequest(userId, token, password),
+            new SetPasswordRequest(codeId, Mailbox.LastCode(email), password),
             TestContext.Current.CancellationToken);
         confirmed.EnsureSuccessStatusCode();
         return (await confirmed.Content.ReadFromJsonAsync<TokenResponse>(TestContext.Current.CancellationToken))!;

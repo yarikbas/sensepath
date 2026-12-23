@@ -99,14 +99,6 @@ describe('TicketPage', () => {
     expect(el.querySelector('#reply')).toBeNull();
   });
 
-  it('links back to the queue for staff and to my tickets for users', async () => {
-    let { el } = await setup();
-    expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/support');
-    TestBed.resetTestingModule();
-    ({ el } = await setup(TICKET, true));
-    expect(el.querySelector('a.back')?.getAttribute('href')).toBe('/support-queue');
-  });
-
   it('counts the answer as read by the owner, not by staff', async () => {
     await setup();
     expect(news.read).toHaveBeenCalledWith('t1', TICKET.updatedAt);

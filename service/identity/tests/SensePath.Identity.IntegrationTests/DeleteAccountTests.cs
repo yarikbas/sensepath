@@ -24,8 +24,8 @@ public sealed class DeleteAccountTests(IdentityApiFactory factory)
         return (client, tokens, email, (await client.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.Id);
     }
 
-    private static Task<HttpResponseMessage> DeleteAsync(HttpClient client, string? password) =>
-        client.PostAsJsonAsync("/users/me/delete", new DeleteAccountRequest(password), Ct);
+    private static Task<HttpResponseMessage> DeleteAsync(HttpClient client, Guid codeId = default, string? code = null) =>
+        client.PostAsJsonAsync("/users/me/delete", new DeleteAccountRequest(codeId, code), Ct);
 
     private async Task<int> DeletionsAnnouncedAsync(Guid user)
     {
@@ -36,11 +36,13 @@ public sealed class DeleteAccountTests(IdentityApiFactory factory)
     }
 
     [Fact]
-    public async Task Person_deletes_the_account_with_the_password_and_every_service_is_told()
+    public async Task Person_deletes_the_account_with_the_words_of_a_letter_and_every_service_is_told()
     {
         var (client, tokens, email, id) = await SignedInAsync();
 
-        (await DeleteAsync(client, "Password123")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var (codeId, words) = await factory.AskForCodeAsync(client, email);
+
+        (await DeleteAsync(client, codeId, words)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await DeletionsAnnouncedAsync(id)).ShouldBe(1);
         (await client.GetAsync("/users/me", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -52,16 +54,17 @@ public sealed class DeleteAccountTests(IdentityApiFactory factory)
     }
 
     [Theory]
-    [InlineData("Wrong-password-1")]
+    [InlineData("зовсім інші слова")]
     [InlineData(null)]
-    public async Task Open_session_without_the_password_is_not_enough(string? password)
+    public async Task Open_session_without_the_words_is_not_enough(string? code)
     {
-        var (client, _, _, id) = await SignedInAsync();
+        var (client, _, email, id) = await SignedInAsync();
+        var (codeId, _) = await factory.AskForCodeAsync(client, email);
 
-        var answer = await DeleteAsync(client, password);
+        var answer = await DeleteAsync(client, codeId, code);
 
         answer.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await answer.Content.ReadAsStringAsync(Ct)).ShouldContain("WrongPassword");
+        (await answer.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidCode");
         (await DeletionsAnnouncedAsync(id)).ShouldBe(0);
         (await client.GetAsync("/users/me", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -71,7 +74,7 @@ public sealed class DeleteAccountTests(IdentityApiFactory factory)
     {
         var admin = await factory.CreateClientWithRoleAsync("admin");
 
-        var answer = await DeleteAsync(admin, "Password123");
+        var answer = await DeleteAsync(admin);
 
         answer.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await answer.Content.ReadAsStringAsync(Ct)).ShouldContain("OwnAdminRole");
@@ -80,5 +83,5 @@ public sealed class DeleteAccountTests(IdentityApiFactory factory)
 
     [Fact]
     public async Task Anonymous_caller_deletes_nothing() =>
-        (await DeleteAsync(factory.CreateClient(), "Password123")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await DeleteAsync(factory.CreateClient())).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 }

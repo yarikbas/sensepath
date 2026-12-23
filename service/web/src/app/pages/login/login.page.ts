@@ -7,9 +7,11 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 import { focusFirstInvalid, safeReturnUrl, serviceErrorKey } from '../form-utils';
 import { Dictate } from '../../core/dictation/dictate';
 
+/** Signs in with three words from a letter; an ordinary password is there for those who have set one. */
 @Component({
   selector: 'app-login-page',
   imports: [
@@ -27,17 +29,35 @@ import { Dictate } from '../../core/dictation/dictate';
 export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
+  private readonly returnUrl = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl');
+  private readonly focus = injectFocusAfterRender();
   private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
-    password: ['', Validators.required],
+    password: [{ value: '', disabled: true }, Validators.required],
   });
+  protected readonly withPassword = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
-  /** Address that was given for a new link. */
-  protected readonly sentTo = signal<string | null>(null);
+
+  protected choose(withPassword: boolean): void {
+    const { password } = this.form.controls;
+    this.withPassword.set(withPassword);
+    this.error.set(null);
+    if (withPassword) {
+      password.enable();
+    } else {
+      password.reset();
+      password.disable();
+    }
+    // The pressed button gives way to another one.
+    this.focus(
+      withPassword && this.form.controls.email.valid
+        ? 'input[type="password"]'
+        : 'input[type="email"]',
+    );
+  }
 
   protected async submit(): Promise<void> {
     // The button stays focusable while it waits, so it still gets clicks.
@@ -45,48 +65,36 @@ export class LoginPage {
       return;
     }
     this.error.set(null);
-    this.sentTo.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       focusFirstInvalid(this.formRef().nativeElement);
       return;
     }
     this.busy.set(true);
+    const { email, password } = this.form.getRawValue();
     try {
-      const { email, password } = this.form.getRawValue();
-      await this.auth.login(email.trim(), password);
-      await this.router.navigateByUrl(
-        safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
-      );
+      if (this.withPassword()) {
+        await this.auth.login(email.trim(), password);
+        await this.router.navigateByUrl(safeReturnUrl(this.returnUrl));
+      } else {
+        await this.auth.askForCode(email.trim());
+        await this.router.navigate(['/confirm'], {
+          queryParams: { returnUrl: this.returnUrl },
+        });
+      }
     } catch (e) {
-      const blocked = e instanceof HttpErrorResponse && e.status === 403;
-      this.error.set(serviceErrorKey(e) ?? (blocked ? 'auth.blocked' : 'auth.invalidCredentials'));
+      this.error.set(this.explain(e));
     } finally {
       this.busy.set(false);
     }
   }
 
-  /** For a new account without a password, a forgotten password and a locked account alike. */
-  protected async sendLink(): Promise<void> {
-    if (this.busy()) {
-      return;
+  private explain(e: unknown): string {
+    const service = serviceErrorKey(e);
+    if (service || !this.withPassword()) {
+      return service ?? 'auth.networkError';
     }
-    this.error.set(null);
-    this.sentTo.set(null);
-    const { email } = this.form.controls;
-    if (email.invalid) {
-      email.markAsTouched();
-      focusFirstInvalid(this.formRef().nativeElement);
-      return;
-    }
-    this.busy.set(true);
-    try {
-      await this.auth.sendLink(email.value.trim());
-      this.sentTo.set(email.value.trim());
-    } catch (e) {
-      this.error.set(serviceErrorKey(e) ?? 'auth.networkError');
-    } finally {
-      this.busy.set(false);
-    }
+    const blocked = e instanceof HttpErrorResponse && e.status === 403;
+    return blocked ? 'auth.blocked' : 'auth.invalidCredentials';
   }
 }

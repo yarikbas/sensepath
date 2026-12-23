@@ -29,7 +29,9 @@ describe('ProfilePage', () => {
     expect(text).toContain('olena@example.com');
     expect(text).toContain('Олена');
     expect(text).toContain('Користувач пристрою, Розмітник');
-    expect(text).toContain('Видалити акаунт');
+    expect(text).toContain('Видалення акаунта');
     expect(text).toContain('Режим сайту');
+    expect(text).toContain('Підписка');
+    expect(text).toContain('Вийти з акаунта');
   });
 });

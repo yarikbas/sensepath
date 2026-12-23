@@ -2,52 +2,19 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/core';
-import { Subject } from 'rxjs';
 import { VoiceControlService } from './voice-control.service';
-import { SPEECH_INPUT, SPEECH_OUTPUT, SpeechInput, SpeechOutput } from './speech';
+import { SPEECH_INPUT, SPEECH_OUTPUT } from './speech';
 import { Assistant } from '../assistant/assistant';
 import { Narrator } from '../narrator/narrator';
 import { AuthService } from '../auth/auth.service';
 import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
-
-class FakeInput implements SpeechInput {
-  supported = true;
-  heard = new Subject<string>();
-  lang = '';
-  listen(lang: string) {
-    this.lang = lang;
-    return this.heard.asObservable();
-  }
-}
-
-class FakeOutput implements SpeechOutput {
-  supported = true;
-  said: string[] = [];
-  speaking = false;
-  cancelled = 0;
-  finish: () => void = () => undefined;
-  speak(text: string) {
-    this.said.push(text);
-    return new Promise<void>((resolve) => (this.finish = resolve));
-  }
-  cancel() {
-    this.cancelled++;
-    this.speaking = false;
-    this.finish();
-  }
-  isSpeaking() {
-    return this.speaking;
-  }
-  async hasVoice() {
-    return true;
-  }
-}
+import { FakeMicrophone, FakeSpeech } from '../../../testing/speech';
 
 describe('VoiceControlService', () => {
   let voice: VoiceControlService;
-  let input: FakeInput;
-  let output: FakeOutput;
+  let input: FakeMicrophone;
+  let output: FakeSpeech;
   let router: Router;
   let announced: string[];
   const auth = {
@@ -56,8 +23,8 @@ describe('VoiceControlService', () => {
   };
 
   beforeEach(() => {
-    input = new FakeInput();
-    output = new FakeOutput();
+    input = new FakeMicrophone();
+    output = new FakeSpeech();
     announced = [];
     auth.logout.mockClear();
     localStorage.clear();
@@ -90,79 +57,107 @@ describe('VoiceControlService', () => {
     return main;
   }
 
-  it('starts listening in Ukrainian and says so', () => {
+  it('listens in Ukrainian, and who turns it on says why', () => {
     voice.start();
-    expect(voice.active()).toBe(true);
+    expect(voice.listening()).toBe(true);
     expect(input.lang).toBe('uk-UA');
-    expect(output.said).toEqual(['Слухаю']);
-    expect(announced).toEqual(['Слухаю']);
+    expect(output.said).toEqual([]);
+    voice.stop();
+    expect(input.listening).toBe(0);
+    expect(output.said).toEqual([]);
   });
 
-  it('opens and lists only the pages of the current mode', () => {
+  it('opens only the pages of the current mode', () => {
     auth.mode.set('user');
     voice.start();
-    input.heard.next('навчання');
+    input.heard.next('навчання моделей');
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(output.said.at(-1)).toContain('в іншому режимі сайту: Помічник');
+    input.heard.next('користувачі та ролі');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toContain('лише для тих, кому адміністратор дав');
+    input.heard.next('вхід');
+    expect(output.said.at(-1)).toBe('Ви вже ввійшли в акаунт.');
     input.heard.next('режим сайту');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/settings/mode');
-
-    input.heard.next('мої речі');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/datasets');
-    expect(output.said.at(-1)).toContain('Мої речі');
-
-    input.heard.next('допомога');
-    expect(output.said.at(-1)).toContain('мої речі, налаштування, пристрої');
-    expect(output.said.at(-1)).toContain('гучність 60');
-    expect(output.said.at(-1)).not.toContain('навчання');
-    expect(output.said.at(-1)).not.toContain('увійти');
   });
 
-  it('tells a guest how to come in', () => {
+  it('opens what the words mean in this mode', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('мої речі');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/items');
+    input.heard.next('мої датасети');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/items');
+    expect(output.said.at(-1)).toBe('Відкриваю: Поточні предмети для розпізнавання');
+    input.heard.next('моделі');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/community');
+    auth.mode.set('helper');
+    input.heard.next('моделі');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/models');
+  });
+
+  it('takes a name of a page said in full for the page, even with a command of a form inside', async () => {
+    auth.mode.set('user');
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('поле назва');
+      expect(output.said.at(-1)).toContain('немає полів');
+    });
+    input.heard.next('Вибрати з наданих предметів');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/add/provided');
+  });
+
+  it('sends a guest to the page through the login', () => {
     auth.isAuthenticated.set(false);
     auth.mode.set(null);
     voice.start();
+    input.heard.next('моя модель');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/device/model');
+  });
+
+  it('tells the rules again and what can be chosen here', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('повтори правила');
+    expect(output.said.at(-1)).toContain('скажіть «натисни» і її назву');
     input.heard.next('допомога');
+    expect(output.said.at(-1)).toContain('скажіть «натисни» і її назву');
     expect(output.said.at(-1)).toContain(
-      'головна, увійти, реєстрація, прочитай сторінку, читай уголос, не читай уголос, стоп.',
+      'Можна вибрати: Конфігурація пристрою, Підтримка, Профіль.',
     );
+    input.heard.next('що на екрані');
+    expect(output.said.at(-1)).toMatch(/^Головна сторінка\. .*Можна вибрати: Конфігурація/);
   });
 
-  it('says who recognises speech before the microphone is on for the first time', () => {
-    localStorage.removeItem('sensepath.voiceNotice');
-    voice.toggle();
-    expect(voice.notice()).toBe(true);
-    expect(voice.active()).toBe(false);
-    expect(input.lang).toBe('');
-    expect(output.said.at(-1)).toContain('Google');
-    expect(announced.at(-1)).toContain('Google');
-
-    voice.toggle();
-    expect(voice.notice()).toBe(false);
-    expect(voice.active()).toBe(true);
-
-    voice.toggle();
-    voice.toggle();
-    expect(voice.notice()).toBe(false);
-    expect(voice.active()).toBe(true);
+  it('tells more about anything after two key words', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('Детальніше про створення власної моделі');
+    expect(output.said.at(-1)).toContain('почати з готової моделі ком’юніті');
+    input.heard.next('перейти');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model');
+    input.heard.next('детальніше про підтримку');
+    expect(output.said.at(-1)).toMatch(/^Підтримка\. Написати нам/);
+    input.heard.next('детальніше');
+    expect(output.said.at(-1)).toContain('Звідси можна перейти');
   });
 
-  it('keeps the microphone off when the person does not agree, and asks again next time', () => {
-    localStorage.removeItem('sensepath.voiceNotice');
-    voice.toggle();
-    voice.silence();
-    expect(voice.notice()).toBe(false);
-    expect(output.cancelled).toBe(1);
-
-    voice.toggle();
-    expect(voice.notice()).toBe(true);
-    expect(voice.active()).toBe(false);
+  it('names an opened page once: read aloud, the page does it itself', () => {
+    voice.start();
+    TestBed.inject(Narrator).set(true);
+    input.heard.next('мій профіль');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/profile');
+    expect(output.said).toEqual([]);
+    input.heard.next('головна');
+    expect(output.said.at(-1)).toBe('Ви вже тут: Головна сторінка.');
   });
 
   it('explains when the browser cannot recognise speech', () => {
     input.supported = false;
     voice.start();
     expect(voice.active()).toBe(false);
+    void voice.dictate(document.createElement('input'));
     expect(announced[0]).toContain('не підтримує');
   });
 
@@ -187,12 +182,6 @@ describe('VoiceControlService', () => {
     input.heard.next('мої моделі');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/models');
     expect(output.said.at(-1)).toBe('Відкриваю: Моделі');
-  });
-
-  it('reads the help', () => {
-    voice.start();
-    input.heard.next('допомога');
-    expect(output.said.at(-1)).toContain('Доступні команди');
   });
 
   it('reads the main content of the page', () => {
@@ -244,7 +233,7 @@ describe('VoiceControlService', () => {
     expect(voice.reading()).toBe(false);
     input.heard.next('прочитай сторінку');
     expect(voice.reading()).toBe(true);
-    output.finish();
+    void output.finish();
     await vi.waitFor(() => expect(voice.reading()).toBe(false));
     main.remove();
   });
@@ -256,11 +245,11 @@ describe('VoiceControlService', () => {
     output.speaking = true;
 
     input.heard.next('кнопка стоп і довгий текст самої сторінки');
-    expect(output.cancelled).toBe(0);
+    const before = output.cancelled;
 
     input.heard.next('Стоп.');
     await Promise.resolve();
-    expect(output.cancelled).toBe(1);
+    expect(output.cancelled).toBe(before + 1);
     expect(voice.reading()).toBe(false);
     expect(voice.active()).toBe(true);
     main.remove();
@@ -269,9 +258,10 @@ describe('VoiceControlService', () => {
   it('does not take the end of an older phrase for the end of a newer one', async () => {
     const main = pageWith('Довга сторінка. '.repeat(20));
     voice.start();
-    const finishOlder = output.finish;
+    input.heard.next('підкажи');
+    const older = output.done;
     input.heard.next('прочитай сторінку');
-    finishOlder();
+    older();
     await Promise.resolve();
     expect(voice.reading()).toBe(true);
     main.remove();
@@ -294,11 +284,15 @@ describe('VoiceControlService', () => {
     expect(auth.logout).toHaveBeenCalledTimes(1);
   });
 
-  it('stops listening on "стоп"', () => {
+  it('goes on listening after "стоп" and passes on the wish to turn everything off', () => {
+    const dismissed = vi.fn();
+    voice.dismissed.subscribe(dismissed);
     voice.start();
     input.heard.next('стоп');
-    expect(voice.active()).toBe(false);
-    expect(output.said.at(-1)).toBe('Голосове керування вимкнено');
+    expect(voice.active()).toBe(true);
+    expect(dismissed).not.toHaveBeenCalled();
+    input.heard.next('вимкни асистента');
+    expect(dismissed).toHaveBeenCalledTimes(1);
   });
 
   it('says it did not understand unknown phrases', () => {
@@ -317,6 +311,8 @@ describe('VoiceControlService', () => {
   it('opens device settings, devices and packages by voice', () => {
     auth.mode.set('user');
     voice.start();
+    input.heard.next('конфігурація пристрою');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/device');
     input.heard.next('налаштування пристрою');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/settings');
     input.heard.next('мої пристрої');
@@ -341,9 +337,9 @@ describe('VoiceControlService', () => {
     input.heard.next('гучність 60');
     expect(output.said.at(-1)).toBe('Гучність 60');
 
-    input.heard.next('мій профіль');
+    input.heard.next('відкрий мій профіль');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/profile');
-    expect(heard).toEqual(['гучність 60', 'мій профіль']);
+    expect(heard).toEqual(['гучність 60', 'відкрий мій профіль']);
 
     remove();
     input.heard.next('гучність 60');
@@ -370,12 +366,12 @@ describe('VoiceControlService', () => {
   });
 
   it('leaves the talking to the own screen reader of the person', () => {
-    TestBed.inject(Narrator).useOwnReader();
+    TestBed.inject(Narrator).chooseReader(true);
     const main = pageWith('Вітаємо в SensePath');
     voice.start();
     input.heard.next('прочитай сторінку');
     expect(output.said).toEqual([]);
-    expect(announced).toEqual(['Слухаю', 'Вітаємо в SensePath']);
+    expect(announced).toEqual(['Вітаємо в SensePath']);
     expect(voice.reading()).toBe(false);
     main.remove();
   });
@@ -414,7 +410,6 @@ describe('VoiceControlService', () => {
     const field = main.querySelector('input')!;
     await voice.dictate(field);
     expect(voice.dictating()).toBe(field);
-    expect(output.said).not.toContain('Слухаю');
     input.heard.next('ключі');
     input.heard.next('готово');
     expect(field.value).toBe('Ключі');
@@ -435,9 +430,24 @@ describe('VoiceControlService', () => {
     await voice.dictate(field);
     expect(voice.notice()).toBe(true);
     expect(voice.active()).toBe(false);
-    voice.toggle();
+    expect(announced.at(-1)).toContain('Google');
+    voice.silence();
+    expect(voice.notice()).toBe(false);
+
+    await voice.dictate(field);
+    voice.agree();
     await vi.waitFor(() => expect(voice.dictating()).toBe(field));
     expect(voice.notice()).toBe(false);
+    expect(voice.listening()).toBe(false);
+    voice.stop();
+
+    // The second press of the same button is an agreement too, and one is enough.
+    await voice.dictate(field);
+    expect(voice.dictating()).toBe(field);
+    // The assistant takes over the microphone of the field.
+    voice.start();
+    expect(voice.listening()).toBe(true);
+    expect(input.listening).toBe(1);
     main.remove();
   });
 
@@ -462,9 +472,26 @@ describe('VoiceControlService', () => {
   it('answers a phrase without a question word when no command fits, or suggests a question', () => {
     voice.start();
     input.heard.next('забула пароль');
-    expect(output.said.at(-1)).toContain('Надіслати посилання');
+    expect(output.said.at(-1)).toContain('Надіслати голосовий пароль');
     input.heard.next('пакет і модель');
     expect(output.said.at(-1)).toMatch(/^Не зрозумів.*Можливо, ви хотіли запитати/);
+  });
+
+  it('takes a command also in the middle of a form, unless it can be an answer', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label><input type="checkbox"> Згода</label>';
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('заповни форму');
+      expect(output.said.at(-1)).toContain('Згода');
+    });
+    input.heard.next('так');
+    expect(main.querySelector('input')!.checked).toBe(true);
+    input.heard.next('борщ');
+    expect(output.said.at(-1)).toContain('Скажіть «так» або «ні»');
+    input.heard.next('профіль');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/profile');
+    main.remove();
   });
 
   it('writes a question down when it is dictated into a field', async () => {
@@ -490,7 +517,7 @@ describe('VoiceControlService', () => {
     vi.spyOn(assistant, 'nextStepAloud').mockResolvedValue('Зберіть пакет.');
     voice.start();
     input.heard.next('підкажи');
-    expect(output.said.at(-1)).toContain('Це головна сторінка');
+    expect(output.said.at(-1)).toContain('Звідси можна перейти');
     input.heard.next('що далі');
     await vi.waitFor(() => expect(output.said.at(-1)).toBe('Зберіть пакет.'));
     input.heard.next('відкрий асистента');

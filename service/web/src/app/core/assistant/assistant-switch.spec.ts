@@ -1,0 +1,299 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { fakeAuth } from '../../../testing/auth';
+import { translocoTesting } from '../../../testing/i18n';
+import { FakeMicrophone, FakeSpeech } from '../../../testing/speech';
+import { AuthService } from '../auth/auth.service';
+import { Narrator } from '../narrator/narrator';
+import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
+import { VoiceControlService } from '../voice/voice-control.service';
+import { AssistantSwitch } from './assistant-switch';
+
+@Component({ template: '' })
+class Blank {}
+
+const press = (key: string) => document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+const settled = () => new Promise((r) => setTimeout(r));
+
+describe('AssistantSwitch', () => {
+  let microphone: FakeMicrophone;
+  let speech: FakeSpeech;
+  let announced: string[];
+  let assistant: AssistantSwitch;
+  const auth = fakeAuth('user');
+
+  /** Opens the site; what was kept in the browser stays. */
+  async function open(path = '/'): Promise<void> {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [translocoTesting()],
+      providers: [
+        provideRouter([
+          { path: '', title: 'pages.home', component: Blank },
+          { path: 'device', title: 'pages.device', component: Blank },
+          { path: 'devices', title: 'pages.devices', component: Blank },
+        ]),
+        { provide: AuthService, useValue: auth },
+        { provide: SPEECH_INPUT, useValue: microphone },
+        { provide: SPEECH_OUTPUT, useValue: speech },
+        {
+          provide: LiveAnnouncer,
+          useValue: { announce: async (t: string) => void announced.push(t) },
+        },
+      ],
+    });
+    assistant = TestBed.inject(AssistantSwitch);
+    await TestBed.inject(Router).navigateByUrl(path);
+    await settled();
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    microphone = new FakeMicrophone();
+    speech = new FakeSpeech();
+    announced = [];
+  });
+
+  it('speaks first, then the browser asks for the microphone, then it says thanks and explains itself', async () => {
+    await open();
+    expect(speech.said).toHaveLength(1);
+    expect(speech.said[0]).toMatch(/^Вітаю! .*потрібен мікрофон.*Google.*F6/);
+    expect(assistant.asking()).toBe(true);
+    expect(assistant.on()).toBe(false);
+    expect(microphone.asked).toBe(0);
+
+    await speech.finish();
+    expect(microphone.asked).toBe(1);
+    expect(assistant.asking()).toBe(false);
+    expect(assistant.on()).toBe(true);
+    expect(microphone.listening).toBe(1);
+    expect(speech.said.at(-1)).toMatch(
+      /^Дякую! .*скажіть «натисни».*«заповни форму».* Головна сторінка\. .*Можна вибрати: Конфігурація пристрою, Підтримка, Профіль\. .*«детальніше про створення власної моделі»/,
+    );
+  });
+
+  it('is silent for those who refuse, now and on the next visit', async () => {
+    microphone.answer = 'denied';
+    await open();
+    await speech.finish();
+    expect(speech.said).toHaveLength(1);
+    expect(assistant.asking()).toBe(false);
+    expect(assistant.blocked()).toBe(false);
+    expect(assistant.on()).toBe(false);
+    expect(TestBed.inject(Narrator).mode()).toBe('off');
+
+    await TestBed.inject(Router).navigateByUrl('/device');
+    await open();
+    press('Tab');
+    await settled();
+    expect(speech.said).toHaveLength(1);
+    expect(microphone.asked).toBe(1);
+  });
+
+  it('is silent when the browser remembers a refusal', async () => {
+    microphone.known = 'denied';
+    await open();
+    expect(speech.said).toEqual([]);
+    expect(assistant.asking()).toBe(false);
+  });
+
+  it('can be turned on later, but only with the microphone', async () => {
+    localStorage.setItem('sensepath.assistant', 'off');
+    microphone.known = 'denied';
+    microphone.answer = 'denied';
+    await open();
+    assistant.toggle();
+    await settled();
+    expect(assistant.blocked()).toBe(true);
+    expect(assistant.on()).toBe(false);
+    expect(speech.said.at(-1)).toContain('ліворуч від адреси сайту');
+
+    microphone.known = 'ask';
+    microphone.answer = 'granted';
+    assistant.toggle();
+    await settled();
+    expect(speech.said.at(-1)).toContain('Зараз браузер запитає дозволу');
+    await speech.finish();
+    expect(assistant.blocked()).toBe(false);
+    expect(assistant.on()).toBe(true);
+    expect(speech.said.at(-1)).toMatch(/^Дякую!/);
+  });
+
+  it('goes off with everything at once and says how to turn it on', async () => {
+    await open();
+    await speech.finish();
+    assistant.toggle();
+    expect(assistant.on()).toBe(false);
+    expect(microphone.listening).toBe(0);
+    expect(TestBed.inject(Narrator).on()).toBe(false);
+    expect(speech.said.at(-1)).toContain('Асистента вимкнено');
+
+    // The rules are for the first time; later only "повтори правила" tells them.
+    assistant.toggle();
+    await settled();
+    await speech.finish();
+    expect(speech.said.at(-1)).toMatch(/^Дякую! Головна сторінка\./);
+  });
+
+  it('turns off by voice', async () => {
+    await open();
+    await speech.finish();
+    await speech.finish();
+    microphone.heard.next('вимкни асистента');
+    expect(assistant.on()).toBe(false);
+  });
+
+  it('greets those it knows and listens at once', async () => {
+    localStorage.setItem('sensepath.assistant', 'on');
+    microphone.known = 'granted';
+    await open('/devices');
+    expect(assistant.on()).toBe(true);
+    expect(microphone.listening).toBe(1);
+    expect(microphone.asked).toBe(0);
+    expect(speech.said).toHaveLength(1);
+    expect(speech.said[0]).toMatch(/^Вітаю знову! Я слухаю\. Мої пристрої\./);
+  });
+
+  it('waits for the first key in a browser that keeps new pages silent', async () => {
+    speech.heard = false;
+    speech.instant = true;
+    await open();
+    expect(assistant.mute()).toBe(true);
+    expect(microphone.asked).toBe(0);
+    expect(speech.said).toHaveLength(1);
+
+    // These do not let a page speak.
+    press('Escape');
+    press('Shift');
+    await settled();
+    expect(speech.said).toHaveLength(1);
+
+    speech.heard = true;
+    speech.instant = false;
+    press('Tab');
+    await settled();
+    expect(speech.said).toHaveLength(2);
+    expect(speech.said[1]).toBe(speech.said[0]);
+    expect(assistant.mute()).toBe(false);
+    expect(microphone.asked).toBe(0);
+    await speech.finish();
+    expect(microphone.asked).toBe(1);
+  });
+
+  it('asks for the microphone even where no voice works', async () => {
+    vi.useFakeTimers();
+    speech.heard = false;
+    TestBed.resetTestingModule();
+    const opening = open();
+    await vi.advanceTimersByTimeAsync(10);
+    await opening;
+    press('Tab');
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(microphone.asked).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('stops on Escape and leaves the question on the page', async () => {
+    await open();
+    assistant.hush();
+    await settled();
+    expect(assistant.asking()).toBe(true);
+    expect(microphone.asked).toBe(0);
+
+    void assistant.turnOn();
+    await settled();
+    await speech.finish();
+    expect(assistant.on()).toBe(true);
+  });
+
+  it('says nothing after "without the assistant", whatever the browser answers later', async () => {
+    await open();
+    assistant.refuse();
+    await settled();
+    expect(microphone.asked).toBe(0);
+    expect(speech.said).toHaveLength(1);
+    expect(localStorage.getItem('sensepath.assistant')).toBe('off');
+  });
+
+  it('keeps silent next to the own screen reader and only listens when asked to', async () => {
+    await open();
+    assistant.readWith(true);
+    await settled();
+    expect(assistant.on()).toBe(false);
+    expect(speech.said).toHaveLength(1);
+    expect(announced.at(-1)).toContain('сайт сам мовчатиме');
+
+    assistant.toggle();
+    await settled();
+    expect(assistant.on()).toBe(true);
+    expect(microphone.listening).toBe(1);
+    expect(TestBed.inject(Narrator).on()).toBe(false);
+    expect(speech.said).toHaveLength(1);
+    expect(announced.at(-1)).toMatch(/^Дякую!/);
+
+    microphone.known = 'granted';
+    await open();
+    expect(microphone.listening).toBeGreaterThan(0);
+    expect(speech.said).toHaveLength(1);
+
+    assistant.readWith(false);
+    expect(TestBed.inject(Narrator).on()).toBe(true);
+    assistant.readWith(true);
+    expect(assistant.on()).toBe(true);
+    expect(TestBed.inject(Narrator).on()).toBe(false);
+  });
+
+  it('only speaks where there is no microphone or no recognition', async () => {
+    microphone.answer = 'missing';
+    await open();
+    await speech.finish();
+    expect(assistant.on()).toBe(true);
+    expect(microphone.listening).toBe(0);
+    expect(speech.said.at(-1)).toMatch(/^Мікрофона я не знайшов.*Enter натискає кнопку/);
+
+    localStorage.clear();
+    speech.said = [];
+    microphone.supported = false;
+    await open();
+    expect(speech.said[0]).not.toContain('мікрофон');
+    await speech.finish();
+    expect(speech.said.at(-1)).toContain('Chrome або Edge');
+    expect(microphone.asked).toBe(1);
+    expect(assistant.on()).toBe(true);
+  });
+
+  it('says in English what is missing when there is no Ukrainian voice', async () => {
+    speech.voices = false;
+    await open();
+    expect(speech.said[0]).toContain('Microsoft Edge');
+    expect(speech.langs[0]).toBe('en-US');
+    await speech.finish();
+    expect(microphone.asked).toBe(1);
+  });
+
+  it('describes every new page, but not a change of its address', async () => {
+    await open();
+    await speech.finish();
+    await speech.finish();
+    speech.said = [];
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/device');
+    expect(speech.said).toHaveLength(1);
+    expect(speech.said[0]).toMatch(/^Конфігурація пристрою\. .*Можна вибрати: Моделі/);
+    expect(TestBed.inject(Narrator).wasSaid('Конфігурація пристрою')).toBe(true);
+    await router.navigateByUrl('/device?x=1');
+    expect(speech.said).toHaveLength(1);
+  });
+
+  it('greets by the page those who chose reading without the microphone', async () => {
+    localStorage.setItem('sensepath.narration', 'on');
+    await open('/devices');
+    expect(speech.said[0]).toMatch(/^Мої пристрої\./);
+    expect(assistant.asking()).toBe(false);
+    await speech.finish();
+    expect(microphone.asked).toBe(0);
+    expect(TestBed.inject(VoiceControlService).active()).toBe(false);
+  });
+});

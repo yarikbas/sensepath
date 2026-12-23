@@ -1,7 +1,3 @@
-<a class="back" [routerLink]="staff ? '/support-queue' : '/support'">{{
-  (staff ? 'support.backToQueue' : 'support.backToMine') | transloco
-}}</a>
-
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }

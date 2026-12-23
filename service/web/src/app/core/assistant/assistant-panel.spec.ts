@@ -49,7 +49,7 @@ describe('Assistant panel', () => {
   it('starts with the hint of the page and its questions', async () => {
     const dialog = await open();
     const hint = document.getElementById(dialog.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).toContain('Це головна сторінка');
+    expect(hint.textContent).toContain('Звідси можна перейти');
     expect(dialog.querySelector('ul')?.textContent).toContain('З чого почати?');
     expect(replyOf(dialog).textContent?.trim()).toBe('');
   });
@@ -62,7 +62,7 @@ describe('Assistant panel', () => {
     expect(status.textContent).toContain('Отримати код');
     const link = dialog.querySelector<HTMLAnchorElement>('.reply a')!;
     expect(link.getAttribute('href')).toBe('/devices');
-    expect(link.textContent).toContain('Відкрити: Пристрої');
+    expect(link.textContent).toContain('Відкрити: Мої пристрої');
   });
 
   it('shows close questions, or the way to support, when it does not know', async () => {

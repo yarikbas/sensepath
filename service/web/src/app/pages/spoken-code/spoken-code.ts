@@ -1,0 +1,190 @@
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  booleanAttribute,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { serviceErrorKey } from '../form-utils';
+import { AuthService } from '../../core/auth/auth.service';
+import { Letter } from '../../core/auth/letter';
+import { Dictate } from '../../core/dictation/dictate';
+import { VoiceCommandMatcher, normalizeTranscript } from '../../core/voice/voice-command-matcher';
+import { VoiceControlService } from '../../core/voice/voice-control.service';
+
+const WORDS = 3;
+/** "Мій голосовий пароль …" and the like; a longer phrase is about something else. */
+const MOST_WORDS = 7;
+
+/** Silence after which the person is waiting for an answer rather than thinking of the next word. */
+const PAUSE_MS = 4000;
+
+type CodeCommand = 'again' | 'clear';
+
+/**
+ * The field for the three words from the letter. With the microphone on, the words can just be said,
+ * at once or one by one, without going to the field first.
+ */
+@Component({
+  selector: 'app-spoken-code',
+  imports: [
+    Dictate,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    TranslocoPipe,
+  ],
+  template: `
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'code.label' | transloco }}</mat-label>
+      <input
+        matInput
+        #field
+        [formControl]="control()"
+        autocomplete="off"
+        autocapitalize="none"
+        required
+      />
+      <app-dictate matSuffix [for]="field" />
+      @if (control().hasError('required')) {
+        <mat-error>{{ 'auth.required' | transloco }}</mat-error>
+      } @else if (control().hasError('wrong')) {
+        <mat-error>{{ 'code.wrong' | transloco }}</mat-error>
+      }
+    </mat-form-field>
+    <button
+      mat-button
+      type="button"
+      class="again"
+      [disabled]="sending()"
+      disabledInteractive
+      (click)="sendAgain()"
+    >
+      {{ 'code.again' | transloco }}
+    </button>
+    <p role="status" class="resent">
+      @if (resent(); as key) {
+        {{ key | transloco: { email: letter.sent()?.email } }}
+      }
+    </p>
+  `,
+  styles: `
+    mat-form-field {
+      width: 100%;
+    }
+    .resent:empty {
+      margin: 0;
+    }
+  `,
+})
+export class SpokenCode {
+  private readonly auth = inject(AuthService);
+  private readonly i18n = inject(TranslocoService);
+  private readonly voice = inject(VoiceControlService);
+  protected readonly letter = inject(Letter);
+  private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
+
+  readonly control = input.required<FormControl<string>>();
+  /** The words only fill in the field: what they confirm cannot be taken back. */
+  readonly fillOnly = input(false, { transform: booleanAttribute });
+  /** All the words have been said, so the form can go on without a button. */
+  readonly complete = output<void>();
+
+  protected readonly sending = signal(false);
+  protected readonly resent = signal<string | null>(null);
+  private heard: string[] = [];
+  private pause: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    const remove = this.voice.setPageHandler((text) => this.onVoice(text));
+    inject(DestroyRef).onDestroy(() => {
+      remove();
+      clearTimeout(this.pause);
+    });
+  }
+
+  /** Shows that these words did not fit; the next ones start anew. */
+  refuse(): void {
+    clearTimeout(this.pause);
+    this.heard = [];
+    this.control().setErrors({ wrong: true });
+    this.control().markAsTouched();
+    this.field().nativeElement.focus();
+    this.field().nativeElement.select();
+  }
+
+  focus(): void {
+    this.field().nativeElement.focus();
+  }
+
+  protected async sendAgain(): Promise<void> {
+    const email = this.letter.sent()?.email;
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (!email || this.sending()) {
+      return;
+    }
+    this.sending.set(true);
+    this.resent.set(null);
+    this.empty();
+    try {
+      await this.auth.askForCode(email);
+      this.resent.set('code.resent');
+    } catch (e) {
+      this.resent.set(serviceErrorKey(e) ?? 'auth.networkError');
+    } finally {
+      this.sending.set(false);
+    }
+  }
+
+  private onVoice(transcript: string): string | null {
+    const said = normalizeTranscript(transcript);
+    const phrases = this.i18n.translateObject('code.commands') as Record<CodeCommand, string[]>;
+    if (phrases.again.includes(said)) {
+      void this.sendAgain();
+      return '';
+    }
+    if (phrases.clear.includes(said)) {
+      this.empty();
+      return this.i18n.translate('code.cleared');
+    }
+    const words = said.split(' ').filter(Boolean);
+    const commands = this.i18n.translateObject('voice.commands') as Record<string, string[]>;
+    if (words.length > MOST_WORDS || new VoiceCommandMatcher(commands).match(said) !== null) {
+      return null;
+    }
+    clearTimeout(this.pause);
+    this.heard.push(...words);
+    this.control().setValue(this.heard.join(' '));
+    if (this.heard.length < WORDS) {
+      // No answer yet: the microphone does not listen while the site speaks.
+      this.pause = setTimeout(() => this.askForMore(), PAUSE_MS);
+      return '';
+    }
+    this.heard = [];
+    if (this.fillOnly()) {
+      return this.i18n.translate('code.filled', { words: this.control().value });
+    }
+    this.complete.emit();
+    return this.i18n.translate('code.checking');
+  }
+
+  private askForMore(): void {
+    void this.voice.tell(this.i18n.translate('code.more', { words: this.heard.join(' ') }));
+  }
+
+  private empty(): void {
+    clearTimeout(this.pause);
+    this.heard = [];
+    this.control().reset('');
+  }
+}

@@ -45,11 +45,36 @@ export class PageVoice {
   /** The element that takes the dictation now. */
   readonly field = signal<HTMLElement | null>(null);
 
+  /** The words belong to the open field. A text takes everything except a button of the page. */
+  takes(transcript: string): boolean {
+    this.follow();
+    const field = this.current();
+    if (!field) {
+      return false;
+    }
+    const said = normalizeTranscript(transcript);
+    if (this.fieldCommand(said)) {
+      return true;
+    }
+    switch (field.kind) {
+      case 'text':
+      case 'email':
+        return !this.isButton(said);
+      case 'number':
+        return this.isNumberFor(field, said);
+      case 'list':
+      case 'choices':
+        return findNames(said, this.optionsOf(field)).length > 0;
+      case 'password':
+      case 'check':
+        return false;
+    }
+  }
+
   /** Returns what to answer, or null when the phrase is not about the open page. */
   handle(transcript: string): string | null {
     const said = normalizeTranscript(transcript);
-    this.follow();
-    if (this.current()) {
+    if (this.takes(transcript)) {
       return this.inField(this.current()!, transcript, said);
     }
     const choices = this.choices;
@@ -62,6 +87,13 @@ export class PageVoice {
       }
     }
     return this.command(said);
+  }
+
+  /** Nobody else has understood the phrase, so the open field explains what it waits for. */
+  insist(transcript: string): string | null {
+    this.follow();
+    const field = this.current();
+    return field && this.inField(field, transcript, normalizeTranscript(transcript));
   }
 
   /** Starts dictation into one text field. */
@@ -164,11 +196,7 @@ export class PageVoice {
   }
 
   private inField(field: Field, transcript: string, said: string): string {
-    const phrases = this.i18n.translateObject('dictation.inField') as Record<
-      FieldCommand,
-      string[]
-    >;
-    const command = (Object.keys(phrases) as FieldCommand[]).find((c) => phrases[c].includes(said));
+    const command = this.fieldCommand(said);
     const isYesOrNo = command === 'yes' || command === 'no';
     if (field.kind === 'check' && isYesOrNo) {
       return this.set(field.elements[0] as HTMLInputElement, command === 'yes', field.name);
@@ -201,6 +229,28 @@ export class PageVoice {
         break;
     }
     return this.dictate(field, transcript, said);
+  }
+
+  private fieldCommand(said: string): FieldCommand | undefined {
+    const phrases = this.map<string[]>('inField') as Record<FieldCommand, string[]>;
+    return (Object.keys(phrases) as FieldCommand[]).find((c) => phrases[c].includes(said));
+  }
+
+  /** "Натисни зберегти" with the full name of a button that is on the page. */
+  private isButton(said: string): boolean {
+    const names = buttonsOf(this.document, 'area').map((b) => normalizeTranscript(b.name));
+    return this.map<string[]>('commands')['press'].some((phrase) =>
+      names.some((name) => said === `${phrase} ${name}`),
+    );
+  }
+
+  /** A number alone or with the name of the field: "поріг 70" is not about the volume. */
+  private isNumberFor(field: Field, said: string): boolean {
+    const numbers = this.map<number>('numbers');
+    const name = normalizeTranscript(field.name).split(' ');
+    const isNumber = (word: string) => /\d/.test(word) || word in numbers;
+    const words = said.split(' ');
+    return words.some(isNumber) && words.every((w) => isNumber(w) || name.includes(w));
   }
 
   private dictate(field: Field, transcript: string, said: string): string {
@@ -296,10 +346,13 @@ export class PageVoice {
     const options = this.fields()
       .filter((f) => f.kind === 'choices' || f.kind === 'check')
       .flatMap((f) => f.elements as HTMLInputElement[]);
+    if (options.length === 0) {
+      return this.t('noOptions');
+    }
     const names = options.map(nameOf);
     const [index] = findNames(said, names);
     return index === undefined
-      ? this.t('noOption', { said, options: names.join(', ') || this.t('nothing') })
+      ? this.t('noOption', { said, options: names.join(', ') })
       : this.set(options[index], on, names[index]);
   }
 
@@ -325,6 +378,7 @@ export class PageVoice {
     if (found.length === 1) {
       return this.press(found[0]);
     }
+    this.end();
     this.choices = found.slice(0, MOST_CHOICES);
     const names = this.choices.map(({ name }, i) => this.t('numbered', { number: i + 1, name }));
     return this.t('several', { names: names.join(', ') });
@@ -334,6 +388,7 @@ export class PageVoice {
     if (isUnavailable(element)) {
       return this.t('unavailable', { name });
     }
+    this.end();
     // A browser opens the choice of files only after a key or a click of the person.
     let needsKey = false;
     const onFile = (event: Event) => {

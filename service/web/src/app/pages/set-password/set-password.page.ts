@@ -1,27 +1,29 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { Letter } from '../../core/auth/letter';
+import { Dictate } from '../../core/dictation/dictate';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
+import { SpokenCode } from '../spoken-code/spoken-code';
 
-/**
- * Target of the link in a letter: /set-password?userId=…&token=…
- * Finishes a registration and replaces a forgotten password.
- */
+/** Sets or replaces the optional password: first a letter with three words, then the words and the password. */
 @Component({
   selector: 'app-set-password-page',
   imports: [
+    Dictate,
     ReactiveFormsModule,
-    RouterLink,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    SpokenCode,
     TranslocoPipe,
   ],
   templateUrl: './set-password.page.html',
@@ -32,34 +34,58 @@ export class SetPasswordPage {
   private readonly router = inject(Router);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly i18n = inject(TranslocoService);
-  private readonly params = inject(ActivatedRoute).snapshot.queryParamMap;
+  private readonly focus = injectFocusAfterRender();
+  private readonly fb = inject(FormBuilder).nonNullable;
+  protected readonly letter = inject(Letter);
   private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
+  private readonly words = viewChild(SpokenCode);
 
-  private readonly userId = this.params.get('userId') ?? '';
-  private readonly token = this.params.get('token') ?? '';
-
-  protected readonly form = inject(FormBuilder).nonNullable.group({
+  protected readonly ask = this.fb.group({
+    email: [this.auth.user()?.email ?? '', [Validators.required, Validators.email]],
+  });
+  protected readonly form = this.fb.group({
+    code: ['', Validators.required],
     password: ['', Validators.required],
   });
-  protected readonly badLink = signal(!this.userId || !this.token);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
 
+  protected async send(): Promise<void> {
+    if (this.ask.invalid) {
+      this.ask.markAllAsTouched();
+      this.focusInvalid();
+      return;
+    }
+    await this.run(async () => {
+      await this.auth.askForCode(this.ask.getRawValue().email.trim());
+      // The form with the pressed button is gone.
+      this.focus('.letter-sent');
+    });
+  }
+
   protected async submit(): Promise<void> {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      this.focusInvalid();
+      return;
+    }
+    await this.run(async () => {
+      const { code, password } = this.form.getRawValue();
+      await this.auth.setPassword(code, password);
+      void this.announcer.announce(this.i18n.translate('auth.passwordSaved'));
+      await this.router.navigateByUrl('/');
+    });
+  }
+
+  private async run(action: () => Promise<void>): Promise<void> {
     // The button stays focusable while it waits, so it still gets clicks.
     if (this.busy()) {
       return;
     }
     this.error.set(null);
-    if (this.form.invalid) {
-      this.showInvalid();
-      return;
-    }
     this.busy.set(true);
     try {
-      await this.auth.setPassword(this.userId, this.token, this.form.getRawValue().password);
-      void this.announcer.announce(this.i18n.translate('auth.passwordSaved'));
-      await this.router.navigateByUrl('/');
+      await action();
     } catch (e) {
       this.explain(e);
     } finally {
@@ -76,14 +102,14 @@ export class SetPasswordPage {
       // Only the server knows the rules; the next key press clears its verdict.
       const rules = broken.map((code) => this.i18n.translate(`passwordRules.${code}`)).join(', ');
       this.form.controls.password.setErrors({ rules });
-      this.showInvalid();
+      this.form.markAllAsTouched();
+      this.focus('input[type="password"]');
     } else {
-      this.badLink.set(true);
+      this.words()?.refuse();
     }
   }
 
-  private showInvalid(): void {
-    this.form.markAllAsTouched();
+  private focusInvalid(): void {
     focusFirstInvalid(this.formRef().nativeElement);
   }
 }

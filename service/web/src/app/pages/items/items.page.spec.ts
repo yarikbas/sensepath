@@ -1,0 +1,118 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { CONFIG, PACKAGE, PUBLISHED, SETTINGS } from '../../../testing/devices';
+import { translocoTesting } from '../../../testing/i18n';
+import { CatalogApi } from '../../core/catalog/catalog-api';
+import { DevicesApi } from '../../core/devices/devices-api';
+import { DeviceSettings } from '../../core/devices/devices.models';
+import { ItemsPage } from './items.page';
+
+describe('ItemsPage', () => {
+  let settings: DeviceSettings;
+  const catalog = { listDatasets: vi.fn(), listClasses: vi.fn() };
+  const devices = {
+    models: vi.fn(),
+    packages: vi.fn(async () => [PACKAGE]),
+    config: async () => ({ ...CONFIG, settings }),
+    saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: (settings = s) })),
+    requestPackage: vi.fn(async () => PACKAGE),
+  };
+
+  beforeEach(() => {
+    settings = SETTINGS;
+    devices.saveConfig.mockClear();
+    devices.requestPackage.mockClear();
+    devices.models.mockResolvedValue([PUBLISHED]);
+    catalog.listDatasets.mockResolvedValue({
+      items: [
+        { id: 'k', name: 'Мої ключі', status: 'Ready' },
+        { id: 'c', name: 'Моя чашка', status: 'Draft' },
+      ],
+    });
+    catalog.listClasses.mockResolvedValue([{ id: 'c2', key: 'uah-100', name: '100 гривень' }]);
+  });
+
+  async function setup() {
+    TestBed.configureTestingModule({
+      imports: [ItemsPage, translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: CatalogApi, useValue: catalog },
+        { provide: DevicesApi, useValue: devices },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ItemsPage);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    const settle = async () => {
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+    };
+    await settle();
+    const known = () => [...el.querySelectorAll('.known li > span')].map((s) => s.textContent);
+    return { fixture, el, router, settle, known };
+  }
+
+  it('lists what the model knows and the own items of the person', async () => {
+    const { fixture, el, known } = await setup();
+    expect(known()).toEqual(['100 гривень', 'uah-500']);
+    expect(el.textContent).toContain('Модель на пристрої: Гроші, версія 3.');
+    expect(catalog.listDatasets).toHaveBeenCalledWith({ kind: 'personal', pageSize: 100 });
+    const own = [...el.querySelectorAll('.own li')].map((li) => li.textContent!.trim());
+    expect(own[0]).toMatch(/^Мої ключі,\s+готовий$/);
+    expect(own[1]).toContain('додайте фото');
+    expect(el.querySelector('.own a')!.getAttribute('href')).toBe('/datasets/k');
+    fixture.destroy();
+  });
+
+  it('removes an item, says so and keeps the last one', async () => {
+    const { fixture, el, settle, known } = await setup();
+    const remove = () => el.querySelector<HTMLButtonElement>('.known button')!;
+    expect(remove().getAttribute('aria-label')).toBe('Прибрати: 100 гривень');
+    remove().focus();
+    remove().click();
+    await settle();
+    expect(devices.saveConfig).toHaveBeenCalledWith({ ...SETTINGS, activeClasses: ['uah-500'] });
+    expect(known()).toEqual(['uah-500']);
+    const status = el.querySelector('[role=status]')!;
+    expect(status.textContent).toContain('Прибрано: 100 гривень');
+    expect(document.activeElement).toBe(status);
+
+    remove().click();
+    await settle();
+    expect(status.textContent).toContain('останній предмет');
+    expect(devices.saveConfig).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('sends the changes to the device with a new package', async () => {
+    const { fixture, el, settle, router } = await setup();
+    el.querySelector<HTMLButtonElement>('button.update')!.click();
+    await settle();
+    expect(devices.requestPackage).toHaveBeenCalledWith('m1');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
+    fixture.destroy();
+  });
+
+  it('shows the own items also when the devices service is down', async () => {
+    devices.models.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    const { fixture, el } = await setup();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('тимчасово недоступний');
+    expect(el.textContent).toContain('Мої ключі');
+    expect(el.querySelector('button.update')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('explains why there is nothing yet', async () => {
+    devices.models.mockResolvedValue([]);
+    catalog.listDatasets.mockResolvedValue({ items: [] });
+    const { fixture, el } = await setup();
+    expect(el.textContent).toContain('Моделі для вашого пристрою ще немає');
+    expect(el.textContent).toContain('Власних предметів ще немає');
+    fixture.destroy();
+  });
+});

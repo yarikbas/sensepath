@@ -1,0 +1,46 @@
+<h1>{{ 'pages.deleteAccount' | transloco }}</h1>
+
+<div role="status">
+  @if (state() === 'deleted') {
+    <p class="done">{{ 'deleteAccount.done' | transloco }}</p>
+  }
+</div>
+
+@if (state() !== 'deleted') {
+  <p id="delete-account-what">{{ 'deleteAccount.what' | transloco }}</p>
+  <p id="delete-account-stays">{{ 'deleteAccount.stays' | transloco }}</p>
+}
+@if (error(); as key) {
+  <p class="error" role="alert">{{ key | transloco }}</p>
+}
+
+@if (state() === 'asking') {
+  <p class="letter-sent" tabindex="-1">{{ 'code.sent' | transloco: { email } }}</p>
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <app-spoken-code [control]="form.controls.code" fillOnly />
+    <div class="actions">
+      <button mat-flat-button type="submit" class="confirm" [disabled]="busy()" disabledInteractive>
+        {{ 'deleteAccount.confirm' | transloco }}
+      </button>
+      <button mat-button type="button" class="cancel" (click)="close()">
+        {{ 'common.cancel' | transloco }}
+      </button>
+    </div>
+  </form>
+} @else if (state() === 'closed') {
+  @if (isAdmin) {
+    <p>{{ 'deleteAccount.adminFirst' | transloco }}</p>
+  } @else {
+    <button
+      mat-stroked-button
+      type="button"
+      class="open"
+      aria-describedby="delete-account-what delete-account-stays"
+      [disabled]="busy()"
+      disabledInteractive
+      (click)="open()"
+    >
+      {{ 'deleteAccount.open' | transloco }}
+    </button>
+  }
+}

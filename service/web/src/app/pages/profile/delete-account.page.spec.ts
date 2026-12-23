@@ -1,20 +1,28 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { DeleteAccount } from './delete-account';
+import { provideRouter } from '@angular/router';
+import { DeleteAccountPage } from './delete-account.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { translocoTesting } from '../../../testing/i18n';
 
-describe('DeleteAccount', () => {
-  const auth = { deleteAccount: vi.fn(), roles: vi.fn() };
+describe('DeleteAccountPage', () => {
+  const auth = {
+    deleteAccount: vi.fn(),
+    askForCode: vi.fn(),
+    roles: vi.fn(),
+    user: signal({ email: 'olena@example.com' }),
+  };
 
   async function setup(admin = false) {
-    auth.deleteAccount.mockReset();
+    auth.deleteAccount.mockReset().mockResolvedValue(undefined);
+    auth.askForCode.mockReset().mockResolvedValue(undefined);
     auth.roles.mockReturnValue(admin ? ['user', 'admin'] : ['user']);
     TestBed.configureTestingModule({
-      imports: [DeleteAccount, translocoTesting()],
-      providers: [{ provide: AuthService, useValue: auth }],
+      imports: [DeleteAccountPage, translocoTesting()],
+      providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
     });
-    const fixture = TestBed.createComponent(DeleteAccount);
+    const fixture = TestBed.createComponent(DeleteAccountPage);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
     const settle = async () => {
@@ -27,9 +35,9 @@ describe('DeleteAccount', () => {
       el.querySelector<HTMLButtonElement>(selector)!.click();
       await settle();
     };
-    const submit = async (password: string) => {
-      const input = el.querySelector<HTMLInputElement>('input[type="password"]')!;
-      input.value = password;
+    const submit = async (code: string) => {
+      const input = el.querySelector('input')!;
+      input.value = code;
       input.dispatchEvent(new Event('input'));
       el.querySelector('form')!.dispatchEvent(new Event('submit'));
       await settle();
@@ -38,13 +46,16 @@ describe('DeleteAccount', () => {
     return { el, click, submit };
   }
 
-  it('says what goes, then asks for the password before anything is deleted', async () => {
+  afterEach(() => document.querySelectorAll('app-delete-account-page').forEach((e) => e.remove()));
+
+  it('says what goes, then sends words, and deletes nothing without them', async () => {
     const { el, click, submit } = await setup();
     expect(el.textContent).toContain('фото');
     expect(el.querySelector('form')).toBeNull();
 
     await click('button.open');
-    expect(document.activeElement).toBe(el.querySelector('input[type="password"]'));
+    expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
+    expect(el.querySelector('.letter-sent')?.textContent).toContain('olena@example.com');
     await submit('');
     expect(el.querySelector('mat-error')?.textContent).toContain("Обов'язкове поле");
     expect(auth.deleteAccount).not.toHaveBeenCalled();
@@ -52,20 +63,19 @@ describe('DeleteAccount', () => {
 
   it('deletes the account and says so on the same page', async () => {
     const { el, click, submit } = await setup();
-    auth.deleteAccount.mockResolvedValue(undefined);
     await click('button.open');
-    await submit('Secret123');
-    expect(auth.deleteAccount).toHaveBeenCalledWith('Secret123');
+    await submit('яблуко море літак');
+    expect(auth.deleteAccount).toHaveBeenCalledWith('яблуко море літак');
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Акаунт видалено');
     expect(el.querySelector('button')).toBeNull();
   });
 
-  it('explains a wrong password and keeps the form', async () => {
+  it('explains wrong words and keeps the form', async () => {
     const { el, click, submit } = await setup();
     auth.deleteAccount.mockRejectedValue(new HttpErrorResponse({ status: 400 }));
     await click('button.open');
-    await submit('Wrong123');
-    expect(el.querySelector('mat-error')?.textContent).toContain('Неправильний пароль');
+    await submit('не ті слова');
+    expect(el.querySelector('mat-error')?.textContent).toContain('не збіглися');
     expect(document.activeElement).toBe(el.querySelector('input'));
   });
 
@@ -73,11 +83,19 @@ describe('DeleteAccount', () => {
     const { el, click, submit } = await setup();
     auth.deleteAccount.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
     await click('button.open');
-    await submit('Secret123');
+    await submit('яблуко море літак');
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('тимчасово недоступний');
     await click('button.cancel');
     expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('asks for no words when the letter could not be sent', async () => {
+    const { el, click } = await setup();
+    auth.askForCode.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    await click('button.open');
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
   });
 
   it('tells an admin to hand the role over first', async () => {

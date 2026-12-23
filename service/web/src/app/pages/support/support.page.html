@@ -1,5 +1,18 @@
 <h1>{{ 'pages.support' | transloco }}</h1>
 <p>{{ 'support.intro' | transloco }}</p>
+<p>
+  {{ 'support.askAssistant' | transloco }}
+  <button
+    mat-stroked-button
+    type="button"
+    class="open-answers"
+    aria-haspopup="dialog"
+    aria-keyshortcuts="Alt+Q"
+    (click)="assistant.open()"
+  >
+    {{ 'support.openQuestions' | transloco }}
+  </button>
+</p>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>

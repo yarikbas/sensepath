@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
-# register through the web origin -> letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
+# register through the web origin -> words from the letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
 # -> labeling project in Label Studio -> training, ml-worker and packager up -> traces in Tempo
 # -> everything comes back from a backup -> a deleted account leaves nothing behind.
 # Needs: curl, jq, kubectl, helm.
@@ -32,28 +32,28 @@ for header in content-security-policy strict-transport-security x-content-type-o
 done
 
 echo "2. Register $EMAIL"
-status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/register" \
-  -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\"}")
-[[ $status == 202 ]] || { echo "register returned $status" >&2; exit 1; }
+post() { curl -sf -X POST "$WEB/api/identity$1" -H 'Content-Type: application/json' -d "$2" "${@:3}"; }
+code_id=$(post /auth/register "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
+[[ -n $code_id && $code_id != null ]] || { echo "registration failed" >&2; exit 1; }
 
 echo "3. Login before a password is set is refused"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/login" \
   -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")
 [[ $status == 401 ]] || { echo "login before a password is set returned $status" >&2; exit 1; }
 
-echo "4. Letter with the link arrives in Mailpit"
-find_letter() { curl -sf "$MAILPIT/api/v1/search?query=to:$EMAIL" | jq -e '.messages[0].ID' > /tmp/letter-id; }
-retry 60 find_letter
-body=$(curl -sf "$MAILPIT/api/v1/message/$(jq -r . /tmp/letter-id)" | jq -r .Text)
-user_id=$(grep -o 'userId=[0-9a-f-]*' <<<"$body" | head -1 | cut -d= -f2)
-# The token is base64url, so it needs no URL decoding.
-token=$(grep -o 'token=[A-Za-z0-9_-]*' <<<"$body" | head -1 | cut -d= -f2)
-[[ -n $user_id && -n $token ]] || { echo "no link in letter: $body" >&2; exit 1; }
+echo "4. Letter with three words and no link arrives in Mailpit"
+letters() { curl -sf "$MAILPIT/api/v1/search?query=to:$EMAIL"; }
+letters_are() { [[ $(letters | jq '.messages | length') == "$1" ]]; }
+# The newest letter comes first; the words are in its subject after the colon.
+words() { letters | jq -r '.messages[0].Subject' | sed 's/.*: *//'; }
+retry 60 letters_are 1
+code=$(words)
+[[ $(wc -w <<<"$code") == 3 ]] || { echo "no three words in the letter: $code" >&2; exit 1; }
+! curl -sf "$MAILPIT/api/v1/message/$(letters | jq -r '.messages[0].ID')" | jq -r '.Text, .HTML' | grep -q 'https\?://' \
+  || { echo "the letter has a link" >&2; exit 1; }
 
-echo "5. Set the password -> signed in"
-tokens=$(curl -sf -X POST "$WEB/api/identity/auth/set-password" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg u "$user_id" --arg t "$token" --arg p "$PASSWORD" '{userId:$u, token:$t, password:$p}')")
+echo "5. Set the password with the words -> signed in"
+tokens=$(post /auth/set-password "$(jq -n --arg i "$code_id" --arg c "$code" --arg p "$PASSWORD" '{codeId:$i, code:$c, password:$p}')")
 access=$(jq -r .accessToken <<<"$tokens")
 [[ -n $access && $access != null ]] || { echo "set-password failed" >&2; exit 1; }
 # The first switch to the helper mode adds the role; it is in the next access token.
@@ -66,6 +66,7 @@ access=$(curl -sf -X POST "$WEB/api/identity/auth/refresh" -H 'Content-Type: app
 echo "6. Profile through the gateway"
 me=$(curl -sf "$WEB/api/identity/users/me" -H "Authorization: Bearer $access")
 [[ $(jq -r .email <<<"$me") == "$EMAIL" ]] || { echo "unexpected profile: $me" >&2; exit 1; }
+user_id=$(jq -r .id <<<"$me")
 
 echo "7. Create a class and a dataset in the catalog"
 auth=(-H "Authorization: Bearer $access" -H 'Content-Type: application/json')
@@ -248,12 +249,15 @@ retry 60 ticket_is_back
 echo "13. A deleted account leaves nothing behind"
 item_photo_path=$(curl -sf "$WEB/api/catalog/datasets/$item_id/images" -H "Authorization: Bearer $access" | jq -r '.[0].downloadUrl' | sed -E 's#^https?://[^/]+##; s#[?].*##')
 [[ $(storage "$main_key" "$item_photo_path") == 200 ]] || { echo "the item's photo is not in storage" >&2; exit 1; }
-delete_account() { # delete_account <password> -> HTTP status
+delete_account() { # delete_account <words> -> HTTP status
   curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/users/me/delete" -H "Authorization: Bearer $access" \
-    -H 'Content-Type: application/json' -d "$(jq -n --arg p "$1" '{password:$p}')"
+    -H 'Content-Type: application/json' -d "$(jq -n --arg i "$code_id" --arg c "$1" '{codeId:$i, code:$c}')"
 }
+known=$(letters | jq '.messages | length')
+code_id=$(post /auth/code "{\"email\":\"$EMAIL\"}" | jq -r .codeId)
+retry 60 letters_are $((known + 1))
 [[ $(delete_account wrong) == 400 ]] || { echo "an open session was enough to delete the account" >&2; exit 1; }
-[[ $(delete_account "$PASSWORD") == 204 ]] || { echo "could not delete the account" >&2; exit 1; }
+[[ $(delete_account "$(words)") == 204 ]] || { echo "could not delete the account" >&2; exit 1; }
 # Every table of every service, except sent events (gone after a week) and paid payments (kept for the books).
 traces_of_user() {
   for db in identity catalog training devices billing support; do

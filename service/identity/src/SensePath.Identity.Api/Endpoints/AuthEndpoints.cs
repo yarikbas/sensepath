@@ -9,9 +9,14 @@ public sealed record LoginRequest(string Email, string Password);
 
 public sealed record RefreshRequest(string RefreshToken);
 
-public sealed record SetPasswordRequest(Guid UserId, string? Token = null, string? Password = null);
+public sealed record SendCodeRequest(string Email);
 
-public sealed record SendLinkRequest(string Email);
+/// <summary>The letter is on its way; <paramref name="CodeId"/> goes back together with its words.</summary>
+public sealed record CodeSentResponse(Guid CodeId);
+
+public sealed record ConfirmCodeRequest(Guid CodeId, string? Code = null);
+
+public sealed record SetPasswordRequest(Guid CodeId, string? Code = null, string? Password = null);
 
 public sealed record TokenResponse(
     string AccessToken,
@@ -39,30 +44,29 @@ internal static class AuthEndpoints
                 ct);
             // 202: the letter is on its way. The answer is the same for an address that is already registered.
             return result.Succeeded
-                ? Results.Accepted()
+                ? Results.Accepted(value: new CodeSentResponse(result.CodeId))
                 : Results.ValidationProblem(new Dictionary<string, string[]> { ["registration"] = [.. result.Errors] });
         });
 
         group.MapPost("/set-password", async (SetPasswordRequest request, AuthService auth, CancellationToken ct) =>
         {
-            var result = await auth.SetPasswordAsync(request.UserId, request.Token ?? string.Empty, request.Password ?? string.Empty, ct);
+            var result = await auth.SetPasswordAsync(request.CodeId, request.Code ?? string.Empty, request.Password ?? string.Empty, ct);
             return result.Error switch
             {
                 AuthError.None => Results.Ok(ToResponse(result.Tokens!)),
                 AuthError.PasswordRejected => Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = [.. result.Details] }),
-                _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["link"] = [nameof(AuthError.InvalidLink)] }),
+                _ => Results.ValidationProblem(InvalidCode),
             };
         });
 
-        group.MapPost("/send-link", async (SendLinkRequest request, AuthService auth, CancellationToken ct) =>
-        {
-            if (!string.IsNullOrWhiteSpace(request.Email))
-            {
-                await auth.SendLinkAsync(request.Email.Trim(), ct);
-            }
+        // Same answer whether or not the account exists, so nobody can probe for addresses.
+        group.MapPost("/code", async (SendCodeRequest request, AuthService auth, CancellationToken ct) =>
+            Results.Accepted(value: new CodeSentResponse(await auth.SendCodeAsync(request.Email.Trim(), ct))));
 
-            // Same answer whether or not the account exists, so nobody can probe for addresses.
-            return Results.Accepted();
+        group.MapPost("/code/confirm", async (ConfirmCodeRequest request, AuthService auth, CancellationToken ct) =>
+        {
+            var result = await auth.ConfirmAsync(request.CodeId, request.Code ?? string.Empty, ct);
+            return result.Succeeded ? Results.Ok(ToResponse(result.Tokens!)) : Results.ValidationProblem(InvalidCode);
         });
 
         group.MapPost("/login", async (LoginRequest request, AuthService auth, CancellationToken ct) =>
@@ -96,6 +100,9 @@ internal static class AuthEndpoints
 
         return group;
     }
+
+    /// <summary>Wrong words, too many tries, too old or used: the person cannot do anything different about them.</summary>
+    internal static Dictionary<string, string[]> InvalidCode => new() { ["code"] = [nameof(AuthError.InvalidCode)] };
 
     private static TokenResponse ToResponse(TokenPair tokens) =>
         new(tokens.AccessToken, tokens.AccessTokenExpiresAt, tokens.RefreshToken, tokens.RefreshTokenExpiresAt);

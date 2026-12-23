@@ -45,8 +45,6 @@ public static class DependencyInjection
             .AddEntityFrameworkStores<IdentityDb>()
             .AddDefaultTokenProviders();
 
-        // Links in letters stay valid for 2 days; they also die once a password is set.
-        services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromDays(2));
         services.AddLinkKeys(configuration);
 
         services.AddSingleton<SigningKeys>();
@@ -54,6 +52,7 @@ public static class DependencyInjection
         services.AddSingleton<IRefreshTokenSecrets, RefreshTokenSecrets>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IUserAccounts, UserAccounts>();
+        services.AddScoped<ISignInCodes, SignInCodes>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddSingleton<SmtpEmailSender>();
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<EmailQueue>(sp, sp.GetRequiredService<SmtpEmailSender>()));

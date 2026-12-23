@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -19,7 +19,6 @@ import { Dictate } from '../../core/dictation/dictate';
   selector: 'app-review-page',
   imports: [
     Dictate,
-    RouterLink,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,

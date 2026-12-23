@@ -1,8 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import {
@@ -35,7 +33,7 @@ interface Message {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [MatButtonModule, TranslocoPipe],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
   host: { '(window:beforeunload)': 'onClosing($event)' },
@@ -43,7 +41,6 @@ interface Message {
 export class SettingsPage implements OnInit, MayHaveUnsaved {
   private readonly api = inject(DevicesApi);
   private readonly i18n = inject(TranslocoService);
-  private readonly names = inject(ClassNames);
 
   protected readonly limits = LIMITS;
   protected readonly actions = JOYSTICK_ACTIONS;
@@ -51,8 +48,6 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   protected readonly settings = signal<DeviceSettings | null>(null);
   private readonly saved = signal<DeviceSettings | null>(null);
   protected readonly version = signal<number | null>(null);
-  protected readonly classes = signal<string[]>([]);
-  protected readonly classNames = signal(new ClassNameList());
   /** The page could not be opened; answers to saving are in `status` and `error`. */
   protected readonly loadError = signal<string | null>(null);
   protected readonly error = signal<Message | null>(null);
@@ -70,25 +65,10 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [config, models, names] = await Promise.all([
-        this.api.config(),
-        this.api.models(),
-        this.names.load(),
-      ]);
+      const config = await this.api.config();
       this.settings.set(config.settings);
       this.saved.set(config.settings);
       this.version.set(config.version);
-      const labels = new Set([
-        ...models.flatMap((m) => m.labels),
-        ...config.settings.activeClasses,
-      ]);
-      this.classNames.set(names);
-      // "numeric": 2 ₴ goes before 10 ₴.
-      this.classes.set(
-        [...labels].sort((a, b) =>
-          names.of(a).localeCompare(names.of(b), this.i18n.getActiveLang(), { numeric: true }),
-        ),
-      );
     } catch (e) {
       this.loadError.set(devicesErrorKey(e));
     }
@@ -124,11 +104,6 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
 
   protected setDirection(value: DirectionFormat): void {
     this.patch({ direction: value });
-  }
-
-  protected toggleClass(key: string, on: boolean): void {
-    const current = this.settings()?.activeClasses ?? [];
-    this.patch({ activeClasses: on ? [...current, key] : current.filter((c) => c !== key) });
   }
 
   protected setGesture(action: string, gesture: string): void {

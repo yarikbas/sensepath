@@ -2,19 +2,25 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { SupportPage } from './support.page';
+import { Assistant } from '../../core/assistant/assistant';
 import { SupportApi } from '../../core/support/support-api';
 import { SUMMARY, TICKET } from '../../../testing/support';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('SupportPage', () => {
   const api = { mine: vi.fn(), open: vi.fn() };
+  const assistant = { open: vi.fn() };
 
   async function setup(mine = [SUMMARY]) {
     Object.values(api).forEach((f) => f.mockReset());
     api.mine.mockResolvedValue(mine);
     await TestBed.configureTestingModule({
       imports: [SupportPage, translocoTesting()],
-      providers: [provideRouter([]), { provide: SupportApi, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: SupportApi, useValue: api },
+        { provide: Assistant, useValue: assistant },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(SupportPage);
     await fixture.whenStable();
@@ -34,6 +40,12 @@ describe('SupportPage', () => {
     expect(row.textContent).toContain('Пристрій мовчить');
     expect(row.textContent).toContain('Є відповідь');
     expect(row.querySelector('a')?.getAttribute('href')).toBe('/support/t1');
+  });
+
+  it('offers the prepared answers before writing', async () => {
+    const { el } = await setup();
+    el.querySelector<HTMLButtonElement>('button.open-answers')!.click();
+    expect(assistant.open).toHaveBeenCalledTimes(1);
   });
 
   it('says so when there are no tickets yet', async () => {

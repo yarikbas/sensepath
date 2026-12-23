@@ -1,5 +1,4 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
@@ -14,7 +13,7 @@ import { Dictate } from '../../core/dictation/dictate';
 /** One support conversation: messages, a reply and closing (`/support/:id`). */
 @Component({
   selector: 'app-ticket-page',
-  imports: [Dictate, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [Dictate, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './ticket.page.html',
   styleUrl: './ticket.page.scss',
 })

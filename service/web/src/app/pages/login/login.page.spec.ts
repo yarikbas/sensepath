@@ -6,11 +6,11 @@ import { AuthService } from '../../core/auth/auth.service';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('LoginPage', () => {
-  const auth = { login: vi.fn(), sendLink: vi.fn() };
+  const auth = { login: vi.fn(), askForCode: vi.fn() };
 
   async function setup(returnUrl?: string) {
     auth.login.mockReset();
-    auth.sendLink.mockReset();
+    auth.askForCode.mockReset();
     await TestBed.configureTestingModule({
       imports: [LoginPage, translocoTesting()],
       providers: [
@@ -27,8 +27,18 @@ describe('LoginPage', () => {
     const fixture = TestBed.createComponent(LoginPage);
     const router = TestBed.inject(Router);
     vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
     await fixture.whenStable();
     return { fixture, el: fixture.nativeElement as HTMLElement, router };
+  }
+
+  /** For those who have set an ordinary password. */
+  async function setupWithPassword(returnUrl?: string) {
+    const page = await setup(returnUrl);
+    page.el.querySelector<HTMLButtonElement>('button.way')!.click();
+    await page.fixture.whenStable();
+    page.fixture.detectChanges();
+    return page;
   }
 
   function fill(el: HTMLElement, name: string, value: string) {
@@ -38,7 +48,7 @@ describe('LoginPage', () => {
   }
 
   it('has labelled fields and a heading for screen readers', async () => {
-    const { el } = await setup();
+    const { el } = await setupWithPassword();
     expect(el.querySelector('h1')?.textContent).toContain('Вхід');
     expect(el.querySelector('input[type="email"]')?.getAttribute('autocomplete')).toBe('email');
     expect(el.querySelector('input[type="password"]')?.getAttribute('autocomplete')).toBe(
@@ -55,7 +65,7 @@ describe('LoginPage', () => {
   });
 
   it('logs in and returns to the requested page', async () => {
-    const { fixture, el, router } = await setup('/profile');
+    const { fixture, el, router } = await setupWithPassword('/profile');
     auth.login.mockResolvedValue(undefined);
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
@@ -66,7 +76,7 @@ describe('LoginPage', () => {
   });
 
   it('ignores external return URLs', async () => {
-    const { fixture, el, router } = await setup('https://evil.example');
+    const { fixture, el, router } = await setupWithPassword('https://evil.example');
     auth.login.mockResolvedValue(undefined);
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
@@ -76,7 +86,7 @@ describe('LoginPage', () => {
   });
 
   it('tells a blocked person that the password is right but the access is closed', async () => {
-    const { fixture, el } = await setup();
+    const { fixture, el } = await setupWithPassword();
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 403 }));
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
@@ -87,7 +97,7 @@ describe('LoginPage', () => {
   });
 
   it('shows an alert for wrong credentials', async () => {
-    const { fixture, el } = await setup();
+    const { fixture, el } = await setupWithPassword();
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 401 }));
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'wrong');
@@ -100,7 +110,7 @@ describe('LoginPage', () => {
   });
 
   it('says so when there were too many attempts instead of blaming the password', async () => {
-    const { fixture, el } = await setup();
+    const { fixture, el } = await setupWithPassword();
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 429 }));
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
@@ -110,61 +120,61 @@ describe('LoginPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Забагато спроб');
   });
 
-  it('sends a link to someone without a password or with a forgotten one', async () => {
-    const { fixture, el } = await setup();
-    auth.sendLink.mockResolvedValue(undefined);
-    const button = el.querySelector<HTMLButtonElement>('button.send-link')!;
-
-    button.click();
+  it('sends the spoken password first of all, and goes on to where it is said', async () => {
+    const { fixture, el, router } = await setup('/packages');
+    auth.askForCode.mockResolvedValue(undefined);
+    expect(el.querySelector('input[type="password"]')).toBeNull();
+    fill(el, 'email', ' olena@example.com ');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
-    expect(auth.sendLink).not.toHaveBeenCalled();
-    expect(document.activeElement?.getAttribute('formControlName')).toBe('email');
+    expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/confirm'], {
+      queryParams: { returnUrl: '/packages' },
+    });
+  });
 
-    fill(el, 'email', 'olena@example.com');
-    button.click();
+  it('goes back from the ordinary password to the spoken one', async () => {
+    const { fixture, el } = await setupWithPassword();
+    expect(el.querySelector('a[href="/set-password"]')).not.toBeNull();
+    el.querySelector<HTMLButtonElement>('button.way')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(auth.sendLink).toHaveBeenCalledWith('olena@example.com');
-    expect(el.querySelector('[role="status"]')?.textContent).toContain('olena@example.com');
+    expect(el.querySelector('input[type="password"]')).toBeNull();
+    expect(el.querySelector('button[type="submit"]')?.textContent).toContain('голосовий пароль');
   });
 
   it('does not pretend that a letter was sent when the service is down', async () => {
-    const { fixture, el } = await setup();
-    auth.sendLink.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    const { fixture, el, router } = await setup();
+    auth.askForCode.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
     fill(el, 'email', 'olena@example.com');
-    el.querySelector<HTMLButtonElement>('button.send-link')!.click();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(el.querySelector('[role="status"]')).toBeNull();
+    expect(router.navigate).not.toHaveBeenCalled();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('недоступний');
   });
 
-  it.each(['button[type="submit"]', 'button.send-link'])(
-    'keeps the keyboard focus on %s while the answer is on its way, and asks once',
-    async (selector) => {
-      const { fixture, el } = await setup();
-      document.body.append(el);
-      let refuse: (e: unknown) => void = () => undefined;
-      const answer = new Promise<void>((_, reject) => (refuse = reject));
-      auth.login.mockReturnValue(answer);
-      auth.sendLink.mockReturnValue(answer);
-      fill(el, 'email', 'olena@example.com');
-      fill(el, 'password', 'wrong');
-      const button = el.querySelector<HTMLButtonElement>(selector)!;
+  it('keeps the keyboard focus while the answer is on its way, and asks once', async () => {
+    const { fixture, el } = await setup();
+    document.body.append(el);
+    let refuse: (e: unknown) => void = () => undefined;
+    auth.askForCode.mockReturnValue(new Promise<void>((_, reject) => (refuse = reject)));
+    fill(el, 'email', 'olena@example.com');
+    const button = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
-      button.focus();
-      button.click();
-      fixture.detectChanges();
-      // A really disabled button would lose the focus in a browser.
-      expect(button.disabled).toBe(false);
-      expect(button.getAttribute('aria-disabled')).toBe('true');
-      button.click();
-      refuse(new HttpErrorResponse({ status: 401 }));
-      await fixture.whenStable();
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    // A really disabled button would lose the focus in a browser.
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    refuse(new HttpErrorResponse({ status: 500 }));
+    await fixture.whenStable();
 
-      expect(auth.login.mock.calls.length + auth.sendLink.mock.calls.length).toBe(1);
-      expect(document.activeElement).toBe(button);
-      el.remove();
-    },
-  );
+    expect(auth.askForCode).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button);
+    el.remove();
+  });
 });

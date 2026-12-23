@@ -103,7 +103,7 @@ export class NextStep {
       }
       return models?.length === 0
         ? advice('model', 'support', '/support')
-        : advice('package', 'packages', '/packages');
+        : advice('package', 'community', '/device/community');
     }
 
     if (!devices) {
@@ -126,7 +126,7 @@ export class NextStep {
     }
     return items.items.length === 0
       ? advice('item', 'itemNew', '/datasets/new')
-      : advice('done', 'settings', '/settings');
+      : advice('done', 'items', '/device/model/items');
   }
 
   private async forHelper(): Promise<Advice> {

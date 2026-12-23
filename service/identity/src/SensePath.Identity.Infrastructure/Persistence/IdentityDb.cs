@@ -13,9 +13,11 @@ public sealed class IdentityDb(DbContextOptions<IdentityDb> options)
 {
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<SignInCode> SignInCodes => Set<SignInCode>();
+
     /// <summary>
-    /// Keys that protect email-confirmation tokens. Stored in the database so every replica
-    /// (and every restart) can validate a link issued by another one.
+    /// Keys of ASP.NET Core data protection, which guards the change of a password. Stored in the database so that
+    /// every replica (and every restart) has the same ones.
     /// </summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -32,6 +34,16 @@ public sealed class IdentityDb(DbContextOptions<IdentityDb> options)
 
         builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
         builder.AddOutbox();
+
+        builder.Entity<SignInCode>(code =>
+        {
+            code.ToTable("sign_in_codes");
+            code.HasKey(c => c.Id);
+            code.Property(c => c.Id).ValueGeneratedNever();
+            code.Property(c => c.CodeHash).HasMaxLength(256).IsRequired();
+            code.HasIndex(c => c.ExpiresAt);
+            code.HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         builder.Entity<RefreshToken>(token =>
         {

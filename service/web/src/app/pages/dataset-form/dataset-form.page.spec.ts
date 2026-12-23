@@ -186,7 +186,9 @@ describe('DatasetFormPage', () => {
 
   it('creates a personal item for a device user, without speaking of datasets', async () => {
     const { fixture, el, router } = await setup(undefined, 'user');
-    expect(el.querySelector('h1')?.textContent).toContain('Нова річ');
+    expect(el.querySelector('h1')?.textContent).toContain('Завантажити власний предмет');
+    expect(el.querySelector('.new-class')).toBeNull();
+    expect(el.querySelector('a[href="/device/model/add"]')).not.toBeNull();
     expect(el.querySelector('a[href="/datasets/starter"]')).toBeNull();
     api.createDataset.mockResolvedValue({ ...kitchen, id: 'd7', kind: 'personal' });
     expect(el.querySelector('.kind-hint')?.textContent).toContain('щонайменше 3 фото');

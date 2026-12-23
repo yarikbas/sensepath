@@ -1,110 +1,18 @@
-<a class="skip-link" href="#main-content">{{ 'app.skipToContent' | transloco }}</a>
-
-@if (narrator.inviting()) {
-  <section class="voice-panel voice-notice narration-invite" aria-labelledby="narration-title">
-    <h2 id="narration-title">{{ 'narrator.inviteTitle' | transloco }}</h2>
-    <p>{{ 'narrator.inviteText' | transloco }}</p>
-    <button mat-flat-button type="button" class="narrate" (click)="toggleNarration()">
-      {{ 'narrator.agree' | transloco }}
-    </button>
-    <button mat-stroked-button type="button" class="own-reader" (click)="useOwnReader()">
-      {{ 'narrator.ownReader' | transloco }}
-    </button>
-    <button mat-button type="button" class="no-narration" (click)="refuseNarration()">
-      {{ 'narrator.refuse' | transloco }}
-    </button>
-  </section>
-}
-
-<mat-toolbar color="primary" role="banner">
-  <a class="brand" routerLink="/">{{ 'app.name' | transloco }}</a>
-
-  <nav [attr.aria-label]="'app.menu' | transloco">
-    <a
-      mat-button
-      routerLink="/"
-      routerLinkActive="active"
-      ariaCurrentWhenActive="page"
-      [routerLinkActiveOptions]="{ exact: true }"
-    >
-      {{ 'nav.home' | transloco }}
-    </a>
-    @if (auth.isAuthenticated()) {
-      @for (item of menu(); track item.path) {
-        <a
-          mat-button
-          [routerLink]="item.path"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          [routerLinkActiveOptions]="{ exact: item.path === '/admin' }"
-        >
-          {{ item.label | transloco }}
-          @if (waiting(item.area); as w) {
-            <span class="count" aria-hidden="true">{{ w.count }}</span>
-            <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
-          }
-        </a>
-      }
-      <a mat-button routerLink="/profile" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.profile' | transloco
-      }}</a>
-    } @else {
-      <a mat-button routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.login' | transloco
-      }}</a>
-      <a mat-button routerLink="/register" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.register' | transloco
-      }}</a>
-    }
-  </nav>
-
-  <span class="spacer"></span>
-
+<header>
+  <!-- Always the first thing on the site, for the eye and for the Tab key. -->
   <button
-    mat-icon-button
+    [matButton]="assistant.on() ? 'filled' : 'outlined'"
     type="button"
-    class="open-assistant"
-    aria-haspopup="dialog"
-    [attr.aria-label]="'assistant.open' | transloco"
-    aria-keyshortcuts="Alt+Q"
-    (click)="openAssistant()"
-  >
-    <span class="question-mark" aria-hidden="true">?</span>
-  </button>
-
-  <button
-    mat-icon-button
-    type="button"
-    class="narration-toggle"
-    [class.listening]="narrator.on()"
-    [attr.aria-pressed]="narrator.on()"
-    [attr.aria-label]="'narrator.toggle' | transloco"
-    aria-keyshortcuts="Alt+O"
-    (click)="toggleNarration()"
-  >
-    <mat-icon aria-hidden="true">
-      <svg viewBox="0 -960 960 960">
-        <path
-          d="M560-131v-82q90-26 145-100t55-168q0-94-55-168T560-749v-82q124 28 202 125.5T840-481q0 127-78 224.5T560-131ZM120-360v-240h160l200-200v640L280-360H120Zm440 40v-322q47 22 73.5 66t26.5 96q0 51-26.5 94.5T560-320Z"
-        />
-      </svg>
-    </mat-icon>
-  </button>
-
-  <button
-    mat-icon-button
-    type="button"
-    #voiceButton
-    class="voice-toggle"
-    [class.listening]="voice.active()"
-    [attr.aria-pressed]="voice.active()"
-    [attr.aria-label]="(voice.active() ? 'voice.stop' : 'voice.start') | transloco"
+    #assistantButton
+    class="assistant-switch"
+    [attr.aria-pressed]="assistant.on()"
+    [attr.aria-label]="'assistantSwitch.title' | transloco"
     aria-keyshortcuts="Alt+V"
-    (click)="toggleVoice()"
+    (click)="assistant.toggle()"
   >
     <mat-icon aria-hidden="true">
       <svg viewBox="0 -960 960 960">
-        @if (voice.active()) {
+        @if (assistant.on()) {
           <path
             d="M408-454q-29-31-29-75v-251q0-42 29.5-71t71.5-29q42 0 71.5 29t29.5 71v251q0 44-29 75t-72 31q-43 0-72-31Zm42 334v-136q-106-11-178-89t-72-184h60q0 91 64.5 153T480-314q91 0 155.5-62T700-529h60q0 106-72 184t-178 89v136h-60Z"
           />
@@ -115,21 +23,64 @@
         }
       </svg>
     </mat-icon>
+    {{ 'assistantSwitch.button' | transloco }}
   </button>
 
-  @if (auth.isAuthenticated()) {
-    @if (auth.mode() !== 'user' && auth.roles().length > 1) {
+  @if (assistant.asking()) {
+    <section class="voice-panel assistant-panel" aria-labelledby="assistant-panel-title">
+      <h2 id="assistant-panel-title">{{ 'assistantSwitch.title' | transloco }}</h2>
+      @if (assistant.mute()) {
+        <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
+      }
+      <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
+      <button mat-flat-button type="button" class="allow" (click)="assistant.turnOn()">
+        {{ 'assistantSwitch.allow' | transloco }}
+      </button>
+      <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
+        {{ 'assistantSwitch.without' | transloco }}
+      </button>
+      <button mat-stroked-button type="button" class="own" (click)="assistant.readWith(true)">
+        {{ 'assistantSwitch.ownReader' | transloco }}
+      </button>
+    </section>
+  }
+  @if (assistant.blocked()) {
+    <p class="voice-panel" role="alert">{{ 'assistantSwitch.denied' | transloco }}</p>
+  }
+  @if (narrator.voiceMissing()) {
+    <p class="voice-panel voice-missing" role="alert">{{ 'narrator.voiceMissing' | transloco }}</p>
+  }
+
+  <a class="skip-link" href="#main-content">{{ 'app.skipToContent' | transloco }}</a>
+
+  <mat-toolbar color="primary">
+    <nav [attr.aria-label]="'app.menu' | transloco">
+      <a
+        class="brand"
+        routerLink="/"
+        [attr.aria-label]="'nav.home' | transloco: { name: 'app.name' | transloco }"
+        [attr.aria-current]="page.id() === 'home' ? 'page' : null"
+        >{{ 'app.name' | transloco }}</a
+      >
+      @for (item of menu(); track item.id) {
+        <a mat-button [routerLink]="item.path" [attr.aria-current]="currentIn(item.id)">
+          {{ 'pages.' + item.id | transloco }}
+          @if (waiting(item.id); as w) {
+            <span class="count" aria-hidden="true">{{ w.count }}</span>
+            <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
+          }
+        </a>
+      }
+    </nav>
+
+    @if (auth.isAuthenticated() && auth.mode() !== 'user' && auth.roles().length > 1) {
       <a mat-button class="mode" routerLink="/settings/mode">{{
         'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
       }}</a>
     }
-    <button mat-button type="button" (click)="logout()">{{ 'app.logout' | transloco }}</button>
-  }
-</mat-toolbar>
+  </mat-toolbar>
+</header>
 
-@if (narrator.voiceMissing()) {
-  <p class="voice-notice voice-missing" role="alert">{{ 'narrator.voiceMissing' | transloco }}</p>
-}
 @if (voice.notice()) {
   <section class="voice-panel voice-notice" aria-labelledby="voice-notice-title">
     <h2 id="voice-notice-title">{{ 'voice.noticeTitle' | transloco }}</h2>
@@ -146,7 +97,7 @@
   <button
     mat-flat-button
     type="button"
-    class="voice-panel stop-reading"
+    class="stop-reading"
     aria-keyshortcuts="Escape"
     (click)="silence()"
   >
@@ -155,5 +106,10 @@
 }
 
 <main id="main-content" tabindex="-1">
+  @if (parent(); as up) {
+    <a class="up" [routerLink]="up.path">{{
+      'nav.up' | transloco: { page: 'pages.' + up.id | transloco }
+    }}</a>
+  }
   <router-outlet />
 </main>

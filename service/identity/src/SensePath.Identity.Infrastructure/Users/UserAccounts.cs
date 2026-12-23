@@ -1,6 +1,4 @@
-using System.Text;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Application.Abstractions;
 
@@ -68,30 +66,40 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
         return user is null ? null : await ToAccountAsync(user);
     }
 
-    public async Task<string> CreatePasswordTokenAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<UserAccount?> ConfirmEmailAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var user = await userManager.FindByIdAsync(userId.ToString())
-            ?? throw new InvalidOperationException($"User {userId} does not exist.");
-        var token = await userManager.GeneratePasswordResetTokenAsync(user);
-        return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+        // One statement: saving the whole user would fail when the person signs in elsewhere at the same moment.
+        await userManager.Users.Where(u => u.Id == userId && !u.EmailConfirmed)
+            .ExecuteUpdateAsync(update => update.SetProperty(u => u.EmailConfirmed, true), cancellationToken);
+        return await FindByIdAsync(userId, cancellationToken);
     }
 
-    public async Task<AccountResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> BrokenPasswordRulesAsync(string password, CancellationToken cancellationToken)
     {
-        var user = await userManager.FindByIdAsync(userId.ToString());
-        if (user is null || !TryDecode(token, out var decoded))
+        var broken = new List<string>();
+        foreach (var validator in userManager.PasswordValidators)
         {
-            return AccountResult.Failure();
+            broken.AddRange((await validator.ValidateAsync(userManager, new ApplicationUser(), password)).Errors.Select(e => e.Code));
         }
 
-        // ResetPasswordAsync checks the token first and saves these changes together with the new password.
+        return broken;
+    }
+
+    public async Task<UserAccount?> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken)
+    {
+        if (await userManager.FindByIdAsync(userId.ToString()) is not { } user)
+        {
+            return null;
+        }
+
+        // ResetPasswordAsync saves these changes together with the new password.
         user.EmailConfirmed = true;
         user.LockoutEnd = null;
         user.AccessFailedCount = 0;
-        var result = await userManager.ResetPasswordAsync(user, decoded, password);
+        var result = await userManager.ResetPasswordAsync(user, await userManager.GeneratePasswordResetTokenAsync(user), password);
         return result.Succeeded
-            ? AccountResult.Success(await ToAccountAsync(user))
-            : AccountResult.Failure([.. result.Errors.Select(e => e.Code).Where(c => c.StartsWith("Password", StringComparison.Ordinal))]);
+            ? await ToAccountAsync(user)
+            : throw new InvalidOperationException($"The password of user {userId} was not set: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
     }
 
     public async Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken) =>
@@ -104,20 +112,6 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
         if (await userManager.FindByIdAsync(userId.ToString()) is { } user && await userManager.DeleteAsync(user) is { Succeeded: false } result)
         {
             throw new InvalidOperationException($"User {userId} was not deleted: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
-        }
-    }
-
-    private static bool TryDecode(string token, out string decoded)
-    {
-        try
-        {
-            decoded = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(token));
-            return true;
-        }
-        catch (FormatException)
-        {
-            decoded = string.Empty;
-            return false;
         }
     }
 

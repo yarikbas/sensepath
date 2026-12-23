@@ -109,3 +109,27 @@ internal sealed class RecordingIdentityEvents : IIdentityEvents
 
     public void UserDeleted(Guid userId) => Deleted.Add(userId);
 }
+
+/// <summary>Keeps codes as they are; every code works once.</summary>
+internal sealed class InMemorySignInCodes : ISignInCodes
+{
+    public Dictionary<Guid, (Guid? User, string Code)> Items { get; } = [];
+
+    public Task<Guid> KeepAsync(Guid? userId, string code, CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid();
+        Items[id] = (userId, code);
+        return Task.FromResult(id);
+    }
+
+    public Task<Guid?> TakeAsync(Guid id, string code, CancellationToken cancellationToken)
+    {
+        var fits = Items.TryGetValue(id, out var kept) && kept.Code == code;
+        if (fits)
+        {
+            Items.Remove(id);
+        }
+
+        return Task.FromResult(fits ? kept.User : null);
+    }
+}

@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
  * The site is for blind users first: public pages must have no serious or critical WCAG 2.1 AA
  * problems that axe can find, on desktop and on a phone.
  */
-for (const path of ['/', '/login', '/register', '/set-password?userId=x&token=y']) {
+for (const path of ['/', '/login', '/register', '/confirm', '/set-password']) {
   test(`${path} has no serious accessibility problems`, async ({ page }) => {
     const blocked: string[] = [];
     page.on('console', (m) => m.text().includes('Content Security Policy') && blocked.push(m.text()));

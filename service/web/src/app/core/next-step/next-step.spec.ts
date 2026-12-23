@@ -57,7 +57,7 @@ describe('NextStep', () => {
 
   it('leads to the first package', async () => {
     devices.packages.mockResolvedValue([{ ...PACKAGE, status: 'Failed' }]);
-    expect((await find()).step).toBe('package');
+    expect(await find()).toMatchObject({ step: 'package', path: '/device/community' });
     devices.packages.mockResolvedValue([{ ...PACKAGE, status: 'Requested' }]);
     expect((await find()).step).toBe('building');
     devices.packages.mockResolvedValue([]);

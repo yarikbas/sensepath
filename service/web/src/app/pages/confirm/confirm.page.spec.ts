@@ -1,0 +1,170 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { AssistantSwitch } from '../../core/assistant/assistant-switch';
+import { AuthService } from '../../core/auth/auth.service';
+import { Letter, SentLetter } from '../../core/auth/letter';
+import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
+import { translocoTesting } from '../../../testing/i18n';
+import { ConfirmPage } from './confirm.page';
+
+describe('ConfirmPage', () => {
+  const auth = { confirmCode: vi.fn(), askForCode: vi.fn() };
+  const assistant = { on: signal(false) };
+  const tell = vi.fn();
+  const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
+
+  async function setup(letter: SentLetter | null = LETTER, returnUrl?: string) {
+    tell.mockClear();
+    auth.confirmCode.mockReset().mockResolvedValue(undefined);
+    auth.askForCode.mockReset().mockResolvedValue(undefined);
+    let say: PageVoiceHandler = () => null;
+    TestBed.configureTestingModule({
+      imports: [ConfirmPage, translocoTesting()],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: auth },
+        { provide: AssistantSwitch, useValue: assistant },
+        { provide: Letter, useValue: { sent: signal(letter) } },
+        {
+          provide: VoiceControlService,
+          useValue: {
+            supported: true,
+            tell,
+            dictating: signal(null),
+            setPageHandler: (handler: PageVoiceHandler) => {
+              say = handler;
+              return () => undefined;
+            },
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: convertToParamMap(returnUrl ? { returnUrl } : {}) },
+          },
+        },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ConfirmPage);
+    const el = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await settle();
+    const type = async (words: string) => {
+      const input = el.querySelector('input')!;
+      input.value = words;
+      input.dispatchEvent(new Event('input'));
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await settle();
+    };
+    return { el, router, settle, type, say: (text: string) => say(text) };
+  }
+
+  it('takes the typed words and goes to the page the person wanted', async () => {
+    const { el, router, type } = await setup(LETTER, '/packages');
+    expect(el.textContent).toContain('olena@example.com');
+    await type('яблуко море літак');
+    expect(auth.confirmCode).toHaveBeenCalledWith('яблуко море літак');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
+    expect(tell).not.toHaveBeenCalled();
+  });
+
+  it('says thanks aloud when the assistant is on', async () => {
+    assistant.on.set(true);
+    const { type } = await setup();
+    await type('яблуко море літак');
+    expect(tell).toHaveBeenCalledWith('Дякую! Пристрій підтверджено, ви ввійшли.');
+    assistant.on.set(false);
+  });
+
+  it('signs in as soon as three words have been said, without any button', async () => {
+    const { say, settle } = await setup();
+    expect(say('Яблуко, море, літак')).toContain('Перевіряю');
+    await settle();
+    expect(auth.confirmCode).toHaveBeenCalledWith('яблуко море літак');
+  });
+
+  it('collects words said one by one and keeps silent, so that it hears the next one', async () => {
+    const { el, say, settle } = await setup();
+    expect(say('яблуко')).toBe('');
+    expect(say('море')).toBe('');
+    await settle();
+    expect(auth.confirmCode).not.toHaveBeenCalled();
+    expect(el.querySelector('input')!.value).toBe('яблуко море');
+    expect(say('спочатку')).toContain('стерто');
+    say('літак');
+    say('море яблуко');
+    await settle();
+    expect(auth.confirmCode).toHaveBeenCalledWith('літак море яблуко');
+  });
+
+  it('says what it has heard when the next word does not come', async () => {
+    const { say } = await setup();
+    vi.useFakeTimers();
+    say('яблуко');
+    vi.advanceTimersByTime(3000);
+    say('море');
+    vi.advanceTimersByTime(3000);
+    expect(tell).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
+    expect(tell).toHaveBeenCalledExactlyOnceWith('Чую: яблуко море. Скажіть решту слів із листа.');
+    say('літак');
+    vi.advanceTimersByTime(9000);
+    expect(tell).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('leaves the commands of the site alone', async () => {
+    const { say, settle } = await setup();
+    expect(say('на головну')).toBeNull();
+    expect(say('що тут робити')).toBeNull();
+    expect(say('а це вже дуже довга розмова про щось зовсім інше')).toBeNull();
+    await settle();
+    expect(auth.confirmCode).not.toHaveBeenCalled();
+  });
+
+  it('explains wrong words and takes them again from the first one', async () => {
+    const { el, say, settle, router } = await setup();
+    auth.confirmCode.mockRejectedValueOnce(new HttpErrorResponse({ status: 400 }));
+    say('яблуко море потяг');
+    await settle();
+    expect(el.querySelector('mat-error')?.textContent).toContain('не збіглися');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    say('яблуко море літак');
+    await settle();
+    expect(auth.confirmCode).toHaveBeenLastCalledWith('яблуко море літак');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+  });
+
+  it('does not blame the words when the service is down', async () => {
+    const { el, type } = await setup();
+    auth.confirmCode.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    await type('яблуко море літак');
+    expect(el.querySelector('mat-error')).toBeNull();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('недоступний');
+  });
+
+  it('sends a new letter by the button and by voice', async () => {
+    const { el, say, settle } = await setup();
+    el.querySelector<HTMLButtonElement>('button.again')!.click();
+    await settle();
+    expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Новий лист');
+    say('надішли новий лист');
+    await settle();
+    expect(auth.askForCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('leads to the login page when this browser has asked for no letter', async () => {
+    const { el } = await setup(null);
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('a[href="/login"]')).not.toBeNull();
+  });
+});

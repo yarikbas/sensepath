@@ -33,14 +33,14 @@ public interface IUserAccounts
 
     Task<UserAccount?> FindByEmailAsync(string email, CancellationToken cancellationToken);
 
-    /// <summary>Creates a single-use, URL-safe token that lets the owner of the mailbox set a password.</summary>
-    Task<string> CreatePasswordTokenAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>Remembers that the person reads mail at the address. Null when the account is gone.</summary>
+    Task<UserAccount?> ConfirmEmailAsync(Guid userId, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Sets the password, confirms the email and lifts a lockout: whoever holds the token has read the letter.
-    /// Fails with the codes of the broken password rules, or with no codes when the token is invalid, used or expired.
-    /// </summary>
-    Task<AccountResult> SetPasswordAsync(Guid userId, string token, string password, CancellationToken cancellationToken);
+    /// <summary>The codes of the rules a password breaks; empty when it is good.</summary>
+    Task<IReadOnlyList<string>> BrokenPasswordRulesAsync(string password, CancellationToken cancellationToken);
+
+    /// <summary>Sets the password, confirms the email and lifts a lockout, for somebody who has read the letter.</summary>
+    Task<UserAccount?> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken);
 
     /// <summary>Blocks the account from <paramref name="since"/>, or unblocks it when null. False when there is no such account.</summary>
     Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken);

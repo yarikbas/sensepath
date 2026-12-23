@@ -9,6 +9,11 @@ export interface TokenResponse {
   tokenType: string;
 }
 
+/** Mirrors `CodeSentResponse`: a letter with three words may be on its way. */
+export interface LetterResponse {
+  codeId: string;
+}
+
 /** Mirrors `UserResponse` of the identity service (`GET /users/me`). */
 export interface UserProfile {
   id: string;

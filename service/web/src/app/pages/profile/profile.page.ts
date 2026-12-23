@@ -1,12 +1,11 @@
 import { Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
-import { DeleteAccount } from './delete-account';
+import { Choices } from '../choices/choices';
 
 @Component({
   selector: 'app-profile-page',
-  imports: [TranslocoPipe, DeleteAccount, RouterLink],
+  imports: [Choices, TranslocoPipe],
   template: `
     <h1>{{ 'profile.title' | transloco }}</h1>
     @if (auth.user(); as user) {
@@ -16,15 +15,12 @@ import { DeleteAccount } from './delete-account';
         <dt>{{ 'profile.email' | transloco }}</dt>
         <dd>{{ user.email }}</dd>
         <dt>{{ 'profile.language' | transloco }}</dt>
-        <dd>{{ user.preferredLanguage }}</dd>
+        <dd>{{ 'settings.languages.' + user.preferredLanguage | transloco }}</dd>
         <dt>{{ 'profile.roles' | transloco }}</dt>
         <dd>{{ roles() }}</dd>
       </dl>
     }
-    <p>
-      <a class="mode" routerLink="/settings/mode">{{ 'pages.mode' | transloco }}</a>
-    </p>
-    <app-delete-account />
+    <app-choices page="profile" />
   `,
   styles: `
     .profile dt {

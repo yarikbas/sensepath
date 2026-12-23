@@ -8,7 +8,7 @@ namespace SensePath.Identity.Api.Endpoints;
 
 public sealed record UserResponse(Guid Id, string Email, string DisplayName, string PreferredLanguage, IReadOnlyList<string> Roles, bool Blocked = false);
 
-public sealed record DeleteAccountRequest(string? Password = null);
+public sealed record DeleteAccountRequest(Guid CodeId = default, string? Code = null);
 
 public sealed record SetRolesRequest(IReadOnlyCollection<string> Roles);
 
@@ -42,7 +42,7 @@ internal static class UserEndpoints
             .RequireAuthorization()
             .WithTags("Users");
 
-        // POST, because the password travels in the body.
+        // POST, because the code travels in the body.
         app.MapPost("/users/me/delete", async (DeleteAccountRequest request, ClaimsPrincipal principal, AuthService auth, CancellationToken ct) =>
             {
                 if (!Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id))
@@ -50,12 +50,12 @@ internal static class UserEndpoints
                     return Results.Unauthorized();
                 }
 
-                return await auth.DeleteAccountAsync(id, request.Password ?? string.Empty, ct) switch
+                return await auth.DeleteAccountAsync(id, request.CodeId, request.Code ?? string.Empty, ct) switch
                 {
                     AuthError.None => Results.NoContent(),
                     AuthError.AccountNotFound => Results.NotFound(),
                     AuthError.OwnAdminRole => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = [nameof(AuthError.OwnAdminRole)] }),
-                    _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = ["WrongPassword"] }),
+                    _ => Results.ValidationProblem(AuthEndpoints.InvalidCode),
                 };
             })
             .RequireAuthorization()
