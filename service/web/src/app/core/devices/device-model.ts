@@ -64,10 +64,17 @@ export class DeviceModel {
   }
 
   title(model: PublishedModel, names: ClassNameList): string {
-    const name = model.starter
-      ? this.i18n.translate('community.starter')
-      : names.ofModel(model.name);
+    const name = this.named(model.name, model, names);
     return this.i18n.translate('community.named', { name, version: model.version });
+  }
+
+  /** The model of a package, called the same as on the other pages. */
+  nameOf(p: DevicePackage, { models, names }: Pick<ChosenModel, 'models' | 'names'>): string {
+    return this.named(
+      p.modelName,
+      models.find((m) => m.id === p.modelId),
+      names,
+    );
   }
 
   /** "Ключі, чашка і ще 5": long lists are not remembered by ear. */
@@ -77,6 +84,10 @@ export class DeviceModel {
     return more > 0
       ? `${some.join(', ')} ${this.i18n.translate('community.more', { count: more })}`
       : some.join(', ');
+  }
+
+  private named(name: string, model: PublishedModel | undefined, names: ClassNameList): string {
+    return model?.starter ? this.i18n.translate('community.starter') : names.ofModel(name);
   }
 
   private sorted(chosen: Omit<ChosenModel, 'active' | 'silent'>): ChosenModel {

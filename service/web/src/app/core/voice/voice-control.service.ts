@@ -224,9 +224,10 @@ export class VoiceControlService {
       return;
     }
     this.narrator.noteCommand();
-    // A field takes every word that is dictated into it. Otherwise a phrase that is a command from
-    // the first to the last word is one: "вибрати з наданих предметів" is a page, not an option.
-    const dictating = this.dictating() !== null;
+    // A field takes the words that fit it. Otherwise a phrase that is a command from the first to
+    // the last word is one: "вибрати з наданих предметів" is a page, not an option.
+    const page = this.pageVoice();
+    const dictating = page?.takes(transcript) ?? false;
     const whole = dictating ? null : wholeCommand(this.ofThisMode(phrases), said);
     if (whole) {
       this.run(whole, said, phrases);
@@ -237,8 +238,9 @@ export class VoiceControlService {
       (dictating
         ? null
         : (this.details(said, phrases) ?? this.assistant.answerAloud(transcript))) ??
-      this.pageVoice()?.handle(transcript) ??
+      page?.handle(transcript) ??
       this.pageHandler?.(transcript) ??
+      page?.insist(transcript) ??
       null;
     if (answer !== null) {
       if (answer) {

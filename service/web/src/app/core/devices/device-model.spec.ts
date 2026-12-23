@@ -109,6 +109,11 @@ describe('DeviceModel', () => {
   it('names a model by what it knows, and the ready-made one by itself', () => {
     expect(device.title(HOME, NAMES)).toBe('Готова модель SensePath, версія 3');
     expect(device.title({ ...HOME, starter: false }, NAMES)).toBe('Ключі, Чашка, версія 3');
+
+    const chosen = { models: [HOME], names: NAMES };
+    const ofHome = { ...PACKAGE, modelId: 'home', modelName: HOME.name };
+    expect(device.nameOf(ofHome, chosen)).toBe('Готова модель SensePath');
+    expect(device.nameOf({ ...ofHome, modelId: 'gone' }, chosen)).toBe('Ключі, Чашка');
   });
 
   it('has nothing to say without models', async () => {

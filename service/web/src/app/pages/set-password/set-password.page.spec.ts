@@ -51,12 +51,15 @@ describe('SetPasswordPage', () => {
   it('first sends a letter to the address of the person', async () => {
     auth.user.set({ email: 'olena@example.com' });
     const { el, send } = await setup(null);
+    document.body.append(el);
     expect(el.querySelector<HTMLInputElement>('input[type="email"]')!.value).toBe(
       'olena@example.com',
     );
     await send();
     expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
     expect(el.querySelector('input[type="password"]')).not.toBeNull();
+    expect(document.activeElement!.textContent).toContain('У його темі три слова');
+    el.remove();
     auth.user.set(null);
   });
 

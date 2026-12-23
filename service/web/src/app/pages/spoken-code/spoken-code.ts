@@ -25,6 +25,9 @@ const WORDS = 3;
 /** "Мій голосовий пароль …" and the like; a longer phrase is about something else. */
 const MOST_WORDS = 7;
 
+/** Silence after which the person is waiting for an answer rather than thinking of the next word. */
+const PAUSE_MS = 4000;
+
 type CodeCommand = 'again' | 'clear';
 
 /**
@@ -53,7 +56,6 @@ type CodeCommand = 'again' | 'clear';
         required
       />
       <app-dictate matSuffix [for]="field" />
-      <mat-hint>{{ 'code.hint' | transloco }}</mat-hint>
       @if (control().hasError('required')) {
         <mat-error>{{ 'auth.required' | transloco }}</mat-error>
       } @else if (control().hasError('wrong')) {
@@ -88,6 +90,7 @@ type CodeCommand = 'again' | 'clear';
 export class SpokenCode {
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
+  private readonly voice = inject(VoiceControlService);
   protected readonly letter = inject(Letter);
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
 
@@ -100,14 +103,19 @@ export class SpokenCode {
   protected readonly sending = signal(false);
   protected readonly resent = signal<string | null>(null);
   private heard: string[] = [];
+  private pause: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    const remove = inject(VoiceControlService).setPageHandler((text) => this.onVoice(text));
-    inject(DestroyRef).onDestroy(remove);
+    const remove = this.voice.setPageHandler((text) => this.onVoice(text));
+    inject(DestroyRef).onDestroy(() => {
+      remove();
+      clearTimeout(this.pause);
+    });
   }
 
   /** Shows that these words did not fit; the next ones start anew. */
   refuse(): void {
+    clearTimeout(this.pause);
     this.heard = [];
     this.control().setErrors({ wrong: true });
     this.control().markAsTouched();
@@ -154,10 +162,12 @@ export class SpokenCode {
     if (words.length > MOST_WORDS || new VoiceCommandMatcher(commands).match(said) !== null) {
       return null;
     }
+    clearTimeout(this.pause);
     this.heard.push(...words);
     this.control().setValue(this.heard.join(' '));
     if (this.heard.length < WORDS) {
-      // Not a word: the microphone does not listen while the site speaks.
+      // No answer yet: the microphone does not listen while the site speaks.
+      this.pause = setTimeout(() => this.askForMore(), PAUSE_MS);
       return '';
     }
     this.heard = [];
@@ -168,7 +178,12 @@ export class SpokenCode {
     return this.i18n.translate('code.checking');
   }
 
+  private askForMore(): void {
+    void this.voice.tell(this.i18n.translate('code.more', { words: this.heard.join(' ') }));
+  }
+
   private empty(): void {
+    clearTimeout(this.pause);
     this.heard = [];
     this.control().reset('');
   }

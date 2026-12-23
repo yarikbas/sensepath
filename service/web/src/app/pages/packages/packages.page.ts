@@ -115,8 +115,9 @@ export class PackagesPage implements OnInit {
     }
   }
 
-  protected nameOf(modelName: string): string {
-    return this.chosen()?.names.ofModel(modelName) ?? modelName;
+  protected nameOf(p: DevicePackage): string {
+    const chosen = this.chosen();
+    return chosen ? this.device.nameOf(p, chosen) : p.modelName;
   }
 
   /** Size in megabytes with one decimal, in the page language's number format. */
@@ -143,7 +144,7 @@ export class PackagesPage implements OnInit {
   }
 
   private fileName(p: DevicePackage): string {
-    const slug = [...this.nameOf(p.modelName).toLocaleLowerCase()]
+    const slug = [...this.nameOf(p).toLocaleLowerCase()]
       .map((ch) => TRANSLIT[ch] ?? ch)
       .join('')
       .replace(/[^a-z0-9]+/g, '-')

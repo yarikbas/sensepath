@@ -78,6 +78,19 @@ describe('PageNarrator', () => {
     expect(await said(() => $('select').focus())).toEqual(['Мова, список, українська.']);
   });
 
+  it('reads a paragraph that gets the focus, and a status only once', async () => {
+    await show(`<p class="sent" tabindex="-1">Лист іде на <b>вашу</b> пошту.</p>
+      <p role="status" tabindex="-1"></p>`);
+    expect(await said(() => $('.sent').focus())).toEqual(['Лист іде на вашу пошту.']);
+    const status = $('[role=status]');
+    expect(
+      await said(() => {
+        status.textContent = 'Прибрано.';
+        status.focus();
+      }),
+    ).toEqual(['Прибрано.']);
+  });
+
   it('names a group once, on the way in', async () => {
     await show(`<fieldset><legend>Напрямок</legend>
       <label><input type="radio" name="d" checked> сторони</label>

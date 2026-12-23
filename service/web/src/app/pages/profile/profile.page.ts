@@ -15,7 +15,7 @@ import { Choices } from '../choices/choices';
         <dt>{{ 'profile.email' | transloco }}</dt>
         <dd>{{ user.email }}</dd>
         <dt>{{ 'profile.language' | transloco }}</dt>
-        <dd>{{ user.preferredLanguage }}</dd>
+        <dd>{{ 'settings.languages.' + user.preferredLanguage | transloco }}</dd>
         <dt>{{ 'profile.roles' | transloco }}</dt>
         <dd>{{ roles() }}</dd>
       </dl>

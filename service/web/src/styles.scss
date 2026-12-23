@@ -43,6 +43,13 @@ body {
   height: 100%;
 }
 
+// The line height of the text is a fixed size, too small for a heading of two lines.
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+}
+
 // Icons are drawn in the page (no icon font to download) and take the size of their place.
 .mat-icon svg {
   display: block;

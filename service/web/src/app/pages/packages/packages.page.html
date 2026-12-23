@@ -33,9 +33,7 @@
   <p>{{ 'packages.howToInstall' | transloco }}</p>
   <p role="status" class="packages-status">
     @for (n of news(); track n.package.id) {
-      {{
-        n.key | transloco: { name: nameOf(n.package.modelName), version: n.package.modelVersion }
-      }}
+      {{ n.key | transloco: { name: nameOf(n.package), version: n.package.modelVersion } }}
     }
   </p>
   @if (packages().length > 0) {
@@ -53,7 +51,7 @@
         <tbody>
           @for (p of packages(); track p.id) {
             <tr>
-              <th scope="row">{{ nameOf(p.modelName) }} · v{{ p.modelVersion }}</th>
+              <th scope="row">{{ nameOf(p) }} · v{{ p.modelVersion }}</th>
               <td>{{ 'packages.configVersion' | transloco: { version: p.configVersion } }}</td>
               <td>
                 {{ 'packageStatus.' + p.status | transloco }}
@@ -82,7 +80,7 @@
                     disabledInteractive
                     [attr.aria-label]="
                       'packages.downloadNamed'
-                        | transloco: { name: nameOf(p.modelName), version: p.modelVersion }
+                        | transloco: { name: nameOf(p), version: p.modelVersion }
                     "
                     (click)="download(p)"
                   >

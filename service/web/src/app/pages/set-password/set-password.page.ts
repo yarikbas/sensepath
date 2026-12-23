@@ -59,7 +59,7 @@ export class SetPasswordPage {
     await this.run(async () => {
       await this.auth.askForCode(this.ask.getRawValue().email.trim());
       // The form with the pressed button is gone.
-      this.focus('#set-password-title');
+      this.focus('.letter-sent');
     });
   }
 

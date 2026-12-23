@@ -1,11 +1,10 @@
 <header>
   <!-- Always the first thing on the site, for the eye and for the Tab key. -->
   <button
-    mat-flat-button
+    [matButton]="assistant.on() ? 'filled' : 'outlined'"
     type="button"
     #assistantButton
     class="assistant-switch"
-    [class.on]="assistant.on()"
     [attr.aria-pressed]="assistant.on()"
     [attr.aria-label]="'assistantSwitch.title' | transloco"
     aria-keyshortcuts="Alt+V"

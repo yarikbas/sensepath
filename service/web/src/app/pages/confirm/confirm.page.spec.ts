@@ -16,6 +16,7 @@ describe('ConfirmPage', () => {
   const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
 
   async function setup(letter: SentLetter | null = LETTER, returnUrl?: string) {
+    tell.mockClear();
     auth.confirmCode.mockReset().mockResolvedValue(undefined);
     auth.askForCode.mockReset().mockResolvedValue(undefined);
     let say: PageVoiceHandler = () => null;
@@ -102,6 +103,22 @@ describe('ConfirmPage', () => {
     say('море яблуко');
     await settle();
     expect(auth.confirmCode).toHaveBeenCalledWith('літак море яблуко');
+  });
+
+  it('says what it has heard when the next word does not come', async () => {
+    const { say } = await setup();
+    vi.useFakeTimers();
+    say('яблуко');
+    vi.advanceTimersByTime(3000);
+    say('море');
+    vi.advanceTimersByTime(3000);
+    expect(tell).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
+    expect(tell).toHaveBeenCalledExactlyOnceWith('Чую: яблуко море. Скажіть решту слів із листа.');
+    say('літак');
+    vi.advanceTimersByTime(9000);
+    expect(tell).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it('leaves the commands of the site alone', async () => {

@@ -477,6 +477,23 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toMatch(/^Не зрозумів.*Можливо, ви хотіли запитати/);
   });
 
+  it('takes a command also in the middle of a form, unless it can be an answer', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label><input type="checkbox"> Згода</label>';
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('заповни форму');
+      expect(output.said.at(-1)).toContain('Згода');
+    });
+    input.heard.next('так');
+    expect(main.querySelector('input')!.checked).toBe(true);
+    input.heard.next('борщ');
+    expect(output.said.at(-1)).toContain('Скажіть «так» або «ні»');
+    input.heard.next('профіль');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/profile');
+    main.remove();
+  });
+
   it('writes a question down when it is dictated into a field', async () => {
     const main = pageWith('');
     main.innerHTML = '<label>Тема <input></label>';

@@ -51,7 +51,7 @@ const MOST_NAMES = 10;
           </button>
         </form>
       } @else if (c.model) {
-        <p class="all-on">{{ 'provided.allOn' | transloco }}</p>
+        <p class="all-on" role="status">{{ 'provided.allOn' | transloco }}</p>
       }
       @if (others(); as names) {
         <p class="others">{{ 'provided.others' | transloco: { names } }}</p>

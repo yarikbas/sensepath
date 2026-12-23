@@ -879,7 +879,6 @@
   },
   "code": {
     "label": "Spoken password, three words from the letter",
-    "hint": "Say these words or type them with spaces",
     "sent": "The letter is on its way to {{email}}. Its subject has three words: your spoken password. Read the letter, come back here and say the words. They are valid for 15 minutes. If there is no letter in a few minutes, check the spam folder and the address.",
     "noLetter": "To get a letter with the spoken password, enter your email on the login page first.",
     "otherEmail": "Enter another email",
@@ -887,12 +886,13 @@
     "resent": "A new letter is on its way to {{email}}. Its words are different.",
     "wrong": "The words did not match or are too old. Say all three again or send a new letter.",
     "checking": "Checking.",
-    "filled": "Written: {{words}}.",
+    "filled": "Written down: {{words}}. The button that finishes is at the bottom of the page.",
     "cleared": "The words are erased. Say the three words from the start.",
     "commands": {
       "again": ["send a new letter", "new letter", "send again"],
       "clear": ["clear", "start over"]
     },
-    "welcome": "Thank you! The device is confirmed, you are logged in."
+    "welcome": "Thank you! The device is confirmed, you are logged in.",
+    "more": "I hear: {{words}}. Say the rest of the words from the letter."
   }
 }

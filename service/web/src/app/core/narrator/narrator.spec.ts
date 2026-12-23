@@ -1,3 +1,4 @@
+import uk from '../../../../public/i18n/uk.json';
 import { TestBed } from '@angular/core/testing';
 import { FakeSpeech } from '../../../testing/speech';
 import { translocoTesting } from '../../../testing/i18n';
@@ -122,6 +123,15 @@ describe('Narrator', () => {
     vi.setSystemTime(Date.now() + 1500);
     expect(narrator.isEcho('скажіть готово')).toBe(false);
     vi.useRealTimers();
+  });
+
+  // A quick person says them at once, and at the end of a text they pass for an echo.
+  it('never ends a text with the words it asks the person to say', () => {
+    const texts = (part: unknown): string[] =>
+      typeof part === 'string' ? [part] : Object.values(part as object).flatMap(texts);
+    const asks = /скажіть([^«».]|«[^»]*»)*«[^» ]+ [^»]*»\.?$/i;
+    expect('Далі скажіть «натисни зберегти».').toMatch(asks);
+    expect(texts(uk).filter((text) => asks.test(text))).toEqual([]);
   });
 
   it('knows for a while what the page is about to announce', () => {
