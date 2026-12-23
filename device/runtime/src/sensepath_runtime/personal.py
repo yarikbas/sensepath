@@ -12,6 +12,7 @@ to tell a red key fob from a blue one. A learned embedder (a small CNN) can repl
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -75,6 +76,21 @@ def read_image(path: Path) -> np.ndarray:
         return np.asarray(image.convert("RGB"))
 
 
+def _vectors(
+    photos: Iterable[np.ndarray], class_key: str, embedder: Embedder, find_item: ItemFinder | None
+) -> tuple[np.ndarray, ...]:
+    """One vector per photo. The photos are large, so they are read one by one and not kept."""
+    items, whole = [], []
+    for photo in photos:
+        item = find_item(photo, class_key) if find_item else None
+        if item is not None:
+            items.append(embedder(item))
+        elif not items:
+            whole.append(embedder(photo))
+    # A photo without a found item is mostly background; it only helps when there is nothing better.
+    return tuple(items or whole)
+
+
 @dataclass(frozen=True)
 class PersonalItem:
     item_id: str
@@ -107,11 +123,9 @@ class PersonalItems:
         folder = personal_json.parent
         items = []
         for entry in json.loads(personal_json.read_text(encoding="utf-8")):
-            photos = [read_image(folder / photo) for photo in entry.get("photos", [])]
-            if find_item is not None:
-                # A photo without a found item is mostly background; it only helps when there is nothing better.
-                photos = [item for photo in photos if (item := find_item(photo, entry["classKey"])) is not None] or photos
-            vectors = tuple(embedder(photo) for photo in photos)
+            vectors = _vectors(
+                (read_image(folder / photo) for photo in entry.get("photos", [])), entry["classKey"], embedder, find_item
+            )
             if vectors:
                 items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], vectors))
         return cls(items, embedder, threshold)

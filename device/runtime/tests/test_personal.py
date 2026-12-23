@@ -1,4 +1,5 @@
 import json
+import weakref
 
 import numpy as np
 from helpers import install_package
@@ -172,3 +173,18 @@ def test_whole_photos_are_used_when_the_item_is_found_on_none(tmp_path):
     items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), lambda *_: None)
 
     assert len(items.items[0].vectors) == 3
+
+
+def test_large_photos_are_not_kept_in_memory(tmp_path):
+    folder = install_package(tmp_path)
+    add_personal(folder, [("i1", "мої ключі", "keys", [RED, RED, RED])])
+    seen = []
+
+    def find_item(image, _):
+        assert all(photo() is None for photo in seen)
+        seen.append(weakref.ref(image))
+        return image[:10, :10].copy()
+
+    PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), find_item)
+
+    assert len(seen) == 3
