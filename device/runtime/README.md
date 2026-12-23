@@ -204,6 +204,19 @@ The package also brings pictures of other people's things of the kind (`speciali
 as much like them as like the own one is not taken for the own one; the manifest has separate limits for this. Without such
 pictures the limits of the model alone hold.
 
+One picture may be blurred, so an own thing is judged by several (`tracks.py`): before the answer the device takes three
+pictures 0.3 s apart, and while it leads to the thing it keeps the last five of the last seconds. The middle score counts. A
+thing is followed when its place and its look agree; when two would fit, both are judged anew. When two own things of a
+kind are almost equally alike, the answer is «схоже».
+
+| own things recognised when 5 % of the foreign pictures pass | 11 things of blind people (ORBIT-India) | 86 things (CO3D) |
+| --- | --- | --- |
+| one picture, compared with the own photos only | 51 % | 64 % |
+| and with 40 strangers | 79 % | 78 % |
+| and three pictures | 88 % | 85 % |
+
+These are ready cuts of pictures, not a search with a camera, and 12 strangers come with the package.
+
 A package made before that, or a model that does not open, leaves the colours alone (`ColorHistogramMatcher`, limits 0.75
 and 0.94). That tells a red key fob from a blue one, but is weak: at 0.75 it takes most other things of the
 kind for the own one.

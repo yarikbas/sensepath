@@ -7,6 +7,8 @@ one item names at most one object in a frame.
 A picture that is easy to find likenesses for (dark, blurred, plain) is like everything. So the package also brings
 pictures of other people's things of the kind ("strangers"): how much the found thing is like them counts against it.
 
+One picture may be blurred or badly lit, so the last few pictures of the same thing are judged together (``tracks.py``).
+
 The package brings a small model for that (``adapters/patch_matcher.py``). Without it the colours are compared:
 no model is needed, and it is good enough to tell a red key fob from a blue one.
 """
@@ -23,6 +25,7 @@ import numpy as np
 
 from .package import StrangersList
 from .ports import Detection, ItemFinder, Matcher
+from .tracks import Tracks
 from .yolox import Box
 
 
@@ -110,6 +113,8 @@ class PersonalItem:
 #: Measured together with the limits in the package, see the README of the packager.
 _STRANGERS_PART = 0.5
 _NEAREST = 3
+#: Two own things of a kind this close to each other are not told apart for sure.
+_LEAD = 0.05
 
 
 @dataclass(frozen=True)
@@ -141,6 +146,7 @@ class PersonalItems:
         self.items = items
         self._matcher = matcher
         self._strangers = strangers
+        self._tracks = Tracks(matcher) if matcher else None
 
     @classmethod
     def empty(cls) -> PersonalItems:
@@ -166,35 +172,41 @@ class PersonalItems:
                 items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], looks))
         return cls(items, matcher, strangers)
 
-    def identify(self, found: list[Detection]) -> list[Detection]:
-        """Returns the detections with ``name`` set on the best match of each personal item."""
-        if not self.items or self._matcher is None:
+    def identify(self, found: list[Detection], now: float | None = None) -> list[Detection]:
+        """Returns the detections with ``name`` set on the best match of each personal item.
+
+        With ``now`` (seconds) the pictures of the last moments count, too; without it only this one does."""
+        if not self.items or self._matcher is None or self._tracks is None:
             return found
-        looks: dict[int, Any] = {}
-        judges: dict[int, _Judge] = {}
-        best: dict[str, tuple[float, int]] = {}
-        for i, detection in enumerate(found):
-            if detection.crop is None or detection.crop.size == 0:
+        kinds = {item.class_key for item in self.items}
+        looks = {
+            i: self._matcher.look(detection.crop)
+            for i, detection in enumerate(found)
+            if detection.label in kinds and detection.crop is not None and detection.crop.size
+        }
+        judges = {i: self._judge(self._matcher, look, found[i].label) for i, look in looks.items()}
+        scores = {
+            i: {
+                item.item_id: max(self._matcher.compare(look, own) for own in item.looks) - judges[i].handicap
+                for item in self.items
+                if item.class_key == found[i].label
+            }
+            for i, look in looks.items()
+        }
+        if now is not None:
+            scores = self._tracks.follow({i: found[i] for i in looks}, looks, scores, now)
+
+        # The best pair first; then neither the item nor the object is free for another one.
+        pairs = sorted(((score, i, item_id) for i, own in scores.items() for item_id, score in own.items()), reverse=True)
+        names = {item.item_id: item.name for item in self.items}
+        named: dict[int, Detection] = {}
+        for score, i, item_id in pairs:
+            if score < judges[i].threshold or i in named or item_id not in names:
                 continue
-            for item in self.items:
-                if item.class_key != detection.label:
-                    continue
-                if i not in looks:
-                    looks[i] = self._matcher.look(detection.crop)
-                    judges[i] = self._judge(self._matcher, looks[i], detection.label)
-                score = max(self._matcher.compare(looks[i], reference) for reference in item.looks) - judges[i].handicap
-                if score >= judges[i].threshold and score > best.get(item.item_id, (-1.0, -1))[0]:
-                    best[item.item_id] = (score, i)
-        names: dict[int, tuple[float, str]] = {}
-        for item in self.items:
-            if item.item_id in best:
-                score, i = best[item.item_id]
-                if score > names.get(i, (-1.0, ""))[0]:
-                    names[i] = (score, item.name)
-        return [
-            replace(d, name=names[i][1], surely_own=names[i][0] >= judges[i].sure_threshold) if i in names else d
-            for i, d in enumerate(found)
-        ]
+            lead = score - max((other for key, other in scores[i].items() if key != item_id), default=-1.0)
+            sure = score >= judges[i].sure_threshold and lead >= _LEAD
+            named[i] = replace(found[i], name=names.pop(item_id), surely_own=sure)
+        return [named.get(i, detection) for i, detection in enumerate(found)]
 
     def _judge(self, matcher: Matcher, look: Any, kind: str) -> _Judge:
         others = self._strangers.looks.get(kind, ()) if self._strangers else ()

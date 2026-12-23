@@ -44,6 +44,9 @@ MIN_VOLUME = 20
 OFF_SECONDS = 10.0
 #: How often the device looks where the thing is that it leads to.
 GUIDE_SECONDS = 0.5
+#: An own thing is judged by so many pictures before the answer, taken this far apart: the next one would show the same.
+FRAMES = 3
+FRAME_SECONDS = 0.3
 
 VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "uk": {
@@ -528,7 +531,7 @@ class Runtime:
             own = [t.own for t in self._targets if t.own and t.label == target.label]
         search = Search(target.label, tuple(own), asked_for_own)
         self._studying = None
-        self._look(lambda seen: self._answer(search, seen))
+        self._look(lambda seen: self._answer(search, seen), closely=search)
 
     def _answer(self, search: Search, seen: list[Detection]) -> str:
         now = self._clock()
@@ -552,9 +555,16 @@ class Runtime:
         ]
         return max(places, key=lambda place: place[1], default=None)
 
-    def _look(self, sentence: Callable[[list[Detection]], str]) -> None:
+    def _look(self, sentence: Callable[[list[Detection]], str], closely: Search | None = None) -> None:
+        """``closely``: when it is about an own thing and one of its kind is in view, takes several pictures."""
         try:
             seen = self._seen()
+            if closely and closely.own and _shows(seen, closely.label):
+                for _ in range(FRAMES - 1):
+                    time.sleep(FRAME_SECONDS)
+                    newer = self._seen()
+                    if not _missed(newer, seen, closely):
+                        seen = newer
         except CameraUnavailableError as error:
             self._guide = None
             self._say(self.phrases.text(error.phrase))
@@ -564,8 +574,8 @@ class Runtime:
     def _seen(self) -> list[Detection]:
         """What the camera sees, with the user's own items named ("мої ключі")."""
         # What will not be spoken of must not take the name from the thing that will.
-        seen = self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold])
         now = self._clock()
+        seen = self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold], now)
         self._places.update({(d.label, d.name): (d.x, now) for d in seen})
         return seen
 
@@ -577,6 +587,19 @@ class Runtime:
             play()
         else:
             self._speaker.say(text)
+
+
+def _shows(seen: list[Detection], label: str) -> bool:
+    return any(thing.label == label for thing in seen)
+
+
+def _missed(newer: list[Detection], before: list[Detection], search: Search) -> bool:
+    """Whether the newer picture only lost the thing: one blurred picture does not make it disappear."""
+    alike, alike_before = ([thing for thing in seen if thing.label == search.label] for seen in (newer, before))
+    if not alike:
+        return True
+    own, own_before = (any(thing.name in search.own for thing in seen) for seen in (alike, alike_before))
+    return len(alike) < len(alike_before) and own_before and not own
 
 
 def _capital(text: str) -> str:
