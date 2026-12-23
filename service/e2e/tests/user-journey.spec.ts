@@ -1,11 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { passwordLink } from './mailpit';
+import { wordsFromLetter } from './mailpit';
 
 /**
- * One new user goes through the main flows in the browser, in order: register, confirm the email
- * from the letter, create a dataset, pay for a month with the test payment page, connect a training
- * computer, ask support, delete the account.
+ * One new user goes through the main flows in the browser, in order: register, confirm the device
+ * with the three words from the letter, set a password, find the way in the menu, create a dataset,
+ * pay for a month with the test payment page, connect a training computer, ask support, delete the
+ * account. The words are typed here: a test has no voice, and the site takes them both ways.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -24,39 +25,74 @@ test.describe('a new user', () => {
     storage = await page.context().storageState();
   };
 
-  test('registers and sets a password through the letter', async ({ page }) => {
+  test('registers and confirms the device with the words from the letter', async ({ page }) => {
     await page.goto('/register');
+    // The assistant asks first; whoever refuses gets a silent site, also after a reload.
+    await page.getByRole('button', { name: 'Без асистента' }).click();
+    await page.reload();
+    const assistant = page.getByRole('button', { name: 'Голосовий асистент' });
+    await expect(assistant).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('button', { name: 'Без асистента' })).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(assistant).toBeFocused();
+
     await page.getByRole('textbox', { name: "Ім'я" }).fill('Тест E2E');
     await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
     await page.getByRole('checkbox', { name: /не є медичним виробом/ }).check();
     await page.getByRole('button', { name: 'Зареєструватися' }).click();
-    await expect(page.getByRole('status').filter({ hasText: email })).toBeVisible();
+    await expect(page).toHaveURL(/\/confirm$/);
+    await expect(page.getByText(email)).toBeVisible();
 
-    const { userId, token } = await passwordLink(email);
-    await page.goto(`/set-password?userId=${userId}&token=${token}`);
+    const words = page.getByRole('textbox', { name: 'Голосовий пароль, три слова з листа' });
+    await words.fill('не ті слова');
+    await page.getByRole('button', { name: 'Увійти' }).click();
+    await expect(page.getByText('Слова не збіглися')).toBeVisible();
+    await words.fill(await wordsFromLetter(email));
+    await page.getByRole('button', { name: 'Увійти' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Профіль' })).toBeVisible();
+    await keepTokens(page);
+  });
+
+  test('sets an ordinary password with the words of a new letter', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/set-password');
+    await expect(page.getByRole('textbox', { name: 'Електронна пошта' })).toHaveValue(email);
+    await page.getByRole('button', { name: 'Надіслати голосовий пароль' }).click();
+    await page
+      .getByRole('textbox', { name: 'Голосовий пароль, три слова з листа' })
+      .fill(await wordsFromLetter(email));
     await page.getByRole('textbox', { name: 'Новий пароль' }).fill('коротко');
     await page.getByRole('button', { name: 'Зберегти й увійти' }).click();
     await expect(page.getByText('велика латинська літера')).toBeVisible();
     await page.getByRole('textbox', { name: 'Новий пароль' }).fill(password);
     await page.getByRole('button', { name: 'Зберегти й увійти' }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('link', { name: 'Профіль' })).toBeVisible();
-    storage = await page.context().storageState();
+    await keepTokens(page);
   });
 
-  test('starts in the mode for a device and switches to helping', async ({ browser }) => {
+  test('finds the way to every part of the device and switches to helping', async ({ browser }) => {
     const page = await signedIn(browser);
     const menu = page.getByRole('navigation');
-    await page.goto('/datasets');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Мої речі');
-    await expect(menu.getByRole('link', { name: 'Навчання' })).toHaveCount(0);
+    const choices = page.getByRole('main').getByRole('link');
+    await page.goto('/');
+    await expect(menu.getByRole('link')).toHaveText([/SensePath/, 'Конфігурація пристрою', 'Підтримка', 'Профіль']);
 
-    await menu.getByRole('link', { name: 'Налаштування' }).click();
-    await page.getByRole('link', { name: 'Режим сайту' }).click();
+    await menu.getByRole('link', { name: 'Конфігурація пристрою' }).click();
+    await expect(choices).toHaveText(['Моделі ком’юніті', 'Моя модель', 'Голос і керування', 'Мої пристрої', 'Пакети']);
+    await choices.filter({ hasText: 'Моя модель' }).click();
+    await choices.filter({ hasText: 'Поточні предмети для розпізнавання' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Поточні предмети для розпізнавання');
+    await page.getByRole('link', { name: 'Назад: Моя модель' }).click();
+    await choices.filter({ hasText: 'Додати предмети для розпізнавання' }).click();
+    await expect(choices).toHaveText([/^Назад/, 'Завантажити власний предмет', 'Вибрати з наданих предметів']);
+
+    await menu.getByRole('link', { name: 'Профіль' }).click();
+    await choices.filter({ hasText: 'Режим сайту' }).click();
     await page.getByRole('button', { name: 'Перейти в режим «Помічник»' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Увімкнено режим «Помічник»' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: 'Навчання' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: 'Пристрої' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Навчання моделей' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Конфігурація пристрою' })).toHaveCount(0);
     await keepTokens(page);
   });
 
@@ -137,21 +173,24 @@ test.describe('a new user', () => {
 
   test('deletes the account and cannot sign in any more', async ({ browser }) => {
     const page = await signedIn(browser);
-    await page.goto('/profile');
-    await page.getByRole('button', { name: 'Видалити акаунт' }).click();
+    await page.goto('/profile/delete');
+    await page.getByRole('button', { name: 'Надіслати слова для підтвердження' }).click();
+    const words = page.getByRole('textbox', { name: 'Голосовий пароль, три слова з листа' });
+    await expect(words).toBeVisible();
     const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     expect(accessibility.violations.map((v) => v.id)).toEqual([]);
-    await page.getByLabel('Ваш пароль').fill('не той пароль');
+    await words.fill('не ті слова');
     await page.getByRole('button', { name: 'Так, видалити назавжди' }).click();
-    await expect(page.getByText('Неправильний пароль')).toBeVisible();
-    await page.getByLabel('Ваш пароль').fill(password);
+    await expect(page.getByText('Слова не збіглися')).toBeVisible();
+    await words.fill(await wordsFromLetter(email));
     await page.getByRole('button', { name: 'Так, видалити назавжди' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Акаунт видалено' })).toBeVisible();
 
     await page.goto('/login');
+    await page.getByRole('button', { name: 'Увійти зі звичайним паролем' }).click();
     await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
-    await page.getByLabel('Пароль').fill(password);
-    await page.getByRole('button', { name: 'Увійти' }).click();
+    await page.getByLabel('Пароль', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Увійти', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('Неправильна пошта або пароль');
   });
 });
