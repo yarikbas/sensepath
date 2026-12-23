@@ -2,7 +2,7 @@
 
 import pytest
 from helpers import install_package
-from test_find_own import BLUE, MINE, embed, thing
+from test_find_own import BLUE, MINE, ByColour, thing
 from test_runtime import FakeCamera, FakeListener, FakeSpeaker
 
 from sensepath_runtime.package import load_current
@@ -20,7 +20,7 @@ class Walk:
         install_package(tmp_path, **package)
         self.now = 100.0
         self.camera, self.speaker, self.listener = FakeCamera(), FakeSpeaker(), FakeListener(heard)
-        personal = PersonalItems(list(items), embed)
+        personal = PersonalItems(list(items), ByColour())
         self.runtime = Runtime(
             load_current(tmp_path), self.camera, self.speaker, self.listener, tmp_path, personal, clock=lambda: self.now
         )
