@@ -93,6 +93,7 @@ metre closer or farther, out of sight, in sight again. It never cuts its own sen
 | not in sight for 30 seconds | «Досі не бачу. Більше не шукаю.» |
 
 «Стоп» or any other command ends it, except the volume and "repeat". When nothing changes for a minute it ends silently.
+Asked for "my" thing without photos of it, the device says «Не знаю, чиє це» once and leads nowhere.
 It leads to a thing, not around obstacles: the cane does that.
 
 ## Run

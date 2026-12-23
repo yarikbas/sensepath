@@ -145,6 +145,15 @@ def test_never_leads_to_somebody_elses_thing(tmp_path):
     assert walk.ask(other).startswith("Мої ключі не бачу. Є несхожа річ: ключі праворуч.")
 
 
+def test_does_not_lead_to_a_thing_whose_owner_is_unknown(tmp_path):
+    walk = Walk(tmp_path, "знайди мої ключі")
+    walk.ask(keys(0.1))
+    assert walk.go(10, keys(0.9, 1.5)) == []
+
+    assert walk.ask() == NOT_SEEN
+    assert walk.go(10, keys(0.9, 0.5)) == ["Не знаю, чиє це: ключі праворуч, 0,5 метра."]
+
+
 def test_does_not_remember_a_thing_whose_owner_is_unknown(tmp_path):
     walk = Walk(tmp_path, "знайди мої ключі")
     assert walk.ask(keys(0.1)) == "Не знаю, чиє це: ключі ліворуч."
