@@ -563,7 +563,7 @@ class Runtime:
                 for _ in range(FRAMES - 1):
                     time.sleep(FRAME_SECONDS)
                     newer = self._seen()
-                    if _shows(newer, closely.label):  # one blurred picture does not make the thing disappear
+                    if not _missed(newer, seen, closely):
                         seen = newer
         except CameraUnavailableError as error:
             self._guide = None
@@ -591,6 +591,15 @@ class Runtime:
 
 def _shows(seen: list[Detection], label: str) -> bool:
     return any(thing.label == label for thing in seen)
+
+
+def _missed(newer: list[Detection], before: list[Detection], search: Search) -> bool:
+    """Whether the newer picture only lost the thing: one blurred picture does not make it disappear."""
+    alike, alike_before = ([thing for thing in seen if thing.label == search.label] for seen in (newer, before))
+    if not alike:
+        return True
+    own, own_before = (any(thing.name in search.own for thing in seen) for seen in (alike, alike_before))
+    return len(alike) < len(alike_before) and own_before and not own
 
 
 def _capital(text: str) -> str:
