@@ -22,7 +22,8 @@ import { VoiceControlService } from './core/voice/voice-control.service';
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: {
-    '(document:keydown.alt.v)': 'toggleVoice($event)',
+    // The key itself, not its letter: on the Ukrainian layout the same key types "м".
+    '(document:keydown.code.alt.keyv)': 'toggleVoice($event)',
     '(document:keydown.escape)': 'silence()',
   },
 })

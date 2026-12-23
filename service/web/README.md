@@ -21,10 +21,11 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 - Every navigation updates the tab title and is announced.
 - Form errors: focus moves to the first invalid field; server errors use `role="alert"`.
 - When an action removes the pressed button, the focus goes to the next similar button, the heading or the new status, never to the top of the page. A button that is off only while a request runs uses `disabledInteractive`, so it keeps the focus.
-- The answer to a button appears next to it.
+- The answer to a button appears next to it. Work that ends later (a package is built, photos are cleaned) is said in a `role="status"` line, because a screen reader does not notice a changed table or list.
 - Charts are decoration (`aria-hidden`): the same numbers are always in a table next to them.
-- Voice control: button or **Alt+V**; say «допомога» for the command list. Moving between pages, reading a page and every device setting work by voice; forms do not, and the home page says so. Phrases live in `voice.commands` of the language file, so a new language needs no code.
+- Voice control: button or **Alt+V** (the physical key, so it works on the Ukrainian layout); say «допомога» for the command list. Moving between pages, reading a page and every device setting work by voice; forms do not, and the home page says so. Phrases live in `voice.commands` of the language file, so a new language needs no code.
 - The browser recognises speech, and Chrome sends the sound to Google. The first press only says so (`voice.notice`); the second one turns the microphone on. After a failure recognition waits 1 and 2 seconds before it starts again, and the third failure in a row turns voice control off with an explanation.
+- Logging out by voice needs the bare command «вийти»: the microphone may hear a screen reader say "Вийти, кнопка".
 - Reading a page says only the chosen option of every list.
 - Reading aloud ends with **Escape**, the «Зупинити читання» button or a lone «стоп». Longer phrases heard meanwhile are ignored: they are most likely the site's own voice.
 - A page can understand its own phrases: it registers a handler with `VoiceControlService.setPageHandler` and removes it when it closes. The settings page (`/settings`) uses this, so every setting can be changed and saved by voice (`settingsVoice.commands`).

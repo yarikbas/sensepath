@@ -68,6 +68,10 @@ export class TrainingPage implements OnInit {
   }
 
   protected async start(dataset: TrainableDataset): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy() !== null) {
+      return;
+    }
     const epochs = Number(this.epochs[dataset.id]);
     if (!Number.isInteger(epochs) || epochs < 1 || epochs > MAX_EPOCHS) {
       this.error.set({ key: 'training.epochsRange', params: { max: MAX_EPOCHS } });

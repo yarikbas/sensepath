@@ -169,6 +169,11 @@ export class VoiceControlService {
         this.readPage();
         break;
       case 'logout':
+        // The microphone may hear a screen reader say "Вийти, кнопка", so only the bare command counts.
+        if (!phrases.logout.includes(normalizeTranscript(transcript))) {
+          this.say(this.t('voice.logoutAlone'));
+          break;
+        }
         void this.auth.logout().then(() => this.router.navigateByUrl('/'));
         this.say(this.t('app.loggedOut'));
         break;

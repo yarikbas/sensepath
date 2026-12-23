@@ -1,5 +1,5 @@
 <section class="auth-form" aria-labelledby="register-title">
-  <h1 id="register-title">{{ 'pages.register' | transloco }}</h1>
+  <h1 id="register-title" tabindex="-1">{{ 'pages.register' | transloco }}</h1>
 
   @if (error(); as message) {
     <p class="form-error" role="alert">{{ message }}</p>
@@ -34,7 +34,7 @@
         <p id="disclaimer-error" class="form-error">{{ 'auth.disclaimerRequired' | transloco }}</p>
       }
 
-      <button mat-flat-button type="submit" [disabled]="busy()">
+      <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
         {{ 'auth.submitRegister' | transloco }}
       </button>
     </form>

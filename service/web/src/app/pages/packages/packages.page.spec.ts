@@ -163,4 +163,30 @@ describe('PackagesPage', () => {
 
     expect(el.querySelector('table.packages')!.textContent).toContain('Спробуйте зібрати ще раз.');
   });
+
+  it.each([
+    ['Ready', 'Пакет «Гроші», версія 3, готовий'],
+    ['Failed', 'Не вдалося зібрати пакет «Гроші», версія 3'],
+  ] as const)('says aloud when a package becomes %s', async (status, words) => {
+    const { fixture, el } = await setup(
+      [PACKAGE],
+      [PACKAGE, waiting],
+      [PACKAGE, { ...waiting, status }],
+    );
+    api.requestPackage.mockResolvedValue(waiting);
+    const said = () => el.querySelector('[role="status"].packages-status')!.textContent!.trim();
+    // Old packages are no news.
+    expect(said()).toBe('');
+
+    el.querySelector<HTMLButtonElement>('button.build')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(said()).toContain('Збираємо пакет «Гроші», версія 3');
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(said()).toContain(words);
+    });
+    fixture.destroy();
+  });
 });

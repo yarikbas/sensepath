@@ -33,7 +33,7 @@
       }
     </mat-form-field>
 
-    <button mat-flat-button type="submit" [disabled]="busy()">
+    <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
       {{ 'auth.submitLogin' | transloco }}
     </button>
   </form>
@@ -43,6 +43,7 @@
     type="button"
     class="send-link"
     [disabled]="busy()"
+    disabledInteractive
     (click)="sendLink()"
   >
     {{ 'auth.sendLink' | transloco }}

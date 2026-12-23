@@ -118,4 +118,21 @@ describe('TrainingPage', () => {
     expect(el.querySelector('.place')).toBeNull();
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
+
+  it('keeps the button focusable while the training starts, and starts it once', async () => {
+    const { fixture, el } = await setup([READY], []);
+    let refuse: (e: unknown) => void = () => undefined;
+    api.start.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    const button = el.querySelector<HTMLButtonElement>('button.start')!;
+
+    button.click();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    refuse(new HttpErrorResponse({ status: 503 }));
+    await fixture.whenStable();
+
+    expect(api.start).toHaveBeenCalledTimes(1);
+  });
 });

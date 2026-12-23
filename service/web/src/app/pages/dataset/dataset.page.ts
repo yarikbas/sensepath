@@ -63,6 +63,8 @@ export class DatasetPage implements OnInit {
   private readonly confirm = inject(Confirm);
   private readonly news = inject(News);
   private readonly focus = injectFocusAfterRender();
+  /** Photos sent or found waiting on this page whose cleaning has not been reported yet. */
+  private readonly unreported = new Set<string>();
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
@@ -121,6 +123,9 @@ export class DatasetPage implements OnInit {
   }
 
   protected async giveConsent(): Promise<void> {
+    if (this.consentBusy()) {
+      return;
+    }
     this.problems.set([]);
     this.consentBusy.set(true);
     try {
@@ -132,6 +137,13 @@ export class DatasetPage implements OnInit {
       this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
     } finally {
       this.consentBusy.set(false);
+    }
+  }
+
+  /** The button stays focusable while photos are sent, so it still gets clicks. */
+  protected pickPhotos(input: HTMLInputElement): void {
+    if (!this.uploading()) {
+      input.click();
     }
   }
 
@@ -160,7 +172,8 @@ export class DatasetPage implements OnInit {
         continue;
       }
       try {
-        await this.api.uploadImage(this.id(), file);
+        const sent = await this.api.uploadImage(this.id(), file);
+        this.unreported.add(sent.id);
         done++;
       } catch (e) {
         problems.push(this.failure(file, catalogErrorKey(e)));
@@ -325,7 +338,13 @@ export class DatasetPage implements OnInit {
   private showImages(images: ImageItem[]): void {
     this.images.set(images);
     clearTimeout(this.pollTimer);
-    if (this.destroyed || !images.some((i) => i.status === 'Uploaded')) {
+    const waiting = images.filter((i) => i.status === 'Uploaded');
+    waiting.forEach((i) => this.unreported.add(i.id));
+    if (this.destroyed) {
+      return;
+    }
+    if (waiting.length === 0) {
+      this.reportCleaned(images);
       return;
     }
     this.pollTimer = setTimeout(async () => {
@@ -340,6 +359,28 @@ export class DatasetPage implements OnInit {
         }
       }
     }, this.pollMs);
+  }
+
+  /** A blind person does not see the photos change, so the result is said once for all of them. */
+  private reportCleaned(images: ImageItem[]): void {
+    // While more photos are being sent, the report waits for them.
+    if (this.uploading()) {
+      return;
+    }
+    const cleaned = images.filter((i) => this.unreported.has(i.id));
+    this.unreported.clear();
+    if (cleaned.length === 0) {
+      return;
+    }
+    const rejected = cleaned.filter((i) => i.status === 'Rejected');
+    this.status.set({
+      key: rejected.length > 0 ? 'dataset.cleanedSome' : 'dataset.cleaned',
+      params: {
+        fit: cleaned.length - rejected.length,
+        rejected: rejected.length,
+        names: rejected.map((i) => this.photoName(i)).join(', '),
+      },
+    });
   }
 
   private refusal(file: File): string | null {

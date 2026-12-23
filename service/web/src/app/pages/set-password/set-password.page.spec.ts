@@ -86,4 +86,15 @@ describe('SetPasswordPage', () => {
     expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('[role="alert"]')).not.toBeNull();
   });
+
+  it('keeps the button focusable while it waits, and saves once', async () => {
+    const { el, submit } = await setup();
+    let done: () => void = () => undefined;
+    auth.setPassword.mockReturnValue(new Promise<void>((r) => (done = r)));
+    await submit('Secret123');
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+    await submit('Secret123');
+    expect(auth.setPassword).toHaveBeenCalledTimes(1);
+    done();
+  });
 });
