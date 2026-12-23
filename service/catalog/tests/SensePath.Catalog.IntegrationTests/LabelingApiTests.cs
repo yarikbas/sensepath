@@ -252,6 +252,7 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         var box = images.Single(i => i.Id == s.Images[0]).Boxes.ShouldHaveSingleItem();
         (box.ClassId, box.X, box.Y, box.Width, box.Height).ShouldBe((s.KeysClassId, 0.1, 0.2, 0.3, 0.4));
         images.Single(i => i.Id == s.Images[1]).Boxes.ShouldBeEmpty();
+        images.ShouldAllBe(i => i.Credit == null);
     }
 
     [Fact]

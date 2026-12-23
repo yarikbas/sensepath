@@ -21,6 +21,7 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
 
         var classes = await ClassesAsync(content, ct);
         var dataset = await DatasetAsync(content, classes, ct);
+        await AddMissingCreditsAsync(content, ct);
         if (await SyncPhotosAsync(content, classes, dataset, ct))
         {
             return false; // media has work to do
@@ -65,6 +66,18 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
         return dataset;
     }
 
+    /// <summary>Photos, also in people's copies, that were stored before credits were kept with them.</summary>
+    private async Task AddMissingCreditsAsync(StarterContent content, CancellationToken ct)
+    {
+        var credits = content.Photos.ToDictionary(p => DatasetImage.StarterKey(content.Id, p.Id), p => p.Credit, StringComparer.Ordinal);
+        foreach (var image in await store.UncreditedImagesAsync(credits.Keys, ct))
+        {
+            image.AddCredit(credits[image.ObjectKey]);
+        }
+
+        await store.SaveChangesAsync(ct);
+    }
+
     /// <returns><c>true</c> when photos were added or taken away.</returns>
     private async Task<bool> SyncPhotosAsync(StarterContent content, Dictionary<string, ObjectClass> classes, Dataset dataset, CancellationToken ct)
     {
@@ -92,7 +105,7 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
             foreach (var photo in batch)
             {
                 var bytes = await source.ReadPhotoAsync(photo, ct);
-                var image = DatasetImage.ForStarter(dataset, photo.Id, photo.File, bytes.Length, clock.GetUtcNow());
+                var image = DatasetImage.ForStarter(dataset, photo.Id, photo.File, bytes.Length, photo.Credit, clock.GetUtcNow());
                 await blobs.PutAsync(image.ObjectKey, bytes, image.ContentType, ct);
                 store.Add(image);
                 events.ImageUploaded(image);

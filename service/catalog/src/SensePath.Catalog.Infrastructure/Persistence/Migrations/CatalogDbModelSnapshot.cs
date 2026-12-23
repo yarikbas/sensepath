@@ -148,6 +148,9 @@ namespace SensePath.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Credit")
+                        .HasColumnType("jsonb");
+
                     b.Property<Guid>("DatasetId")
                         .HasColumnType("uuid");
 

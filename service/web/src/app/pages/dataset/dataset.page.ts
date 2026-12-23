@@ -15,6 +15,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { keepsOnlyItems } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
+import { DatasetExport } from '../../core/catalog/dataset-export';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import {
   MIN_PERSONAL_PHOTOS,
@@ -32,6 +33,7 @@ import { News } from '../../core/news/news.service';
 import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
+import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
 
 /** How often the list is refreshed while photos are being cleaned. */
 export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
@@ -58,12 +60,19 @@ export class DatasetPage implements OnInit {
   private readonly siteHost = inject(SITE_HOST);
   private readonly confirm = inject(Confirm);
   private readonly news = inject(News);
+  private readonly exporter = inject(DatasetExport);
+  private readonly saveFile = inject(SAVE_FILE);
+  /** Signalled when the page is left: nobody waits for the archive any more. */
+  private readonly leaving = new AbortController();
   private readonly photoCheck = inject(PHOTO_CHECK);
   private readonly focus = injectFocusAfterRender();
   /** Photos sent or found waiting on this page whose cleaning has not been reported yet. */
   private readonly unreported = new Set<string>();
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
+
+  protected readonly exporting = signal(false);
+  protected readonly exportStatus = signal<Message | null>(null);
 
   readonly id = input.required<string>();
 
@@ -104,6 +113,7 @@ export class DatasetPage implements OnInit {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      this.leaving.abort();
       clearTimeout(this.pollTimer);
     });
   }
@@ -228,6 +238,35 @@ export class DatasetPage implements OnInit {
       this.status.set({ key: 'dataset.photoDeleted' });
     } catch (e) {
       this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
+    }
+  }
+
+  /** The archive is put together here from the photos in the storage, so it takes a while. */
+  protected async exportDataset(dataset: Dataset): Promise<void> {
+    if (this.exporting()) {
+      return;
+    }
+    this.exporting.set(true);
+    this.exportStatus.set({ key: 'export.started' });
+    let said = 0;
+    // A screen reader reads every change, so only each quarter is told.
+    const progress = (done: number, total: number) => {
+      const quarter = Math.floor((done / total) * 4);
+      if (quarter > said && quarter < 4) {
+        said = quarter;
+        this.exportStatus.set({ key: 'export.progress', params: { done, total } });
+      }
+    };
+    try {
+      const zip = await this.exporter.zip(dataset, progress, this.leaving.signal);
+      if (zip) {
+        this.saveFile(zip, `sensepath-${fileSlug(dataset.name) || 'dataset'}.zip`);
+        this.exportStatus.set({ key: 'export.done' });
+      }
+    } catch {
+      this.exportStatus.set({ key: 'export.failed' });
+    } finally {
+      this.exporting.set(false);
     }
   }
 

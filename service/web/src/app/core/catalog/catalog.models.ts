@@ -105,15 +105,10 @@ export interface Starter {
 }
 
 /** A photo of the ready-made dataset with whom to credit for it. */
-export interface StarterPhoto {
+export interface StarterPhoto extends PhotoCredit {
   id: string;
   thumbnailUrl: string | null;
   classIds: string[];
-  source: string;
-  author: string | null;
-  page: string;
-  license: string;
-  licenseUrl: string;
 }
 
 export interface CopyStarter {
@@ -191,6 +186,17 @@ export interface AnnotatedImage {
   width: number | null;
   height: number | null;
   boxes: Box[];
+  /** Only for photos of the ready-made dataset. */
+  credit?: PhotoCredit | null;
+}
+
+/** Whom the licence of a photo tells to name. */
+export interface PhotoCredit {
+  source: string;
+  author: string | null;
+  page: string;
+  license: string;
+  licenseUrl: string;
 }
 
 /** Same limits as the catalog domain (`DatasetImage`), checked early to spare a round trip. */
