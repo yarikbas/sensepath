@@ -30,7 +30,7 @@ identity ──UserDeleted (identity.user-events)──► the same for everythi
   computer; else, when `Compute:ClusterWorkers` is on, to ml-worker in the cluster over Kafka (`IComputeProvider`,
   through the outbox). Without any of them it waits for a server computer.
 - Connected computers ask for work over HTTPS and never see Kafka or storage keys ([ADR-0009](../../docs/adr/0009-connected-training-computers.md)).
-  A computer gets one job at a time and only the photos of that job; after a crash it gets the same job again.
+  A computer gets one job at a time and only the photos of that job and the shared ones of the ready-made dataset, which its copies use; after a crash it gets the same job again.
 - Worker reports are handled through the inbox and are safe to repeat: duplicates are dropped by event id, and
   news about a job that already ended (cancelled, failed, succeeded) changes nothing.
 - A job ends by itself (`Failed`) when no epoch was finished for a day and its computer did not ask for work either
