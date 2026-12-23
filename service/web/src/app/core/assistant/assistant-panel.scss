@@ -1,0 +1,77 @@
+.field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.75rem;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.note {
+  margin: 0.5rem 0 1rem;
+  font: var(--mat-sys-body-medium);
+}
+
+form button {
+  margin: 0 0.5rem 0.5rem 0;
+}
+
+.reply.shown {
+  margin-top: 0.5rem;
+  padding: 0.25rem 1rem 1rem;
+  border-left: 4px solid var(--mat-sys-primary);
+  background: var(--mat-sys-surface-container);
+}
+
+.reply p {
+  margin: 0.75rem 0;
+}
+
+h3 {
+  margin: 0;
+  padding-top: 1rem;
+  font: var(--mat-sys-title-medium);
+}
+
+ul {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A long question takes several lines on a phone. */
+.question {
+  height: auto;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  white-space: normal;
+  text-align: left;
+}
+
+li p {
+  margin: 0.25rem 0.75rem 0.75rem;
+}
+
+li .go {
+  margin: 0 0.75rem 0.75rem;
+}
+
+details {
+  margin-top: 1rem;
+}
+
+summary {
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}

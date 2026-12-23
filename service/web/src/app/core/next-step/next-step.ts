@@ -1,56 +1,185 @@
 import { Injectable, inject } from '@angular/core';
-import { canOpen } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
+import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
-import { MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
+import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
 import { DevicesApi } from '../devices/devices-api';
+import { TrainingApi } from '../training/training-api';
 
-/** `key` is under `nextStep.` in the language file. */
-export interface Step {
-  key: 'pair' | 'package' | 'photos' | 'finish';
-  link: string[];
-  params?: Record<string, unknown>;
+export type Step =
+  | 'guest'
+  | 'expired'
+  | 'returned'
+  | 'model'
+  | 'package'
+  | 'building'
+  | 'device'
+  | 'install'
+  | 'photos'
+  | 'finish'
+  | 'item'
+  | 'dataset'
+  | 'train'
+  | 'fill'
+  | 'label'
+  | 'helped'
+  | 'annotate'
+  | 'answer'
+  | 'check'
+  | 'done'
+  | 'unknown';
+
+/**
+ * What to do next. `step` has a sentence under `assistant.next` and, when there is something to
+ * press, a button under `nextStep`; `page` is a title under `pages`.
+ */
+export interface Advice {
+  step: Step;
+  page: string | null;
+  path: string | null;
+  /** The dataset or the item the advice is about. */
+  name?: string;
+  /** How many photos the item still needs. */
+  count?: number;
 }
 
-/** The one thing a person has to do next, so that they need not look for it in the menu. */
+const UNKNOWN: Advice = { step: 'unknown', page: null, path: null };
+const EXPIRED = advice('expired', 'billing', '/billing');
+
+const MOST_DATASETS = 100;
+
+/**
+ * Looks at what the person has already done and names the one next step in the current mode of the
+ * site. With a device it is the way to a device that knows their things: package, device, own items;
+ * for a helper the way to a trained model; staff are sent to their work.
+ */
 @Injectable({ providedIn: 'root' })
 export class NextStep {
   private readonly auth = inject(AuthService);
+  private readonly billing = inject(BillingApi);
   private readonly devices = inject(DevicesApi);
   private readonly catalog = inject(CatalogApi);
+  private readonly training = inject(TrainingApi);
 
-  /** Null when nothing waits, and when it is not known: a wrong hint is worse than none. */
-  async find(): Promise<Step | null> {
-    // Every step belongs to the mode for a device; in the others its page would not open.
-    if (!canOpen(this.auth, 'devices')) {
-      return null;
+  async find(): Promise<Advice> {
+    if (!this.auth.isAuthenticated()) {
+      return advice('guest', 'register', '/register');
     }
-    try {
-      const [devices, packages, datasets] = await Promise.all([
-        this.devices.devices(),
-        this.devices.packages(),
-        this.catalog.listDatasets({ status: 'Draft', sort: '-updatedAt' }),
-      ]);
-      if (devices.every((d) => d.revoked)) {
-        return { key: 'pair', link: ['/devices'] };
-      }
-      if (packages.length === 0) {
-        return { key: 'package', link: ['/packages'] };
-      }
-      const thing = datasets.items.find((d) => d.kind === 'personal');
-      if (!thing) {
-        return null;
-      }
-      const photos = await this.catalog.listImages(thing.id);
-      const fit = photos.filter((p) => p.status !== 'Rejected').length;
-      const count = Math.max(0, MIN_PERSONAL_PHOTOS - fit);
-      return {
-        key: count > 0 ? 'photos' : 'finish',
-        link: ['/datasets', thing.id],
-        params: { name: thing.name, count },
-      };
-    } catch {
-      return null;
+    switch (this.auth.mode()) {
+      case 'user':
+        return this.withDevice();
+      case 'helper':
+        return this.forHelper();
+      case 'annotator':
+        return advice('annotate', 'labeling', '/labeling');
+      case 'support':
+        return advice('answer', 'supportQueue', '/support-queue');
+      case 'admin':
+        return advice('check', 'reviewQueue', '/review');
+      default:
+        return UNKNOWN;
     }
   }
+
+  private async withDevice(): Promise<Advice> {
+    const [account, packages, models, devices, items] = await Promise.all([
+      orNull(this.billing.account()),
+      orNull(this.devices.packages()),
+      orNull(this.devices.models()),
+      orNull(this.devices.devices()),
+      orNull(this.catalog.listDatasets({ kind: 'personal', pageSize: MOST_DATASETS })),
+    ]);
+
+    if (account?.status === 'expired') {
+      return EXPIRED;
+    }
+
+    if (!packages) {
+      return UNKNOWN;
+    }
+    if (!packages.some((p) => p.status === 'Ready')) {
+      if (packages.some((p) => p.status === 'Requested')) {
+        return advice('building', 'packages', '/packages');
+      }
+      return models?.length === 0
+        ? advice('model', 'support', '/support')
+        : advice('package', 'packages', '/packages');
+    }
+
+    if (!devices) {
+      return UNKNOWN;
+    }
+    const active = devices.filter((d) => !d.revoked);
+    if (active.length === 0) {
+      return advice('device', 'devices', '/devices');
+    }
+    if (!active.some((d) => d.installedPackageId)) {
+      return advice('install', 'devices', '/devices');
+    }
+
+    if (!items) {
+      return UNKNOWN;
+    }
+    const unfinished = items.items.find((d) => d.status === 'Draft');
+    if (unfinished) {
+      return this.finishItem(unfinished);
+    }
+    return items.items.length === 0
+      ? advice('item', 'itemNew', '/datasets/new')
+      : advice('done', 'settings', '/settings');
+  }
+
+  private async forHelper(): Promise<Advice> {
+    const [account, datasets, jobs] = await Promise.all([
+      orNull(this.billing.account()),
+      orNull(this.catalog.listDatasets({ kind: 'training', pageSize: MOST_DATASETS })),
+      orNull(this.training.jobs()),
+    ]);
+
+    if (account?.status === 'expired') {
+      return EXPIRED;
+    }
+    if (!datasets) {
+      return UNKNOWN;
+    }
+    const own = datasets.items;
+    if (own.length === 0) {
+      return advice('dataset', 'starter', '/datasets/starter');
+    }
+    const returned = own.find((d) => d.returned);
+    if (returned) {
+      return aboutDataset('returned', returned);
+    }
+    if (jobs?.length === 0 && own.some((d) => d.status === 'Ready')) {
+      return advice('train', 'training', '/training');
+    }
+    const labeling = own.find((d) => d.status === 'Labeling');
+    if (labeling) {
+      return aboutDataset('label', labeling);
+    }
+    const draft = own.find((d) => d.status === 'Draft');
+    return draft ? aboutDataset('fill', draft) : advice('helped', 'models', '/models');
+  }
+
+  private async finishItem(item: DatasetSummary): Promise<Advice> {
+    const photos = await orNull(this.catalog.listImages(item.id));
+    if (!photos) {
+      return UNKNOWN;
+    }
+    const fit = photos.filter((p) => p.status !== 'Rejected').length;
+    const count = Math.max(0, MIN_PERSONAL_PHOTOS - fit);
+    return { ...aboutDataset(count > 0 ? 'photos' : 'finish', item), page: 'item', count };
+  }
+}
+
+function advice(step: Step, page: string, path: string): Advice {
+  return { step, page, path };
+}
+
+function aboutDataset(step: Step, { id, name }: { id: string; name: string }): Advice {
+  return { step, name, page: 'dataset', path: `/datasets/${id}` };
+}
+
+function orNull<T>(answer: Promise<T>): Promise<T | null> {
+  return answer.catch(() => null);
 }

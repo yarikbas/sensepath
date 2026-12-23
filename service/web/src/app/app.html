@@ -63,6 +63,18 @@
   <button
     mat-icon-button
     type="button"
+    class="open-assistant"
+    aria-haspopup="dialog"
+    [attr.aria-label]="'assistant.open' | transloco"
+    aria-keyshortcuts="Alt+Q"
+    (click)="openAssistant()"
+  >
+    <span class="question-mark" aria-hidden="true">?</span>
+  </button>
+
+  <button
+    mat-icon-button
+    type="button"
     class="narration-toggle"
     [class.listening]="narrator.on()"
     [attr.aria-pressed]="narrator.on()"

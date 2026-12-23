@@ -4,20 +4,21 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { HomePage } from './home.page';
 import { AuthService } from '../../core/auth/auth.service';
-import { NextStep, Step } from '../../core/next-step/next-step';
+import { Advice, NextStep } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { fakeAuth } from '../../../testing/auth';
 import { SUMMARY } from '../../../testing/support';
+import uk from '../../../../public/i18n/uk.json';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('HomePage', () => {
+  const DONE: Advice = { step: 'done', page: 'settings', path: '/settings' };
   const nextStep = { find: vi.fn() };
 
   async function setup(
     answers: unknown[],
     returned: unknown[],
-    query: Record<string, string> = {},
-    step: Step | null = null,
+    { query = {}, step = DONE }: { query?: Record<string, string>; step?: Advice } = {},
   ) {
     nextStep.find.mockReset().mockResolvedValue(step);
     await TestBed.configureTestingModule({
@@ -54,35 +55,34 @@ describe('HomePage', () => {
   });
 
   it('names the mode in which the page that did not open works', async () => {
-    const el = await setup([], [], { closed: 'training' });
+    const el = await setup([], [], { query: { closed: 'training' } });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('в іншому режимі');
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Помічник');
     expect(el.querySelector('a.mode')?.getAttribute('href')).toBe('/settings/mode');
   });
 
   it('does not promise a mode the person cannot switch to', async () => {
-    const el = await setup([], [], { closed: 'review' });
+    const el = await setup([], [], { query: { closed: 'review' } });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('адміністратор дав');
   });
 
   it('says which mode is on and where to change it', async () => {
-    const el = await setup([], [], { closed: 'nonsense' });
+    const el = await setup([], [], { query: { closed: 'nonsense' } });
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(el.textContent).toContain('Режим: Користувач пристрою');
     expect(el.querySelector('a.mode')).not.toBeNull();
   });
 
   it('names the next step with one link', async () => {
-    const el = await setup(
-      [],
-      [],
-      {},
-      {
-        key: 'photos',
-        link: ['/datasets', 'd1'],
-        params: { name: 'Мої ключі', count: 2 },
+    const el = await setup([], [], {
+      step: {
+        step: 'photos',
+        name: 'Мої ключі',
+        count: 2,
+        page: 'item',
+        path: '/datasets/d1',
       },
-    );
+    });
     const link = el.querySelector('.next-step a')!;
     expect(link.textContent?.trim()).toBe('Додати фото до «Мої ключі», ще щонайменше: 2');
     expect(link.getAttribute('href')).toBe('/datasets/d1');
@@ -91,5 +91,12 @@ describe('HomePage', () => {
   it('shows no step when nothing has to be done', async () => {
     const el = await setup([], []);
     expect(el.querySelector('.next-step')).toBeNull();
+  });
+
+  it('has a button for every step it shows', () => {
+    const silent = ['guest', 'done', 'unknown', 'returned'];
+    silent.push('helped', 'annotate', 'answer', 'check');
+    const shown = Object.keys(uk.assistant.next).filter((step) => !silent.includes(step));
+    expect(Object.keys(uk.nextStep).sort()).toEqual([...shown, 'title'].sort());
   });
 });

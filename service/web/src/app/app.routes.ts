@@ -3,12 +3,12 @@ import { ResolveFn, Routes } from '@angular/router';
 import { keepsOnlyItems } from './core/auth/access';
 import { areaGuard, authGuard, guestGuard } from './core/auth/auth.guards';
 import { AuthService } from './core/auth/auth.service';
+import { unsavedGuard } from './core/ui/unsaved';
 
 const itemsTitle =
   (items: string, datasets: string): ResolveFn<string> =>
   () =>
     keepsOnlyItems(inject(AuthService)) ? items : datasets;
-import { unsavedGuard } from './core/ui/unsaved';
 
 export const routes: Routes = [
   {
