@@ -115,11 +115,8 @@ export class ModelPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [{ model, evaluation }, names] = await Promise.all([
-        this.api.model(this.id()),
-        this.classNames.load(),
-      ]);
-      this.names.set(names);
+      const { model, evaluation } = await this.api.model(this.id());
+      this.names.set(await this.classNames.load({ own: model.mine }));
       this.evaluation.set(evaluation);
       this.show(model);
       const user = this.auth.user()?.displayName ?? '';
