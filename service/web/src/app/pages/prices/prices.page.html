@@ -1,0 +1,53 @@
+<h1>{{ 'pages.prices' | transloco }}</h1>
+<p>{{ 'prices.intro' | transloco }}</p>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (current(); as now) {
+  <form #formEl [formGroup]="form" (ngSubmit)="save()" novalidate>
+    @for (field of sums; track field.name) {
+      <mat-form-field>
+        <mat-label>{{ field.label | transloco: { currency: now.currency } }}</mat-label>
+        <input
+          matInput
+          [formControlName]="field.name"
+          [name]="field.name"
+          inputmode="decimal"
+          autocomplete="off"
+          required
+        />
+        @if (form.controls[field.name].hasError('minimum')) {
+          <mat-error>{{ 'prices.minimumError' | transloco: { min: minimum() } }}</mat-error>
+        } @else {
+          <mat-error>{{ 'prices.priceError' | transloco: { max: maxPrice } }}</mat-error>
+        }
+      </mat-form-field>
+    }
+
+    <mat-form-field>
+      <mat-label>{{ 'prices.trial' | transloco }}</mat-label>
+      <input
+        matInput
+        formControlName="trial"
+        name="trial"
+        inputmode="numeric"
+        autocomplete="off"
+        required
+      />
+      <mat-hint>{{ 'prices.trialHint' | transloco: { max: maxTrial } }}</mat-hint>
+      <mat-error>{{ 'prices.trialError' | transloco: { max: maxTrial } }}</mat-error>
+    </mat-form-field>
+
+    <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+      {{ 'common.save' | transloco }}
+    </button>
+  </form>
+}
+
+<p role="status">
+  @if (message(); as m) {
+    {{ m | transloco }}
+  }
+</p>

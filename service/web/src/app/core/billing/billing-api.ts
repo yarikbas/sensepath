@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   BILLING_API,
   BillingAccount,
+  ChangePrices,
   CheckoutResult,
   Contribution,
   Payment,
@@ -18,6 +19,11 @@ export class BillingApi {
 
   prices(): Promise<Prices> {
     return firstValueFrom(this.http.get<Prices>(`${BILLING_API}/prices`));
+  }
+
+  /** Admin: from now on for everybody; payments that have begun keep their price. */
+  changePrices(body: ChangePrices): Promise<Prices> {
+    return firstValueFrom(this.http.put<Prices>(`${BILLING_API}/admin/prices`, body));
   }
 
   account(): Promise<BillingAccount> {
