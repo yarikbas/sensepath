@@ -203,6 +203,18 @@ def test_the_volume_set_by_hand_stays_until_the_website_changes_it(device):
     assert device.speaker.volume == 40
 
 
+def test_an_update_is_over_only_when_the_new_package_has_answered(device):
+    runtime = device.start()
+    install_package(device.home, "p2")
+    during = []
+    runtime._tell_agent = lambda: during.append(runtime.updating)
+
+    update(runtime)
+
+    assert during == [True]
+    assert not runtime.updating
+
+
 def test_the_agent_can_see_which_package_is_in_use(device):
     def in_use() -> str:
         return json.loads((device.home / "running.json").read_text(encoding="utf-8"))["packageId"]

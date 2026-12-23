@@ -168,8 +168,8 @@ class Runtime:
 
     def _finish_update(self, package: Package, parts: Parts, answer: str) -> None:
         with self._lock:
-            self.updating = False
             if self.stopped:
+                self.updating = False
                 parts.camera.close()
                 return
             self._speaker.stop()
@@ -179,6 +179,7 @@ class Runtime:
             self._tell_agent()
             self._speaker.configure(self._volume, self.settings.speech_rate)
             self._say(self.phrases.text(answer))
+            self.updating = False
 
     def _tell_agent(self) -> None:
         """The agent removes old packages, but not the one to go back to when a new one does not start."""
