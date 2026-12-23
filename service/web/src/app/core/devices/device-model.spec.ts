@@ -205,6 +205,55 @@ describe('DeviceModel', () => {
     expect(api.requestPackage).toHaveBeenLastCalledWith('m1');
   });
 
+  it('turns everything on when the choice was made for a model that is gone', async () => {
+    // The owner has stopped sharing it, and the page falls back to the ready-made one.
+    api.packages.mockResolvedValue([{ ...PACKAGE, modelId: 'gone' }]);
+    settings = { ...SETTINGS, activeClasses: ['bell'] };
+    const chosen = await device.load();
+    expect(chosen.model?.id).toBe('home');
+    expect(chosen.active).toHaveLength(3);
+    expect(chosen.silent).toEqual([]);
+
+    await device.install(chosen, HOME);
+    expect(api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ activeClasses: [] }));
+  });
+
+  it('keeps the choice when the package for another model is refused', async () => {
+    settings = { ...SETTINGS, activeClasses: ['mug'] };
+    const chosen = await device.load();
+    const refused = new Error('no subscription');
+    api.requestPackage.mockRejectedValueOnce(refused);
+
+    await expect(device.install(chosen, PUBLISHED)).rejects.toBe(refused);
+    expect(api.saveConfig).toHaveBeenLastCalledWith(
+      expect.objectContaining({ activeClasses: ['mug'] }),
+    );
+  });
+
+  it('puts back the choice as it was at the request, not when the page was opened', async () => {
+    settings = { ...SETTINGS, activeClasses: ['mug'] };
+    const chosen = await device.load();
+    settings = { ...SETTINGS, activeClasses: ['keys'] };
+    api.requestPackage.mockRejectedValueOnce(new Error('no subscription'));
+
+    await expect(device.install(chosen, PUBLISHED)).rejects.toThrow();
+    expect(api.saveConfig).toHaveBeenLastCalledWith(
+      expect.objectContaining({ activeClasses: ['keys'] }),
+    );
+  });
+
+  it('leaves a choice made while the package was being refused', async () => {
+    settings = { ...SETTINGS, activeClasses: ['mug'] };
+    const chosen = await device.load();
+    api.requestPackage.mockImplementationOnce(async () => {
+      api.config.mockResolvedValueOnce({ ...CONFIG, version: CONFIG.version + 1, settings });
+      throw new Error('no subscription');
+    });
+
+    await expect(device.install(chosen, PUBLISHED)).rejects.toThrow();
+    expect(api.saveConfig).toHaveBeenCalledTimes(1);
+  });
+
   it('names a model by what it knows, and the ready-made one by itself', () => {
     const chosen = { models: [HOME], library: NAMES };
     expect(device.title(HOME, chosen)).toBe('Готова модель SensePath, версія 3');

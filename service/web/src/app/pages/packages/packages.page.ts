@@ -180,11 +180,12 @@ export class PackagesPage implements OnInit {
     this.pollTimer = setTimeout(async () => {
       try {
         const fresh = await this.api.packages();
-        if (!this.destroyed) {
+        // A package requested meanwhile is not in this list; it has set its own timer.
+        if (!this.destroyed && this.packages() === packages) {
           this.show(fresh);
         }
       } catch {
-        if (!this.destroyed) {
+        if (!this.destroyed && this.packages() === packages) {
           this.show(packages);
         }
       }

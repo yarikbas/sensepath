@@ -8,6 +8,7 @@ import { DatasetPage } from '../../core/catalog/catalog.models';
 import { fakeAuth } from '../../../testing/auth';
 import { Role } from '../../core/auth/auth.models';
 import { translocoTesting } from '../../../testing/i18n';
+import { later } from '../../../testing/later';
 
 const twoDatasets: DatasetPage = {
   items: [
@@ -103,6 +104,29 @@ describe('DatasetsPage', () => {
       queryParams: { search: 'гроші', status: null, sort: null, page: null },
       replaceUrl: true,
     });
+  });
+
+  it('shows the answer to the last question, also when an earlier one comes later', async () => {
+    const { fixture, el } = await setup();
+    const slow = later<DatasetPage>();
+    const [kitchen, money] = twoDatasets.items;
+    api.listDatasets
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ ...twoDatasets, items: [money], total: 1 });
+    const search = async (text: string) => {
+      const input = el.querySelector<HTMLInputElement>('input[type="search"]')!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    };
+
+    await search('кухня');
+    await search('гроші');
+    slow.resolve({ ...twoDatasets, items: [kitchen], total: 1 });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('tr.dataset-row')!.textContent).toContain('Гроші');
   });
 
   it('filters by status as soon as it is chosen', async () => {

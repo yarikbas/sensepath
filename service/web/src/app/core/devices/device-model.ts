@@ -91,10 +91,27 @@ export class DeviceModel {
 
   /** The device gets the model with its next package. Another model starts with all its items on. */
   async install(chosen: ChosenModel, model: PublishedModel): Promise<DevicePackage> {
-    if (model.id !== chosen.model?.id && chosen.settings.activeClasses.length > 0) {
-      await this.callOut({ ...chosen, model }, model.labels);
+    // The page may have been open for long: the choice is taken as it is now.
+    const { settings } = await this.api.config();
+    const { activeClasses } = settings;
+    const allOn =
+      activeClasses.length > 0 &&
+      (model.id !== chosen.model?.id || !isChoiceFor(model, activeClasses));
+    if (!allOn) {
+      return this.api.requestPackage(model.id);
     }
-    return this.api.requestPackage(model.id);
+    // The package takes the settings as they are when it is requested.
+    const cleared = await this.api.saveConfig({ ...settings, activeClasses: [] });
+    try {
+      return await this.api.requestPackage(model.id);
+    } catch (e) {
+      // The device keeps the model it has, so what was turned off for it stays off.
+      const now = await this.api.config();
+      if (now.version === cleared.version) {
+        await this.api.saveConfig({ ...now.settings, activeClasses });
+      }
+      throw e;
+    }
   }
 
   title(model: PublishedModel, chosen: Pick<ChosenModel, 'library'>): string {
@@ -148,7 +165,7 @@ export class DeviceModel {
       names.of(a).localeCompare(names.of(b), lang, { numeric: true }),
     );
     const isActive = (key: string) =>
-      settings.activeClasses.length === 0 || settings.activeClasses.includes(key);
+      !isChoiceFor(model, settings.activeClasses) || settings.activeClasses.includes(key);
     return {
       ...chosen,
       names,
@@ -156,6 +173,11 @@ export class DeviceModel {
       silent: labels.filter((l) => !isActive(l)),
     };
   }
+}
+
+/** Items chosen for a model that its owner has stopped sharing since may have nothing in common with this one. */
+function isChoiceFor(model: PublishedModel | null, activeClasses: readonly string[]): boolean {
+  return activeClasses.some((key) => model?.labels.includes(key));
 }
 
 function itemNames(model: PublishedModel, library: ClassNameList): string[] {

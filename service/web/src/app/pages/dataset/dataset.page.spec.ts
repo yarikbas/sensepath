@@ -6,6 +6,7 @@ import { CatalogApi } from '../../core/catalog/catalog-api';
 import { Role } from '../../core/auth/auth.models';
 import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
+import { later } from '../../../testing/later';
 import { IMAGE_POLL_MS } from './dataset.page';
 import { SITE_HOST } from '../../core/catalog/labeling-tool';
 import { PHOTO_CHECK } from '../../core/photos/photo-check';
@@ -258,6 +259,28 @@ describe('DatasetPage', () => {
     await settle(fixture);
     expect(document.activeElement).toBe(el.querySelector('.photos-title'));
     el.remove();
+  });
+
+  it('does not bring a deleted photo back with a list that was asked for before', async () => {
+    const { fixture, el } = await setup(draft, [photo('i1', 'a.jpg'), waiting('i2', 'b.jpg')]);
+    const old = later<ImageItem[]>();
+    const asked = api.listImages.mock.calls.length;
+    api.listImages.mockReturnValueOnce(old.promise).mockResolvedValue([photo('i2', 'b.jpg')]);
+    await vi.waitFor(() => expect(api.listImages.mock.calls.length).toBeGreaterThan(asked));
+
+    el.querySelector<HTMLButtonElement>('[data-photo="i1"] .delete-photo')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-photo="i1"]')).toBeNull();
+    });
+    old.resolve([photo('i1', 'a.jpg'), photo('i2', 'b.jpg')]);
+
+    // The photo that was being cleaned is still followed to its end.
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-photo="i2"] img')?.getAttribute('src')).toContain('i2.thumb');
+    });
+    expect(el.querySelector('[data-photo="i1"]')).toBeNull();
   });
 
   it('changes nothing when the person says no', async () => {
