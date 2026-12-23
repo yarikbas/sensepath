@@ -150,6 +150,10 @@ and looks for every part anywhere in the other picture, so a turned key ring sti
 too. The manifest carries the model's own two limits: from the first the thing is «схоже, мої ключі», from the second
 «мої ключі». How they were measured is in the [README of the packager](../../service/packager/README.md).
 
+The package also brings pictures of other people's things of the kind (`specialists/strangers/`). A found thing that is
+as much like them as like the own one is not taken for the own one; the manifest has separate limits for this. Without such
+pictures the limits of the model alone hold.
+
 A package made before that, or a model that does not open, leaves the colours alone (`ColorHistogramMatcher`, limits 0.75
 and 0.94). That tells a red key fob from a blue one, but is weak: at 0.75 it takes most other things of the
 kind for the own one.

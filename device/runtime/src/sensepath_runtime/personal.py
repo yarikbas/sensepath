@@ -4,6 +4,9 @@ The detector only says "keys". For each personal item the package carries a few 
 a found object's crop is compared with them by a ``Matcher``. The closest item above the threshold gives its name;
 one item names at most one object in a frame.
 
+A picture that is easy to find likenesses for (dark, blurred, plain) is like everything. So the package also brings
+pictures of other people's things of the kind ("strangers"): how much the found thing is like them counts against it.
+
 The package brings a small model for that (``adapters/patch_matcher.py``). Without it the colours are compared:
 no model is needed, and it is good enough to tell a red key fob from a blue one.
 """
@@ -18,6 +21,7 @@ from typing import Any
 
 import numpy as np
 
+from .package import StrangersList
 from .ports import Detection, ItemFinder, Matcher
 from .yolox import Box
 
@@ -102,17 +106,54 @@ class PersonalItem:
     looks: tuple[Any, ...]
 
 
+#: The part of the likeness to strangers that is taken off, and how many of the most alike ones make it up.
+#: Measured together with the limits in the package, see the README of the packager.
+_STRANGERS_PART = 0.5
+_NEAREST = 3
+
+
+@dataclass(frozen=True)
+class Strangers:
+    looks: dict[str, tuple[Any, ...]]
+    threshold: float
+    sure_threshold: float
+
+    @classmethod
+    def load(cls, listed: StrangersList, matcher: Matcher) -> Strangers:
+        looks: dict[str, tuple[Any, ...]] = {}
+        for entry in json.loads(listed.path.read_text(encoding="utf-8")):
+            look = matcher.look(read_image(listed.path.parent / entry["photo"]))
+            looks[entry["classKey"]] = (*looks.get(entry["classKey"], ()), look)
+        return cls(looks, listed.threshold, listed.sure_threshold)
+
+
+@dataclass(frozen=True)
+class _Judge:
+    """How a found thing is judged: what is taken off its likeness to the own one, and the limits for the rest."""
+
+    handicap: float
+    threshold: float
+    sure_threshold: float
+
+
 class PersonalItems:
-    def __init__(self, items: list[PersonalItem], matcher: Matcher | None) -> None:
+    def __init__(self, items: list[PersonalItem], matcher: Matcher | None, strangers: Strangers | None = None) -> None:
         self.items = items
         self._matcher = matcher
+        self._strangers = strangers
 
     @classmethod
     def empty(cls) -> PersonalItems:
         return cls([], None)
 
     @classmethod
-    def load(cls, personal_json: Path | None, matcher: Matcher, find_item: ItemFinder | None = None) -> PersonalItems:
+    def load(
+        cls,
+        personal_json: Path | None,
+        matcher: Matcher,
+        find_item: ItemFinder | None = None,
+        strangers: Strangers | None = None,
+    ) -> PersonalItems:
         """``find_item`` cuts the item out of its photos, so that it is compared and not the table under it."""
         if personal_json is None or not personal_json.exists():
             return cls([], matcher)
@@ -123,13 +164,14 @@ class PersonalItems:
             looks = _looks(photos, entry["classKey"], matcher, find_item)
             if looks:
                 items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], looks))
-        return cls(items, matcher)
+        return cls(items, matcher, strangers)
 
     def identify(self, found: list[Detection]) -> list[Detection]:
         """Returns the detections with ``name`` set on the best match of each personal item."""
         if not self.items or self._matcher is None:
             return found
         looks: dict[int, Any] = {}
+        judges: dict[int, _Judge] = {}
         best: dict[str, tuple[float, int]] = {}
         for i, detection in enumerate(found):
             if detection.crop is None or detection.crop.size == 0:
@@ -139,8 +181,9 @@ class PersonalItems:
                     continue
                 if i not in looks:
                     looks[i] = self._matcher.look(detection.crop)
-                score = max(self._matcher.compare(looks[i], reference) for reference in item.looks)
-                if score >= self._matcher.threshold and score > best.get(item.item_id, (-1.0, -1))[0]:
+                    judges[i] = self._judge(self._matcher, looks[i], detection.label)
+                score = max(self._matcher.compare(looks[i], reference) for reference in item.looks) - judges[i].handicap
+                if score >= judges[i].threshold and score > best.get(item.item_id, (-1.0, -1))[0]:
                     best[item.item_id] = (score, i)
         names: dict[int, tuple[float, str]] = {}
         for item in self.items:
@@ -149,6 +192,14 @@ class PersonalItems:
                 if score > names.get(i, (-1.0, ""))[0]:
                     names[i] = (score, item.name)
         return [
-            replace(d, name=names[i][1], surely_own=names[i][0] >= self._matcher.sure_threshold) if i in names else d
+            replace(d, name=names[i][1], surely_own=names[i][0] >= judges[i].sure_threshold) if i in names else d
             for i, d in enumerate(found)
         ]
+
+    def _judge(self, matcher: Matcher, look: Any, kind: str) -> _Judge:
+        others = self._strangers.looks.get(kind, ()) if self._strangers else ()
+        if self._strangers is None or not others:
+            return _Judge(0.0, matcher.threshold, matcher.sure_threshold)
+        nearest = sorted((matcher.compare(look, other) for other in others), reverse=True)[:_NEAREST]
+        handicap = _STRANGERS_PART * sum(nearest) / len(nearest)
+        return _Judge(handicap, self._strangers.threshold, self._strangers.sure_threshold)
