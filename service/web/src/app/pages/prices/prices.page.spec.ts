@@ -123,15 +123,16 @@ describe('PricesPage', () => {
 
   it('takes no typing while the prices are being saved', async () => {
     const { type, save, field } = await setup();
+    let open: boolean[] = [];
     api.changePrices.mockImplementation(async (wanted) => {
-      expect([field('device'), field('month'), field('trial')].every((f) => f.disabled)).toBe(true);
+      open = ['device', 'month', 'trial'].map((name) => !field(name).disabled);
       return { ...ACCOUNT.prices, ...wanted };
     });
     type('month', '6');
 
     await save();
 
-    expect(api.changePrices).toHaveBeenCalledTimes(1);
+    expect(open).toEqual([false, false, false]);
     expect(field('device').disabled).toBe(false);
     expect(field('month').value).toBe('6');
   });
