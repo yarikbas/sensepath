@@ -91,7 +91,9 @@ export class DeviceModel {
 
   /** The device gets the model with its next package. Another model starts with all its items on. */
   async install(chosen: ChosenModel, model: PublishedModel): Promise<DevicePackage> {
-    const { activeClasses } = chosen.settings;
+    // The page may have been open for long: the choice is taken as it is now.
+    const { settings } = await this.api.config();
+    const { activeClasses } = settings;
     const allOn =
       activeClasses.length > 0 &&
       (model.id !== chosen.model?.id || !isChoiceFor(model, activeClasses));
@@ -99,13 +101,15 @@ export class DeviceModel {
       return this.api.requestPackage(model.id);
     }
     // The package takes the settings as they are when it is requested.
-    await this.callOut({ ...chosen, model }, model.labels);
+    const cleared = await this.api.saveConfig({ ...settings, activeClasses: [] });
     try {
       return await this.api.requestPackage(model.id);
     } catch (e) {
       // The device keeps the model it has, so what was turned off for it stays off.
-      const { settings } = await this.api.config();
-      await this.api.saveConfig({ ...settings, activeClasses });
+      const now = await this.api.config();
+      if (now.version === cleared.version) {
+        await this.api.saveConfig({ ...now.settings, activeClasses });
+      }
       throw e;
     }
   }

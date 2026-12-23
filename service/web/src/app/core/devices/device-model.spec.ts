@@ -230,6 +230,30 @@ describe('DeviceModel', () => {
     );
   });
 
+  it('puts back the choice as it was at the request, not when the page was opened', async () => {
+    settings = { ...SETTINGS, activeClasses: ['mug'] };
+    const chosen = await device.load();
+    settings = { ...SETTINGS, activeClasses: ['keys'] };
+    api.requestPackage.mockRejectedValueOnce(new Error('no subscription'));
+
+    await expect(device.install(chosen, PUBLISHED)).rejects.toThrow();
+    expect(api.saveConfig).toHaveBeenLastCalledWith(
+      expect.objectContaining({ activeClasses: ['keys'] }),
+    );
+  });
+
+  it('leaves a choice made while the package was being refused', async () => {
+    settings = { ...SETTINGS, activeClasses: ['mug'] };
+    const chosen = await device.load();
+    api.requestPackage.mockImplementationOnce(async () => {
+      api.config.mockResolvedValueOnce({ ...CONFIG, version: CONFIG.version + 1, settings });
+      throw new Error('no subscription');
+    });
+
+    await expect(device.install(chosen, PUBLISHED)).rejects.toThrow();
+    expect(api.saveConfig).toHaveBeenCalledTimes(1);
+  });
+
   it('names a model by what it knows, and the ready-made one by itself', () => {
     const chosen = { models: [HOME], library: NAMES };
     expect(device.title(HOME, chosen)).toBe('Готова модель SensePath, версія 3');
