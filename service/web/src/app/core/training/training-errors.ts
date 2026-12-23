@@ -10,6 +10,10 @@ const KNOWN = new Set([
   'NoComputer',
   'TooManyComputers',
   'InvalidComputerName',
+  'InvalidModelName',
+  'InvalidAuthor',
+  'AuthorRequired',
+  'UnknownPurpose',
 ]);
 
 /** Reasons the service itself gives for a failed job; other reasons are the worker's own words. */

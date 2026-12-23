@@ -211,7 +211,8 @@ training_knows_copy() {
 retry 60 training_knows_copy
 computer_key=$(curl -sf -X POST "$WEB/api/training/computers" "${auth[@]}" -d '{"name":"smoke-computer","place":"OwnComputer"}' | jq -r .key)
 curl -sf -X PUT "$WEB/api/training/preferences" "${auth[@]}" -d '{"place":"OwnComputer"}' -o /dev/null
-job_id=$(curl -sf -X POST "$WEB/api/training/jobs" "${auth[@]}" -d "{\"datasetId\":\"$copy_id\",\"epochs\":2}" | jq -r .id)
+job_id=$(curl -sf -X POST "$WEB/api/training/jobs" "${auth[@]}" \
+  -d "$(jq -n --arg d "$copy_id" '{datasetId:$d, epochs:2, name:"Де мої ключі", purpose:"Home"}')" | jq -r .id)
 # The same program as connect.sh starts, without the hours of real training: it downloads every photo and uploads a model.
 uv sync --quiet --locked --no-dev --project "$repo/service/ml-worker"
 Site__Url="$WEB" Site__Key="$computer_key" Worker__Trainer=fake \
@@ -222,6 +223,14 @@ job_over() { job | jq -e '.status == "Succeeded" or .status == "Failed"' >/dev/n
 retry 180 job_over || { cat /tmp/smoke-worker.log >&2; exit 1; }
 [[ $(job | jq -r '"\(.status) \(.place)"') == "Succeeded OwnComputer" ]] || { job >&2; cat /tmp/smoke-worker.log >&2; exit 1; }
 kill "${pids[-1]}" 2>/dev/null || true
+model_url="$WEB/api/training/models/$(job | jq -r .modelId)"
+curl -sf "$model_url" -H "Authorization: Bearer $access" \
+  | jq -e '.model.name == "Де мої ключі" and .model.purpose == "Home" and (.evaluation.classes | length == 1)' >/dev/null \
+  || { echo "the model has no name or no detailed quality" >&2; exit 1; }
+[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST "$model_url/share" "${auth[@]}" -d '{"author":"someone@example.com"}') == 400 ]] \
+  || { echo "an email could become the public signature of a model" >&2; exit 1; }
+curl -sf -X POST "$model_url/share" "${auth[@]}" -d '{"author":"Smoke"}' | jq -e '.author == "Smoke" and .sharedAt != null' >/dev/null \
+  || { echo "the model was not shared with its signature" >&2; exit 1; }
 
 echo "10j. The real agent installs a package with the ready-made model and the user's own keys"
 keys_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
@@ -243,6 +252,8 @@ retry 60 devices_knows_keys
 starter_model() { curl -sf "$WEB/api/devices/models" -H "Authorization: Bearer $access" | jq -ec 'first(.[] | select(.starter))'; }
 retry 60 starter_model >/dev/null
 [[ $(starter_model | jq -r .hasBlob) == true ]] || { echo "the ready-made model has no file for the OAK-D" >&2; exit 1; }
+starter_model | jq -e '.quality.photos > 0 and (.quality.items | length > 0)' >/dev/null \
+  || { echo "nobody can see how good the ready-made model is" >&2; exit 1; }
 wearable=$(mktemp -d)
 agent() { uv run --quiet --no-sync --project "$repo/device/agent" sensepath-agent --home "$wearable" --service "$WEB/api/devices" "$@"; }
 uv sync --quiet --locked --no-dev --project "$repo/device/agent"

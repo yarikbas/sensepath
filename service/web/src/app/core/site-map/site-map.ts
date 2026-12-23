@@ -88,6 +88,7 @@ const LISTS: Record<string, readonly PageId[]> = {
   itemEdit: ['items'],
   trainingJob: ['training'],
   trainingPlace: ['training'],
+  trainedModel: ['models'],
   review: ['reviewQueue'],
   ticket: ['support', 'supportQueue'],
   testPayment: ['billing'],

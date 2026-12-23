@@ -156,6 +156,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/models/models.page').then((m) => m.ModelsPage),
   },
   {
+    path: 'models/:id',
+    title: 'pages.trainedModel',
+    canActivate: [areaGuard('models')],
+    loadComponent: () => import('./pages/model/model.page').then((m) => m.ModelPage),
+  },
+  {
     path: 'settings',
     title: 'pages.settings',
     canActivate: [areaGuard('settings')],

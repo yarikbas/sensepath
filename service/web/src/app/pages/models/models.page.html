@@ -5,112 +5,50 @@
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
-@if (models(); as list) {
-  @if (list.length > 0) {
-    <div class="scroll">
-      <table>
-        <caption class="cdk-visually-hidden">
-          {{
-            'models.caption' | transloco
-          }}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ 'models.dataset' | transloco }}</th>
-            <th scope="col">{{ 'models.version' | transloco }}</th>
-            <th scope="col">{{ 'training.map50' | transloco }}</th>
-            <th scope="col">{{ 'models.precision' | transloco }}</th>
-            <th scope="col">{{ 'models.recall' | transloco }}</th>
-            <th scope="col">{{ 'models.format' | transloco }}</th>
-            <th scope="col">{{ 'models.state' | transloco }}</th>
-            <th scope="col">{{ 'models.access' | transloco }}</th>
-            @if (isAdmin) {
-              <th scope="col">{{ 'models.actions' | transloco }}</th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (m of list; track m.id) {
-            <tr>
-              <th scope="row">{{ m.datasetName }}</th>
-              <td>v{{ m.version }} · {{ m.createdAt | localDate }}</td>
-              <td>{{ percent(m.metrics.map50) }}%</td>
-              <td>{{ percent(m.metrics.precision) }}%</td>
-              <td>{{ percent(m.metrics.recall) }}%</td>
-              <td>{{ (m.hasBlob ? 'models.blob' : 'models.onnxOnly') | transloco }}</td>
-              <td>
-                @if (m.published) {
-                  {{ 'models.published' | transloco }}
-                  @if (m.publishedAt) {
-                    · {{ m.publishedAt | localDate }}
-                  }
-                } @else {
-                  {{ 'models.notPublished' | transloco }}
-                }
-              </td>
-              <td class="access">
-                @if (m.sharedAt) {
-                  {{ 'models.everyone' | transloco: { date: m.sharedAt | localDate } }}
-                } @else {
-                  {{ (m.mine ? 'models.onlyYou' : 'models.onlyOwner') | transloco }}
-                }
-                @if (m.mine) {
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    class="share"
-                    [attr.aria-label]="
-                      (m.sharedAt ? 'models.unshareNamed' : 'models.shareNamed')
-                        | transloco: { name: m.datasetName, version: m.version }
-                    "
-                    [disabled]="busy() !== null"
-                    (click)="setShared(m, !m.sharedAt)"
-                  >
-                    {{ (m.sharedAt ? 'models.unshare' : 'models.share') | transloco }}
-                  </button>
-                }
-              </td>
-              @if (isAdmin) {
-                <td>
-                  @if (m.published) {
-                    <button
-                      mat-stroked-button
-                      type="button"
-                      class="unpublish"
-                      [attr.aria-label]="
-                        'models.unpublishNamed'
-                          | transloco: { name: m.datasetName, version: m.version }
-                      "
-                      [disabled]="busy() !== null"
-                      (click)="unpublish(m)"
-                    >
-                      {{ 'models.unpublish' | transloco }}
-                    </button>
-                  } @else {
-                    <button
-                      mat-flat-button
-                      type="button"
-                      class="publish"
-                      [attr.aria-label]="
-                        'models.publishNamed'
-                          | transloco: { name: m.datasetName, version: m.version }
-                      "
-                      [disabled]="busy() !== null"
-                      (click)="publish(m)"
-                    >
-                      {{ 'models.publish' | transloco }}
-                    </button>
-                  }
-                </td>
-              }
-            </tr>
+@if (models()) {
+  <ul>
+    @for (m of shown(); track m.id) {
+      <li>
+        <h2>
+          <a [routerLink]="['/models', m.id]">{{
+            'community.named' | transloco: { name: m.name, version: m.version }
+          }}</a>
+        </h2>
+        <p>
+          {{ 'purposes.for' | transloco: { purpose: 'purposes.' + m.purpose | transloco } }}
+          @if (m.author) {
+            {{ 'model.author' | transloco: { author: m.author } }}
           }
-        </tbody>
-      </table>
-    </div>
-    <p>{{ 'models.sharingHint' | transloco }}</p>
-    <p>{{ 'metrics.explain' | transloco }}</p>
-  } @else {
-    <p>{{ 'models.none' | transloco }}</p>
+          {{ 'models.trained' | transloco: { date: m.createdAt | localDate } }}
+        </p>
+        <p>
+          {{
+            'models.numbers'
+              | transloco
+                : {
+                    f1: percent(m.metrics.f1),
+                    precision: percent(m.metrics.precision),
+                    recall: percent(m.metrics.recall),
+                  }
+          }}
+        </p>
+        <p class="state">
+          {{ (m.published ? 'models.published' : 'models.notPublished') | transloco }} ·
+          {{
+            (m.sharedAt ? 'models.forAll' : m.mine ? 'models.onlyYou' : 'models.onlyOwner')
+              | transloco
+          }}
+        </p>
+      </li>
+    } @empty {
+      <li>{{ 'models.none' | transloco }}</li>
+    }
+  </ul>
+  @if (hidden() > 0) {
+    <button mat-stroked-button type="button" class="more" (click)="more()">
+      {{ 'models.more' | transloco: { count: hidden() } }}
+    </button>
   }
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
 }

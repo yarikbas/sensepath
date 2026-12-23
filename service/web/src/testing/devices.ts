@@ -49,10 +49,20 @@ export const DEVICE: Device = {
 
 export const PUBLISHED: PublishedModel = {
   id: 'm1',
-  name: 'Гроші',
+  name: 'Гроші (v3)',
+  title: 'Гроші',
+  purpose: 'Shop',
+  author: 'Олена',
+  mine: false,
+  quality: {
+    photos: 40,
+    items: [
+      { label: 'uah-100', objects: 40, found: 36, named: 38 },
+      { label: 'uah-500', objects: 20, found: 9, named: 12 },
+    ],
+  },
   version: 3,
   labels: ['uah-100', 'uah-500'],
-  map50: 0.82,
   hasBlob: true,
   publishedAt: '2026-12-10T08:00:00Z',
 };

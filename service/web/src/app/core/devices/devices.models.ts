@@ -1,3 +1,6 @@
+import { ItemCounts } from '../training/model-quality';
+import { ModelPurpose } from '../training/training.models';
+
 /** Shapes of the devices service API (through the gateway at /api/devices). */
 
 export const DEVICES_API = '/api/devices';
@@ -46,15 +49,29 @@ export interface Device {
   installedPackageId: string | null;
 }
 
+/** How a model did on photos it did not learn from. */
+export interface ModelQuality {
+  photos: number;
+  items: ItemCounts[];
+}
+
 /** A model an admin published for devices. */
 export interface PublishedModel {
   id: string;
+  /** With the version, as packages call the model; without a title it is made of class keys. */
   name: string;
+  /** What the owner calls the model; empty for models published before models had names. */
+  title: string;
+  purpose: ModelPurpose;
+  /** Who made it; `null` when nobody signed it. */
+  author: string | null;
+  mine: boolean;
+  /** `null`: nobody counted. */
+  quality: ModelQuality | null;
   version: number;
   labels: string[];
   /** Class key → how the owner of the model calls it. */
   classNames?: Record<string, string>;
-  map50: number;
   hasBlob: boolean;
   publishedAt: string;
   /** Trained on the ready-made dataset: the model everyone can start with. */

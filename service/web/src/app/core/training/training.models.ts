@@ -1,3 +1,5 @@
+import { ItemCounts } from './model-quality';
+
 /** Shapes of the training service API (through the gateway at /api/training). */
 
 export const TRAINING_API = '/api/training';
@@ -41,6 +43,33 @@ export interface ModelMetrics {
   map50To95: number;
   precision: number;
   recall: number;
+  f1: number;
+}
+
+/** What a model is for (ModelPurpose in the training service). */
+export const PURPOSES = ['General', 'Kitchen', 'Home', 'Yard', 'Shop'] as const;
+export type ModelPurpose = (typeof PURPOSES)[number];
+
+/** Limits of ModelCard in the training service. */
+export const MAX_MODEL_NAME = 60;
+export const MAX_AUTHOR = 50;
+
+export interface ClassQuality extends ItemCounts {
+  /** 0..1 */
+  ap50: number;
+}
+
+/** What a model finds and mistakes on photos it did not learn from. */
+export interface ModelEvaluation {
+  /** 0..1: from this certainty on the device speaks. */
+  threshold: number;
+  photos: number;
+  map75: number;
+  /** One per label of the model. */
+  classes: ClassQuality[];
+  /** The counts of all classes together at other certainties, ascending. */
+  curve: { threshold: number; found: number; named: number }[];
+  confusions: { label: string; namedAs: string; count: number }[];
 }
 
 export interface EpochPoint {
@@ -53,6 +82,9 @@ export interface TrainingJob {
   id: string;
   datasetId: string;
   datasetName: string;
+  /** What the model will be called. */
+  modelName: string;
+  purpose: ModelPurpose;
   status: JobStatus;
   epoch: number;
   epochs: number;
@@ -75,6 +107,10 @@ export interface TrainedModel {
   datasetId: string;
   datasetName: string;
   version: number;
+  name: string;
+  purpose: ModelPurpose;
+  /** The name its owner signed the model with; others get it only while the model is shared. */
+  author: string | null;
   labels: string[];
   metrics: ModelMetrics;
   hasBlob: boolean;
@@ -85,6 +121,12 @@ export interface TrainedModel {
   mine: boolean;
   /** When the owner agreed that everyone may use the model; `null`: only the owner may. */
   sharedAt: string | null;
+}
+
+export interface ModelDetails {
+  model: TrainedModel;
+  /** `null` for models trained before the counts were kept. */
+  evaluation: ModelEvaluation | null;
 }
 
 /** Defaults and limits of the training service (TrainingService.DefaultEpochs, TrainingJob.MaxEpochs). */

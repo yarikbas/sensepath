@@ -50,11 +50,11 @@ describe('TrainingPage', () => {
     expect(el.textContent).toContain('Фото: 20, рамок: 31, класів: 2');
     const job = el.querySelector<HTMLAnchorElement>('a.job')!;
     expect(job.getAttribute('href')).toBe('/training/jobs/j1');
-    expect(job.textContent).toContain('Гроші');
+    expect(job.textContent).toContain('Гривні');
     expect(el.textContent).toContain('Триває навчання · епоха 2 з 10');
   });
 
-  it('starts training with the chosen epochs and opens the job', async () => {
+  it('starts training of a named model and opens the job', async () => {
     const { fixture, el } = await setup([READY], []);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     api.start.mockResolvedValue({ ...JOB, id: 'j9' });
@@ -63,10 +63,22 @@ describe('TrainingPage', () => {
     expect(epochs.value).toBe('100');
     epochs.value = '30';
     epochs.dispatchEvent(new Event('input'));
+    const name = el.querySelector<HTMLInputElement>('input.name')!;
+    expect(name.value).toBe('Гроші');
+    name.value = ' Гривні для крамниці ';
+    name.dispatchEvent(new Event('input'));
+    const purpose = el.querySelector('select')!;
+    expect([...purpose.options].map((o) => o.text.trim())).toContain('Для двору');
+    purpose.value = 'Shop';
+    purpose.dispatchEvent(new Event('change'));
     el.querySelector<HTMLButtonElement>('button.start')!.click();
     await fixture.whenStable();
 
-    expect(api.start).toHaveBeenCalledWith('d1', 30);
+    expect(api.start).toHaveBeenCalledWith('d1', {
+      name: 'Гривні для крамниці',
+      purpose: 'Shop',
+      epochs: 30,
+    });
     expect(navigate).toHaveBeenCalledWith(['/training/jobs', 'j9']);
   });
 

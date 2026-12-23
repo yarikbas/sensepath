@@ -1,0 +1,272 @@
+@if (model(); as m) {
+  <h1 tabindex="-1">{{ 'community.named' | transloco: { name: m.name, version: m.version } }}</h1>
+  <p>
+    {{ 'purposes.for' | transloco: { purpose: 'purposes.' + m.purpose | transloco } }}
+    {{ 'model.madeOf' | transloco: { dataset: m.datasetName, date: m.createdAt | localDate } }}
+    @if (m.author) {
+      {{ 'model.author' | transloco: { author: m.author } }}
+    }
+  </p>
+
+  <section aria-labelledby="quality-heading">
+    <h2 id="quality-heading">{{ 'model.quality' | transloco }}</h2>
+    @if (evaluation(); as e) {
+      <app-quality-words [items]="e.classes" [names]="names()" />
+      <p>{{ 'model.photos' | transloco: { photos: e.photos } }}</p>
+    }
+    <dl class="numbers">
+      <div>
+        <dt>F1</dt>
+        <dd>{{ percent(m.metrics.f1) }}%</dd>
+        <dd class="hint">{{ 'model.f1Hint' | transloco }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'models.precision' | transloco }}</dt>
+        <dd>{{ percent(m.metrics.precision) }}%</dd>
+        <dd class="hint">{{ 'model.precisionHint' | transloco }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'models.recall' | transloco }}</dt>
+        <dd>{{ percent(m.metrics.recall) }}%</dd>
+        <dd class="hint">{{ 'model.recallHint' | transloco }}</dd>
+      </div>
+    </dl>
+    @if (advice()) {
+      <p class="advice">{{ 'model.advice' | transloco: { names: advice() } }}</p>
+    }
+    @if (unchecked()) {
+      <p class="unchecked">{{ 'model.unchecked' | transloco: { names: unchecked() } }}</p>
+    }
+  </section>
+
+  @if (evaluation(); as e) {
+    <details class="items">
+      <summary>{{ 'model.items' | transloco }}</summary>
+      <div class="scroll">
+        <table>
+          <caption class="cdk-visually-hidden">
+            {{
+              'model.items' | transloco
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'model.item' | transloco }}</th>
+              <th scope="col">F1</th>
+              <th scope="col">{{ 'model.found' | transloco }}</th>
+              <th scope="col">{{ 'model.right' | transloco }}</th>
+              <th scope="col">AP@0.5</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (i of items(); track i.label) {
+              <tr>
+                <th scope="row">{{ i.name }}</th>
+                @if (i.objects > 0) {
+                  <td>
+                    {{ percent(i.f1) }}%
+                    <span class="bar" aria-hidden="true" [style.--share]="i.f1"></span>
+                  </td>
+                  <td>{{ 'model.of' | transloco: { part: i.found, whole: i.objects } }}</td>
+                  <td>
+                    {{
+                      i.named > 0
+                        ? ('model.of' | transloco: { part: i.found, whole: i.named })
+                        : ('model.neverNamed' | transloco)
+                    }}
+                  </td>
+                  <td>{{ percent(i.ap50) }}%</td>
+                } @else {
+                  <td colspan="4">{{ 'model.notOnPhotos' | transloco }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (e.confusions.length > 0) {
+        <h3>{{ 'model.confusions' | transloco }}</h3>
+        <ul class="confusions">
+          @for (c of e.confusions; track c.label + '/' + c.namedAs) {
+            <li>
+              {{
+                'model.confusion'
+                  | transloco
+                    : { item: names().of(c.label), named: names().of(c.namedAs), count: c.count }
+              }}
+            </li>
+          }
+        </ul>
+      }
+    </details>
+
+    <details class="expert">
+      <summary>{{ 'model.expert' | transloco }}</summary>
+      <ul>
+        <li>{{ 'metrics.map50' | transloco: { value: percent(m.metrics.map50) } }}</li>
+        <li>{{ 'metrics.map75' | transloco: { value: percent(e.map75) } }}</li>
+        <li>{{ 'metrics.map50To95' | transloco: { value: percent(m.metrics.map50To95) } }}</li>
+      </ul>
+      <p>{{ 'metrics.explain' | transloco }}</p>
+      @if (bestPoint(); as best) {
+        <h3>{{ 'model.curve' | transloco }}</h3>
+        <p>
+          {{
+            'model.curveHint'
+              | transloco
+                : {
+                    now: percent(e.threshold),
+                    best: percent(best.threshold),
+                    f1: percent(best.f1),
+                  }
+          }}
+        </p>
+        <div class="scroll">
+          <table>
+            <caption class="cdk-visually-hidden">
+              {{
+                'model.curve' | transloco
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'model.threshold' | transloco }}</th>
+                <th scope="col">F1</th>
+                <th scope="col">{{ 'models.precision' | transloco }}</th>
+                <th scope="col">{{ 'models.recall' | transloco }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of curve(); track p.threshold) {
+                <tr [class.best]="p === best">
+                  <th scope="row">{{ percent(p.threshold) }}%</th>
+                  <td>{{ percent(p.f1) }}%</td>
+                  <td>{{ percent(p.precision) }}%</td>
+                  <td>{{ percent(p.recall) }}%</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </details>
+  } @else {
+    <p class="old">{{ 'model.old' | transloco }}</p>
+  }
+
+  <section aria-labelledby="access-heading">
+    <h2 id="access-heading">{{ 'models.access' | transloco }}</h2>
+    <p class="state">
+      {{ (m.published ? 'model.isPublished' : 'model.isNotPublished') | transloco }}
+      @if (m.sharedAt) {
+        {{ 'model.isShared' | transloco: { date: m.sharedAt | localDate } }}
+      } @else {
+        {{ (m.mine ? 'model.isMine' : 'model.isOwners') | transloco }}
+      }
+      {{ (m.hasBlob ? 'model.blob' : 'model.onnxOnly') | transloco }}
+    </p>
+    <p role="status">
+      @if (done(); as d) {
+        {{ d | transloco }}
+      }
+    </p>
+    @if (isAdmin) {
+      @if (m.published) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="unpublish"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="unpublish(m)"
+        >
+          {{ 'models.unpublish' | transloco }}
+        </button>
+      } @else {
+        <button
+          mat-flat-button
+          type="button"
+          class="publish"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="publish()"
+        >
+          {{ 'models.publish' | transloco }}
+        </button>
+      }
+    }
+    @if (m.mine) {
+      <form class="share" (ngSubmit)="share()">
+        <p id="share-hint">{{ 'model.shareHint' | transloco }}</p>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'model.signature' | transloco }}</mat-label>
+          <input
+            matInput
+            name="author"
+            required
+            autocomplete="off"
+            [maxlength]="maxAuthor"
+            [(ngModel)]="author"
+          />
+          <mat-hint>{{ 'model.signatureHint' | transloco }}</mat-hint>
+        </mat-form-field>
+        <div class="buttons">
+          <button
+            mat-stroked-button
+            type="submit"
+            [disabled]="busy()"
+            disabledInteractive
+            aria-describedby="share-hint"
+          >
+            {{ (m.sharedAt ? 'model.changeSignature' : 'models.share') | transloco }}
+          </button>
+          @if (m.sharedAt) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="unshare"
+              [disabled]="busy()"
+              disabledInteractive
+              (click)="unshare()"
+            >
+              {{ 'models.unshare' | transloco }}
+            </button>
+          }
+        </div>
+      </form>
+      <details class="rename">
+        <summary>{{ 'model.rename' | transloco }}</summary>
+        <form (ngSubmit)="rename()">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'model.name' | transloco }}</mat-label>
+            <input
+              matInput
+              name="name"
+              required
+              autocomplete="off"
+              [maxlength]="maxName"
+              [(ngModel)]="name"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'purposes.label' | transloco }}</mat-label>
+            <select matNativeControl name="purpose" [(ngModel)]="purpose">
+              @for (p of purposes; track p) {
+                <option [value]="p">{{ 'purposes.' + p | transloco }}</option>
+              }
+            </select>
+          </mat-form-field>
+          <button mat-stroked-button type="submit" [disabled]="busy()" disabledInteractive>
+            {{ 'common.save' | transloco }}
+          </button>
+        </form>
+      </details>
+    }
+  </section>
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
