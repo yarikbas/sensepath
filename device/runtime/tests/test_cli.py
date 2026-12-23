@@ -2,7 +2,7 @@ import json
 import time
 
 import pytest
-from helpers import install_package
+from helpers import SETTINGS, install_package
 
 from sensepath_runtime import cli
 
@@ -141,6 +141,21 @@ def test_a_person_hears_why_the_device_does_not_start(tmp_path, capsys, monkeypa
 def test_a_device_without_a_package_says_what_to_do(tmp_path, capsys):
     assert cli.main(["--home", str(tmp_path)]) == 2
     assert "ще немає моделі" in capsys.readouterr().out
+
+
+def test_the_reason_is_never_silent(tmp_path, monkeypatch):
+    install_package(tmp_path, settings={**SETTINGS, "volume": 0})
+    volumes = []
+
+    class Speaker(cli.PrintSpeaker):
+        def configure(self, volume: int, rate: float) -> None:
+            volumes.append(volume)
+
+    monkeypatch.setattr(cli, "_speaker", lambda *_: Speaker())
+    monkeypatch.setattr(cli, "_camera", refuse(cli.NoCameraError()))
+
+    assert cli.main(["--home", str(tmp_path)]) == 2
+    assert volumes == [20]
 
 
 def test_waits_until_the_reason_is_heard(tmp_path, monkeypatch):
