@@ -15,13 +15,13 @@ voice (Vosk, push to talk) ────────┘──────┘
 
 | Gesture | Default action |
 | --- | --- |
-| ↑ / ↓ | previous / next mode: find things → what is around → settings |
+| ↑ / ↓ | previous / next mode: find things → what is around → read text → settings |
 | ← / → | scroll inside a mode (in "find things": which object to look for) |
-| ● | run: say where the chosen object is, or describe what is around |
+| ● | run: say where the chosen object is, describe what is around, or read the text |
 | hold ↑ / ↓ | louder / quieter, never below 20 % |
 | hold ← | stop speaking |
 | hold → | repeat the last sentence |
-| hold ● | push to talk: «що навколо», «знайди ключі», «гучніше», «повтори», «стан», «стоп», «вимкнись» |
+| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «гучніше», «повтори», «стан», «стоп», «вимкнись» |
 | ● ×2 | status: mode, model and settings versions |
 | ● long | power off |
 
@@ -96,18 +96,46 @@ metre closer or farther, out of sight, in sight again. It never cuts its own sen
 Asked for "my" thing without photos of it, the device says «Не знаю, чиє це» once and leads nowhere.
 It leads to a thing, not around obstacles: the cane does that.
 
+### Reading text
+
+«Прочитай» or ● in the mode "read text" reads what is in front of the camera, in Ukrainian and English and without the
+internet. The device says «Читаю.», takes a full-size picture and reads it a second or two later; anything else the
+person does meanwhile calls it off. The page may lie on its side or upside down.
+
+- Rows without a full stop are read with a pause; rows of a receipt are read across, columns of a page one after the other.
+- A number that is not quite clear is said with «мабуть»: a wrong letter is heard, a wrong digit is not.
+- What cannot be made out is left out: «Частину тексту не розібрав.»
+- Text at the edge of the picture: «Текст не вміщається: праворуч.»
+
+Never rely on it for the dose of a medicine.
+
+`models/text-lines.onnx` finds the lines (`adapters/text_reader.py`), [Tesseract](https://github.com/tesseract-ocr/tesseract)
+reads them. Words of 42 drawn labels and notices, 1280 x 720, read correctly (the share of all words):
+
+| | Straight | Slanted 6°, a little blurred | Slanted 12°, small, blurred |
+| --- | --- | --- | --- |
+| Tesseract alone | 70 % | 65 % | 12 % |
+| With the lines found first | 98 % | 98 % | 76 % |
+
+Of the numbers read with a confidence of 90 % or more about one in fifty was wrong, of the others every second. These are drawn
+pictures. On 22 real photos of bottles, 640 pixels wide, only the largest words were read, and most often the device said that it
+could not make the text out. It has not been tried on a real OAK-D.
+
 ## Run
 
 ```bash
 uv sync                                   # fake camera + printed speech: try anywhere
 uv run sensepath-runtime
 
-uv sync --extra oak --extra voice         # the real wearable
+uv sync --extra oak --extra voice --extra read   # the real wearable
 uv run sensepath-runtime --camera oak --speech piper --voices ~/piper-voices --vosk ~/vosk-model-small-uk-v3-nano
 uv sync --extra webcam                    # a laptop webcam and the ONNX model, no distance
 uv run sensepath-runtime --camera webcam
 uv run sensepath-runtime --camera photo --photo table.jpg   # the same model on one picture
 ```
+
+Reading text needs Tesseract with Ukrainian: `apt install tesseract-ocr tesseract-ocr-ukr`, on Windows the
+[installer](https://github.com/UB-Mannheim/tesseract/wiki) with "Ukrainian" ticked. Without it the mode is left out.
 
 Downloads for the real device: [Piper](https://github.com/rhasspy/piper/releases) with the `uk_UA-ukrainian_tts-medium` voice,
 and a Ukrainian [Vosk model](https://alphacephei.com/vosk/models).
@@ -157,7 +185,3 @@ pictures the limits of the model alone hold.
 A package made before that, or a model that does not open, leaves the colours alone (`ColorHistogramMatcher`, limits 0.75
 and 0.94). That tells a red key fob from a blue one, but is weak: at 0.75 it takes most other things of the
 kind for the own one.
-
-## Not yet
-
-- Reading text (OCR). The mode is hidden until it works.

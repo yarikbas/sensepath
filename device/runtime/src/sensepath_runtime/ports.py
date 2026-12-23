@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -42,6 +43,10 @@ class Camera(Protocol):
         """What the detector sees right now; raises CameraUnavailableError without a fresh picture."""
         ...
 
+    def picture(self) -> np.ndarray:
+        """A fresh RGB picture, as sharp as the camera can; raises CameraUnavailableError without one. May take a second."""
+        ...
+
     def close(self) -> None:
         """Lets go of the device, so that another camera object can use it."""
         ...
@@ -70,8 +75,34 @@ class ItemFinder(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Word:
+    text: str
+    #: 0..1
+    confidence: float
+
+
+@dataclass(frozen=True)
+class PageText:
+    """The text of a picture, row by row in the order a person reads it."""
+
+    rows: tuple[tuple[Word, ...], ...]
+    #: Edges of the picture where the text goes on: "left", "right", "above", "below".
+    cut: tuple[str, ...] = ()
+    #: Lines that are there but gave no word at all.
+    unread: int = 0
+
+
+class TextReader(Protocol):
+    def __call__(self, picture: np.ndarray) -> PageText: ...
+
+
 class Speaker(Protocol):
     def say(self, text: str) -> None: ...
+
+    def prepare(self, text: str) -> Callable[[], None]:
+        """Does what takes long and gives back what starts the speech. Meanwhile ``say`` and the rest still work."""
+        ...
 
     def stop(self) -> None: ...
 

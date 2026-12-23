@@ -8,11 +8,19 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from .package import Settings
-from .ports import Detection
+from .ports import Detection, PageText, Word
 
 #: Horizontal field of view of the OAK-D S2 colour camera, for the clock-face direction.
 CAMERA_HFOV_DEGREES = 70
 MAX_NAMED = 3
+
+#: Words read with less confidence are mostly dirt, a pattern or a torn letter.
+CLEAR_WORD = 0.5
+#: Below this about every second number is wrong, above it one in fifty (README, "Reading text").
+CLEAR_NUMBER = 0.9
+#: When fewer words than this share are clear, the person hears that something is missing.
+MOSTLY_CLEAR = 0.7
+SPOKEN_SIGNS = frozenset("%₴$€№+=-–—&")
 
 TEXTS: dict[str, dict[str, str]] = {
     "uk": {
@@ -31,7 +39,18 @@ TEXTS: dict[str, dict[str, str]] = {
         "knows": "Модель версії {model}, видів речей: {count}.",
         "mode.find": "пошук речей",
         "mode.around": "що навколо",
+        "mode.read": "читання тексту",
         "mode.settings": "налаштування",
+        "reading": "Читаю.",
+        "noText": "Тексту не бачу. Піднесіть його до камери або відсуньте трохи далі.",
+        "unreadable": "Бачу текст, але не розбираю. Тримайте рівніше, ближче і на світлі.",
+        "partly": "Частину тексту не розібрав.",
+        "cutOff": "Текст не вміщається: {sides}.",
+        "above": "зверху",
+        "below": "знизу",
+        "unsure": "мабуть",
+        "cannotReadHere": "Читати текст цей пристрій ще не вміє. Потрібно встановити програму для читання.",
+        "cannotRead": "Не вдалося прочитати. Спробуйте ще раз.",
         "nothing": "Нічого не бачу.",
         "cameraStarting": "Камера ще вмикається. Спробуйте за кілька секунд.",
         "cameraLost": "Камера не працює. Перевірте кабель і перезапустіть пристрій.",
@@ -83,7 +102,18 @@ TEXTS: dict[str, dict[str, str]] = {
         "knows": "Model version {model}, kinds of things: {count}.",
         "mode.find": "find things",
         "mode.around": "what is around",
+        "mode.read": "reading text",
         "mode.settings": "settings",
+        "reading": "Reading.",
+        "noText": "I see no text. Hold it in front of the camera or a little farther away.",
+        "unreadable": "I see text but cannot make it out. Hold it straighter, closer and in the light.",
+        "partly": "I could not make out a part of the text.",
+        "cutOff": "The text does not fit: {sides}.",
+        "above": "above",
+        "below": "below",
+        "unsure": "probably",
+        "cannotReadHere": "This device cannot read text yet. The reading program has to be installed.",
+        "cannotRead": "Reading failed. Try again.",
         "nothing": "I see nothing.",
         "cameraStarting": "The camera is starting. Try again in a few seconds.",
         "cameraLost": "The camera does not work. Check the cable and restart the device.",
@@ -166,6 +196,31 @@ class Phrases:
 
     def mode(self, mode: str) -> str:
         return self.text(f"mode.{mode}")
+
+    def page(self, page: PageText) -> str:
+        if not page.rows and not page.unread:
+            return self.text("noText")
+        words = [word for row in page.rows for word in row if _says_something(word.text)]
+        clear = [word for word in words if word.confidence >= CLEAR_WORD]
+        if not clear:
+            return self.text("unreadable")
+        said = [_sentences([self._row(row) for row in page.rows])]
+        if len(clear) < MOSTLY_CLEAR * (len(words) + page.unread):
+            said.append(self.text("partly"))
+        if page.cut:
+            said.append(self.text("cutOff", sides=", ".join(self.text(side) for side in page.cut)))
+        return " ".join(said)
+
+    def _row(self, row: Sequence[Word]) -> str:
+        words = []
+        for word in row:
+            number = any(sign.isdigit() for sign in word.text)
+            if number and word.confidence < CLEAR_NUMBER:
+                # A wrong letter is heard, a wrong digit in a dose or a price is not.
+                words.append(f"{self.text('unsure')} {word.text}")
+            elif word.confidence >= CLEAR_WORD and (_says_something(word.text) or word.text in SPOKEN_SIGNS):
+                words.append(word.text)
+        return " ".join(words)
 
     def describe(self, found: list[Detection], settings: Settings) -> str:
         visible = sorted(self._visible(found, settings), key=lambda d: d.confidence, reverse=True)[:MAX_NAMED]
@@ -287,3 +342,21 @@ def _uk_seconds(n: int) -> str:
     if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
         return "секунди"
     return "секунд"
+
+
+def _says_something(text: str) -> bool:
+    return any(sign.isalnum() for sign in text)
+
+
+def _sentences(rows: Sequence[str]) -> str:
+    """Rows of a sign have no full stops, so without a pause they would run together."""
+    text = ""
+    for row in filter(None, rows):
+        if text.endswith("-") and len(text) > 1 and text[-2].isalpha() and row[0].islower():
+            text = text[:-1] + row
+        elif not text or row[0].islower() or text[-1] in ".,:;!?-–—":
+            text += f" {row}"
+        else:
+            text += f". {row}"
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else f"{text}."

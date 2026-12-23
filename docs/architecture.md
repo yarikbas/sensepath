@@ -87,7 +87,7 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats` (rol
 |---|---|---|---|
 | Detector | `IDetectorTrainer` | YOLOX-nano/tiny (Apache-2.0), exported ONNX → `.blob` | Ultralytics YOLOv8/11 is AGPL-3.0 — unsuitable for a future commercial product without a licence. |
 | Personal items | `Matcher` port (`device/runtime`) | DINOv2 ViT-S/14 (Apache-2.0) as int8 ONNX, 22 MB, added by `packager` to packages with own things; colour histogram without it | The detector decides the kind, this second model decides whose it is: every patch of the detected crop is matched with the patches of the item cut out of its reference photos. Limits come with the model; one item names at most one object per frame. |
-| OCR | — (ready model) | PaddleOCR (Apache-2.0) on device | Not trained by the service. |
+| OCR | — (ready models) | PaddleOCR's line detector + Tesseract (both Apache-2.0) on device | Not trained by the service. |
 | Starter dataset | — | 13 household classes, 414 openly licensed photos with boxes, and a model trained on them; **no class without photos** | A new user has a working device package without collecting anything. UAH banknotes, a top need for blind users, come back as soon as there are photos of them. |
 | Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |

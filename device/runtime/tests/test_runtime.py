@@ -28,6 +28,9 @@ class FakeSpeaker:
     def say(self, text: str) -> None:
         self.said.append(text)
 
+    def prepare(self, text: str):
+        return lambda: self.say(text)
+
     def stop(self) -> None:
         self.stopped += 1
 
