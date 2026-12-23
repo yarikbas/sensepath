@@ -17,7 +17,7 @@ from .adapters.fake_camera import FakeCamera
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .package import NoPackageError, Package, load_current, load_last_running
-from .personal import ColorHistogramMatcher, PersonalItems
+from .personal import ColorHistogramMatcher, PersonalItems, Strangers
 from .ports import Camera, ItemFinder, Listener, Matcher, Speaker
 from .runtime import Parts, Runtime
 
@@ -84,7 +84,8 @@ def _open(package: Package, args: argparse.Namespace) -> Parts:
     speaker: Speaker = PrintSpeaker()
     if args.speech == "piper":
         speaker = PiperSpeaker(package.settings.voice, args.voices, Path(args.home) / "speech")
-    personal = PersonalItems.load(package.personal_path, _matcher(package), _item_finder(package))
+    matcher = _matcher(package)
+    personal = PersonalItems.load(package.personal_path, matcher, _item_finder(package), _strangers(package, matcher))
     # The camera comes last: when something before it fails, nobody is left holding it.
     return Parts(_camera(package, args), speaker, personal)
 
@@ -129,6 +130,13 @@ def _matcher(package: Package) -> Matcher:
     except Exception as reason:
         log.warning("own things are compared by colours only, which is less exact: %s", reason)
         return ColorHistogramMatcher()
+
+
+def _strangers(package: Package, matcher: Matcher) -> Strangers | None:
+    """Their limits were measured with the package's model, so the colours alone do without them."""
+    if package.own_things is None or package.own_things.strangers is None or isinstance(matcher, ColorHistogramMatcher):
+        return None
+    return Strangers.load(package.own_things.strangers, matcher)
 
 
 def _item_finder(package: Package) -> ItemFinder | None:

@@ -11,6 +11,7 @@ config.json           the user's device settings (language, voice, joystick, ...
 personal.json         the user's own things ("мої ключі"): name, class and reference photos (only when there are any)
 personal/<id>/<n>.jpg reference photos the device compares a found object with (.png for a PNG)
 specialists/own-things.onnx  tells the own thing from another one of its kind (only when there are any)
+specialists/strangers/ other things of those kinds, to compare with, and their authors (only for kinds we have pictures of)
 ```
 
 The zip is built byte-for-byte the same for the same request, so a retry uploads an identical file.
@@ -130,9 +131,9 @@ def build_package(
             package.add(BLOB_PATH, files.read(request.bucket, request.blob_key))
         if request.personal_items:
             package.add(PERSONAL_PATH, [_json(_add_personal(request.personal_items, files, package))])
-        specialists = [own_things] if own_things and request.personal_items else []
-        for specialist in specialists:
-            package.add(specialist.packed_path, specialist.read())
+        specialists = []
+        if own_things and request.personal_items:
+            specialists.append(_add_own_things(own_things, {item.class_key for item in request.personal_items}, package))
 
         manifest = {
             "format": FORMAT,
@@ -150,7 +151,7 @@ def build_package(
             },
             "configVersion": request.config_version,
             "personal": PERSONAL_PATH if request.personal_items else None,
-            "specialists": [specialist.describe() for specialist in specialists],
+            "specialists": specialists,
             "files": sorted(package.files, key=lambda f: f["path"]),
         }
         package.sign(manifest, signer)
@@ -196,6 +197,16 @@ def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, package: 
             photos.append(path)
         listed.append({"id": item.item_id, "name": item.name, "classKey": item.class_key, "photos": photos})
     return listed
+
+
+def _add_own_things(model: Specialist, kinds: set[str], package: _PackageWriter) -> dict[str, Any]:
+    package.add(model.packed_path, model.read())
+    described = model.describe()
+    if model.strangers and (listed := model.strangers.of(kinds)):
+        for path, content in model.strangers.files(listed):
+            package.add(path, [content])
+        described["strangers"] = model.strangers.describe()
+    return described
 
 
 def _entry(path: str) -> zipfile.ZipInfo:

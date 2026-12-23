@@ -5,12 +5,13 @@ import json
 import numpy as np
 import pytest
 from helpers import install_package
+from PIL import Image
 from test_personal import BLUE, RED, add_personal, picture
 
 from sensepath_runtime import cli
 from sensepath_runtime.adapters.patch_matcher import PatchMatcher
-from sensepath_runtime.package import OwnThingsModel, load_current
-from sensepath_runtime.personal import ColorHistogramMatcher, PersonalItems
+from sensepath_runtime.package import OwnThingsModel, StrangersList, load_current
+from sensepath_runtime.personal import ColorHistogramMatcher, PersonalItem, PersonalItems, Strangers
 from sensepath_runtime.ports import Detection
 
 GRID = 4
@@ -144,3 +145,75 @@ def test_a_model_that_does_not_open_leaves_the_colours(tmp_path, monkeypatch, ca
 
     assert isinstance(cli._matcher(load_current(tmp_path)), ColorHistogramMatcher)
     assert "colours" in caplog.text
+
+
+class Alike:
+    """Looks are names; the test says how much two of them are alike."""
+
+    threshold, sure_threshold = 0.7, 0.8
+
+    def __init__(self, **likeness: float) -> None:
+        self._likeness = likeness
+
+    def look(self, image):
+        return "found"
+
+    def compare(self, look, reference):
+        return self._likeness[reference]
+
+
+def judged(strangers: Strangers | None, **likeness: float) -> Detection:
+    items = PersonalItems([PersonalItem("i1", "мої ключі", "keys", ("mine",))], Alike(**likeness), strangers)
+    return items.identify([Detection("keys", 0.9, 0.5, None, crop=picture(RED))])[0]
+
+
+def test_a_thing_that_is_as_much_like_a_strangers_one_is_not_the_own_one():
+    strangers = Strangers({"keys": ("a", "b", "c", "d")}, threshold=0.4, sure_threshold=0.5)
+
+    assert judged(strangers, mine=0.75, a=0.8, b=0.8, c=0.8, d=0.1).name is None
+    plain = judged(strangers, mine=0.75, a=0.6, b=0.6, c=0.6, d=0.1)
+    assert (plain.name, plain.surely_own) == ("мої ключі", False)
+    # Only the three most alike strangers count; under the model's own limit alone this one would be missed.
+    clear = judged(strangers, mine=0.65, a=0.2, b=0.2, c=0.2, d=0.1)
+    assert (clear.name, clear.surely_own) == ("мої ключі", True)
+
+
+def test_a_kind_without_strangers_keeps_the_limits_of_the_model():
+    strangers = Strangers({"phone": ("a",)}, threshold=0.4, sure_threshold=0.5)
+
+    assert judged(strangers, mine=0.65).name is None
+    assert judged(strangers, mine=0.75) == judged(None, mine=0.75)
+    assert judged(strangers, mine=0.75).name == "мої ключі"
+
+
+def with_strangers(folder) -> None:
+    with_model(folder, strangers={"list": "specialists/strangers/strangers.json", "threshold": 0.4, "sureThreshold": 0.5})
+    (folder / "specialists/strangers/keys").mkdir(parents=True)
+    Image.fromarray(picture(BLUE)).save(folder / "specialists/strangers/keys/1.jpg")
+    listed = [{"classKey": "keys", "photo": "keys/1.jpg", "author": "Olena", "license": "CC BY 2.0"}]
+    (folder / "specialists/strangers/strangers.json").write_text(json.dumps(listed))
+
+
+def test_the_package_brings_the_strangers(tmp_path):
+    folder = install_package(tmp_path)
+    add_personal(folder, [("i1", "мої ключі", "keys", [RED])])
+    with_strangers(folder)
+    package = load_current(tmp_path)
+
+    assert package.own_things.strangers == StrangersList(folder / "specialists/strangers/strangers.json", 0.4, 0.5)
+    strangers = cli._strangers(package, matcher())
+    assert (strangers.threshold, strangers.sure_threshold) == (0.4, 0.5)
+    assert {kind: len(looks) for kind, looks in strangers.looks.items()} == {"keys": 1}
+
+
+def test_colours_alone_do_without_strangers(tmp_path):
+    folder = install_package(tmp_path)
+    with_strangers(folder)
+
+    assert cli._strangers(load_current(tmp_path), ColorHistogramMatcher()) is None
+
+
+def test_an_older_package_has_no_strangers(tmp_path):
+    with_model(install_package(tmp_path))
+
+    assert cli._strangers(load_current(tmp_path), matcher()) is None
