@@ -16,6 +16,7 @@ import { TrainingApi } from '../../core/training/training-api';
 import { jobFailureKey, trainingErrorKey } from '../../core/training/training-errors';
 import { TrainingJob, isActive } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 
 /** How often a running job is fetched again. */
@@ -35,6 +36,7 @@ const CHART_HEIGHT = 200;
 })
 export class JobPage implements OnInit {
   private readonly api = inject(TrainingApi);
+  private readonly confirm = inject(Confirm);
   private readonly focus = injectFocusAfterRender();
   private readonly pollMs = inject(TRAINING_POLL_MS);
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +93,14 @@ export class JobPage implements OnInit {
   }
 
   protected async cancel(): Promise<void> {
+    const sure = await this.confirm.ask({
+      title: 'training.confirmCancel',
+      text: 'training.confirmCancelText',
+      action: 'training.cancel',
+    });
+    if (!sure) {
+      return;
+    }
     this.busy.set(true);
     try {
       this.show(await this.api.cancel(this.id()));

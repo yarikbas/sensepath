@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
 import { TrainedModel } from '../../core/training/training.models';
+import { Confirm } from '../../core/ui/confirm';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
 /**
@@ -19,6 +20,7 @@ import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 })
 export class ModelsPage implements OnInit {
   private readonly api = inject(TrainingApi);
+  private readonly confirm = inject(Confirm);
 
   protected readonly isAdmin = inject(AuthService).hasAnyRole(['admin']);
   protected readonly models = signal<TrainedModel[] | null>(null);
@@ -37,10 +39,20 @@ export class ModelsPage implements OnInit {
     return Math.round(value * 100);
   }
 
-  protected setPublished(model: TrainedModel, publish: boolean): Promise<void> {
-    return this.change(model, () =>
-      publish ? this.api.publish(model.id) : this.api.unpublish(model.id),
-    );
+  protected publish(model: TrainedModel): Promise<void> {
+    return this.change(model, () => this.api.publish(model.id));
+  }
+
+  protected async unpublish(model: TrainedModel): Promise<void> {
+    const sure = await this.confirm.ask({
+      title: 'models.confirmUnpublish',
+      text: 'models.confirmUnpublishText',
+      action: 'models.unpublish',
+      params: { name: model.datasetName, version: model.version },
+    });
+    if (sure) {
+      await this.change(model, () => this.api.unpublish(model.id));
+    }
   }
 
   protected setShared(model: TrainedModel, shared: boolean): Promise<void> {
