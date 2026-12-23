@@ -59,6 +59,7 @@
     "supportQueue": "User tickets",
     "admin": "Administration",
     "adminUsers": "Users and roles",
+    "prices": "Prices",
     "starter": "Ready-made dataset",
     "items": "Items recognised now",
     "itemNew": "Upload your own item",
@@ -1095,6 +1096,23 @@
     "TicketClosed": "The ticket is closed; it can no longer be answered.",
     "NotFound": "Ticket not found.",
     "Unknown": "Something went wrong. Please try again."
+  },
+  "prices": {
+    "intro": "New prices apply at once to all new payments. A payment that has begun and months already paid for do not change.",
+    "device": "Device, {{currency}}",
+    "month": "A month of subscription, {{currency}}",
+    "trial": "Trial, days",
+    "trialHint": "Only for people who register after the change. From 0 to {{max}}.",
+    "priceError": "Enter a sum from 0.01 to {{max}}, for example 5 or 5.50.",
+    "minimumError": "The payment service takes no less than {{min}}.",
+    "trialError": "Enter a whole number from 0 to {{max}}.",
+    "confirmTitle": "Change the prices?",
+    "confirmText": "Device: {{device}} (now {{oldDevice}}). A month of subscription: {{month}} (now {{oldMonth}}). Trial in days: {{trial}} (now {{oldTrial}}).",
+    "confirm": "Change the prices",
+    "saved": "The new prices apply.",
+    "same": "Nothing has changed.",
+    "loadFailed": "The prices could not be loaded.",
+    "saveFailed": "The prices could not be saved. The old ones still apply."
   },
   "admin": {
     "usersLink": "Users and roles",

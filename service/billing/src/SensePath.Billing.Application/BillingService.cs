@@ -205,6 +205,11 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
             throw new ForbiddenException("Only an admin can change prices.");
         }
 
+        if (Math.Min(deviceCents, monthlyCents) < provider.MinimumCents)
+        {
+            throw new DomainException("PriceBelowMinimum", $"The payment provider takes no less than {provider.MinimumCents} cents.");
+        }
+
         var settings = await store.SettingsAsync(ct);
         settings.Change(deviceCents, monthlyCents, trialDays);
         await store.SaveAsync(ct);
