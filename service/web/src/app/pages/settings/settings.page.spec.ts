@@ -187,4 +187,23 @@ describe('SettingsPage', () => {
     expect(el.querySelector('a.mode')!.getAttribute('href')).toBe('/settings/mode');
     expect(el.querySelector('a[href="/settings/training"]')).toBeNull();
   });
+
+  it('knows about changes that are not saved yet', async () => {
+    const { fixture, el } = await setup();
+    const page = fixture.componentInstance;
+    const closing = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(page.hasUnsaved()).toBe(false);
+    expect(closing()).toBe(false);
+
+    handler!('гучність 60');
+    expect(page.hasUnsaved()).toBe(true);
+    expect(closing()).toBe(true);
+
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    await vi.waitFor(() => expect(page.hasUnsaved()).toBe(false));
+  });
 });

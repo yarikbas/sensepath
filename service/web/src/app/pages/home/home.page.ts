@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ACCESS, Area, canOpen, modesWith } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
+import { NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 
 @Component({
@@ -18,6 +19,14 @@ import { News } from '../../core/news/news.service';
     }
     @if (auth.user(); as user) {
       <p>{{ 'home.user' | transloco: { name: user.displayName } }}</p>
+      @if (step(); as s) {
+        <section class="next-step" aria-labelledby="step-title">
+          <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
+          <a mat-flat-button [routerLink]="s.link">{{
+            'nextStep.' + s.key | transloco: s.params
+          }}</a>
+        </section>
+      }
       @if (news.answers().length + news.returned().length > 0) {
         <section class="news" aria-labelledby="news-title">
           <h2 id="news-title">{{ 'home.newsTitle' | transloco }}</h2>
@@ -78,4 +87,15 @@ export class HomePage {
       : { key: 'home.notYours', modes: '' };
   });
   protected readonly news = inject(News);
+  private readonly nextStep = inject(NextStep);
+  protected readonly step = signal<Step | null>(null);
+
+  constructor() {
+    effect(() => {
+      this.step.set(null);
+      if (this.auth.user()) {
+        void this.nextStep.find().then((step) => this.step.set(step));
+      }
+    });
+  }
 }

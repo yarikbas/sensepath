@@ -7,6 +7,7 @@ import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
 import { IMAGE_POLL_MS } from './dataset.page';
 import { SITE_HOST } from '../../core/catalog/labeling-tool';
+import { PHOTO_CHECK } from '../../core/photos/photo-check';
 import { News } from '../../core/news/news.service';
 import { Confirm } from '../../core/ui/confirm';
 import { AuthService } from '../../core/auth/auth.service';
@@ -71,6 +72,7 @@ describe('DatasetPage', () => {
 
   const confirm = { ask: vi.fn() };
   const news = { refresh: vi.fn() };
+  const photoCheck = { check: vi.fn() };
 
   async function setup(
     dataset: Dataset | HttpErrorResponse = draft,
@@ -81,6 +83,7 @@ describe('DatasetPage', () => {
     Object.values(api).forEach((f) => f.mockReset());
     confirm.ask.mockReset().mockResolvedValue(true);
     news.refresh.mockReset();
+    photoCheck.check.mockReset().mockResolvedValue(null);
     if (dataset instanceof HttpErrorResponse) {
       api.getDataset.mockRejectedValue(dataset);
     } else {
@@ -96,6 +99,7 @@ describe('DatasetPage', () => {
         { provide: CatalogApi, useValue: api },
         { provide: IMAGE_POLL_MS, useValue: 5 },
         { provide: Confirm, useValue: confirm },
+        { provide: PHOTO_CHECK, useValue: photoCheck },
         { provide: News, useValue: news },
         { provide: SITE_HOST, useValue: site },
         { provide: AuthService, useValue: { hasAnyRole: () => admin } },
@@ -535,5 +539,23 @@ describe('DatasetPage', () => {
       expect(api.reopenPersonal).toHaveBeenCalledWith('d1');
       expect(el.querySelector('input[type="file"]')).not.toBeNull();
     });
+  });
+
+  it('says which photos are dark or blurry, but sends them all', async () => {
+    const { fixture, el } = await setup();
+    photoCheck.check.mockResolvedValueOnce('Dark').mockResolvedValueOnce('Blurry');
+    api.uploadImage.mockResolvedValue(waiting('i2', 'a.jpg'));
+    choose(el, [jpeg('a.jpg'), jpeg('b.jpg'), jpeg('c.jpg')]);
+    await settle(fixture);
+    expect(api.uploadImage).toHaveBeenCalledTimes(3);
+    const hints = [...el.querySelectorAll('.photo-hints[role="status"] li')];
+    expect(hints.map((h) => h.textContent?.trim())).toEqual([
+      'a.jpg: темно. Увімкніть світло або підійдіть до вікна і зніміть ще раз.',
+      'b.jpg: розмито. Протріть камеру, тримайте телефон нерухомо за 30–50 сантиметрів від речі.',
+    ]);
+
+    choose(el, [jpeg('d.jpg')]);
+    await settle(fixture);
+    expect(el.querySelectorAll('.photo-hints li').length).toBe(0);
   });
 });

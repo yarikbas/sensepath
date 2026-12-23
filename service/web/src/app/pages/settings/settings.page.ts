@@ -21,6 +21,7 @@ import {
   SettingsPhrases,
   parseSettingsCommand,
 } from '../../core/devices/settings-voice';
+import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 
 interface Message {
@@ -37,8 +38,9 @@ interface Message {
   imports: [RouterLink, MatButtonModule, TranslocoPipe],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
+  host: { '(window:beforeunload)': 'onClosing($event)' },
 })
-export class SettingsPage implements OnInit {
+export class SettingsPage implements OnInit, MayHaveUnsaved {
   private readonly api = inject(DevicesApi);
   private readonly i18n = inject(TranslocoService);
   private readonly names = inject(ClassNames);
@@ -47,6 +49,7 @@ export class SettingsPage implements OnInit {
   protected readonly actions = JOYSTICK_ACTIONS;
   protected readonly gestures = GESTURES;
   protected readonly settings = signal<DeviceSettings | null>(null);
+  private readonly saved = signal<DeviceSettings | null>(null);
   protected readonly version = signal<number | null>(null);
   protected readonly classes = signal<string[]>([]);
   protected readonly classNames = signal(new ClassNameList());
@@ -73,6 +76,7 @@ export class SettingsPage implements OnInit {
         this.names.load(),
       ]);
       this.settings.set(config.settings);
+      this.saved.set(config.settings);
       this.version.set(config.version);
       const labels = new Set([
         ...models.flatMap((m) => m.labels),
@@ -87,6 +91,17 @@ export class SettingsPage implements OnInit {
       );
     } catch (e) {
       this.loadError.set(devicesErrorKey(e));
+    }
+  }
+
+  hasUnsaved(): boolean {
+    return JSON.stringify(this.settings()) !== JSON.stringify(this.saved());
+  }
+
+  /** The browser then asks in its own words whether to close the tab. */
+  protected onClosing(event: Event): void {
+    if (this.hasUnsaved()) {
+      event.preventDefault();
     }
   }
 
@@ -138,6 +153,7 @@ export class SettingsPage implements OnInit {
     try {
       const saved = await this.api.saveConfig(s);
       this.settings.set(saved.settings);
+      this.saved.set(saved.settings);
       this.version.set(saved.version);
       this.status.set({ key: 'settings.saved', params: { version: saved.version } });
     } catch (e) {

@@ -61,7 +61,7 @@ describe('JobPage', () => {
     fixture.detectChanges();
 
     expect(api.job).toHaveBeenCalledTimes(2);
-    expect(el.textContent).toContain('mAP@0.5: 82%');
+    expect(el.textContent).toContain('Загальна оцінка: 82%');
     expect(el.textContent).toContain('Точність: 90%');
     expect(el.querySelector<HTMLAnchorElement>('a.models')!.getAttribute('href')).toBe('/models');
     expect(el.querySelector('button.cancel')).toBeNull();

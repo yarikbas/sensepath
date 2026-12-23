@@ -233,7 +233,7 @@ export class PageVoice {
         return number === null ? this.t('noNumber') : this.write(field, `${number}`);
       }
       case 'email': {
-        const part = spokenEmail(transcript, this.map('email'), this.map('latin'));
+        const part = spokenEmail(transcript, this.map('email'), this.i18n.translateObject('latin'));
         if (!part) {
           return this.t('noAddress');
         }

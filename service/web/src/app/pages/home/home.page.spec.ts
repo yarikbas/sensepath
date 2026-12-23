@@ -4,17 +4,22 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { HomePage } from './home.page';
 import { AuthService } from '../../core/auth/auth.service';
+import { NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { fakeAuth } from '../../../testing/auth';
 import { SUMMARY } from '../../../testing/support';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('HomePage', () => {
+  const nextStep = { find: vi.fn() };
+
   async function setup(
     answers: unknown[],
     returned: unknown[],
     query: Record<string, string> = {},
+    step: Step | null = null,
   ) {
+    nextStep.find.mockReset().mockResolvedValue(step);
     await TestBed.configureTestingModule({
       imports: [HomePage, translocoTesting()],
       providers: [
@@ -24,6 +29,7 @@ describe('HomePage', () => {
           useValue: { queryParamMap: of(convertToParamMap(query)) },
         },
         { provide: AuthService, useValue: fakeAuth('user') },
+        { provide: NextStep, useValue: nextStep },
         { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
       ],
     }).compileComponents();
@@ -64,5 +70,26 @@ describe('HomePage', () => {
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(el.textContent).toContain('Режим: Користувач пристрою');
     expect(el.querySelector('a.mode')).not.toBeNull();
+  });
+
+  it('names the next step with one link', async () => {
+    const el = await setup(
+      [],
+      [],
+      {},
+      {
+        key: 'photos',
+        link: ['/datasets', 'd1'],
+        params: { name: 'Мої ключі', count: 2 },
+      },
+    );
+    const link = el.querySelector('.next-step a')!;
+    expect(link.textContent?.trim()).toBe('Додати фото до «Мої ключі», ще щонайменше: 2');
+    expect(link.getAttribute('href')).toBe('/datasets/d1');
+  });
+
+  it('shows no step when nothing has to be done', async () => {
+    const el = await setup([], []);
+    expect(el.querySelector('.next-step')).toBeNull();
   });
 });

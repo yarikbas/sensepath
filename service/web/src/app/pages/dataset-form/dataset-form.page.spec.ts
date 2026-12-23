@@ -148,6 +148,18 @@ describe('DatasetFormPage', () => {
     expect(el.querySelector('.class-status')?.textContent).toContain('Клас «Гаманець» додано');
   });
 
+  it('makes the key itself when the person leaves it empty', async () => {
+    const { fixture, el } = await setup();
+    api.createClass.mockResolvedValue({ id: 'c4', key: 'x', name: 'x', library: false });
+    fill(el, 'className', "Бабусин в'язаний гаманець №2");
+    el.querySelector<HTMLButtonElement>('button.add-class')!.click();
+    await fixture.whenStable();
+    expect(api.createClass).toHaveBeenCalledWith({
+      key: 'babusyn-viazanyi-hamanets-2',
+      name: "Бабусин в'язаний гаманець №2",
+    });
+  });
+
   it('explains why a class could not be added', async () => {
     const { fixture, el } = await setup();
     api.createClass.mockRejectedValue(

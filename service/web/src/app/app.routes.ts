@@ -8,6 +8,7 @@ const itemsTitle =
   (items: string, datasets: string): ResolveFn<string> =>
   () =>
     keepsOnlyItems(inject(AuthService)) ? items : datasets;
+import { unsavedGuard } from './core/ui/unsaved';
 
 export const routes: Routes = [
   {
@@ -94,6 +95,7 @@ export const routes: Routes = [
     path: 'settings',
     title: 'pages.settings',
     canActivate: [areaGuard('settings')],
+    canDeactivate: [unsavedGuard],
     loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage),
   },
   {
