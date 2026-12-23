@@ -257,6 +257,16 @@
     "NoBoxes": "The dataset has no boxes. Mark the objects on at least one photo.",
     "StarterNotReady": "The ready-made dataset is still being prepared. Try again in a few minutes."
   },
+  "export": {
+    "title": "A copy on your computer",
+    "hint": "A ZIP archive with the processed photos and the boxes in the COCO format, which other labeling and training programs open.",
+    "hintPersonal": "A ZIP archive with the processed photos of this item.",
+    "start": "Download the archive",
+    "started": "Preparing the archive. Keep this page open.",
+    "progress": "Preparing the archive: {{done}} of {{total}} photos",
+    "done": "The archive is ready, the browser is saving it.",
+    "failed": "The archive could not be made. Check the internet connection and try again."
+  },
   "dataset": {
     "edit": "Edit",
     "delete": "Delete dataset",

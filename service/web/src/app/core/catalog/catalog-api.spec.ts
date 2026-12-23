@@ -128,6 +128,16 @@ describe('CatalogApi', () => {
     expect(await result).toEqual(image);
   });
 
+  it('downloads a photo by its signed link', async () => {
+    const url = 'http://localhost:8080/catalog-images/datasets/d1/i1.clean?X-Amz-Signature=x';
+    const photo = api.downloadPhoto(url);
+    const req = http.expectOne(url);
+    expect(req.request.responseType).toBe('blob');
+    const blob = new Blob(['abc'], { type: 'image/jpeg' });
+    req.flush(blob);
+    expect(await photo).toBe(blob);
+  });
+
   it('lists and deletes photos of a dataset', async () => {
     const list = api.listImages('d1');
     http.expectOne('/api/catalog/datasets/d1/images').flush([]);

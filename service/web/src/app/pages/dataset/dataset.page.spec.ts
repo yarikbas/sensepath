@@ -12,6 +12,8 @@ import { SITE_HOST } from '../../core/catalog/labeling-tool';
 import { PHOTO_CHECK } from '../../core/photos/photo-check';
 import { News } from '../../core/news/news.service';
 import { Confirm } from '../../core/ui/confirm';
+import { DatasetExport } from '../../core/catalog/dataset-export';
+import { SAVE_FILE } from '../../core/ui/save-file';
 import { AuthService } from '../../core/auth/auth.service';
 import { DeviceModel } from '../../core/devices/device-model';
 import { PUBLISHED } from '../../../testing/devices';
@@ -79,6 +81,8 @@ describe('DatasetPage', () => {
   const news = { refresh: vi.fn() };
   const photoCheck = { check: vi.fn() };
   const device = { load: vi.fn() };
+  const exporter = { zip: vi.fn() };
+  const saveFile = vi.fn();
 
   async function setup(
     dataset: Dataset | HttpErrorResponse = draft,
@@ -89,6 +93,8 @@ describe('DatasetPage', () => {
     Object.values(api).forEach((f) => f.mockReset());
     confirm.ask.mockReset().mockResolvedValue(true);
     news.refresh.mockReset();
+    exporter.zip.mockReset();
+    saveFile.mockReset();
     photoCheck.check.mockReset().mockResolvedValue(null);
     if (dataset instanceof HttpErrorResponse) {
       api.getDataset.mockRejectedValue(dataset);
@@ -108,6 +114,8 @@ describe('DatasetPage', () => {
         { provide: PHOTO_CHECK, useValue: photoCheck },
         { provide: News, useValue: news },
         { provide: SITE_HOST, useValue: site },
+        { provide: DatasetExport, useValue: exporter },
+        { provide: SAVE_FILE, useValue: saveFile },
         { provide: AuthService, useValue: fakeAuth(mode) },
         { provide: DeviceModel, useValue: device },
       ],
@@ -624,5 +632,63 @@ describe('DatasetPage', () => {
     choose(el, [jpeg('d.jpg')]);
     await settle(fixture);
     expect(el.querySelectorAll('.photo-hints li').length).toBe(0);
+  });
+
+  describe('export', () => {
+    const said = (el: HTMLElement) => el.querySelector('.export-status')!.textContent!.trim();
+    const start = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>('button.export-start')!.click();
+
+    it('saves the archive under the name of the dataset and tells each quarter only', async () => {
+      const { fixture, el } = await setup();
+      const zip = later<Blob | null>();
+      exporter.zip.mockReturnValue(zip.promise);
+
+      start(el);
+      start(el);
+      fixture.detectChanges();
+      expect(said(el)).toContain('Не закривайте сторінку');
+      expect(exporter.zip).toHaveBeenCalledTimes(1);
+
+      const progress = exporter.zip.mock.calls[0][1] as (done: number, total: number) => void;
+      progress(26, 100);
+      progress(27, 100);
+      fixture.detectChanges();
+      expect(said(el)).toContain('26 з 100');
+
+      const blob = new Blob(['zip']);
+      zip.resolve(blob);
+      await settle(fixture);
+      expect(saveFile).toHaveBeenCalledWith(blob, 'sensepath-kukhnia.zip');
+      expect(said(el)).toContain('готовий');
+    });
+
+    it('says when it did not work and can be tried again', async () => {
+      const { fixture, el } = await setup();
+      exporter.zip.mockRejectedValue(new Error('offline'));
+
+      start(el);
+      await settle(fixture);
+
+      expect(said(el)).toContain('Не вдалося');
+      expect(saveFile).not.toHaveBeenCalled();
+      start(el);
+      expect(exporter.zip).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops when the page is left', async () => {
+      const { fixture, el } = await setup();
+      exporter.zip.mockReturnValue(new Promise(() => undefined));
+      start(el);
+
+      fixture.destroy();
+
+      expect((exporter.zip.mock.calls[0][2] as AbortSignal).aborted).toBe(true);
+    });
+
+    it('is not offered while there is nothing to take', async () => {
+      const { el } = await setup(draft, [waiting('i1', 'чашка.jpg')]);
+      expect(el.querySelector('.export')).toBeNull();
+    });
   });
 });

@@ -109,6 +109,8 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
         var photos = (await user.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{copy.Id}/annotations", Ct))!;
         photos.Length.ShouldBe(cup.Photos);
         photos.ShouldAllBe(p => p.Boxes.Count == 1 && p.Boxes[0].ClassId == cup.Id);
+        // The authors must be named wherever the photos go, also in an export of the copy.
+        photos.ShouldAllBe(p => p.Credit != null && p.Credit.Author != null && p.Credit.License != "");
         var ready = (await AnnouncedAsync(copy.Id)).ShouldHaveSingleItem();
         (ready.Starter, ready.LabeledImageCount, ready.ApprovedBy, ready.ImageCount).ShouldBe((false, 0, "", cup.Photos));
         (await _api.CreateClientFor().GetAsync($"/datasets/{copy.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -127,6 +129,23 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
             ((int)response.StatusCode).ShouldBeInRange(400, 409);
             (await response.Content.ReadAsStringAsync(Ct)).ShouldContain(code);
         }
+    }
+
+    [Fact]
+    public async Task Photos_stored_before_credits_were_kept_get_them_with_the_next_start()
+    {
+        var user = _api.CreateClientFor();
+        var classes = (await StarterAsync(user)).Classes.Select(c => c.Id).ToList();
+        var copy = (await (await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("Старий набір", classes), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        await using (var scope = _api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<CatalogDb>().Set<DatasetImage>()
+                .Where(i => i.DatasetId == copy.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.Credit, (PhotoCredit?)null), Ct);
+        }
+
+        await _api.RunStarterImportAsync();
+
+        (await user.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{copy.Id}/annotations", Ct))!.ShouldAllBe(p => p.Credit != null);
     }
 
     [Fact]
@@ -149,6 +168,8 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
     public async Task Import_changes_nothing_when_run_again_and_takes_over_what_a_new_release_brings()
     {
         var user = _api.CreateClientFor();
+        var classes = (await StarterAsync(user)).Classes.Select(c => c.Id).ToList();
+        var copy = (await (await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("До випуску", classes), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
         var before = (await AnnouncedAsync(StarterId)).Count;
 
         (await _api.RunStarterImportAsync()).ShouldBeTrue();
@@ -179,6 +200,11 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
         (starter.Ready, starter.Photos).ShouldBe((true, 3));
         starter.Classes.Single(c => c.Key == "plate").Photos.ShouldBe(1);
         (await user.GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.Select(c => c.Key).ShouldContain("plate");
+
+        // The photo that the release left out is still in the copy, and so is its author.
+        var kept = (await user.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{copy.Id}/annotations", Ct))!;
+        kept.Length.ShouldBe(3);
+        kept.ShouldAllBe(p => p.Credit != null);
 
         await _api.ImportStarterAsync(); // back to what the other tests expect
     }
