@@ -49,8 +49,9 @@ describe('AdminPage', () => {
     expect(label).toContain('3');
   });
 
-  it('links to the users page', async () => {
+  it('links to the users and to the prices', async () => {
     const el = await setup();
     expect(el.querySelector('a.users')?.getAttribute('href')).toBe('/admin/users');
+    expect(el.querySelector('a.prices')?.getAttribute('href')).toBe('/admin/prices');
   });
 });

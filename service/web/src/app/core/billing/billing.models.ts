@@ -15,6 +15,8 @@ export interface Prices {
   provider: 'Fake' | 'Stripe' | 'LiqPay';
 }
 
+export type ChangePrices = Pick<Prices, 'deviceCents' | 'monthlyCents' | 'trialDays'>;
+
 export interface BillingAccount {
   status: SubscriptionStatus;
   trialEndsAt: string;
@@ -86,6 +88,12 @@ export function subscriptionCost(
     credits = Math.max(0, price - prices.minimumCents);
   }
   return { price, credits, amount: price - credits };
+}
+
+/** What a person typed as a sum ("5", "5,5", "5.50") in cents, or null. */
+export function parseMoney(text: string): number | null {
+  const found = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  return found ? Number(found[1]) * 100 + Number((found[2] ?? '').padEnd(2, '0')) : null;
 }
 
 /** Money in the page language, e.g. "5,00 USD" in Ukrainian. */

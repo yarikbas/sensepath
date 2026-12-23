@@ -44,6 +44,7 @@ export const PAGES = {
   supportQueue: { path: '/support-queue', access: 'supportQueue' },
   adminUsers: { path: '/admin/users', access: 'users' },
   admin: { path: '/admin', access: 'admin' },
+  prices: { path: '/admin/prices', access: 'admin' },
 } as const satisfies Record<string, Page>;
 
 export type PageId = keyof typeof PAGES;
@@ -70,12 +71,13 @@ const MENU: Record<Role | 'guest', readonly PageId[]> = {
   ],
 };
 
-/** Pages that only lead further. A person who listens remembers up to five choices, so no more on a page. */
+/** Pages that lead further. A person who listens remembers up to five choices, so no more on a page. */
 const INSIDE: Partial<Record<PageId, readonly Choice[]>> = {
   device: ['community', 'model', 'settings', 'devices', 'packages'],
   model: ['items', 'addItems'],
   addItems: ['itemNew', 'provided'],
   profile: ['billing', 'mode', 'siteVoice', 'deleteAccount', 'logout'],
+  admin: ['prices'],
 };
 
 /** Pages of one thing belong to the list they are opened from; the first one that this person can open. */

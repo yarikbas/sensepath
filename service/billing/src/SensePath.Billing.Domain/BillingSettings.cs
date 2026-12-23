@@ -6,6 +6,9 @@ public sealed class BillingSettings
     public const string DefaultCurrency = "USD";
     public const int MaxTrialDays = 365;
 
+    /// <summary>10 000 units: a slip of the finger must not reach the people who pay.</summary>
+    public const long MaxPriceCents = 1_000_000;
+
     private BillingSettings()
     {
     }
@@ -25,9 +28,9 @@ public sealed class BillingSettings
 
     public void Change(long deviceCents, long monthlyCents, int trialDays)
     {
-        if (deviceCents <= 0 || monthlyCents <= 0)
+        if (deviceCents is <= 0 or > MaxPriceCents || monthlyCents is <= 0 or > MaxPriceCents)
         {
-            throw new DomainException("InvalidPrice", "Prices must be above zero.");
+            throw new DomainException("InvalidPrice", $"Prices must be above zero and at most {MaxPriceCents} cents.");
         }
 
         if (trialDays is < 0 or > MaxTrialDays)
