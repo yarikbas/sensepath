@@ -48,6 +48,8 @@ public interface IDevicesStore
 
     Task<DatasetClassNames?> FindClassNamesAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<DatasetClassNames>> ClassNamesAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
+
     void Add(DatasetClassNames names);
 
     void Remove(DatasetClassNames names);

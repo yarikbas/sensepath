@@ -5,7 +5,7 @@ Runs the whole SensePath service on your computer in a local Kubernetes cluster 
 | Address | What |
 |---|---|
 | http://localhost:8080 | SensePath web app (API calls go through it to the gateway) |
-| http://localhost:8025 | Mailpit: every letter the services send (e.g. the link that sets a password) |
+| http://localhost:8025 | Mailpit: every letter the services send (e.g. the three words for signing in) |
 | http://localhost:3000 | Grafana: traces (Tempo), logs (Loki), metrics (Prometheus) |
 | http://localhost:8090 | Label Studio: drawing boxes on dataset photos. Sign in as `admin@sensepath.local`, password: `kubectl -n sensepath get secret labelstudio-admin -o jsonpath='{.data.password}' \| base64 -d`. A cluster made before this port was added must be re-created (`kind delete cluster --name sensepath`, then `up`). |
 
@@ -46,7 +46,7 @@ Tilt rebuilds and redeploys a service when you change its files; its dashboard (
 service/deploy/smoke-test.sh
 ```
 
-This registers a user through the web origin, reads the letter from Mailpit, sets a password through its link, reads the profile, uploads and labels a photo, tries the other services, checks that their traces reached Tempo, and puts data back from a backup. The backup step restarts every service. CI runs the same script (`.github/workflows/deploy.yml`).
+This registers a user through the web origin, reads the letter from Mailpit, sets a password with the three words from it, reads the profile, uploads and labels a photo, tries the other services, checks that their traces reached Tempo, and puts data back from a backup. The backup step restarts every service. CI runs the same script (`.github/workflows/deploy.yml`).
 
 ### Pay with Stripe's test cards (optional)
 

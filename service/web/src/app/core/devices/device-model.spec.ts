@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { CONFIG, PACKAGE, PUBLISHED, SETTINGS } from '../../../testing/devices';
+import { CONFIG, DEVICE, PACKAGE, PUBLISHED, SETTINGS } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { ClassNameList, ClassNames } from '../catalog/class-names';
 import { DeviceModel } from './device-model';
@@ -27,6 +27,7 @@ describe('DeviceModel', () => {
   const api = {
     models: vi.fn(),
     packages: vi.fn(),
+    devices: vi.fn(),
     config: vi.fn(async () => ({ ...CONFIG, settings })),
     saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: s })),
     requestPackage: vi.fn(async (modelId: string) => ({ ...PACKAGE, modelId })),
@@ -38,6 +39,7 @@ describe('DeviceModel', () => {
     Object.values(api).forEach((f) => f.mockClear());
     api.models.mockResolvedValue([PUBLISHED, HOME]);
     api.packages.mockResolvedValue([]);
+    api.devices.mockResolvedValue([DEVICE]);
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
       providers: [
@@ -53,6 +55,103 @@ describe('DeviceModel', () => {
     expect(chosen.model?.id).toBe('home');
     expect(chosen.active.map((k) => chosen.names.of(k))).toEqual(['Ключі', 'Пляшка', 'Чашка']);
     expect(chosen.silent).toEqual([]);
+  });
+
+  it('does not take a package for an installed model', async () => {
+    const ofHome = { ...PACKAGE, modelId: 'home' };
+    expect((await device.load()).state).toBe('new');
+    api.packages.mockResolvedValue([{ ...ofHome, status: 'Failed' }]);
+    expect((await device.load()).state).toBe('new');
+    api.packages.mockResolvedValue([{ ...ofHome, status: 'Requested' }]);
+    expect((await device.load()).state).toBe('building');
+    // The same when a file was put on the device by hand: it tells about that only when it is online.
+    api.packages.mockResolvedValue([ofHome]);
+    expect((await device.load()).state).toBe('ready');
+    api.packages.mockResolvedValue([{ ...ofHome, status: 'Removed' }]);
+    expect((await device.load()).state).toBe('removed');
+  });
+
+  it('believes the device that it has installed the model', async () => {
+    const newer = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
+    api.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }]);
+    for (const packages of [
+      [PACKAGE],
+      // The device keeps working when the file of the package is gone or a new one is being built.
+      [{ ...PACKAGE, status: 'Removed' }],
+      [{ ...newer, status: 'Requested' }, PACKAGE],
+    ]) {
+      api.packages.mockResolvedValue(packages);
+      const chosen = await device.load();
+      expect(chosen.state).toBe('installed');
+      expect(chosen.elsewhere).toEqual([]);
+    }
+    api.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1', revoked: true }]);
+    expect((await device.load()).state).toBe('building');
+  });
+
+  it('knows which other model a device still works with', async () => {
+    const before = { ...PACKAGE, id: 'before', modelId: 'home', modelName: HOME.name };
+    const next = { ...PACKAGE, requestedAt: '2026-12-11T10:00:00Z' };
+    const glasses = { ...DEVICE, installedPackageId: 'before' };
+    api.packages.mockResolvedValue([next, before]);
+    api.devices.mockResolvedValue([glasses]);
+    let chosen = await device.load();
+    expect(chosen).toMatchObject({ model: { id: 'm1' }, state: 'ready' });
+    expect(chosen.elsewhere).toEqual([{ device: glasses, package: before }]);
+
+    const second = { ...DEVICE, id: 'dev2', installedPackageId: next.id };
+    api.devices.mockResolvedValue([glasses, second]);
+    chosen = await device.load();
+    expect(chosen.state).toBe('installed');
+    expect(chosen.elsewhere).toEqual([{ device: glasses, package: before }]);
+  });
+
+  it('calls the items of a shared model as its owner does', async () => {
+    const shared = {
+      ...PUBLISHED,
+      name: 'bell, mug (v3)',
+      labels: ['bell', 'mug'],
+      classNames: { bell: 'Дзвінок', mug: 'Кухоль' },
+    };
+    api.models.mockResolvedValue([HOME, shared]);
+    let chosen = await device.load();
+    expect(device.title(shared, chosen)).toBe('Дзвінок, Кухоль, версія 3');
+    expect(device.itemsOf(shared, chosen, 1)).toBe('Дзвінок і ще 1');
+    expect(chosen.names.of('mug')).toBe('Чашка');
+
+    api.packages.mockResolvedValue([PACKAGE]);
+    chosen = await device.load();
+    expect(chosen.names.of('mug')).toBe('Кухоль');
+  });
+
+  it('never calls an item by the word of another owner with the same key', async () => {
+    const olena = { ...PUBLISHED, labels: ['mine'], classNames: { mine: 'Ключі Олени' } };
+    const taras = { ...olena, id: 'm2', classNames: { mine: 'Ліки Тараса' } };
+    const old = { ...olena, id: 'm3', name: 'mine (v3)', classNames: undefined };
+    api.models.mockResolvedValue([olena, taras, old]);
+    api.packages.mockResolvedValue([PACKAGE]);
+    const chosen = await device.load();
+    expect(chosen.model?.id).toBe(olena.id);
+    expect(chosen.names.of('mine')).toBe('Ключі Олени');
+    expect(device.itemsOf(taras, chosen, 5)).toBe('Ліки Тараса');
+    // Nobody has told its names, so the key is all there is.
+    expect(device.itemsOf(old, chosen, 5)).toBe('mine');
+    expect(device.title(old, chosen)).toBe('mine, версія 3');
+    expect(device.nameOf({ ...PACKAGE, modelId: 'm3', modelName: 'mine (v3)' }, chosen)).toBe(
+      'mine',
+    );
+    expect(device.newItems(chosen)).toEqual(['Ліки Тараса', 'mine']);
+  });
+
+  it('tells what other models know and the chosen one does not', async () => {
+    api.models.mockResolvedValue([
+      PUBLISHED,
+      HOME,
+      { ...PUBLISHED, id: 'm2', labels: ['mug', 'uah-100'] },
+    ]);
+    expect(device.newItems(await device.load())).toEqual(['100 гривень', 'uah-500']);
+    api.models.mockResolvedValue([]);
+    expect(device.newItems(await device.load())).toEqual([]);
   });
 
   it('takes the model of the newest package that is still published', async () => {
@@ -107,10 +206,10 @@ describe('DeviceModel', () => {
   });
 
   it('names a model by what it knows, and the ready-made one by itself', () => {
-    expect(device.title(HOME, NAMES)).toBe('Готова модель SensePath, версія 3');
-    expect(device.title({ ...HOME, starter: false }, NAMES)).toBe('Ключі, Чашка, версія 3');
+    const chosen = { models: [HOME], library: NAMES };
+    expect(device.title(HOME, chosen)).toBe('Готова модель SensePath, версія 3');
+    expect(device.title({ ...HOME, starter: false }, chosen)).toBe('Ключі, Чашка, версія 3');
 
-    const chosen = { models: [HOME], names: NAMES };
     const ofHome = { ...PACKAGE, modelId: 'home', modelName: HOME.name };
     expect(device.nameOf(ofHome, chosen)).toBe('Готова модель SensePath');
     expect(device.nameOf({ ...ofHome, modelId: 'gone' }, chosen)).toBe('Ключі, Чашка');

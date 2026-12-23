@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { CONFIG, PACKAGE, PUBLISHED, SETTINGS } from '../../../testing/devices';
+import { CONFIG, DEVICE, PACKAGE, PUBLISHED, SETTINGS } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
@@ -14,6 +14,7 @@ describe('ItemsPage', () => {
   const devices = {
     models: vi.fn(),
     packages: vi.fn(async () => [PACKAGE]),
+    devices: vi.fn(async () => [{ ...DEVICE, installedPackageId: PACKAGE.id as string | null }]),
     config: async () => ({ ...CONFIG, settings }),
     saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: (settings = s) })),
     requestPackage: vi.fn(async () => PACKAGE),
@@ -30,7 +31,9 @@ describe('ItemsPage', () => {
         { id: 'c', name: 'Моя чашка', status: 'Draft' },
       ],
     });
-    catalog.listClasses.mockResolvedValue([{ id: 'c2', key: 'uah-100', name: '100 гривень' }]);
+    catalog.listClasses.mockResolvedValue([
+      { id: 'c2', key: 'uah-100', name: '100 гривень', library: true },
+    ]);
   });
 
   async function setup() {
@@ -66,6 +69,29 @@ describe('ItemsPage', () => {
     expect(own[0]).toMatch(/^Мої ключі,\s+готовий$/);
     expect(own[1]).toContain('додайте фото');
     expect(el.querySelector('.own a')!.getAttribute('href')).toBe('/datasets/k');
+    fixture.destroy();
+  });
+
+  it('does not say that a model is on the device before the first package', async () => {
+    devices.packages.mockResolvedValueOnce([]);
+    const { fixture, el } = await setup();
+    expect(el.textContent).not.toContain('Модель на пристрої');
+    expect(el.textContent).toContain('Гроші, версія 3. Її ще не встановлено');
+    fixture.destroy();
+  });
+
+  it('says that the device has not reported the model yet, and what it had before', async () => {
+    const before = { ...PACKAGE, id: 'before', modelId: 'gone', modelName: 'uah-100 (v2)' };
+    devices.packages.mockResolvedValueOnce([PACKAGE, before]);
+    devices.devices.mockResolvedValueOnce([{ ...DEVICE, installedPackageId: 'before' }]);
+    const { fixture, el } = await setup();
+    expect(el.textContent).not.toContain('Модель на пристрої');
+    expect(el.textContent).toContain(
+      'Вибрана модель: Гроші, версія 3. Пакет готовий, але пристрій ще не повідомив',
+    );
+    expect(el.textContent).toContain(
+      'Пристрій «Окуляри» востаннє повідомляв про іншу модель: 100 гривень.',
+    );
     fixture.destroy();
   });
 

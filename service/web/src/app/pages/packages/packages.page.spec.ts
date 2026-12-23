@@ -3,13 +3,14 @@ import { PACKAGES_POLL_MS, PackagesPage, SAVE_FILE } from './packages.page';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { DevicePackage } from '../../core/devices/devices.models';
-import { CONFIG, PACKAGE, PUBLISHED } from '../../../testing/devices';
+import { CONFIG, DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('PackagesPage', () => {
   const api = {
     models: vi.fn(),
     packages: vi.fn(),
+    devices: async () => [DEVICE],
     config: async () => CONFIG,
     requestPackage: vi.fn(),
     packageFile: vi.fn(),
@@ -42,7 +43,9 @@ describe('PackagesPage', () => {
         { provide: DevicesApi, useValue: api },
         {
           provide: CatalogApi,
-          useValue: { listClasses: async () => [{ id: 'c1', key: 'keys', name: 'Ключі' }] },
+          useValue: {
+            listClasses: async () => [{ id: 'c1', key: 'keys', name: 'Ключі', library: true }],
+          },
         },
         { provide: PACKAGES_POLL_MS, useValue: 10 },
         { provide: SAVE_FILE, useValue: saveFile },

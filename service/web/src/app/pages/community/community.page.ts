@@ -1,8 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
+import { ChosenModel, DeviceModel, ModelState } from '../../core/devices/device-model';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { PublishedModel } from '../../core/devices/devices.models';
 
@@ -12,7 +12,7 @@ const MOST_NAMES = 7;
 /** Models a person can put on their device (`/device/community`): the ready-made one and those people share. */
 @Component({
   selector: 'app-community-page',
-  imports: [MatButtonModule, TranslocoPipe],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'pages.community' | transloco }}</h1>
     <p>{{ 'community.intro' | transloco }}</p>
@@ -27,20 +27,38 @@ const MOST_NAMES = 7;
             {{ 'community.items' | transloco: { names: items(m) } }}
             {{ 'community.quality' | transloco: { map: percent(m.map50) } }}
           </p>
-          @if (m.id === c.model?.id) {
-            <p class="current">{{ 'community.yours' | transloco }}</p>
+          @if (stateOf(m); as state) {
+            <p class="state">{{ 'community.state.' + state | transloco }}</p>
           }
-          <button
-            mat-stroked-button
-            type="button"
-            class="install"
-            [disabled]="busy()"
-            disabledInteractive
-            [attr.aria-label]="'community.installNamed' | transloco: { name: title(m) }"
-            (click)="install(m)"
-          >
-            {{ 'community.install' | transloco }}
-          </button>
+          @for (other of c.elsewhere; track other.device.id) {
+            @if (other.package.modelId === m.id) {
+              <p>{{ 'community.reported' | transloco: { device: other.device.name } }}</p>
+            }
+          }
+          @switch (stateOf(m)) {
+            @case ('installed') {
+              <a routerLink="/device/model">{{ 'pages.model' | transloco }}</a>
+            }
+            @case ('building') {
+              <a routerLink="/packages">{{ 'pages.packages' | transloco }}</a>
+            }
+            @case ('ready') {
+              <a routerLink="/packages">{{ 'pages.packages' | transloco }}</a>
+            }
+            @default {
+              <button
+                mat-stroked-button
+                type="button"
+                class="install"
+                [disabled]="busy()"
+                disabledInteractive
+                [attr.aria-label]="'community.installNamed' | transloco: { name: title(m) }"
+                (click)="install(m)"
+              >
+                {{ 'community.install' | transloco }}
+              </button>
+            }
+          }
         </section>
       } @empty {
         <p class="empty">{{ 'community.none' | transloco }}</p>
@@ -50,7 +68,7 @@ const MOST_NAMES = 7;
     }
   `,
   styles: `
-    .current {
+    .state {
       font-weight: 600;
     }
     .error {
@@ -75,7 +93,7 @@ export class CommunityPage implements OnInit {
   }
 
   protected title(model: PublishedModel): string {
-    return this.device.title(model, this.chosen()!.names);
+    return this.device.title(model, this.chosen()!);
   }
 
   protected percent(value: number): number {
@@ -83,7 +101,13 @@ export class CommunityPage implements OnInit {
   }
 
   protected items(model: PublishedModel): string {
-    return this.device.listOf(model.labels, this.chosen()!.names, MOST_NAMES);
+    return this.device.itemsOf(model, this.chosen()!, MOST_NAMES);
+  }
+
+  /** Nothing to say about a model that the person has not chosen. */
+  protected stateOf(model: PublishedModel): ModelState | null {
+    const { model: chosen, state } = this.chosen()!;
+    return model.id === chosen?.id && state !== 'new' ? state : null;
   }
 
   /** The next page tells how the package is being built. */
