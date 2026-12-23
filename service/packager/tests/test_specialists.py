@@ -1,5 +1,7 @@
 import hashlib
 import json
+from collections import Counter
+from dataclasses import replace
 
 import pytest
 from helpers import MemoryStorage, request
@@ -7,7 +9,7 @@ from test_package import entries, signer  # noqa: F401 - a fixture
 
 from sensepath_packager.builder import PackageBuilder
 from sensepath_packager.package import PersonalItem
-from sensepath_packager.specialists import OWN_THINGS, Specialist
+from sensepath_packager.specialists import OWN_THINGS, Specialist, Strangers
 
 ITEM = PersonalItem("i1", "мої ключі", "keys", "datasets", ("d1/1.clean.jpg",))
 
@@ -55,3 +57,50 @@ def test_the_shipped_model_is_the_measured_one():
         digest = hashlib.file_digest(model, "sha256").hexdigest()
     assert digest == "cd5c6c68b95a3cf34c03defe4bcc2ccc7d37fef1d9192be3acd431e89f35d21c"
     assert 0 < OWN_THINGS.threshold < OWN_THINGS.sure_threshold < 1
+
+
+@pytest.fixture
+def with_strangers(tmp_path, specialist) -> Specialist:
+    folder = tmp_path / "strangers"
+    listed = []
+    for kind in ("keys", "phone"):
+        (folder / kind).mkdir(parents=True)
+        (folder / kind / "1.jpg").write_bytes(f"another's {kind}".encode())
+        listed.append({"classKey": kind, "photo": f"{kind}/1.jpg", "author": "Olena", "license": "CC BY 2.0"})
+    (folder / "strangers.json").write_text(json.dumps(listed))
+    return replace(specialist, strangers=Strangers(folder, threshold=0.4, sure_threshold=0.5))
+
+
+def test_own_things_bring_other_things_of_their_kind(signer, with_strangers):  # noqa: F811
+    files = packed(signer, with_strangers, personal_items=(ITEM,))
+
+    manifest = json.loads(files["manifest.json"])
+    assert manifest["specialists"][0]["strangers"] == {
+        "list": "specialists/strangers/strangers.json",
+        "threshold": 0.4,
+        "sureThreshold": 0.5,
+    }
+    assert files["specialists/strangers/keys/1.jpg"] == b"another's keys"
+    assert "specialists/strangers/phone/1.jpg" not in files
+    assert json.loads(files["specialists/strangers/strangers.json"]) == [
+        {"classKey": "keys", "photo": "keys/1.jpg", "author": "Olena", "license": "CC BY 2.0"}
+    ]
+    assert {"specialists/strangers/strangers.json", "specialists/strangers/keys/1.jpg"} <= {f["path"] for f in manifest["files"]}
+
+
+def test_a_kind_nobody_has_pictures_of_is_told_without_strangers(signer, with_strangers):  # noqa: F811
+    files = packed(signer, with_strangers, personal_items=(replace(ITEM, class_key="umbrella"),))
+
+    assert "strangers" not in json.loads(files["manifest.json"])["specialists"][0]
+    assert not [path for path in files if "strangers" in path]
+
+
+def test_every_shipped_stranger_is_there_and_has_an_author():
+    strangers = OWN_THINGS.strangers
+    listed = json.loads((strangers.folder / "strangers.json").read_text(encoding="utf-8"))
+
+    assert min(Counter(entry["classKey"] for entry in listed).values()) >= 10
+    assert all(entry["author"] and entry["page"] and entry["license"] == "CC BY 2.0" for entry in listed)
+    photos = {path.relative_to(strangers.folder).as_posix() for path in strangers.folder.rglob("*.jpg")}
+    assert photos == {entry["photo"] for entry in listed}
+    assert 0 < strangers.threshold < strangers.sure_threshold < 1
