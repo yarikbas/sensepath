@@ -19,20 +19,27 @@ describe('ModelPage', () => {
     unpublish: vi.fn(),
   };
   const confirm = { ask: vi.fn() };
+  const classNames = { load: vi.fn() };
 
   async function setup(
     model: TrainedModel = MODEL,
-    { admin = false, evaluation = EVALUATION as ModelEvaluation | null, displayName = 'Олег' } = {},
+    {
+      admin = false,
+      evaluation = EVALUATION as ModelEvaluation | null,
+      displayName = 'Олег',
+      names = new ClassNameList(),
+    } = {},
   ) {
     Object.values(api).forEach((call) => call.mockReset());
     api.model.mockResolvedValue({ model, evaluation });
+    classNames.load.mockReset().mockResolvedValue(names);
     confirm.ask.mockReset().mockResolvedValue(true);
     await TestBed.configureTestingModule({
       imports: [ModelPage, translocoTesting()],
       providers: [
         { provide: TrainingApi, useValue: api },
         { provide: Confirm, useValue: confirm },
-        { provide: ClassNames, useValue: { load: async () => new ClassNameList() } },
+        { provide: ClassNames, useValue: classNames },
         {
           provide: AuthService,
           useValue: { hasAnyRole: () => admin, user: () => ({ displayName }) },
@@ -89,6 +96,20 @@ describe('ModelPage', () => {
     expect(el.querySelector('.confusions')!.textContent).toContain(
       'uah-500: називає «uah-100», разів: 2',
     );
+  });
+
+  it('calls the things of an own model by the names the owner gave them', async () => {
+    const names = new ClassNameList(new Map([['uah-500', 'П’ятсот']]));
+    const { el } = await setup(MODEL, { names });
+
+    expect(classNames.load).toHaveBeenCalledWith({ own: true });
+    expect(el.querySelector('.items tbody th')!.textContent).toContain('П’ятсот');
+  });
+
+  it('does not call the things of somebody else by own names', async () => {
+    await setup({ ...MODEL, mine: false }, { admin: true });
+
+    expect(classNames.load).toHaveBeenCalledWith({ own: false });
   });
 
   it('shows mAP and what another threshold would give', async () => {
