@@ -256,6 +256,24 @@
     "NoBoxes": "The dataset has no boxes. Mark the objects on at least one photo.",
     "StarterNotReady": "The ready-made dataset is still being prepared. Try again in a few minutes."
   },
+  "import": {
+    "title": "Or from an archive",
+    "hint": "A ZIP archive downloaded from this site, or one with boxes in the COCO format from another program. The photos are processed like those added by hand. Photos with boxes count as labelled, and you can still correct them.",
+    "hintPersonal": "A ZIP archive with your own item downloaded from this site.",
+    "choose": "Choose an archive",
+    "reading": "Reading the archive.",
+    "progress": "Adding photos: {{done}} of {{total}}. Keep this page open.",
+    "partial": "Photos added: {{added}}. Not added: {{failed}}.",
+    "open": "Open “{{name}}”",
+    "errors": {
+      "NotArchive": "This is not a ZIP archive, or it is damaged.",
+      "TooLarge": "The archive is too large. The limit is 1 GB.",
+      "NoAnnotations": "The archive has no description of the dataset in the COCO format.",
+      "NoPhotos": "The archive has none of the photos it describes.",
+      "TooMany": "The archive has more than 2000 photos. Split it into several.",
+      "NotItem": "This is not an archive of a personal item."
+    }
+  },
   "export": {
     "title": "A copy on your computer",
     "hint": "A ZIP archive with the processed photos and the boxes in the COCO format, which other labeling and training programs open.",

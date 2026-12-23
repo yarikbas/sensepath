@@ -40,6 +40,7 @@ approve → Ready + DatasetReady (outbox → catalog.dataset-events) for trainin
 | Endpoint | What |
 |---|---|
 | `GET /labeling` | Annotator or admin: all datasets that are being labelled, `{id, name, updatedAt, note}`, longest-waiting first |
+| `PUT /datasets/{id}/images/{imageId}/labels` | Owner, training draft only: `{boxes, credit}` of a photo labelled elsewhere, instead of those it had (`UnknownLabel`, `InvalidBox`, `TooManyBoxes`, `InvalidCredit`). Labeling then starts with these boxes as submitted; photos with a credit earn no discount |
 | `POST /datasets/{id}/labeling` | Owner: Draft → Labeling. Needs classes and cleaned photos, none still processing (`NoClasses`, `NoPhotos`, `PhotosProcessing`). Returns `{url, done, total}` |
 | `GET /datasets/{id}/labeling` | Owner, annotator or admin: link and progress |
 | `POST /datasets/{id}/labeling/submit` | Owner, annotator or admin: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left, `409 ClassWithoutPhotos` with `classes` when no box shows a class |
@@ -67,12 +68,18 @@ person ──POST /starter/copy──► own Ready dataset, its photos point at 
   copies earn contributor credit.
 - Where the photos come from and how to add some: [starter/README.md](starter/README.md).
 
-## Files of deleted things
+## Export and import
 
-**Export.** The browser puts the ZIP together itself (`service/web`, `dataset-export.ts`): files never pass through the
+The browser puts the ZIP together itself (`service/web`, `dataset-export.ts`): files never pass through the
 services. Inside are `images/default/`, the boxes in `annotations/instances_default.json` (COCO, the layout CVAT opens,
-category name = class key), `sensepath.json` (`format`, `version`, kind, name, classes with their names) and, with
+category name = class key), `sensepath.json` (`format`, `version`, kind, name, classes with their names, credits by file name) and, with
 ready-made photos, `CREDITS.txt` with their authors, which CC BY asks for.
+
+Import is done by the browser too (`dataset-archive.ts`, `dataset-import.ts`): it opens the ZIP, creates the missing
+classes and a draft, and uploads the photos as if they were added by hand, so the same checks and cleaning apply. Our
+own archive and any COCO archive with the photos inside will do.
+
+## Files of deleted things
 
 Deleting a photo or a dataset writes its files, the manifest and the labeling project to the `leftovers` table in the
 same transaction. A background job deletes them within a minute and tries again every 10 minutes while storage or

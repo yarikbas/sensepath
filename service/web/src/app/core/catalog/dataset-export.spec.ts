@@ -89,6 +89,7 @@ describe('DatasetExport', () => {
         { key: 'cup', name: 'Чашка' },
         { key: 'plate', name: 'Тарілка' },
       ],
+      credits: {},
     });
   });
 
