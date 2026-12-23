@@ -2,6 +2,9 @@
 <p>
   <a class="users" routerLink="/admin/users">{{ 'admin.usersLink' | transloco }}</a>
 </p>
+<p>
+  <a class="prices" routerLink="/admin/prices">{{ 'pages.prices' | transloco }}</a>
+</p>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
