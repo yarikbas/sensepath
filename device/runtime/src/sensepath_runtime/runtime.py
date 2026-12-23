@@ -143,6 +143,7 @@ class Runtime:
         self._starting = False
         #: The answer about a picture that the person is waiting for; anything else they do calls it off.
         self._studying: object | None = None
+        self._study_turn = threading.Lock()
         #: Leads to the thing the person has asked for.
         self._guide: Guide | None = None
         #: Where (0..1 across the picture) and when each thing was last seen, by class and own name.
@@ -500,15 +501,21 @@ class Runtime:
         threading.Thread(target=self._study_picture, args=work, name="study", daemon=True).start()
 
     def _study_picture(self, camera: Camera, speaker: Speaker, answer: Callable[[np.ndarray], str], wanted: object) -> None:
-        try:
-            said = answer(camera.picture())
-        except CameraUnavailableError as error:
-            said = self.phrases.text(error.phrase)
-        except Exception:
-            log.exception("cannot study the picture")
-            said = self.phrases.text("cannotRead")
-        # A long page is not turned into speech at once either.
-        play = speaker.prepare(said)
+        # One picture at a time: those called off meanwhile must not take the processor from the one that is wanted.
+        with self._study_turn:
+            if self._studying is not wanted:
+                return
+            try:
+                said = answer(camera.picture())
+            except CameraUnavailableError as error:
+                said = self.phrases.text(error.phrase)
+            except Exception:
+                log.exception("cannot study the picture")
+                said = self.phrases.text("cannotRead")
+            if self._studying is not wanted:
+                return
+            # A long page is not turned into speech at once either.
+            play = speaker.prepare(said)
         with self._lock:
             if self._studying is wanted and not self.stopped:
                 self._studying = None
