@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["service/contracts/**", ".github/workflows/contracts.yml"]
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["service/contracts/**"]
 
 jobs:
