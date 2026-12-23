@@ -2,9 +2,7 @@
 <p>{{ 'settings.intro' | transloco }}</p>
 <p>{{ 'settings.voiceHint' | transloco }}</p>
 <p>
-  <a class="training-place" routerLink="/settings/training">{{
-    'pages.trainingPlace' | transloco
-  }}</a>
+  <a class="mode" routerLink="/settings/mode">{{ 'pages.mode' | transloco }}</a>
 </p>
 
 @if (loadError(); as e) {

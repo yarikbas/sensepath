@@ -5,11 +5,13 @@ import { NEWS_GAP_MS, News } from './news.service';
 import { AuthService } from '../auth/auth.service';
 import { CatalogApi } from '../catalog/catalog-api';
 import { SupportApi } from '../support/support-api';
+import { fakeAuth } from '../../../testing/auth';
 import { SUMMARY } from '../../../testing/support';
 
 describe('News', () => {
   const support = { mine: vi.fn() };
   const catalog = { listDatasets: vi.fn() };
+  const auth = fakeAuth('helper', 'user');
   const user = signal<{ id: string } | null>(null);
   const dataset = { id: 'd1', name: 'Кухня', status: 'Labeling', classCount: 1, updatedAt: '' };
 
@@ -17,7 +19,7 @@ describe('News', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { user } },
+        { provide: AuthService, useValue: { ...auth, user } },
         { provide: SupportApi, useValue: support },
         { provide: CatalogApi, useValue: catalog },
         { provide: NEWS_GAP_MS, useValue: gap },
@@ -35,6 +37,7 @@ describe('News', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    auth.mode.set('helper');
     user.set({ id: 'u1' });
     support.mine.mockReset().mockResolvedValue([SUMMARY, { ...SUMMARY, id: 't2', status: 'open' }]);
     catalog.listDatasets.mockReset().mockResolvedValue({
@@ -52,6 +55,13 @@ describe('News', () => {
     const news = await setup();
     expect(news.answers().map((t) => t.id)).toEqual(['t1']);
     expect(news.returned().map((d) => d.id)).toEqual(['d1']);
+  });
+
+  it('asks only the services the person uses', async () => {
+    auth.mode.set('user');
+    await setup();
+    expect(support.mine).toHaveBeenCalled();
+    expect(catalog.listDatasets).not.toHaveBeenCalled();
   });
 
   it('asks nothing for a guest and forgets the news after logout', async () => {

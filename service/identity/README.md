@@ -13,6 +13,7 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 | POST | `/auth/refresh` | — | Rotate refresh token; reuse of an old token revokes the whole session |
 | POST | `/auth/logout` | — | Revoke the session of a refresh token |
 | GET | `/users/me` | bearer | Current user profile and roles |
+| PUT | `/users/me/roles` | bearer | `{roles}`: choose `user` and/or `helper` → `204`; staff roles stay as they are; another role → `400 UnknownRole`, no role at all → `400 NoRole`. New tokens carry the change |
 | POST | `/users/me/delete` | bearer | `{password}`: delete the account for good → `204`; wrong password → `400 errors.password` (counts towards the lockout); an admin → `400 errors.roles`: hand the role over first |
 | GET | `/admin/users?search=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |

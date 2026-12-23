@@ -1,5 +1,13 @@
-import { Routes } from '@angular/router';
-import { authGuard, guestGuard, roleGuard } from './core/auth/auth.guards';
+import { inject } from '@angular/core';
+import { ResolveFn, Routes } from '@angular/router';
+import { keepsOnlyItems } from './core/auth/access';
+import { areaGuard, authGuard, guestGuard } from './core/auth/auth.guards';
+import { AuthService } from './core/auth/auth.service';
+
+const itemsTitle =
+  (items: string, datasets: string): ResolveFn<string> =>
+  () =>
+    keepsOnlyItems(inject(AuthService)) ? items : datasets;
 import { unsavedGuard } from './core/ui/unsaved';
 
 export const routes: Routes = [
@@ -34,98 +42,104 @@ export const routes: Routes = [
   },
   {
     path: 'datasets',
-    title: 'pages.datasets',
-    canActivate: [authGuard],
+    title: itemsTitle('pages.items', 'pages.datasets'),
+    canActivate: [areaGuard('datasets')],
     loadComponent: () =>
       import('./pages/dataset-list/dataset-list.page').then((m) => m.DatasetsPage),
   },
   {
     path: 'datasets/new',
-    title: 'pages.datasetNew',
-    canActivate: [authGuard],
+    title: itemsTitle('pages.itemNew', 'pages.datasetNew'),
+    canActivate: [areaGuard('datasets')],
     loadComponent: () =>
       import('./pages/dataset-form/dataset-form.page').then((m) => m.DatasetFormPage),
   },
   {
     path: 'datasets/starter',
     title: 'pages.starter',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('starter')],
     loadComponent: () => import('./pages/starter/starter.page').then((m) => m.StarterPage),
   },
   {
     path: 'datasets/:id/edit',
-    title: 'pages.datasetEdit',
-    canActivate: [authGuard],
+    title: itemsTitle('pages.itemEdit', 'pages.datasetEdit'),
+    canActivate: [areaGuard('datasets')],
     loadComponent: () =>
       import('./pages/dataset-form/dataset-form.page').then((m) => m.DatasetFormPage),
   },
   {
     path: 'datasets/:id',
-    title: 'pages.dataset',
-    canActivate: [authGuard],
+    title: itemsTitle('pages.item', 'pages.dataset'),
+    canActivate: [areaGuard('datasets')],
     loadComponent: () => import('./pages/dataset/dataset.page').then((m) => m.DatasetPage),
   },
   {
     path: 'training',
     title: 'pages.training',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('training')],
     loadComponent: () => import('./pages/training/training.page').then((m) => m.TrainingPage),
   },
   {
     path: 'training/jobs/:id',
     title: 'pages.trainingJob',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('training')],
     loadComponent: () => import('./pages/job/job.page').then((m) => m.JobPage),
   },
   {
     path: 'models',
     title: 'pages.models',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('models')],
     loadComponent: () => import('./pages/models/models.page').then((m) => m.ModelsPage),
   },
   {
     path: 'settings',
     title: 'pages.settings',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('settings')],
     canDeactivate: [unsavedGuard],
     loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage),
   },
   {
+    path: 'settings/mode',
+    title: 'pages.mode',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/mode/mode.page').then((m) => m.ModePage),
+  },
+  {
     path: 'settings/training',
     title: 'pages.trainingPlace',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('training')],
     loadComponent: () =>
       import('./pages/training-place/training-place.page').then((m) => m.TrainingPlacePage),
   },
   {
     path: 'devices',
     title: 'pages.devices',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('devices')],
     loadComponent: () => import('./pages/devices/devices.page').then((m) => m.DevicesPage),
   },
   {
     path: 'packages',
     title: 'pages.packages',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('packages')],
     loadComponent: () => import('./pages/packages/packages.page').then((m) => m.PackagesPage),
   },
   {
     path: 'billing',
     title: 'pages.billing',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('billing')],
     loadComponent: () => import('./pages/billing/billing.page').then((m) => m.BillingPage),
   },
   {
     path: 'billing/test-payment',
     title: 'pages.testPayment',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('billing')],
     loadComponent: () =>
       import('./pages/test-payment/test-payment.page').then((m) => m.TestPaymentPage),
   },
   {
     path: 'support',
     title: 'pages.support',
-    canActivate: [authGuard],
+    canActivate: [areaGuard('support')],
     loadComponent: () => import('./pages/support/support.page').then((m) => m.SupportPage),
   },
   {
@@ -137,34 +151,40 @@ export const routes: Routes = [
   {
     path: 'support-queue',
     title: 'pages.supportQueue',
-    canActivate: [roleGuard('support', 'admin')],
+    canActivate: [areaGuard('supportQueue')],
     loadComponent: () =>
       import('./pages/support-queue/support-queue.page').then((m) => m.SupportQueuePage),
   },
   {
     path: 'admin',
     title: 'pages.admin',
-    canActivate: [roleGuard('admin')],
+    canActivate: [areaGuard('admin')],
     loadComponent: () => import('./pages/admin/admin.page').then((m) => m.AdminPage),
   },
   {
     path: 'admin/users',
     title: 'pages.adminUsers',
-    canActivate: [roleGuard('admin', 'support')],
+    canActivate: [areaGuard('users')],
     loadComponent: () =>
       import('./pages/admin-users/admin-users.page').then((m) => m.AdminUsersPage),
   },
   {
+    path: 'labeling',
+    title: 'pages.labeling',
+    canActivate: [areaGuard('labeling')],
+    loadComponent: () => import('./pages/labeling/labeling.page').then((m) => m.LabelingPage),
+  },
+  {
     path: 'review',
     title: 'pages.reviewQueue',
-    canActivate: [roleGuard('admin')],
+    canActivate: [areaGuard('review')],
     loadComponent: () =>
       import('./pages/review-list/review-list.page').then((m) => m.ReviewListPage),
   },
   {
     path: 'review/:id',
     title: 'pages.review',
-    canActivate: [roleGuard('admin')],
+    canActivate: [areaGuard('review')],
     loadComponent: () => import('./pages/review/review.page').then((m) => m.ReviewPage),
   },
   {

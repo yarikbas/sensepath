@@ -30,56 +30,20 @@
       {{ 'nav.home' | transloco }}
     </a>
     @if (auth.isAuthenticated()) {
-      <a mat-button routerLink="/datasets" routerLinkActive="active" ariaCurrentWhenActive="page">
-        {{ 'nav.datasets' | transloco }}
-        @if (news.returned().length; as count) {
-          <span class="count" aria-hidden="true">{{ count }}</span>
-          <span class="cdk-visually-hidden"
-            >({{ 'nav.returnedCount' | transloco: { count } }})</span
-          >
-        }
-      </a>
-      <a mat-button routerLink="/training" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.training' | transloco
-      }}</a>
-      <a mat-button routerLink="/models" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.models' | transloco
-      }}</a>
-      <a mat-button routerLink="/settings" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.settings' | transloco
-      }}</a>
-      <a mat-button routerLink="/devices" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.devices' | transloco
-      }}</a>
-      <a mat-button routerLink="/packages" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.packages' | transloco
-      }}</a>
-      <a mat-button routerLink="/billing" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.billing' | transloco
-      }}</a>
-      <a mat-button routerLink="/support" routerLinkActive="active" ariaCurrentWhenActive="page">
-        {{ 'nav.support' | transloco }}
-        @if (news.answers().length; as count) {
-          <span class="count" aria-hidden="true">{{ count }}</span>
-          <span class="cdk-visually-hidden">({{ 'nav.answersCount' | transloco: { count } }})</span>
-        }
-      </a>
-      @if (auth.hasAnyRole(['support', 'admin'])) {
+      @for (item of menu(); track item.path) {
         <a
           mat-button
-          routerLink="/support-queue"
+          [routerLink]="item.path"
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
-          >{{ 'nav.supportQueue' | transloco }}</a
+          [routerLinkActiveOptions]="{ exact: item.path === '/admin' }"
         >
-      }
-      @if (auth.hasAnyRole(['admin'])) {
-        <a mat-button routerLink="/admin" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-          'nav.admin' | transloco
-        }}</a>
-        <a mat-button routerLink="/review" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-          'nav.review' | transloco
-        }}</a>
+          {{ item.label | transloco }}
+          @if (waiting(item.area); as w) {
+            <span class="count" aria-hidden="true">{{ w.count }}</span>
+            <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
+          }
+        </a>
       }
       <a mat-button routerLink="/profile" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.profile' | transloco
@@ -142,6 +106,11 @@
   </button>
 
   @if (auth.isAuthenticated()) {
+    @if (auth.mode() !== 'user' && auth.roles().length > 1) {
+      <a mat-button class="mode" routerLink="/settings/mode">{{
+        'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
+      }}</a>
+    }
     <button mat-button type="button" (click)="logout()">{{ 'app.logout' | transloco }}</button>
   }
 </mat-toolbar>

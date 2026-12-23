@@ -7,7 +7,7 @@ import {
   provideRouter,
 } from '@angular/router';
 import { signal } from '@angular/core';
-import { authGuard, guestGuard, roleGuard } from './auth.guards';
+import { areaGuard, authGuard, guestGuard } from './auth.guards';
 import { AuthService } from './auth.service';
 import { Role } from './auth.models';
 
@@ -48,15 +48,15 @@ describe('route guards', () => {
     expect(serialize(run(() => guestGuard(route, state)))).toBe('/');
   });
 
-  it('roleGuard allows matching roles only', () => {
+  it('areaGuard allows matching modes only and says which page was closed', () => {
     auth.isAuthenticated.set(true);
     auth.roles = ['support'];
-    expect(run(() => roleGuard('admin', 'support')(route, state))).toBe(true);
-    expect(serialize(run(() => roleGuard('admin')(route, state)))).toBe('/');
+    expect(run(() => areaGuard('users')(route, state))).toBe(true);
+    expect(serialize(run(() => areaGuard('admin')(route, state)))).toBe('/?closed=admin');
   });
 
-  it('roleGuard sends guests to login', () => {
-    expect(serialize(run(() => roleGuard('admin')(route, state)))).toBe(
+  it('areaGuard sends guests to login', () => {
+    expect(serialize(run(() => areaGuard('admin')(route, state)))).toBe(
       '/login?returnUrl=%2Fprofile',
     );
   });

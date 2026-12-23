@@ -5,11 +5,11 @@ import { AuthService } from '../../core/auth/auth.service';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('DeleteAccount', () => {
-  const auth = { deleteAccount: vi.fn(), hasAnyRole: vi.fn() };
+  const auth = { deleteAccount: vi.fn(), roles: vi.fn() };
 
   async function setup(admin = false) {
     auth.deleteAccount.mockReset();
-    auth.hasAnyRole.mockReturnValue(admin);
+    auth.roles.mockReturnValue(admin ? ['user', 'admin'] : ['user']);
     TestBed.configureTestingModule({
       imports: [DeleteAccount, translocoTesting()],
       providers: [{ provide: AuthService, useValue: auth }],

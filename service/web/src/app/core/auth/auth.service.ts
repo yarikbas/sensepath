@@ -1,10 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { SELF_CHOSEN } from './access';
 import { IDENTITY_API, RegisterRequest, Role, TokenResponse, UserProfile } from './auth.models';
 import { TOKEN_STORAGE } from './token-storage';
 
 const REFRESH_LOCK = 'sensepath-refresh';
+const DEFAULT_MODES: readonly Role[] = ['admin', 'support', 'annotator', 'user', 'helper'];
 
 /**
  * Session state of the signed-in person.
@@ -25,9 +27,20 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.token() !== null);
   readonly roles = computed<readonly Role[]>(() => this.profile()?.roles ?? []);
 
-  hasAnyRole(roles: readonly Role[]): boolean {
+  private readonly chosenMode = signal<Role | null>(null);
+  /** The one role the site works for now: the last choice in this browser, else staff work, else the device. */
+  readonly mode = computed<Role | null>(() => {
     const mine = this.roles();
-    return roles.some((r) => mine.includes(r));
+    const chosen = this.chosenMode();
+    return chosen && mine.includes(chosen)
+      ? chosen
+      : (DEFAULT_MODES.find((r) => mine.includes(r)) ?? null);
+  });
+
+  /** Whether the current mode is one of these; other roles of the person do not count. */
+  hasAnyRole(roles: readonly Role[]): boolean {
+    const mode = this.mode();
+    return mode !== null && roles.includes(mode);
   }
 
   async login(email: string, password: string): Promise<void> {
@@ -95,6 +108,25 @@ export class AuthService {
     }
   }
 
+  /** Shows another part of the site; the first time it also asks the server for the role behind it. */
+  async switchMode(mode: Role): Promise<void> {
+    if (!this.roles().includes(mode)) {
+      const roles = SELF_CHOSEN.filter((r) => r === mode || this.roles().includes(r));
+      await firstValueFrom(this.http.put(`${IDENTITY_API}/users/me/roles`, { roles }));
+      await this.reloadRoles();
+    }
+    this.chosenMode.set(mode);
+    saveMode(this.profile()?.id, mode);
+  }
+
+  /** After the own roles changed: new tokens for the services, the new profile for the menu. */
+  async reloadRoles(): Promise<void> {
+    if (!(await this.refresh())) {
+      throw new Error('No new tokens');
+    }
+    await this.loadProfile();
+  }
+
   /** Deletes the account and tells every service to delete its data; the session ends here. */
   async deleteAccount(password: string): Promise<void> {
     await firstValueFrom(this.http.post(`${IDENTITY_API}/users/me/delete`, { password }));
@@ -128,7 +160,9 @@ export class AuthService {
   }
 
   private async loadProfile(): Promise<void> {
-    this.profile.set(await firstValueFrom(this.http.get<UserProfile>(`${IDENTITY_API}/users/me`)));
+    const profile = await firstValueFrom(this.http.get<UserProfile>(`${IDENTITY_API}/users/me`));
+    this.chosenMode.set(loadMode(profile.id));
+    this.profile.set(profile);
   }
 
   private accept(tokens: TokenResponse): void {
@@ -142,6 +176,26 @@ export class AuthService {
     if (forgetStored) {
       this.storage.clear();
     }
+  }
+}
+
+const modeKey = (userId: string) => `sensepath.mode.${userId}`;
+
+function loadMode(userId: string): Role | null {
+  try {
+    return localStorage.getItem(modeKey(userId)) as Role | null;
+  } catch {
+    return null;
+  }
+}
+
+function saveMode(userId: string | undefined, mode: Role): void {
+  try {
+    if (userId) {
+      localStorage.setItem(modeKey(userId), mode);
+    }
+  } catch {
+    // Storage may be blocked (private mode); the mode then lasts until reload.
   }
 }
 

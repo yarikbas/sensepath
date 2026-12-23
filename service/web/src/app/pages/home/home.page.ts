@@ -1,7 +1,10 @@
-import { Component, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { ACCESS, Area, canOpen, modesWith } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
@@ -11,6 +14,9 @@ import { News } from '../../core/news/news.service';
   imports: [RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'home.title' | transloco }}</h1>
+    @if (closed(); as c) {
+      <p role="alert" class="closed">{{ c.key | transloco: { modes: c.modes } }}</p>
+    }
     @if (auth.user(); as user) {
       <p>{{ 'home.user' | transloco: { name: user.displayName } }}</p>
       @if (step(); as s) {
@@ -42,6 +48,10 @@ import { News } from '../../core/news/news.service';
           </ul>
         </section>
       }
+      <p>
+        {{ 'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco } }}.
+        <a class="mode" routerLink="/settings/mode">{{ 'home.changeMode' | transloco }}</a>
+      </p>
     } @else {
       <p>{{ 'home.guest' | transloco }}</p>
       <p class="actions">
@@ -60,7 +70,22 @@ import { News } from '../../core/news/news.service';
   `,
 })
 export class HomePage {
+  /** The person asked for a page that the current mode does not open. */
+  private readonly asked = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('closed'))),
+  );
   protected readonly auth = inject(AuthService);
+  private readonly i18n = inject(TranslocoService);
+  protected readonly closed = computed(() => {
+    const area = this.asked();
+    if (!area || !Object.hasOwn(ACCESS, area) || canOpen(this.auth, area as Area)) {
+      return null;
+    }
+    const modes = modesWith(this.auth, area as Area).map((m) => this.i18n.translate(`roles.${m}`));
+    return modes.length > 0
+      ? { key: 'home.closed', modes: modes.join(', ') }
+      : { key: 'home.notYours', modes: '' };
+  });
   protected readonly news = inject(News);
   private readonly nextStep = inject(NextStep);
   protected readonly step = signal<Step | null>(null);

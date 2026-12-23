@@ -1,4 +1,6 @@
 import { Injectable, inject } from '@angular/core';
+import { canOpen } from '../auth/access';
+import { AuthService } from '../auth/auth.service';
 import { CatalogApi } from '../catalog/catalog-api';
 import { MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
 import { DevicesApi } from '../devices/devices-api';
@@ -13,11 +15,16 @@ export interface Step {
 /** The one thing a person has to do next, so that they need not look for it in the menu. */
 @Injectable({ providedIn: 'root' })
 export class NextStep {
+  private readonly auth = inject(AuthService);
   private readonly devices = inject(DevicesApi);
   private readonly catalog = inject(CatalogApi);
 
   /** Null when nothing waits, and when it is not known: a wrong hint is worse than none. */
   async find(): Promise<Step | null> {
+    // Every step belongs to the mode for a device; in the others its page would not open.
+    if (!canOpen(this.auth, 'devices')) {
+      return null;
+    }
     try {
       const [devices, packages, datasets] = await Promise.all([
         this.devices.devices(),

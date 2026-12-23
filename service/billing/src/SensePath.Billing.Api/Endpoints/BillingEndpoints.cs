@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using SensePath.Billing.Application;
 using SensePath.Billing.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.Api.Endpoints;
 
@@ -58,7 +59,7 @@ internal static class BillingEndpoints
         app.MapGet("/prices", async (BillingService billing, IPaymentProvider provider, CancellationToken ct) =>
             ToResponse(await billing.SettingsAsync(ct), provider));
 
-        var api = app.MapGroup(string.Empty).RequireAuthorization();
+        var api = app.MapGroup(string.Empty).RequireAnyRole(SiteRoles.User, SiteRoles.Helper);
 
         api.MapGet("/account", async (ClaimsPrincipal user, BillingService billing, IPaymentProvider provider, CancellationToken ct) =>
         {
@@ -77,7 +78,7 @@ internal static class BillingEndpoints
         {
             var caller = user.ToCaller();
             return ToResponse(caller, await billing.BuyDeviceAsync(caller, ct));
-        }).RequireRateLimiting(CheckoutRateLimit);
+        }).RequireRateLimiting(CheckoutRateLimit).RequireAnyRole(SiteRoles.User);
 
         api.MapPost("/payments/confirm", async (ConfirmPaymentRequest request, ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
         {
@@ -93,10 +94,12 @@ internal static class BillingEndpoints
 
         api.MapGet("/contributions", async (ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
             (await billing.ContributionsAsync(user.ToCaller(), ct))
-                .Select(c => new ContributionResponse(c.DatasetId, JsonNamingPolicy.CamelCase.ConvertName(c.Kind.ToString()), c.Count, c.CreditCents, c.EarnedAt)).ToList());
+                .Select(c => new ContributionResponse(c.DatasetId, JsonNamingPolicy.CamelCase.ConvertName(c.Kind.ToString()), c.Count, c.CreditCents, c.EarnedAt)).ToList())
+            .RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin); // admins earn by reviewing
 
-        api.MapPut("/admin/prices", async (ChangePricesRequest request, ClaimsPrincipal user, BillingService billing, IPaymentProvider provider, CancellationToken ct) =>
-            ToResponse(await billing.ChangeSettingsAsync(user.ToCaller(), request.DeviceCents, request.MonthlyCents, request.TrialDays, ct), provider));
+        app.MapPut("/admin/prices", async (ChangePricesRequest request, ClaimsPrincipal user, BillingService billing, IPaymentProvider provider, CancellationToken ct) =>
+            ToResponse(await billing.ChangeSettingsAsync(user.ToCaller(), request.DeviceCents, request.MonthlyCents, request.TrialDays, ct), provider))
+            .RequireAnyRole(SiteRoles.Admin);
 
         // The provider calls this server to server, so it has no user token; the provider's signature is checked instead.
         // The test page has no signature: it calls as the signed-in payer.

@@ -277,6 +277,18 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
     }
 
     [Fact]
+    public async Task An_admin_trains_without_a_subscription()
+    {
+        var adminId = Guid.NewGuid();
+        var (_, dataset) = await _scenario.ReadyDatasetAsync();
+        factory.Entitlements.Expire(adminId);
+
+        var response = await factory.CreateClientFor(adminId, "admin").PostAsJsonAsync("/jobs", new StartJobRequest(dataset, 10), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Fact]
     public async Task Without_a_subscription_a_training_cannot_start()
     {
         var ownerId = Guid.NewGuid();
