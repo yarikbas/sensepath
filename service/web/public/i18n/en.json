@@ -424,6 +424,7 @@
       "labeling": ["labeling tasks", "labeling"],
       "supportQueue": ["user tickets", "tickets"],
       "adminUsers": ["users and roles", "users"],
+      "prices": ["change prices", "prices"],
       "reviewQueue": ["review queue", "label review"],
       "admin": ["administration", "statistics"],
       "language": [
@@ -1367,6 +1368,7 @@
       "supportQueue": "Here are the users' tickets. Start with those waiting for support.",
       "admin": "Here are the overall statistics of the service and the way to users and roles.",
       "adminUsers": "Find a person by email or name to see their roles.",
+      "prices": "Here you change the price of the device, the price of a month of the subscription and the trial period. The site asks once more before it saves.",
       "reviewQueue": "Here are the datasets waiting for your review. Open a dataset to see the boxes on the photos.",
       "review": "Check the boxes on every photo. Approve the dataset, or return it and write what to correct.",
       "notFound": "There is no such page. Go to the home page or ask a question.",
@@ -1984,6 +1986,7 @@
     "labeling": "Datasets waiting for people to draw boxes around the items in the photos.",
     "supportQueue": "Questions of people who are waiting for a reply.",
     "adminUsers": "Find a person and change their roles.",
+    "prices": "Change the price of the device, of the subscription and the trial period.",
     "reviewQueue": "Datasets whose labels have to be reviewed.",
     "admin": "Overall statistics of the service."
   },
