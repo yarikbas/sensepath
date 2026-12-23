@@ -44,7 +44,7 @@ approve → Ready + DatasetReady (outbox → catalog.dataset-events) for trainin
 | `GET /datasets/{id}/labeling` | Owner, annotator or admin: link and progress |
 | `POST /datasets/{id}/labeling/submit` | Owner, annotator or admin: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left, `409 ClassWithoutPhotos` with `classes` when no box shows a class |
 | `GET /review` | Admin: datasets waiting for review |
-| `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes |
+| `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes, and whom to credit for ready-made ones. The site makes the export from it (see below) |
 | `POST /datasets/{id}/review/approve`, `…/reject {note}` | Admin: Ready, or back to Labeling with the note (`reviewNote` on the dataset) |
 
 If Label Studio fails, the answer is `502 LabelingUnavailable` and nothing changes (a half-made project is deleted).
@@ -68,6 +68,11 @@ person ──POST /starter/copy──► own Ready dataset, its photos point at 
 - Where the photos come from and how to add some: [starter/README.md](starter/README.md).
 
 ## Files of deleted things
+
+**Export.** The browser puts the ZIP together itself (`service/web`, `dataset-export.ts`): files never pass through the
+services. Inside are `images/default/`, the boxes in `annotations/instances_default.json` (COCO, the layout CVAT opens,
+category name = class key), `sensepath.json` (`format`, `version`, kind, name, classes with their names) and, with
+ready-made photos, `CREDITS.txt` with their authors, which CC BY asks for.
 
 Deleting a photo or a dataset writes its files, the manifest and the labeling project to the `leftovers` table in the
 same transaction. A background job deletes them within a minute and tries again every 10 minutes while storage or

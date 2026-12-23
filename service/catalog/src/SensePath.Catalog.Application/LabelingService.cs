@@ -5,7 +5,7 @@ namespace SensePath.Catalog.Application;
 public sealed record LabelingProgress(Uri ProjectUrl, int Done, int Total);
 
 
-/// <summary>A photo of a dataset with the boxes drawn on it, for review.</summary>
+/// <summary>A photo of a dataset with the boxes drawn on it, for review and export.</summary>
 public sealed record ReviewedImage(DatasetImage Image, Uri? DownloadUrl, IReadOnlyList<Annotation> Boxes);
 
 /// <summary>
