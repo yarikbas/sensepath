@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -88,6 +89,8 @@ class PageText:
     rows: tuple[tuple[Word, ...], ...]
     #: Edges of the picture where the text goes on: "left", "right", "above", "below".
     cut: tuple[str, ...] = ()
+    #: Lines that are there but gave no word at all.
+    unread: int = 0
 
 
 class TextReader(Protocol):
@@ -96,6 +99,10 @@ class TextReader(Protocol):
 
 class Speaker(Protocol):
     def say(self, text: str) -> None: ...
+
+    def prepare(self, text: str) -> Callable[[], None]:
+        """Does what takes long and gives back what starts the speech. Meanwhile ``say`` and the rest still work."""
+        ...
 
     def stop(self) -> None: ...
 

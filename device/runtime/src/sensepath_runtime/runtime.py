@@ -456,9 +456,11 @@ class Runtime:
         self._say(self.phrases.text("reading"))
         self._reading = wanted = object()
         # It takes a second or two, and "stop" must work meanwhile.
-        threading.Thread(target=self._read_aloud, args=(self._reader, self._camera, wanted), name="read", daemon=True).start()
+        threading.Thread(
+            target=self._read_aloud, args=(self._reader, self._camera, self._speaker, wanted), name="read", daemon=True
+        ).start()
 
-    def _read_aloud(self, reader: TextReader, camera: Camera, wanted: object) -> None:
+    def _read_aloud(self, reader: TextReader, camera: Camera, speaker: Speaker, wanted: object) -> None:
         phrases = self.phrases
         try:
             answer = phrases.page(reader(camera.picture()))
@@ -467,10 +469,12 @@ class Runtime:
         except Exception:
             log.exception("cannot read")
             answer = phrases.text("cannotRead")
+        # A long page is not turned into speech at once either.
+        play = speaker.prepare(answer)
         with self._lock:
             if self._reading is wanted and not self.stopped:
                 self._reading = None
-                self._say(answer)
+                self._say(answer, play)
 
     def _find(self, target: Target, asked_for_own: bool = False) -> None:
         own = [target.own] if target.own else []
@@ -520,10 +524,14 @@ class Runtime:
         self._places.update({(d.label, d.name): (d.x, now) for d in seen})
         return seen
 
-    def _say(self, text: str) -> None:
+    def _say(self, text: str, play: Callable[[], None] | None = None) -> None:
+        """``play``: the same text as speech, when it is ready already."""
         self._asked_off = None
         self._last = text
-        self._speaker.say(text)
+        if play:
+            play()
+        else:
+            self._speaker.say(text)
 
 
 def _capital(text: str) -> str:

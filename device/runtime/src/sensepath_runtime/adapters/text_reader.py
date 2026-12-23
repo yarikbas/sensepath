@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -75,11 +76,11 @@ class PageReader:
         if not lines:
             return PageText(())
         direction = reading_direction(lines)
-        rows = self._read(picture, lines, direction)
-        if _confidence(rows) < _DOUBTFUL:
-            rows = max(rows, self._read(picture, lines, -direction), key=_confidence)
+        page = self._read(picture, lines, direction)
+        if _confidence(page.rows) < _DOUBTFUL:
+            page = max(page, self._read(picture, lines, -direction), key=lambda read: _confidence(read.rows))
         height, width = picture.shape[:2]
-        return PageText(rows, cut_sides(lines, width, height))
+        return replace(page, cut=cut_sides(lines, width, height))
 
     def _lines(self, picture: np.ndarray) -> list[np.ndarray]:
         """Corners of every line of text, in pixels of the picture."""
@@ -106,13 +107,14 @@ class PageReader:
                 found.append(corners)
         return found
 
-    def _read(self, picture: np.ndarray, lines: Sequence[np.ndarray], direction: np.ndarray) -> tuple[tuple[Word, ...], ...]:
+    def _read(self, picture: np.ndarray, lines: Sequence[np.ndarray], direction: np.ndarray) -> PageText:
         lines = [upright(corners, direction) for corners in lines]
         order = rows_in_order(lines, direction)
         strips = [_strip(picture, lines[i]) for row in order for i in row]
-        words = iter(_by_strip(self._recognise(np.concatenate(_same_width(strips))), len(strips)))
+        read = _by_strip(self._recognise(np.concatenate(_same_width(strips))), len(strips))
+        words = iter(read)
         rows = (tuple(word for _ in row for word in next(words)) for row in order)
-        return tuple(_with_percent(row) for row in rows if row)
+        return PageText(tuple(_with_percent(row) for row in rows if row), unread=sum(not strip for strip in read))
 
 
 def tesseract(program: str, languages: str) -> Recognise:
