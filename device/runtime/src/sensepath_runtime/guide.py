@@ -33,6 +33,11 @@ class Search:
     own: tuple[str, ...] = ()
     asked_for_own: bool = False
 
+    @property
+    def owner_unknown(self) -> bool:
+        """The person asked for "my" thing, but there are no photos to tell it by."""
+        return self.asked_for_own and not self.own
+
 
 class Guide:
     def __init__(self, search: Search, seen: Detection | None, phrases: Phrases, settings: Settings, now: float) -> None:
@@ -46,7 +51,8 @@ class Guide:
         self._seen_at = now
         #: Since when the person knows that the thing is not in view.
         self._missing_since = None if seen else now
-        self.over = seen is not None and _is_near(seen)
+        # To a thing that may be somebody else's nobody is led; that it is in view is all that can be said.
+        self.over = seen is not None and (_is_near(seen) or search.owner_unknown)
 
     def update(self, found: list[Detection], now: float, may_speak: bool) -> str | None:
         """What to say now, if anything. ``may_speak``: the last sentence has been heard to the end."""
@@ -61,11 +67,12 @@ class Guide:
         return said
 
     def _news(self, seen: Detection, now: float) -> str | None:
-        if _is_near(seen):
+        if _is_near(seen) and not self.search.owner_unknown:
             self.over = True
             return self._phrases.near(seen, self._settings)
         if self._missing_since is not None:
             self._missing_since = None
+            self.over = self.search.owner_unknown
             return self._phrases.find(self.search.label, [seen], self._settings, self.search.own, self.search.asked_for_own)
         assert self._told is not None
         if self._turned(self._told, seen) or _came_closer_or_went_away(self._told, seen):

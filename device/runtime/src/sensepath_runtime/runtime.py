@@ -405,8 +405,8 @@ class Runtime:
         return answer + " " + self.phrases.text("searching")
 
     def _last_place(self, search: Search, now: float) -> tuple[float, float] | None:
-        if search.asked_for_own and not search.own:
-            return None  # nobody knows whose thing that was
+        if search.owner_unknown:
+            return None
         places = [
             place
             for (label, name), place in self._places.items()
