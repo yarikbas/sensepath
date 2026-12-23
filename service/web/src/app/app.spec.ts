@@ -109,14 +109,14 @@ describe('App shell', () => {
     expect(assistant.toggle).toHaveBeenCalledTimes(2);
   });
 
-  it('asks about the microphone right after the switch and takes three answers', async () => {
+  it('asks right after the switch, a screen reader of their own first, and takes three answers', async () => {
     assistant.asking.set(true);
     assistant.mute.set(true);
     const { el } = await render();
     const panel = el.querySelector('.assistant-panel')!;
     expect(panel.textContent).toContain('Google');
     expect(panel.textContent).toContain('Натисніть будь-яку клавішу');
-    expect(el.querySelectorAll('button, a')[1]).toBe(panel.querySelector('button.allow'));
+    expect(el.querySelectorAll('button, a')[1]).toBe(panel.querySelector('button.own'));
     panel.querySelector<HTMLButtonElement>('button.allow')!.click();
     expect(assistant.turnOn).toHaveBeenCalledTimes(1);
     panel.querySelector<HTMLButtonElement>('button.without')!.click();

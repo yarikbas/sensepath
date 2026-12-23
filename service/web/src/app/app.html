@@ -33,14 +33,15 @@
         <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
       }
       <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
+      <!-- First: for them the site is a second voice over their own. -->
+      <button mat-stroked-button type="button" class="own" (click)="assistant.readWith(true)">
+        {{ 'assistantSwitch.ownReader' | transloco }}
+      </button>
       <button mat-flat-button type="button" class="allow" (click)="assistant.turnOn()">
         {{ 'assistantSwitch.allow' | transloco }}
       </button>
       <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
         {{ 'assistantSwitch.without' | transloco }}
-      </button>
-      <button mat-stroked-button type="button" class="own" (click)="assistant.readWith(true)">
-        {{ 'assistantSwitch.ownReader' | transloco }}
       </button>
     </section>
   }
