@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
-import { translocoTesting } from '../../../testing/i18n';
 import { fakeAuth } from '../../../testing/auth';
+import { translocoTesting } from '../../../testing/i18n';
 import { AuthService } from '../auth/auth.service';
 import { AssistantPanel } from './assistant-panel';
 import { NextStep } from '../next-step/next-step';
@@ -92,6 +92,16 @@ describe('Assistant panel', () => {
     button.click();
     await settle();
     expect(status.textContent?.trim()).toBe('');
+  });
+
+  it('lists only the questions of the current mode, and answers the others', async () => {
+    const dialog = await open();
+    const all = dialog.querySelector('details')!;
+    expect(all.textContent).toContain('Як прив’язати пристрій?');
+    expect(all.textContent).not.toContain('Як навчити модель?');
+    expect(all.textContent).not.toContain('Навчання моделей');
+    await ask(dialog, 'як навчити модель?');
+    expect(replyOf(dialog).textContent).toContain('в іншому режимі сайту: Помічник');
   });
 
   it('tells the next step', async () => {

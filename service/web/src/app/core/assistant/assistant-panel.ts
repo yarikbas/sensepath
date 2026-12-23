@@ -26,10 +26,15 @@ export class AssistantDialog {
   protected readonly hintId = HINT_ID;
   protected readonly hint = this.assistant.hint();
   protected readonly pageQuestions = this.assistant.pageQuestions();
-  protected readonly topics = Object.entries(TOPICS).map(([id, questions]) => ({
-    title: `assistant.topics.${id}`,
-    questions: Object.keys(questions).map((q) => this.assistant.question(q)),
-  }));
+  /** Only what the current mode is for; the other questions are still answered when asked. */
+  protected readonly topics = Object.entries(TOPICS)
+    .map(([id, questions]) => ({
+      title: `assistant.topics.${id}`,
+      questions: Object.keys(questions)
+        .map((q) => this.assistant.question(q))
+        .filter((q) => !q.elsewhere),
+    }))
+    .filter((topic) => topic.questions.length > 0);
 
   protected readonly text = signal('');
   protected readonly reply = signal<(Answer & { title?: string }) | null>(null);

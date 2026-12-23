@@ -503,6 +503,14 @@ describe('VoiceControlService', () => {
     main.remove();
   });
 
+  it('opens the modes, not the assistant, on "режим помічник"', () => {
+    const open = vi.spyOn(TestBed.inject(Assistant), 'open').mockResolvedValue();
+    voice.start();
+    input.heard.next('режим помічник');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/settings/mode');
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('gives a hint and the next step, and opens the assistant', async () => {
     const assistant = TestBed.inject(Assistant);
     vi.spyOn(assistant, 'open').mockResolvedValue();

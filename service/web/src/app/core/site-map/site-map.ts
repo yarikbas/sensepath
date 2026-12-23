@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
-import { Area, canOpen } from '../auth/access';
+import { ACCESS, Area, canOpen, modesWith } from '../auth/access';
 import { Role } from '../auth/auth.models';
 import { AuthService } from '../auth/auth.service';
 
@@ -114,6 +114,14 @@ export function canSee(auth: Visitor, page: PageId): boolean {
       return auth.isAuthenticated() && canOpen(auth, access);
   }
 }
+
+/** The modes this person can switch to that have a part of the site with this page. */
+export function modesOf(auth: Pick<AuthService, 'roles'>, page: PageId): Role[] {
+  const { access }: Page = PAGES[page];
+  return isArea(access) ? modesWith(auth, access) : [];
+}
+
+const isArea = (access: Page['access']): access is Area => Object.hasOwn(ACCESS, access);
 
 /** This page, the one that does the same in the current mode, or null when there is none. */
 export function pageFor(auth: Visitor, page: PageId): PageId | null {

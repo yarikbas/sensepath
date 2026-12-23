@@ -84,7 +84,7 @@ describe('Assistant', () => {
 
   it('forgets the page of an older answer', () => {
     assistant.answerAloud('як прив’язати пристрій');
-    expect(assistant.answerAloud('що таке пакет')).not.toContain('перейти');
+    expect(assistant.answerAloud('чи працює пристрій без інтернету')).not.toContain('перейти');
     expect(assistant.takePage()).toBeNull();
   });
 
@@ -119,13 +119,35 @@ describe('Assistant', () => {
     expect(assistant.question('pairDevice').page).toBeNull();
   });
 
-  it('offers only the pages of the current mode and calls them as the mode does', () => {
-    expect(assistant.question('train').page).toBeNull();
-    expect(assistant.question('personalItem').page?.title).toBe('Завантажити власний предмет');
+  it('names the mode for what the current one does not have', () => {
+    const training = assistant.question('train');
+    expect(training.elsewhere).toBe(true);
+    expect(training.answer).toContain('в іншому режимі сайту: Помічник.');
+    expect(training.page?.path).toBe('/settings/mode');
+    expect(assistant.question('photos').page?.title).toBe('Поточні предмети для розпізнавання');
+
     auth.mode.set('helper');
     expect(assistant.question('train').page?.path).toBe('/training');
-    expect(assistant.question('personalItem').page?.title).toBe('Новий датасет');
-    expect(assistant.question('pairDevice').page).toBeNull();
+    expect(assistant.question('photos').page?.title).toBe('Датасети');
+    expect(assistant.question('personalItem').answer).toContain('Користувач пристрою');
+  });
+
+  it('explains the modes', () => {
+    for (const [phrase, id] of [
+      ['як змінити режим', 'changeMode'],
+      ['як перейти в інший режим', 'changeMode'],
+      ['як стати помічником', 'becomeHelper'],
+      ['як навчити пристрій впізнавати мої ключі', 'personalItem'],
+    ]) {
+      expect(assistant.find(phrase).answer).toBe(id);
+    }
+    expect(assistant.question('becomeHelper').page?.path).toBe('/settings/mode');
+  });
+
+  it('speaks of the site as it is: no choice that the form does not have', () => {
+    expect(JSON.stringify(texts)).not.toContain('Моя особиста річ');
+    expect(texts.questions.personalItem.answer).toContain(`«${uk.pages.itemNew}»`);
+    expect(texts.questions.personalItem.answer).toContain(`«${uk.personal.markReady}»`);
   });
 
   it('gives the hint of the open page with its questions', async () => {

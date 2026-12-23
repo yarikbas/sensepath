@@ -4,11 +4,13 @@ import { AuthService } from '../auth/auth.service';
 import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DevicesApi } from '../devices/devices-api';
+import { TrainingApi } from '../training/training-api';
 import { DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { NextStep } from './next-step';
 
 describe('NextStep', () => {
-  const auth = fakeAuth('user', 'helper', 'annotator', 'support', 'admin');
+  let auth: ReturnType<typeof fakeAuth>;
+  const training = { jobs: vi.fn() };
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
   const devices = { packages: vi.fn(), models: vi.fn(), devices: vi.fn() };
@@ -16,8 +18,8 @@ describe('NextStep', () => {
 
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
-    auth.isAuthenticated.set(true);
-    auth.mode.set('user');
+    auth = fakeAuth('user', 'helper');
+    training.jobs.mockResolvedValue([{ id: 'j1' }]);
     billing.account.mockResolvedValue({ status: 'trial' });
     devices.packages.mockResolvedValue([PACKAGE]);
     devices.models.mockResolvedValue([PUBLISHED]);
@@ -25,7 +27,8 @@ describe('NextStep', () => {
     catalog.listDatasets.mockResolvedValue({ items: [item] });
     TestBed.configureTestingModule({
       providers: [
-        { provide: AuthService, useValue: auth },
+        { provide: AuthService, useFactory: () => auth },
+        { provide: TrainingApi, useValue: training },
         { provide: BillingApi, useValue: billing },
         { provide: DevicesApi, useValue: devices },
         { provide: CatalogApi, useValue: catalog },
@@ -36,7 +39,7 @@ describe('NextStep', () => {
   const find = () => TestBed.inject(NextStep).find();
 
   it('sends a guest to registration without asking the services', async () => {
-    auth.isAuthenticated.set(false);
+    auth = fakeAuth();
     billing.account.mockClear();
     expect(await find()).toEqual({ step: 'guest', page: 'register', path: '/register' });
     expect(billing.account).not.toHaveBeenCalled();
@@ -52,18 +55,6 @@ describe('NextStep', () => {
     expect(await find()).toEqual({ step: 'expired', page: 'billing', path: '/billing' });
   });
 
-  it('names the dataset that was sent back', async () => {
-    auth.mode.set('helper');
-    const back = { id: 'd1', name: 'Кухня', status: 'Labeling', returned: true };
-    catalog.listDatasets.mockResolvedValue({ items: [item, back] });
-    expect(await find()).toEqual({
-      step: 'returned',
-      name: 'Кухня',
-      page: 'dataset',
-      path: '/datasets/d1',
-    });
-  });
-
   it('leads to the first package', async () => {
     devices.packages.mockResolvedValue([{ ...PACKAGE, status: 'Failed' }]);
     expect(await find()).toMatchObject({ step: 'package', path: '/device/community' });
@@ -71,7 +62,7 @@ describe('NextStep', () => {
     expect((await find()).step).toBe('building');
     devices.packages.mockResolvedValue([]);
     devices.models.mockResolvedValue([]);
-    expect(await find()).toMatchObject({ step: 'model', path: '/settings/mode' });
+    expect(await find()).toMatchObject({ step: 'model', path: '/support' });
   });
 
   it('then to a device that has it', async () => {
@@ -82,8 +73,11 @@ describe('NextStep', () => {
   });
 
   it('then to the own things of the person', async () => {
-    catalog.listDatasets.mockResolvedValue({ items: [{ ...item, kind: 'training' }] });
-    expect(await find()).toMatchObject({ step: 'item', page: 'itemNew', path: '/datasets/new' });
+    catalog.listDatasets.mockResolvedValue({ items: [] });
+    expect(await find()).toEqual({ step: 'item', page: 'itemNew', path: '/datasets/new' });
+    expect(catalog.listDatasets).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'personal' }),
+    );
   });
 
   it('then to the item that is not finished, counting the photos it still needs', async () => {
@@ -109,21 +103,64 @@ describe('NextStep', () => {
     expect((await find()).step).toBe('expired');
   });
 
-  it('leads a helper from photos to training', async () => {
-    auth.mode.set('helper');
-    expect(await find()).toMatchObject({ step: 'data', path: '/datasets/starter' });
-    catalog.listDatasets.mockResolvedValue({ items: [{ kind: 'training', status: 'Labeling' }] });
-    expect(await find()).toMatchObject({ step: 'continue', path: '/datasets' });
-    catalog.listDatasets.mockResolvedValue({ items: [{ kind: 'training', status: 'Ready' }] });
-    expect(await find()).toMatchObject({ step: 'train', path: '/training' });
+  describe('for a helper', () => {
+    const set = (status: string, more = {}) => ({ id: 'd1', name: 'Кухня', status, ...more });
+    const having = (...items: unknown[]) => catalog.listDatasets.mockResolvedValue({ items });
+
+    beforeEach(() => auth.mode.set('helper'));
+
+    it('is about datasets and training, not about a device', async () => {
+      devices.packages.mockClear();
+      having();
+      expect(await find()).toEqual({
+        step: 'dataset',
+        page: 'starter',
+        path: '/datasets/starter',
+      });
+      expect(catalog.listDatasets).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'training' }),
+      );
+      expect(devices.packages).not.toHaveBeenCalled();
+    });
+
+    it('names the dataset that was sent back', async () => {
+      having(set('Ready'), set('Labeling', { id: 'd2', returned: true }));
+      expect(await find()).toEqual({
+        step: 'returned',
+        name: 'Кухня',
+        page: 'dataset',
+        path: '/datasets/d2',
+      });
+    });
+
+    it('trains the first model, then goes on with the unfinished datasets', async () => {
+      having(set('Draft'), set('Ready'));
+      training.jobs.mockResolvedValue([]);
+      expect(await find()).toMatchObject({ step: 'train', path: '/training' });
+      training.jobs.mockResolvedValue([{ id: 'j1' }]);
+      expect(await find()).toMatchObject({ step: 'fill', path: '/datasets/d1' });
+      having(set('Draft'), set('Labeling', { id: 'd2' }));
+      expect(await find()).toMatchObject({ step: 'label', path: '/datasets/d2' });
+      having(set('InReview'));
+      expect((await find()).step).toBe('helped');
+    });
+
+    it('starts with the subscription too, and does not guess', async () => {
+      catalog.listDatasets.mockRejectedValue(new Error('down'));
+      expect((await find()).step).toBe('unknown');
+      billing.account.mockResolvedValue({ status: 'expired' });
+      expect((await find()).step).toBe('expired');
+    });
   });
 
-  it.each([
-    ['annotator', 'labeling', '/labeling'],
-    ['support', 'supportQueue', '/support-queue'],
-    ['admin', 'reviewQueue', '/review'],
-  ] as const)('sends a person in the mode %s to their queue', async (mode, page, path) => {
-    auth.mode.set(mode);
-    expect(await find()).toEqual({ step: 'queue', page, path });
+  it('sends staff to their work', async () => {
+    for (const [mode, path] of [
+      ['annotator', '/labeling'],
+      ['support', '/support-queue'],
+      ['admin', '/review'],
+    ] as const) {
+      auth.mode.set(mode);
+      expect((await find()).path).toBe(path);
+    }
   });
 });

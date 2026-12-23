@@ -12,12 +12,11 @@ import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subject, Subscription } from 'rxjs';
 import { Assistant } from '../assistant/assistant';
-import { modesWith } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
-import { OpenPage, PAGES, PageId, canSee, pageFor } from '../site-map/site-map';
+import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
@@ -364,7 +363,7 @@ export class VoiceControlService {
       this.tell(this.t('voice.alreadyIn'));
       return;
     }
-    const modes = modesWith(this.auth, access).map((m) => this.t(`roles.${m}`));
+    const modes = modesOf(this.auth, asked).map((m) => this.t(`roles.${m}`));
     this.tell(
       modes.length > 0
         ? this.t('voice.notForYou', { page: this.t(`pages.${asked}`), modes: modes.join(', ') })

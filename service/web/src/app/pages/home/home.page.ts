@@ -11,7 +11,17 @@ import { News } from '../../core/news/news.service';
 import { Choices } from '../choices/choices';
 
 /** Nothing to press; and a returned dataset is already among the news. */
-const SILENT: readonly Step[] = ['guest', 'done', 'unknown', 'returned'];
+const SILENT: readonly Step[] = [
+  'guest',
+  'done',
+  'unknown',
+  'returned',
+  'helped',
+  // The work of staff has its place in the menu.
+  'annotate',
+  'answer',
+  'check',
+];
 
 @Component({
   selector: 'app-home-page',

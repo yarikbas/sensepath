@@ -9,7 +9,7 @@ import {
   PageId,
   canSee,
   choicesOf,
-  pageFor,
+  modesOf,
   titleOf,
 } from '../site-map/site-map';
 import { normalizeTranscript } from '../voice/voice-command-matcher';
@@ -30,6 +30,8 @@ export interface Answer {
 export interface Question extends Answer {
   id: string;
   title: string;
+  /** It is done in another mode of the site, and the page is where to change the mode. */
+  elsewhere: boolean;
 }
 
 type Named = Pick<PreparedQuestion, 'title' | 'ask'>;
@@ -69,9 +71,19 @@ export class Assistant {
 
   question(id: string): Question {
     const { title, answer } = this.prepared()[id];
-    const page = QUESTION_PAGES[id];
-    const target = page && pageFor(this.auth, page);
-    return { id, title, answer, page: target ? this.link(target) : null };
+    const pages = QUESTION_PAGES[id];
+    const open = pages.find((page) => canSee(this.auth, page));
+    const modes = open ? '' : this.otherModes(pages);
+    if (modes) {
+      return {
+        id,
+        title,
+        answer: `${answer} ${this.t('inOtherMode', { modes })}`,
+        page: this.link('mode'),
+        elsewhere: true,
+      };
+    }
+    return { id, title, answer, page: open ? this.link(open) : null, elsewhere: false };
   }
 
   hint(): string {
@@ -174,6 +186,15 @@ export class Assistant {
       .slice(0, MOST_ALOUD)
       .map((q) => q.title)
       .join(' ');
+  }
+
+  /** Names of the modes where this person can find one of these pages. */
+  private otherModes(pages: readonly PageId[]): string {
+    if (!this.auth.isAuthenticated()) {
+      return '';
+    }
+    const modes = new Set(pages.flatMap((page) => modesOf(this.auth, page)));
+    return [...modes].map((mode) => this.i18n.translate(`roles.${mode}`)).join(', ');
   }
 
   private link(page: PageId): PageLink {
