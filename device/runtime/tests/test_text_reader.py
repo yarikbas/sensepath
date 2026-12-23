@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -100,6 +101,21 @@ def test_the_percent_sign_is_not_a_number():
 def test_a_photo_of_a_bill_however_it_is_held(turns):
     read = PageReader.open()(np.rot90(BILL, turns).copy())
     assert [" ".join(row) for row in words(read)] == ["Рахунок за електроенергію", "До сплати: 486,20 грн", "Термін: до 20 січня"]
+
+
+def test_tesseract_works_on_one_core(monkeypatch):
+    # Its threads wait for each other in a busy loop: beside a working camera a page took a minute instead of a second.
+    started = []
+
+    def run(command, env, **_):
+        started.append(env)
+        return subprocess.CompletedProcess(command, 0, stdout=b"")
+
+    monkeypatch.setenv("TESSDATA_PREFIX", "somewhere")
+    monkeypatch.setattr(text_reader.subprocess, "run", run)
+    text_reader.tesseract("tesseract", "ukr")(np.zeros((8, 8), np.uint8))
+    assert started[0]["OMP_THREAD_LIMIT"] == "1"
+    assert started[0]["TESSDATA_PREFIX"] == "somewhere"
 
 
 def test_says_what_is_not_installed(monkeypatch):
