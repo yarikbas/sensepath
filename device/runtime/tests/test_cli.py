@@ -115,3 +115,53 @@ def test_when_the_only_package_is_damaged_the_reason_is_not_hidden(tmp_path):
 
     with pytest.raises(ValueError):
         cli.main(["--home", str(tmp_path)])
+
+
+def refuse(error: Exception):
+    def camera(*_):
+        raise error
+
+    return camera
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [(cli.NoCameraError(), "Камера не вмикається"), (RuntimeError("what?"), "Програма не запускається")],
+)
+def test_a_person_hears_why_the_device_does_not_start(tmp_path, capsys, monkeypatch, error, said):
+    install_package(tmp_path)
+    monkeypatch.setattr(cli, "_camera", refuse(error))
+
+    with pytest.raises(type(error)):
+        cli.main(["--home", str(tmp_path)])
+
+    assert f"Не готово. {said}" in capsys.readouterr().out
+
+
+def test_a_device_without_a_package_says_what_to_do(tmp_path, capsys):
+    assert cli.main(["--home", str(tmp_path)]) == 2
+    assert "ще немає моделі" in capsys.readouterr().out
+
+
+def test_waits_until_the_reason_is_heard(tmp_path, monkeypatch):
+    class Speaker:
+        left = 3
+
+        def configure(self, *_): ...
+        def say(self, text): ...
+
+        def speaking(self) -> bool:
+            self.left -= 1
+            return self.left > 0
+
+    speaker = Speaker()
+    monkeypatch.setattr(cli, "_speaker", lambda *_: speaker)
+    cli.main(["--home", str(tmp_path)])
+    assert speaker.left == 0
+
+
+def test_a_silent_reason_does_not_hide_the_error(tmp_path, monkeypatch):
+    install_package(tmp_path)
+    monkeypatch.setattr(cli, "_speaker", refuse(OSError("no sound card")))
+    with pytest.raises(OSError, match="no sound card"):
+        cli.main(["--home", str(tmp_path)])

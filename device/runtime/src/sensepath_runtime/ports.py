@@ -33,6 +33,10 @@ class CameraUnavailableError(Exception):
         self.phrase = phrase
 
 
+class MicrophoneUnavailableError(Exception):
+    """The microphone is unplugged or gives no sound."""
+
+
 class Camera(Protocol):
     def latest(self) -> list[Detection]:
         """What the detector sees right now; raises CameraUnavailableError without a fresh picture."""
@@ -69,5 +73,9 @@ class Speaker(Protocol):
 
 class Listener(Protocol):
     def listen_once(self) -> str:
-        """Records one phrase (push-to-talk) and returns its transcript."""
+        """Records one phrase (push-to-talk) and returns its transcript; raises MicrophoneUnavailableError without a sound."""
+        ...
+
+    def hears(self) -> bool:
+        """The microphone gives sound at this moment; even a quiet room is never digital silence."""
         ...
