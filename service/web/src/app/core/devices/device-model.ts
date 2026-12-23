@@ -8,6 +8,8 @@ import { DevicePackage, DeviceSettings, PublishedModel } from './devices.models'
 export interface ChosenModel {
   models: readonly PublishedModel[];
   model: PublishedModel | null;
+  /** There has been a package with it; before the first one it is only the model to start with. */
+  installed: boolean;
   packages: readonly DevicePackage[];
   settings: DeviceSettings;
   names: ClassNameList;
@@ -34,12 +36,15 @@ export class DeviceModel {
       this.api.config(),
       this.classNames.load(),
     ]);
+    const inUse = modelInUse(models, packages);
+    const model = inUse ?? models.find((m) => m.starter) ?? models[0] ?? null;
     return this.sorted({
       models,
-      model: modelInUse(models, packages),
+      model,
+      installed: inUse !== null,
       packages,
       settings: config.settings,
-      names,
+      names: models.reduce((all, m) => all.or(m.classNames), names).with(model?.classNames),
     });
   }
 
@@ -77,6 +82,10 @@ export class DeviceModel {
     );
   }
 
+  itemsOf(model: PublishedModel, names: ClassNameList, most: number): string {
+    return this.listOf(model.labels, names.with(model.classNames), most);
+  }
+
   /** "Ключі, чашка і ще 5": long lists are not remembered by ear. */
   listOf(keys: readonly string[], names: ClassNameList, most: number): string {
     const some = keys.slice(0, most).map((k) => names.of(k));
@@ -87,7 +96,9 @@ export class DeviceModel {
   }
 
   private named(name: string, model: PublishedModel | undefined, names: ClassNameList): string {
-    return model?.starter ? this.i18n.translate('community.starter') : names.ofModel(name);
+    return model?.starter
+      ? this.i18n.translate('community.starter')
+      : names.with(model?.classNames).ofModel(name);
   }
 
   private sorted(chosen: Omit<ChosenModel, 'active' | 'silent'>): ChosenModel {
@@ -107,7 +118,7 @@ export class DeviceModel {
   }
 }
 
-/** Before the first package it is the ready-made model everyone can start with. */
+/** The model of the newest package. */
 function modelInUse(
   models: readonly PublishedModel[],
   packages: readonly DevicePackage[],
@@ -121,5 +132,5 @@ function modelInUse(
       return model;
     }
   }
-  return models.find((m) => m.starter) ?? models[0] ?? null;
+  return null;
 }

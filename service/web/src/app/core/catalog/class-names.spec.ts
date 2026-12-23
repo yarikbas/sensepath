@@ -30,6 +30,16 @@ describe('ClassNames', () => {
     expect(names.ofModel('Гроші')).toBe('Гроші');
   });
 
+  it('takes the names another person gave, for their model or only where there is no own name', async () => {
+    const theirs = { 'my-mug': 'Кружка Олени', bell: 'Дзвінок' };
+    const names = await load();
+    expect(names.with(theirs).of('my-mug')).toBe('Кружка Олени');
+    expect(names.or(theirs).of('my-mug')).toBe('Моя кружка');
+    expect(names.or(theirs).of('bell')).toBe('Дзвінок');
+    expect(names.with(undefined).of('keys')).toBe('Ключі');
+    expect(names.of('bell')).toBe('bell');
+  });
+
   it('falls back to keys when catalog does not answer', async () => {
     api.listClasses.mockRejectedValue(new Error('down'));
     expect((await load()).of('keys')).toBe('keys');

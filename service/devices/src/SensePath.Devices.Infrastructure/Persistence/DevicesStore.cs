@@ -86,6 +86,9 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     public Task<DatasetClassNames?> FindClassNamesAsync(Guid datasetId, CancellationToken cancellationToken) =>
         db.ClassNames.SingleOrDefaultAsync(c => c.DatasetId == datasetId, cancellationToken);
 
+    public async Task<IReadOnlyList<DatasetClassNames>> ClassNamesAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken) =>
+        await db.ClassNames.AsNoTracking().Where(c => datasetIds.Contains(c.DatasetId)).ToListAsync(cancellationToken);
+
     public void Add(DatasetClassNames names) => db.ClassNames.Add(names);
 
     public void Remove(DatasetClassNames names) => db.ClassNames.Remove(names);

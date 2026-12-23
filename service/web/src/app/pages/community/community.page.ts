@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
@@ -12,7 +12,7 @@ const MOST_NAMES = 7;
 /** Models a person can put on their device (`/device/community`): the ready-made one and those people share. */
 @Component({
   selector: 'app-community-page',
-  imports: [MatButtonModule, TranslocoPipe],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'pages.community' | transloco }}</h1>
     <p>{{ 'community.intro' | transloco }}</p>
@@ -27,20 +27,22 @@ const MOST_NAMES = 7;
             {{ 'community.items' | transloco: { names: items(m) } }}
             {{ 'community.quality' | transloco: { map: percent(m.map50) } }}
           </p>
-          @if (m.id === c.model?.id) {
+          @if (c.installed && m.id === c.model?.id) {
             <p class="current">{{ 'community.yours' | transloco }}</p>
+            <a routerLink="/device/model">{{ 'pages.model' | transloco }}</a>
+          } @else {
+            <button
+              mat-stroked-button
+              type="button"
+              class="install"
+              [disabled]="busy()"
+              disabledInteractive
+              [attr.aria-label]="'community.installNamed' | transloco: { name: title(m) }"
+              (click)="install(m)"
+            >
+              {{ 'community.install' | transloco }}
+            </button>
           }
-          <button
-            mat-stroked-button
-            type="button"
-            class="install"
-            [disabled]="busy()"
-            disabledInteractive
-            [attr.aria-label]="'community.installNamed' | transloco: { name: title(m) }"
-            (click)="install(m)"
-          >
-            {{ 'community.install' | transloco }}
-          </button>
         </section>
       } @empty {
         <p class="empty">{{ 'community.none' | transloco }}</p>
@@ -83,7 +85,7 @@ export class CommunityPage implements OnInit {
   }
 
   protected items(model: PublishedModel): string {
-    return this.device.listOf(model.labels, this.chosen()!.names, MOST_NAMES);
+    return this.device.itemsOf(model, this.chosen()!.names, MOST_NAMES);
   }
 
   /** The next page tells how the package is being built. */

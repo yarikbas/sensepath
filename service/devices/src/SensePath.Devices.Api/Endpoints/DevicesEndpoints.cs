@@ -11,7 +11,14 @@ public sealed record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt);
 
 public sealed record DeviceResponse(Guid Id, string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Revoked, Guid? InstalledPackageId);
 
-public sealed record ModelResponse(Guid Id, string Name, int Version, IReadOnlyList<string> Labels, double Map50, bool HasBlob, DateTimeOffset PublishedAt, bool Starter);
+public sealed record ModelResponse(Guid Id, string Name, int Version, IReadOnlyList<string> Labels, IReadOnlyDictionary<string, string> ClassNames, double Map50, bool HasBlob, DateTimeOffset PublishedAt, bool Starter)
+{
+    public static ModelResponse Of(NamedModel named)
+    {
+        var m = named.Model;
+        return new(m.ModelId, m.DisplayName, m.Version, m.Labels, named.ClassNames, m.Map50, m.BlobKey is not null, m.PublishedAt, m.Starter);
+    }
+}
 
 public sealed record RequestPackage(Guid ModelId);
 
@@ -76,8 +83,7 @@ internal static class DevicesEndpoints
         });
 
         api.MapGet("/models", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            (await devices.ModelsAsync(user.ToCaller(), ct))
-                .Select(m => new ModelResponse(m.ModelId, m.DisplayName, m.Version, m.Labels, m.Map50, m.BlobKey is not null, m.PublishedAt, m.Starter)).ToList());
+            (await devices.ModelsAsync(user.ToCaller(), ct)).Select(ModelResponse.Of).ToList());
 
         api.MapGet("/personal-items", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.PersonalItemsAsync(user.ToCaller(), ct))

@@ -456,6 +456,20 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task A_shared_model_says_how_its_owner_calls_the_classes()
+    {
+        var (datasetId, ownerId) = (Guid.NewGuid(), Guid.NewGuid());
+        await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Моя чашка"), ("not-in-the-model", "Зайве"));
+        var named = await PublishModelAsync(Guid.NewGuid(), datasetId, ownerId, shared: true, ["my-cup", "keys"]);
+        var unnamed = await PublishModelAsync(Guid.NewGuid(), Guid.NewGuid(), ownerId, shared: true, ["keys"]);
+
+        var models = await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor().GetAsync("/models", Ct));
+
+        models.Single(m => m.Id == named).ClassNames.ShouldBe(new Dictionary<string, string> { ["my-cup"] = "Моя чашка" });
+        models.Single(m => m.Id == unnamed).ClassNames.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Class_names_go_together_with_their_dataset()
     {
         var datasetId = Guid.NewGuid();

@@ -9,6 +9,16 @@ export class ClassNameList {
     return this.names.get(key) ?? key;
   }
 
+  /** The same list for a model of another person: their names of its classes come first. */
+  with(theirs: Record<string, string> | undefined): ClassNameList {
+    return new ClassNameList(new Map([...this.names, ...Object.entries(theirs ?? {})]));
+  }
+
+  /** The same list with these names for the keys it does not know. */
+  or(others: Record<string, string> | undefined): ClassNameList {
+    return new ClassNameList(new Map([...Object.entries(others ?? {}), ...this.names]));
+  }
+
   /**
    * The devices service names a model after its first class keys and version: "keys, my-mug (v1)".
    * Pages show the version on their own, so only the classes are left here.

@@ -55,6 +55,34 @@ describe('DeviceModel', () => {
     expect(chosen.silent).toEqual([]);
   });
 
+  it('knows whether the model has ever been installed', async () => {
+    expect((await device.load()).installed).toBe(false);
+    api.packages.mockResolvedValue([{ ...PACKAGE, modelId: 'home', status: 'Failed' }]);
+    expect((await device.load()).installed).toBe(false);
+    api.packages.mockResolvedValue([{ ...PACKAGE, modelId: 'home' }]);
+    expect((await device.load()).installed).toBe(true);
+  });
+
+  it('calls the items of a shared model as its owner does', async () => {
+    const shared = {
+      ...PUBLISHED,
+      name: 'bell, mug (v3)',
+      labels: ['bell', 'mug'],
+      classNames: { bell: 'Дзвінок', mug: 'Кухоль' },
+    };
+    api.models.mockResolvedValue([HOME, shared]);
+    let chosen = await device.load();
+    expect(device.title(shared, chosen.names)).toBe('Дзвінок, Кухоль, версія 3');
+    expect(device.itemsOf(shared, chosen.names, 1)).toBe('Дзвінок і ще 1');
+    // The person's own model comes first in lists of several models.
+    expect(chosen.names.of('mug')).toBe('Чашка');
+    expect(chosen.names.of('bell')).toBe('Дзвінок');
+
+    api.packages.mockResolvedValue([PACKAGE]);
+    chosen = await device.load();
+    expect(chosen.names.of('mug')).toBe('Кухоль');
+  });
+
   it('takes the model of the newest package that is still published', async () => {
     api.packages.mockResolvedValue([
       { ...PACKAGE, id: 'old', modelId: 'home', requestedAt: '2026-12-01T10:00:00Z' },

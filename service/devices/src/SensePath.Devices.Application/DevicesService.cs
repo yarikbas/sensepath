@@ -106,7 +106,12 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     // ---- Models and packages ----
 
-    public Task<IReadOnlyList<PublishedModel>> ModelsAsync(Caller caller, CancellationToken ct) => store.PublishedModelsAsync(caller.UserId, ct);
+    public async Task<IReadOnlyList<NamedModel>> ModelsAsync(Caller caller, CancellationToken ct)
+    {
+        var models = await store.PublishedModelsAsync(caller.UserId, ct);
+        var names = (await store.ClassNamesAsync([.. models.Select(m => m.DatasetId).Distinct()], ct)).ToDictionary(n => n.DatasetId, n => n.Names);
+        return [.. models.Select(m => new NamedModel(m, names.GetValueOrDefault(m.DatasetId) ?? new Dictionary<string, string>()))];
+    }
 
     public async Task<DevicePackage> RequestPackageAsync(Caller caller, Guid modelId, CancellationToken ct)
     {

@@ -69,6 +69,14 @@ describe('ItemsPage', () => {
     fixture.destroy();
   });
 
+  it('does not say that a model is on the device before the first package', async () => {
+    devices.packages.mockResolvedValueOnce([]);
+    const { fixture, el } = await setup();
+    expect(el.textContent).not.toContain('Модель на пристрої');
+    expect(el.textContent).toContain('Гроші, версія 3. Її ще не встановлено');
+    fixture.destroy();
+  });
+
   it('removes an item, says so and keeps the last one', async () => {
     const { fixture, el, settle, known } = await setup();
     const remove = () => el.querySelector<HTMLButtonElement>('.known button')!;

@@ -5,7 +5,7 @@ import { CONFIG, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
 import { DevicesApi } from '../../core/devices/devices-api';
-import { PublishedModel } from '../../core/devices/devices.models';
+import { DevicePackage, PublishedModel } from '../../core/devices/devices.models';
 import { CommunityPage } from './community.page';
 
 const HOME: PublishedModel = {
@@ -18,13 +18,17 @@ const HOME: PublishedModel = {
 describe('CommunityPage', () => {
   const api = {
     models: vi.fn(),
-    packages: async () => [PACKAGE],
+    packages: vi.fn(),
     config: async () => CONFIG,
     requestPackage: vi.fn(),
   };
 
-  async function setup(models: PublishedModel[] = [HOME, PUBLISHED]) {
+  async function setup(
+    models: PublishedModel[] = [HOME, PUBLISHED],
+    packages: DevicePackage[] = [PACKAGE],
+  ) {
     api.models.mockResolvedValue(models);
+    api.packages.mockResolvedValue(packages);
     api.requestPackage.mockReset().mockResolvedValue(PACKAGE);
     TestBed.configureTestingModule({
       imports: [CommunityPage, translocoTesting()],
@@ -55,6 +59,20 @@ describe('CommunityPage', () => {
     expect(second).toContain('Гроші, версія 3');
     expect(second).toContain('Правильність: 82%');
     expect(second).toContain('Зараз вибрано');
+  });
+
+  it('offers to install only what is not on the device yet', async () => {
+    const { el } = await setup();
+    const [first, second] = el.querySelectorAll('section');
+    expect(first.querySelector('button')).not.toBeNull();
+    expect(second.querySelector('button')).toBeNull();
+    expect(second.querySelector('a')?.getAttribute('href')).toBe('/device/model');
+  });
+
+  it('does not say that a new person has chosen the ready-made model', async () => {
+    const { el } = await setup([HOME, PUBLISHED], []);
+    expect(el.textContent).not.toContain('Зараз вибрано');
+    expect(el.querySelectorAll('button.install').length).toBe(2);
   });
 
   it('installs a model and goes on to its package', async () => {

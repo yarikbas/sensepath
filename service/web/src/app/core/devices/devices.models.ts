@@ -52,6 +52,8 @@ export interface PublishedModel {
   name: string;
   version: number;
   labels: string[];
+  /** Class key → how the owner of the model calls it. */
+  classNames?: Record<string, string>;
   map50: number;
   hasBlob: boolean;
   publishedAt: string;

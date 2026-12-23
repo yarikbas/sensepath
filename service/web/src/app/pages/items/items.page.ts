@@ -31,7 +31,9 @@ const PAGE = 100;
         <h2 id="known-title">{{ 'items.known' | transloco }}</h2>
         @if (c.model; as m) {
           <p>
-            {{ 'items.model' | transloco: { name: title() } }}
+            {{
+              (c.installed ? 'items.model' : 'items.modelToStart') | transloco: { name: title() }
+            }}
             {{ 'items.knownCount' | transloco: { count: c.active.length } }}
           </p>
           <ul class="known">
