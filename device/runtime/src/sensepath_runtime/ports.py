@@ -43,6 +43,12 @@ class Embedder(Protocol):
         ...
 
 
+class ItemFinder(Protocol):
+    def __call__(self, image: np.ndarray, class_key: str) -> np.ndarray | None:
+        """The part of an RGB picture with an object of this class, or None when it is not seen there."""
+        ...
+
+
 class Speaker(Protocol):
     def say(self, text: str) -> None: ...
 

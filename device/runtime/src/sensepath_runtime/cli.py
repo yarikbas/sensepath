@@ -13,9 +13,9 @@ from pathlib import Path
 from .adapters.fake_camera import FakeCamera
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
-from .package import NoPackageError, load_current
+from .package import NoPackageError, Package, load_current
 from .personal import ColorHistogramEmbedder, PersonalItems
-from .ports import Camera, Listener, Speaker
+from .ports import Camera, ItemFinder, Listener, Speaker
 from .runtime import Runtime
 
 
@@ -52,9 +52,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         camera = OakCamera(package.blob_path, package.labels)
     elif args.camera == "webcam":
+        from .adapters.onnx_detector import OnnxDetector
         from .adapters.webcam import WebcamCamera
 
-        camera = WebcamCamera(package.onnx_path, package.labels)
+        camera = WebcamCamera(OnnxDetector.open(package.onnx_path, package.labels))
     else:
         camera = FakeCamera(package.labels)
 
@@ -64,11 +65,24 @@ def main(argv: list[str] | None = None) -> int:
 
         listener = VoskListener(args.vosk)
 
-    personal = PersonalItems.load(package.personal_path, ColorHistogramEmbedder())
+    personal = PersonalItems.load(package.personal_path, ColorHistogramEmbedder(), _item_finder(package))
     runtime = Runtime(package, camera, speaker, listener, home, personal=personal)
     runtime.start()
     run_keyboard(runtime.gesture, lambda: runtime.stopped)
     return 0
+
+
+def _item_finder(package: Package) -> ItemFinder | None:
+    """Finds the person's own things on their reference photos with the package's own model."""
+    if package.personal_path is None:
+        return None
+    from .adapters.onnx_detector import OnnxDetector
+
+    try:
+        return OnnxDetector.open(package.onnx_path, package.labels).cut_out
+    except ImportError:
+        print("onnxruntime is not installed: your own things are compared by whole photos, which is less exact")
+        return None
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .ports import Detection, Embedder
+from .ports import Detection, Embedder, ItemFinder
+from .yolox import Box
 
 DEFAULT_THRESHOLD = 0.75
 
@@ -52,14 +53,19 @@ def _shift(values: np.ndarray, step: int, axis: int) -> np.ndarray:
     return out
 
 
-def crop_rgb(frame_bgr: np.ndarray, box: tuple[float, float, float, float]) -> np.ndarray | None:
-    """The box's part of a camera frame (OpenCV/depthai frames are BGR), as RGB; None for an empty box."""
-    height, width = frame_bgr.shape[:2]
+def cut(image: np.ndarray, box: Box) -> np.ndarray | None:
+    """The box's part of a picture; None for an empty box."""
+    height, width = image.shape[:2]
     x0, y0 = max(0, int(box[0])), max(0, int(box[1]))
     x1, y1 = min(width, int(box[2])), min(height, int(box[3]))
     if x1 <= x0 or y1 <= y0:
         return None
-    return np.ascontiguousarray(frame_bgr[y0:y1, x0:x1, ::-1])
+    return np.ascontiguousarray(image[y0:y1, x0:x1])
+
+
+def crop_rgb(frame_bgr: np.ndarray, box: Box) -> np.ndarray | None:
+    """The box's part of a camera frame (OpenCV/depthai frames are BGR), as RGB; None for an empty box."""
+    return cut(frame_bgr[..., ::-1], box)
 
 
 def read_image(path: Path) -> np.ndarray:
@@ -88,13 +94,24 @@ class PersonalItems:
         return cls([], None)
 
     @classmethod
-    def load(cls, personal_json: Path | None, embedder: Embedder, threshold: float = DEFAULT_THRESHOLD) -> PersonalItems:
+    def load(
+        cls,
+        personal_json: Path | None,
+        embedder: Embedder,
+        find_item: ItemFinder | None = None,
+        threshold: float = DEFAULT_THRESHOLD,
+    ) -> PersonalItems:
+        """``find_item`` cuts the item out of its photos, so that it is compared and not the table under it."""
         if personal_json is None or not personal_json.exists():
             return cls([], embedder, threshold)
         folder = personal_json.parent
         items = []
         for entry in json.loads(personal_json.read_text(encoding="utf-8")):
-            vectors = tuple(embedder(read_image(folder / photo)) for photo in entry.get("photos", []))
+            photos = [read_image(folder / photo) for photo in entry.get("photos", [])]
+            if find_item is not None:
+                # A photo without a found item is mostly background; it only helps when there is nothing better.
+                photos = [item for photo in photos if (item := find_item(photo, entry["classKey"])) is not None] or photos
+            vectors = tuple(embedder(photo) for photo in photos)
             if vectors:
                 items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], vectors))
         return cls(items, embedder, threshold)

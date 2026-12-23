@@ -11,6 +11,9 @@ import numpy as np
 
 Box = tuple[float, float, float, float]
 
+#: Side of the square picture the detector takes.
+INPUT_SIZE = 416
+
 
 def decode_yolox(
     output: np.ndarray,
