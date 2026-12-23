@@ -14,200 +14,205 @@
     "table",
     "wallet"
   ],
-  "epochs": 60,
-  "map50": 0.7016,
-  "precision": 0.8469,
-  "recall": 0.6148,
-  "map50To95": 0.4553,
+  "epochs": 12,
+  "map50": 0.7175,
+  "precision": 0.8235,
+  "recall": 0.6222,
+  "map50To95": 0.5081,
   "evaluation": {
     "threshold": 0.5,
     "photos": 83,
-    "map75": 0.4808,
+    "map75": 0.5883,
     "classes": [
       {
         "label": "bag",
         "objects": 7,
-        "found": 4,
-        "named": 5,
-        "ap50": 0.5446
+        "found": 6,
+        "named": 10,
+        "ap50": 0.6319
       },
       {
         "label": "bottle",
         "objects": 10,
-        "found": 6,
-        "named": 7,
-        "ap50": 0.9332
+        "found": 9,
+        "named": 9,
+        "ap50": 0.9592
       },
       {
         "label": "chair",
         "objects": 15,
         "found": 10,
         "named": 11,
-        "ap50": 0.7416
+        "ap50": 0.722
       },
       {
         "label": "cup",
         "objects": 12,
-        "found": 9,
-        "named": 10,
-        "ap50": 0.7773
+        "found": 10,
+        "named": 11,
+        "ap50": 0.7939
       },
       {
         "label": "door",
         "objects": 11,
-        "found": 3,
+        "found": 4,
         "named": 5,
-        "ap50": 0.3168
+        "ap50": 0.5006
       },
       {
         "label": "glasses",
         "objects": 11,
-        "found": 9,
-        "named": 9,
-        "ap50": 0.8119
+        "found": 5,
+        "named": 6,
+        "ap50": 0.6011
       },
       {
         "label": "headphones",
         "objects": 8,
-        "found": 6,
-        "named": 7,
-        "ap50": 0.9151
+        "found": 5,
+        "named": 8,
+        "ap50": 0.7537
       },
       {
         "label": "keys",
         "objects": 7,
-        "found": 3,
-        "named": 5,
-        "ap50": 0.5536
+        "found": 2,
+        "named": 2,
+        "ap50": 0.4806
       },
       {
         "label": "phone",
         "objects": 9,
         "found": 7,
-        "named": 9,
-        "ap50": 0.8151
+        "named": 11,
+        "ap50": 0.832
       },
       {
         "label": "plate",
         "objects": 13,
-        "found": 9,
-        "named": 9,
-        "ap50": 0.8626
+        "found": 11,
+        "named": 11,
+        "ap50": 0.9887
       },
       {
         "label": "remote-control",
         "objects": 8,
-        "found": 6,
-        "named": 7,
-        "ap50": 0.8173
+        "found": 7,
+        "named": 9,
+        "ap50": 0.9201
       },
       {
         "label": "table",
         "objects": 22,
-        "found": 10,
-        "named": 12,
-        "ap50": 0.5266
+        "found": 8,
+        "named": 9,
+        "ap50": 0.6382
       },
       {
         "label": "wallet",
         "objects": 2,
-        "found": 1,
-        "named": 2,
+        "found": 0,
+        "named": 0,
         "ap50": 0.505
       }
     ],
     "curve": [
       {
         "threshold": 0.2,
-        "found": 87,
-        "named": 124
+        "found": 99,
+        "named": 158
       },
       {
         "threshold": 0.25,
-        "found": 87,
-        "named": 120
+        "found": 97,
+        "named": 146
       },
       {
         "threshold": 0.3,
-        "found": 86,
-        "named": 114
+        "found": 94,
+        "named": 133
       },
       {
         "threshold": 0.35,
-        "found": 86,
-        "named": 111
+        "found": 93,
+        "named": 127
       },
       {
         "threshold": 0.4,
-        "found": 86,
-        "named": 104
+        "found": 93,
+        "named": 119
       },
       {
         "threshold": 0.45,
-        "found": 85,
-        "named": 102
+        "found": 91,
+        "named": 113
       },
       {
         "threshold": 0.5,
-        "found": 83,
-        "named": 98
+        "found": 84,
+        "named": 102
       },
       {
         "threshold": 0.55,
-        "found": 80,
-        "named": 93
+        "found": 81,
+        "named": 98
       },
       {
         "threshold": 0.6,
         "found": 78,
-        "named": 90
+        "named": 94
       },
       {
         "threshold": 0.65,
-        "found": 77,
-        "named": 86
+        "found": 73,
+        "named": 87
       },
       {
         "threshold": 0.7,
-        "found": 75,
-        "named": 83
-      },
-      {
-        "threshold": 0.75,
-        "found": 73,
+        "found": 68,
         "named": 80
       },
       {
+        "threshold": 0.75,
+        "found": 60,
+        "named": 72
+      },
+      {
         "threshold": 0.8,
-        "found": 67,
-        "named": 74
+        "found": 53,
+        "named": 60
       },
       {
         "threshold": 0.85,
-        "found": 60,
-        "named": 65
+        "found": 44,
+        "named": 48
       },
       {
         "threshold": 0.9,
-        "found": 46,
-        "named": 46
+        "found": 23,
+        "named": 25
       },
       {
         "threshold": 0.95,
-        "found": 5,
-        "named": 5
+        "found": 1,
+        "named": 1
       }
     ],
     "confusions": [
       {
         "label": "glasses",
+        "count": 2,
+        "namedAs": "headphones"
+      },
+      {
+        "label": "cup",
         "count": 1,
-        "namedAs": "keys"
+        "namedAs": "bag"
       },
       {
         "label": "keys",
         "count": 1,
-        "namedAs": "headphones"
+        "namedAs": "bag"
       },
       {
         "label": "phone",
@@ -215,9 +220,9 @@
         "namedAs": "remote-control"
       },
       {
-        "label": "table",
+        "label": "wallet",
         "count": 1,
-        "namedAs": "chair"
+        "namedAs": "bag"
       }
     ]
   }
