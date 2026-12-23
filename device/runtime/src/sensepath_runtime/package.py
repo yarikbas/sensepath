@@ -61,6 +61,14 @@ class OwnThingsModel:
 
 
 @dataclass(frozen=True)
+class NamerModel:
+    """The model that describes what the detector has found, so that it can be named."""
+
+    path: Path
+    input_size: int
+
+
+@dataclass(frozen=True)
 class Package:
     package_id: str
     folder: Path
@@ -76,6 +84,8 @@ class Package:
     names: dict[str, str] = field(default_factory=dict)
     #: None in packages without own things and in those made before the model was added.
     own_things: OwnThingsModel | None = None
+    #: None when the detector says itself what it sees.
+    namer: NamerModel | None = None
 
 
 def load_current(home: Path) -> Package:
@@ -112,6 +122,7 @@ def _load(package_id: str, folder: Path) -> Package:
         personal_path=folder / manifest["personal"] if manifest.get("personal") else None,
         names=json.loads(names.read_text(encoding="utf-8")) if names.exists() else {},
         own_things=_own_things(folder, manifest),
+        namer=_namer(folder, manifest),
     )
 
 
@@ -129,4 +140,11 @@ def _own_things(folder: Path, manifest: dict) -> OwnThingsModel | None:
                 if strangers
                 else None,
             )
+    return None
+
+
+def _namer(folder: Path, manifest: dict) -> NamerModel | None:
+    for entry in manifest.get("specialists", []):
+        if entry.get("task") == "name":
+            return NamerModel(folder / entry["model"], int(entry["inputSize"]))
     return None

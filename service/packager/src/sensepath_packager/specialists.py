@@ -6,6 +6,7 @@ it has work for.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
@@ -61,6 +62,15 @@ class Specialist:
         with self.path.open("rb") as file:
             while piece := file.read(_PIECE):
                 yield piece
+
+    def digest(self) -> str:
+        """What a detector's head names this file by."""
+        with self.path.open("rb") as file:
+            return hashlib.file_digest(file, "sha256").hexdigest()
+
+    def describe_naming(self) -> dict[str, Any]:
+        """The same file also says what the detector's places are, when the detector brings a head for it."""
+        return {"task": "name", "model": self.packed_path, "inputSize": self.input_size}
 
     def describe(self) -> dict[str, Any]:
         return {

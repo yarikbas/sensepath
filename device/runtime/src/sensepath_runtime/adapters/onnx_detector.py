@@ -14,30 +14,29 @@ from PIL import Image
 
 from ..personal import cut
 from ..ports import Detection
-from ..yolox import INPUT_SIZE, LOWEST_THRESHOLD, Box, decode_yolox
+from ..yolox import INPUT_SIZE, Box, read_yolox
 
 
 class OnnxDetector:
-    def __init__(
-        self, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...], score_threshold: float = LOWEST_THRESHOLD
-    ) -> None:
+    def __init__(self, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...], places: bool = False) -> None:
+        """``places``: only says where something is; the label stays empty and the certainty is that anything is there."""
         self._run = run
         self._labels = labels
-        self._threshold = score_threshold
+        self._places = places
 
     @classmethod
-    def open(cls, onnx: Path, labels: tuple[str, ...]) -> OnnxDetector:  # pragma: no cover - needs a model
+    def open(cls, onnx: Path, labels: tuple[str, ...], places: bool = False) -> OnnxDetector:  # pragma: no cover - needs a model
         import onnxruntime
 
         session = onnxruntime.InferenceSession(str(onnx), providers=["CPUExecutionProvider"])
         name = session.get_inputs()[0].name
-        return cls(lambda tensor: session.run(None, {name: tensor})[0], labels)
+        return cls(lambda tensor: session.run(None, {name: tensor})[0], labels, places)
 
     def detect(self, image: np.ndarray) -> list[tuple[str, float, Box]]:
         """(class key, certainty, box in pixels of ``image``) for every object on an RGB picture, the most certain first."""
         tensor, scale = _fit(image)
-        found = decode_yolox(self._run(tensor), INPUT_SIZE, score_threshold=self._threshold)
-        return [(self._labels[label], score, tuple(v / scale for v in box)) for label, score, _, box in found]
+        found = read_yolox(self._run(tensor), self._labels, self._places)
+        return [(label, score, tuple(v / scale for v in box)) for label, score, _, box in found]
 
     def look(self, image: np.ndarray) -> list[Detection]:
         """The same for the runtime. One camera cannot tell the distance."""

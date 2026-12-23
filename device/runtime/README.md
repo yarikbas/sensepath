@@ -185,6 +185,13 @@ uv run pytest
 
 The OAK, webcam, Piper and Vosk adapters need hardware and are checked on the device. The rest is tested: the YOLOX decoder, the age of a picture, the key mapping, the choice of a voice and the volume.
 
+## Who says what a thing is
+
+When the package lists a specialist for `name`, the detector only says where something is, and DINOv2 with the head from
+`detector.onnx` says what (`namer.py`): with few photos to learn from it is much better at that. A picture is named once, when
+somebody asks, not for every frame. Without the specialist, or when it does not open, the detector names the things itself. Numbers:
+[README of ml-worker](../../service/ml-worker/README.md).
+
 ## Personal items ("мої ключі" vs "ключі")
 
 On the website a user makes a dataset of kind "personal item": one class (for example `keys`) and at least

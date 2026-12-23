@@ -46,7 +46,7 @@ def test_a_new_package_the_camera_cannot_run_is_refused(tmp_path, press, capsys,
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     manifest["model"]["blob"] = "model/detector.blob"
     (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    monkeypatch.setattr(cli, "_oak", lambda package: cli.FakeCamera(package.labels))
+    monkeypatch.setattr(cli, "_oak", lambda package, places: cli.FakeCamera(package.labels))
     press("center", lambda: install_package(tmp_path, "p2", labels=("cup",)), "center", WAIT, "center")
 
     assert cli.main(["--home", str(tmp_path), "--camera", "oak"]) == 0
@@ -79,10 +79,10 @@ def test_after_a_restart_a_package_that_does_not_start_is_left_for_the_one_that_
     install_package(tmp_path, "p2", labels=("cup",))
     works = cli._camera
 
-    def camera(package, args):
+    def camera(package, args, places):
         if package.package_id == "p2":
             raise RuntimeError("the camera cannot run this model")
-        return works(package, args)
+        return works(package, args, places)
 
     monkeypatch.setattr(cli, "_camera", camera)
     press("center", WAIT, "center")

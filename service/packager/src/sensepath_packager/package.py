@@ -10,7 +10,7 @@ names.json            what the device calls the classes: key -> name (only when 
 config.json           the user's device settings (language, voice, joystick, ...)
 personal.json         the user's own things ("мої ключі"): name, class and reference photos (only when there are any)
 personal/<id>/<n>.jpg reference photos the device compares a found object with (.png for a PNG)
-specialists/own-things.onnx  tells the own thing from another one of its kind (only when there are any)
+specialists/own-things.onnx  looks closer at what the detector has found (only when there are own things or a head for it)
 specialists/strangers/ other things of those kinds, to compare with, and their authors (only for kinds we have pictures of)
 ```
 
@@ -126,12 +126,18 @@ def build_package(
         package.add("labels.json", [_json(list(request.labels))])
         if request.class_names:
             package.add(NAMES_PATH, [_json(dict(sorted(request.class_names.items())))])
-        package.add(ONNX_PATH, files.read(request.bucket, request.onnx_key))
+        # A detector whose head was fitted to this very model leaves the names to it (ml-worker writes the head).
+        detector = _Search(files.read(request.bucket, request.onnx_key), own_things.digest().encode() if own_things else None)
+        package.add(ONNX_PATH, detector)
         if request.blob_key:
             package.add(BLOB_PATH, files.read(request.bucket, request.blob_key))
         if request.personal_items:
             package.add(PERSONAL_PATH, [_json(_add_personal(request.personal_items, files, package))])
         specialists = []
+        if own_things and (detector.found or request.personal_items):
+            package.add(own_things.packed_path, own_things.read())
+        if own_things and detector.found:
+            specialists.append(own_things.describe_naming())
         if own_things and request.personal_items:
             specialists.append(_add_own_things(own_things, {item.class_key for item in request.personal_items}, package))
 
@@ -200,13 +206,30 @@ def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, package: 
 
 
 def _add_own_things(model: Specialist, kinds: set[str], package: _PackageWriter) -> dict[str, Any]:
-    package.add(model.packed_path, model.read())
     described = model.describe()
     if model.strangers and (listed := model.strangers.of(kinds)):
         for path, content in model.strangers.files(listed):
             package.add(path, [content])
         described["strangers"] = model.strangers.describe()
     return described
+
+
+class _Search:
+    """Hands the pieces of a file on and says afterwards whether some bytes were in it."""
+
+    def __init__(self, pieces: Iterable[bytes], wanted: bytes | None) -> None:
+        self._pieces = pieces
+        self._wanted = wanted
+        self.found = False
+
+    def __iter__(self) -> Iterator[bytes]:
+        end = b""
+        for piece in self._pieces:
+            if self._wanted and not self.found:
+                seen = end + piece
+                self.found = self._wanted in seen
+                end = seen[-len(self._wanted) :]
+            yield piece
 
 
 def _entry(path: str) -> zipfile.ZipInfo:

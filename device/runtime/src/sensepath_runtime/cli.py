@@ -20,6 +20,7 @@ from .adapters.fake_camera import FakeCamera, fake_money, fake_reader
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .adapters.text_reader import PageReader
+from .namer import Namer, NamingCamera, naming_finder
 from .package import NoPackageError, Package, Settings, load_current, load_last_running
 from .personal import ColorHistogramMatcher, PersonalItems, Strangers
 from .ports import Camera, ItemFinder, Listener, Matcher, Speaker
@@ -122,9 +123,12 @@ class CannotStartError(Exception):
 def _open(package: Package, args: argparse.Namespace) -> Parts:
     speaker = _speaker(package.settings.voice, args)
     matcher = _matcher(package)
-    personal = PersonalItems.load(package.personal_path, matcher, _item_finder(package), _strangers(package, matcher))
+    # The camera of the demonstration knows the names itself.
+    namer = None if args.camera == "fake" else _namer(package)
+    personal = PersonalItems.load(package.personal_path, matcher, _item_finder(package, namer), _strangers(package, matcher))
     # The camera comes last: when something before it fails, nobody is left holding it.
-    return Parts(_camera(package, args), speaker, personal)
+    camera = _camera(package, args, namer is not None)
+    return Parts(NamingCamera(camera, namer) if namer else camera, speaker, personal)
 
 
 def _readers(args: argparse.Namespace) -> Readers:
@@ -148,19 +152,19 @@ def _speaker(voice: str, args: argparse.Namespace) -> Speaker:
     return PrintSpeaker()
 
 
-def _camera(package: Package, args: argparse.Namespace) -> Camera:
+def _camera(package: Package, args: argparse.Namespace, places: bool) -> Camera:
     if args.camera == "fake":
         return FakeCamera(package.labels)
     if args.camera == "oak":
         if package.blob_path is None:
             raise CannotStartError("This package has no OAK blob; use --camera webcam")
-        return _oak(package)
+        return _oak(package, places)
 
     if args.camera == "photo" and args.photo is None:
         raise CannotStartError("--camera photo needs --photo FILE")
     from .adapters.onnx_detector import OnnxDetector
 
-    detector = OnnxDetector.open(package.onnx_path, package.labels)
+    detector = OnnxDetector.open(package.onnx_path, package.labels, places)
     if args.camera == "photo":
         from .adapters.photo import PhotoCamera
 
@@ -170,14 +174,27 @@ def _camera(package: Package, args: argparse.Namespace) -> Camera:
     return WebcamCamera(detector)
 
 
-def _oak(package: Package) -> Camera:  # pragma: no cover - needs an OAK device
+def _oak(package: Package, places: bool) -> Camera:  # pragma: no cover - needs an OAK device
     from .adapters.oak import OakCamera
 
     assert package.blob_path is not None
     try:
-        return OakCamera(package.blob_path, package.labels)
+        return OakCamera(package.blob_path, package.labels, places)
     except RuntimeError as error:  # all that DepthAI raises
         raise NoCameraError from error
+
+
+def _namer(package: Package) -> Namer | None:
+    """Without it the detector says itself what it sees: less exactly, but a blind person must not be left without an answer."""
+    if package.namer is None:
+        return None
+    from .adapters.onnx_namer import open_namer
+
+    try:
+        return open_namer(package.namer, package.onnx_path, package.labels)
+    except Exception as reason:
+        log.warning("the detector names the things itself, which is less exact: %s", reason)
+        return None
 
 
 def _matcher(package: Package) -> Matcher:
@@ -200,17 +217,18 @@ def _strangers(package: Package, matcher: Matcher) -> Strangers | None:
     return Strangers.load(package.own_things.strangers, matcher)
 
 
-def _item_finder(package: Package) -> ItemFinder | None:
+def _item_finder(package: Package, namer: Namer | None) -> ItemFinder | None:
     """Finds the person's own things on their reference photos with the package's own model."""
     if package.personal_path is None:
         return None
     from .adapters.onnx_detector import OnnxDetector
 
     try:
-        return OnnxDetector.open(package.onnx_path, package.labels).cut_out
+        detector = OnnxDetector.open(package.onnx_path, package.labels, places=namer is not None)
     except ImportError:
         print("onnxruntime is not installed: your own things are compared by whole photos, which is less exact")
         return None
+    return naming_finder(detector.look, namer) if namer else detector.cut_out
 
 
 if __name__ == "__main__":

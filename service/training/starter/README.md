@@ -18,10 +18,13 @@ The last row is closest to life, and it is low: bottles 34 %, phones 29 %, remot
 headphones and wallets are almost never named there. On the validation photos doors (4 of 11), keys (2 of 7) and glasses (5 of
 11, before 9) are the worst. A person's own photos help more than anything here.
 
-**Keys got worse.** On 53 further photos that no model has seen (21 keys, 39 wallets, not in the repository) this model finds 1
-of the keys at 0.5, the one before found 4 (with 10 wrong ones against 1 now); of the wallets 14, before 15. On the frames of
-ORBIT-India it names keys on 5 %, before on 10 %. Only 40 different photos of keys and 55 of wallets stand against 450 to 580
-of a common kind. It must not go into a release before it is at least as good at keys as the one before.
+The table is about the detector alone. Since then `model.onnx` also has a head for the model that names things
+([README of ml-worker](../../ml-worker/README.md), "The model that names"), fitted on the same training photos. `model.json` has the
+quality of the two together: mAP50 0.75, finds 94 of the 135 objects (70 %), 76 % right of what it names.
+
+**Keys and wallets.** Only 40 different photos of keys and 55 of wallets stand against 450 to 580 of a common kind. On 53 further
+photos that no model has seen (21 keys, 39 wallets, not in the repository) the detector alone finds 1 of the keys at 0.5 and the one before it 4; with the head it is
+8, with 5 wrong ones, and 26 of the wallets instead of 14.
 
 `model.blob` is the same model compiled for the chip of the OAK-D (OpenVINO 2022.1, half precision, 6 shaves), so the
 first package already has a model for the camera. `compile-blob.sh` makes it from `model.onnx` in Docker, without the camera
@@ -32,7 +35,7 @@ out), and on 20 photos of the dataset the half-precision model that it is compil
 ## Replacing it
 
 Train the ready-made dataset on the site as an admin and publish it, or put another `model.onnx` with its
-`model.json` (labels and epochs) here, run `compile-blob.sh` and, in `service/ml-worker`, measure it:
+`model.json` (labels and epochs) here (a training already puts the head into it), run `compile-blob.sh` and, in `service/ml-worker`, measure it:
 
 ```bash
 uv run --extra train python -m sensepath_ml_worker.evaluate ../training/starter ../catalog/starter
