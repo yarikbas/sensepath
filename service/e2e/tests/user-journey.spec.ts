@@ -152,7 +152,7 @@ test.describe('a new user', () => {
       await page.reload();
       await expect(photos).toHaveCount(count, { timeout: 5_000 });
       await start.click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Почати розмітку' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Почати розмітку' }).click();
       await expect(page.locator('.labeling-progress')).toContainText(`Розмічено ${count} з ${count}`, {
         timeout: 20_000,
       });
