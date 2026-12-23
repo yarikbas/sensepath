@@ -10,6 +10,12 @@
   @if (chosen(); as c) {
     @if (c.model; as m) {
       <p>{{ 'packages.buildHint' | transloco: { name: device.title(m, c) } }}</p>
+      @if (missing().length > 0) {
+        <p class="left-out">
+          {{ 'packages.leftOut' | transloco: { names: missing().join(', ') } }}
+          <a routerLink="/device/model/items">{{ 'pages.items' | transloco }}</a>
+        </p>
+      }
       <button
         mat-flat-button
         type="button"

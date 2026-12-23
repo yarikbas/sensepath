@@ -39,25 +39,24 @@
   @if (loaded() && classes().length === 0) {
     <p>{{ 'datasetForm.noClasses' | transloco }}</p>
   }
-  @for (group of [library(), own()]; track $index) {
-    @if (group.length > 0) {
-      <fieldset class="classes">
-        <legend>
-          {{ ($index === 0 ? 'datasetForm.library' : 'datasetForm.own') | transloco }}
-        </legend>
-        @if ($index === 0 && !itemsOnly) {
-          <p class="library-hint">
-            {{ 'datasetForm.libraryHint' | transloco }}
-            <a routerLink="/datasets/starter">{{ 'datasetForm.libraryLink' | transloco }}</a>
-          </p>
-        }
-        @for (c of group; track c.id) {
-          <mat-checkbox [checked]="selected().has(c.id)" (change)="toggle(c.id, $event.checked)">
-            {{ c.name }}
-          </mat-checkbox>
-        }
-      </fieldset>
-    }
+  @for (group of groups(); track group.legend) {
+    <fieldset class="classes">
+      <legend>{{ group.legend | transloco }}</legend>
+      @if (group.legend === 'datasetForm.library' && !itemsOnly) {
+        <p class="library-hint">
+          {{ 'datasetForm.libraryHint' | transloco }}
+          <a routerLink="/datasets/starter">{{ 'datasetForm.libraryLink' | transloco }}</a>
+        </p>
+      }
+      @if (group.legend === 'items.kindsUnknown') {
+        <p class="library-hint unknown-kinds">{{ 'items.kindsUnknownHint' | transloco }}</p>
+      }
+      @for (c of group.classes; track c.id) {
+        <mat-checkbox [checked]="selected().has(c.id)" (change)="toggle(c.id, $event.checked)">
+          {{ c.name }}
+        </mat-checkbox>
+      }
+    </fieldset>
   }
 
   <!-- A model has to be trained on a new class first, and that is another mode of the site. -->

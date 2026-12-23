@@ -18,6 +18,7 @@ describe('ItemsPage', () => {
     config: async () => ({ ...CONFIG, settings }),
     saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: (settings = s) })),
     requestPackage: vi.fn(async () => PACKAGE),
+    personalItems: vi.fn(),
   };
 
   beforeEach(() => {
@@ -25,6 +26,9 @@ describe('ItemsPage', () => {
     devices.saveConfig.mockClear();
     devices.requestPackage.mockClear();
     devices.models.mockResolvedValue([PUBLISHED]);
+    devices.personalItems.mockResolvedValue([
+      { id: 'k', name: 'Мої ключі', classKey: 'uah-100', photos: 3 },
+    ]);
     catalog.listDatasets.mockResolvedValue({
       items: [
         { id: 'k', name: 'Мої ключі', status: 'Ready' },
@@ -69,6 +73,27 @@ describe('ItemsPage', () => {
     expect(own[0]).toMatch(/^Мої ключі,\s+готовий$/);
     expect(own[1]).toContain('додайте фото');
     expect(el.querySelector('.own a')!.getAttribute('href')).toBe('/datasets/k');
+    fixture.destroy();
+  });
+
+  it.each([
+    ['keys', [], 'модель цього виду не знає'],
+    ['uah-500', ['uah-100'], 'про цей вид пристрій мовчить'],
+  ])('says why an own item of the kind %s is not recognised', async (classKey, active, why) => {
+    settings = { ...SETTINGS, activeClasses: active };
+    devices.personalItems.mockResolvedValue([{ id: 'k', name: 'Мої ключі', classKey, photos: 3 }]);
+    const { fixture, el } = await setup();
+    const own = [...el.querySelectorAll('.own li')].map((li) => li.textContent!);
+    expect(own[0]).toContain(why);
+    expect(own[1]).toContain('додайте фото');
+    fixture.destroy();
+  });
+
+  it('shows own items also when their kinds are not known', async () => {
+    devices.personalItems.mockRejectedValue(new Error('down'));
+    const { fixture, el } = await setup();
+    expect(el.querySelector('.own li')!.textContent!.trim()).toMatch(/готовий$/);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
     fixture.destroy();
   });
 

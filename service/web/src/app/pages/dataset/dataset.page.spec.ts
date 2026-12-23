@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { DatasetPage } from './dataset.page';
 import { CatalogApi } from '../../core/catalog/catalog-api';
+import { Role } from '../../core/auth/auth.models';
 import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
 import { IMAGE_POLL_MS } from './dataset.page';
@@ -11,6 +12,9 @@ import { PHOTO_CHECK } from '../../core/photos/photo-check';
 import { News } from '../../core/news/news.service';
 import { Confirm } from '../../core/ui/confirm';
 import { AuthService } from '../../core/auth/auth.service';
+import { DeviceModel } from '../../core/devices/device-model';
+import { PUBLISHED } from '../../../testing/devices';
+import { fakeAuth } from '../../../testing/auth';
 
 const draft: Dataset = {
   id: 'd1',
@@ -73,12 +77,13 @@ describe('DatasetPage', () => {
   const confirm = { ask: vi.fn() };
   const news = { refresh: vi.fn() };
   const photoCheck = { check: vi.fn() };
+  const device = { load: vi.fn() };
 
   async function setup(
     dataset: Dataset | HttpErrorResponse = draft,
     images: ImageItem[] = [photo('i1', 'чашка.jpg')],
     consentAt: string | null = '2026-12-01T10:00:00Z',
-    { site = 'localhost', admin = false } = {},
+    { site = 'localhost', mode = 'helper' as Role } = {},
   ) {
     Object.values(api).forEach((f) => f.mockReset());
     confirm.ask.mockReset().mockResolvedValue(true);
@@ -102,7 +107,8 @@ describe('DatasetPage', () => {
         { provide: PHOTO_CHECK, useValue: photoCheck },
         { provide: News, useValue: news },
         { provide: SITE_HOST, useValue: site },
-        { provide: AuthService, useValue: { hasAnyRole: () => admin } },
+        { provide: AuthService, useValue: fakeAuth(mode) },
+        { provide: DeviceModel, useValue: device },
       ],
     }).compileComponents();
     const router = TestBed.inject(Router);
@@ -404,7 +410,7 @@ describe('DatasetPage', () => {
     async (admin) => {
       const { el } = await setup({ ...draft, status: 'Labeling' }, undefined, undefined, {
         site: 'sensepath.example',
-        admin,
+        mode: admin ? 'admin' : 'helper',
       });
 
       expect(el.querySelector('.labeling-team')?.textContent).toContain('команда SensePath');
@@ -497,6 +503,13 @@ describe('DatasetPage', () => {
   });
 
   describe('personal item', () => {
+    const knowing = (labels: string[], active: string[], ...others: string[]) => {
+      const model = { ...PUBLISHED, labels };
+      return { model, models: [model, { ...PUBLISHED, id: 'm2', labels: others }], active };
+    };
+    beforeEach(() => {
+      device.load.mockReset().mockResolvedValue(knowing(['keys'], ['keys']));
+    });
     const keys: Dataset = {
       ...draft,
       name: 'Мої ключі',
@@ -515,6 +528,37 @@ describe('DatasetPage', () => {
       expect(api.markPersonalReady).toHaveBeenCalledWith('d1');
       expect(el.querySelector('.personal')?.textContent).toContain('наступного пакета');
       expect(el.querySelector('input[type="file"]')).toBeNull();
+    });
+
+    it.each([
+      [knowing(['cup'], ['cup'], 'keys'), 'Установіть модель', '/device/community'],
+      [knowing(['cup'], ['cup']), 'Жодна модель', null],
+      [knowing(['keys', 'cup'], ['cup']), 'мовчатиме', '/device/model/add/provided'],
+    ])('does not promise what the model cannot do', async (chosen, words, link) => {
+      device.load.mockResolvedValue(chosen);
+      for (const status of ['Draft', 'Ready'] as const) {
+        const { fixture, el } = await setup({ ...keys, status }, [], null, { mode: 'user' });
+        const note = el.querySelector('.kind-note')!;
+        expect(note.textContent).toContain('«Ключі»');
+        expect(note.textContent).toContain(words);
+        expect(note.querySelector('a')?.getAttribute('href') ?? null).toBe(link);
+        expect(el.querySelector('.personal')!.textContent).not.toContain('Пристрій впізнає');
+        fixture.destroy();
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('promises it when the model knows the kind', async () => {
+      const { el } = await setup({ ...keys, status: 'Ready' }, [], null, { mode: 'user' });
+      expect(el.querySelector('.kind-note')).toBeNull();
+      expect(el.querySelector('.personal')!.textContent).toContain('Пристрій впізнає');
+    });
+
+    it('opens also when the model is not known', async () => {
+      device.load.mockRejectedValue(new Error('down'));
+      const { el } = await setup({ ...keys, status: 'Ready' }, [], null, { mode: 'user' });
+      expect(el.querySelector('[role="alert"]')).toBeNull();
+      expect(el.querySelector('.personal')!.textContent).toContain('якщо його модель знає');
     });
 
     it('says how many photos it needs', async () => {
