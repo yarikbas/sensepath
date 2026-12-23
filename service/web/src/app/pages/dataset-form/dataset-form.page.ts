@@ -14,7 +14,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { DatasetKind, ObjectClass } from '../../core/catalog/catalog.models';
@@ -23,6 +23,7 @@ import { Dictate } from '../../core/dictation/dictate';
 
 export const MAX_NAME = 100;
 export const MAX_DESCRIPTION = 1000;
+const MAX_KEY = 50;
 
 /** Create a dataset (`/datasets/new`) or edit a draft (`/datasets/:id/edit`). */
 @Component({
@@ -43,6 +44,7 @@ export const MAX_DESCRIPTION = 1000;
 export class DatasetFormPage implements OnInit {
   private readonly api = inject(CatalogApi);
   private readonly router = inject(Router);
+  private readonly i18n = inject(TranslocoService);
   private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
 
   /** Route parameter; empty for a new dataset. */
@@ -104,7 +106,7 @@ export class DatasetFormPage implements OnInit {
     this.classError.set(null);
     const { className, classKey } = this.form.controls.newClass.getRawValue();
     const name = className.trim();
-    const key = classKey.trim().toLowerCase();
+    const key = classKey.trim().toLowerCase() || this.keyOf(name);
     if (!name || !key) {
       this.classError.set('datasetForm.required');
       return;
@@ -118,6 +120,18 @@ export class DatasetFormPage implements OnInit {
     } catch (e) {
       this.classError.set(catalogErrorKey(e));
     }
+  }
+
+  /** "Мій гаманець" → "mii-hamanets": people should not have to invent it. */
+  private keyOf(name: string): string {
+    const latin = this.i18n.translateObject('latin') as Record<string, string>;
+    return [...name.toLocaleLowerCase()]
+      .map((c) => latin[c] ?? c)
+      .join('')
+      .replace(/['’ʼ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, MAX_KEY)
+      .replace(/^-+|-+$/g, '');
   }
 
   protected async submit(): Promise<void> {

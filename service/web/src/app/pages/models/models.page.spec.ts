@@ -89,7 +89,7 @@ describe('ModelsPage', () => {
   it('warns before publishing a model without an OAK blob', async () => {
     const { el } = await setup([{ ...MODEL, hasBlob: false }], true);
 
-    expect(el.querySelector('tbody tr')!.textContent).toContain('лише ONNX');
+    expect(el.querySelector('tbody tr')!.textContent).toContain('лише для вебкамери');
   });
 
   it('says when there are no models yet', async () => {

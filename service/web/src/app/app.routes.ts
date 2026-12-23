@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, roleGuard } from './core/auth/auth.guards';
+import { unsavedGuard } from './core/ui/unsaved';
 
 export const routes: Routes = [
   {
@@ -86,6 +87,7 @@ export const routes: Routes = [
     path: 'settings',
     title: 'pages.settings',
     canActivate: [authGuard],
+    canDeactivate: [unsavedGuard],
     loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage),
   },
   {

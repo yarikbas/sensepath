@@ -27,6 +27,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { News } from '../../core/news/news.service';
+import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 
@@ -62,6 +63,7 @@ export class DatasetPage implements OnInit {
   private readonly siteHost = inject(SITE_HOST);
   private readonly confirm = inject(Confirm);
   private readonly news = inject(News);
+  private readonly photoCheck = inject(PHOTO_CHECK);
   private readonly focus = injectFocusAfterRender();
   /** Photos sent or found waiting on this page whose cleaning has not been reported yet. */
   private readonly unreported = new Set<string>();
@@ -78,6 +80,8 @@ export class DatasetPage implements OnInit {
   protected readonly loadError = signal<string | null>(null);
   protected readonly status = signal<Message | null>(null);
   protected readonly problems = signal<string[]>([]);
+  /** What is wrong with photos that were sent all the same; a blind person cannot see it. */
+  protected readonly hints = signal<{ name: string; flaw: PhotoFlaw }[]>([]);
   protected readonly uploading = signal(false);
   /** When the person agreed to the processing of their photos; without it catalog refuses uploads. */
   protected readonly consentAt = signal<string | null>(null);
@@ -158,8 +162,10 @@ export class DatasetPage implements OnInit {
       return;
     }
     this.problems.set([]);
+    this.hints.set([]);
     this.uploading.set(true);
     const problems: string[] = [];
+    const hints: { name: string; flaw: PhotoFlaw }[] = [];
     let done = 0;
     for (const [index, file] of files.entries()) {
       this.status.set({
@@ -175,12 +181,17 @@ export class DatasetPage implements OnInit {
         const sent = await this.api.uploadImage(this.id(), file);
         this.unreported.add(sent.id);
         done++;
+        const flaw = await this.photoCheck.check(file);
+        if (flaw) {
+          hints.push({ name: file.name, flaw });
+        }
       } catch (e) {
         problems.push(this.failure(file, catalogErrorKey(e)));
       }
     }
     input.value = '';
     this.problems.set(problems);
+    this.hints.set(hints);
     this.status.set({ key: 'dataset.uploaded', params: { count: done } });
     this.uploading.set(false);
     if (done > 0) {

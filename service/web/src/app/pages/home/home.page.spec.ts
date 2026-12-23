@@ -3,17 +3,22 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { HomePage } from './home.page';
 import { AuthService } from '../../core/auth/auth.service';
+import { NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { SUMMARY } from '../../../testing/support';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('HomePage', () => {
-  async function setup(answers: unknown[], returned: unknown[]) {
+  const nextStep = { find: vi.fn() };
+
+  async function setup(answers: unknown[], returned: unknown[], step: Step | null = null) {
+    nextStep.find.mockReset().mockResolvedValue(step);
     await TestBed.configureTestingModule({
       imports: [HomePage, translocoTesting()],
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { user: signal({ displayName: 'Олена' }) } },
+        { provide: NextStep, useValue: nextStep },
         { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
       ],
     }).compileComponents();
@@ -34,5 +39,21 @@ describe('HomePage', () => {
     const el = await setup([], []);
     expect(el.textContent).toContain('Вітаємо, Олена');
     expect(el.querySelector('.news')).toBeNull();
+  });
+
+  it('names the next step with one link', async () => {
+    const el = await setup([], [], {
+      key: 'photos',
+      link: ['/datasets', 'd1'],
+      params: { name: 'Мої ключі', count: 2 },
+    });
+    const link = el.querySelector('.next-step a')!;
+    expect(link.textContent?.trim()).toBe('Додати фото до «Мої ключі», ще щонайменше: 2');
+    expect(link.getAttribute('href')).toBe('/datasets/d1');
+  });
+
+  it('shows no step when nothing has to be done', async () => {
+    const el = await setup([], []);
+    expect(el.querySelector('.next-step')).toBeNull();
   });
 });
