@@ -9,11 +9,12 @@ import { MAX_TEXT, SupportTicket } from '../../core/support/support.models';
 import { News } from '../../core/news/news.service';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { Dictate } from '../../core/dictation/dictate';
 
 /** One support conversation: messages, a reply and closing (`/support/:id`). */
 @Component({
   selector: 'app-ticket-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [Dictate, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './ticket.page.html',
   styleUrl: './ticket.page.scss',
 })

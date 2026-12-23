@@ -105,3 +105,8 @@ export function sentence(...phrases: string[]): string {
     .map((p) => (/[.!?…:]$/.test(p) ? p : `${p}.`))
     .join(' ');
 }
+
+/** Names of signs, e.g. "." → "крапка". The language file has them the other way round: a key cannot be a dot. */
+export function signNames(signs: Record<string, string>): Map<string, string> {
+  return new Map(Object.entries(signs).map(([name, sign]) => [sign, name]));
+}

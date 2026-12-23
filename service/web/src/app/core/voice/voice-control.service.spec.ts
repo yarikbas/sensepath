@@ -350,4 +350,56 @@ describe('VoiceControlService', () => {
     input.heard.next('не читай уголос');
     expect(narrator.on()).toBe(false);
   });
+
+  it('writes into a field and presses buttons of the page by voice', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label><button>Зберегти</button>';
+    const pressed = vi.fn();
+    main.querySelector('button')!.addEventListener('click', pressed);
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('поле назва');
+      expect(output.said.at(-1)).toContain('Назва. Диктуйте.');
+    });
+    input.heard.next('мої ключі');
+    expect(main.querySelector('input')!.value).toBe('Мої ключі');
+    input.heard.next('готово');
+    expect(voice.active()).toBe(true);
+    input.heard.next('натисни зберегти');
+    expect(pressed).toHaveBeenCalled();
+    main.remove();
+  });
+
+  it('turns the microphone on for one field and off after it', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label>';
+    const field = main.querySelector('input')!;
+    await voice.dictate(field);
+    expect(voice.dictating()).toBe(field);
+    expect(output.said).not.toContain('Слухаю');
+    input.heard.next('ключі');
+    input.heard.next('готово');
+    expect(field.value).toBe('Ключі');
+    expect(voice.active()).toBe(false);
+    expect(output.said.at(-1)).toBe('Готово.');
+
+    await voice.dictate(field);
+    await voice.dictate(field);
+    expect(voice.active()).toBe(false);
+    main.remove();
+  });
+
+  it('asks about the microphone before the first dictation too', async () => {
+    localStorage.removeItem('sensepath.voiceNotice');
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label>';
+    const field = main.querySelector('input')!;
+    await voice.dictate(field);
+    expect(voice.notice()).toBe(true);
+    expect(voice.active()).toBe(false);
+    voice.toggle();
+    await vi.waitFor(() => expect(voice.dictating()).toBe(field));
+    expect(voice.notice()).toBe(false);
+    main.remove();
+  });
 });

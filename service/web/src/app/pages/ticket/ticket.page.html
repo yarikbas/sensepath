@@ -33,6 +33,7 @@
       <div class="field">
         <label for="reply">{{ 'support.reply' | transloco }}</label>
         <textarea
+          #replyField
           id="reply"
           rows="4"
           [maxLength]="maxText"
@@ -40,6 +41,7 @@
           (input)="setReply($event)"
           [attr.aria-describedby]="t.status === 'closed' ? 'reopen-hint' : null"
         ></textarea>
+        <app-dictate [for]="replyField" />
         @if (t.status === 'closed') {
           <p id="reopen-hint" class="hint">{{ 'support.reopenHint' | transloco }}</p>
         }

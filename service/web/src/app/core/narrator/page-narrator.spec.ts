@@ -108,6 +108,7 @@ describe('PageNarrator', () => {
     const [name, password] = page.querySelectorAll<HTMLInputElement>('input');
     expect(await said(() => type(name, 'к'))).toEqual(['к']);
     expect(await said(() => type(name, '@'))).toEqual(['равлик']);
+    expect(await said(() => type(name, '.'))).toEqual(['крапка']);
     expect(await said(() => type(name, null, 'deleteContentBackward'))).toEqual(['видалено']);
     expect(await said(() => type(password, 'S'))).toEqual(['символ']);
     expect(await said(() => type(password, null, 'insertFromPaste'))).toEqual([
@@ -208,6 +209,35 @@ describe('PageNarrator', () => {
       heard.push(...(await said(() => press('ArrowDown'))));
     }
     expect(heard.at(-1)).toBe('Кінець сторінки.');
+  });
+
+  it('says only what comes of voice commands while the site is not read aloud', async () => {
+    await show('<button>Далі</button><p role="status"></p>');
+    const narrator = TestBed.inject(Narrator);
+    narrator.turnOff();
+    narrator.followVoiceControl(true);
+    TestBed.tick();
+    expect(await said(() => $('button').focus())).toEqual([]);
+    expect(await said(() => ($('[role=status]').textContent = 'Збережено'))).toEqual(['Збережено']);
+
+    $('nav a').focus();
+    narrator.noteCommand();
+    expect(await said(() => $('button').focus())).toEqual(['Далі, кнопка.']);
+    narrator.followVoiceControl(false);
+    TestBed.tick();
+    expect(await said(() => ($('[role=status]').textContent = 'Ще раз'))).toEqual([]);
+  });
+
+  it('does not say what dictation has told already', async () => {
+    await show('<input aria-label="Назва">');
+    const input = $<HTMLInputElement>('input');
+    expect(
+      await said(() => {
+        TestBed.inject(Narrator).handle(input);
+        input.focus();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    ).toEqual([]);
   });
 
   it('says nothing when it is off', async () => {

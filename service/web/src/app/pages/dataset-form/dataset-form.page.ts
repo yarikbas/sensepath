@@ -19,6 +19,7 @@ import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { DatasetKind, ObjectClass } from '../../core/catalog/catalog.models';
 import { focusFirstInvalid } from '../form-utils';
+import { Dictate } from '../../core/dictation/dictate';
 
 export const MAX_NAME = 100;
 export const MAX_DESCRIPTION = 1000;
@@ -27,6 +28,7 @@ export const MAX_DESCRIPTION = 1000;
 @Component({
   selector: 'app-dataset-form-page',
   imports: [
+    Dictate,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,

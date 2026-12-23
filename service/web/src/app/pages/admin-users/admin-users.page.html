@@ -12,7 +12,8 @@
 <form class="search" (submit)="find($event)">
   <div class="field">
     <label for="search">{{ 'admin.search' | transloco }}</label>
-    <input id="search" type="search" [value]="search()" (input)="setSearch($event)" />
+    <input #searchField id="search" type="search" [value]="search()" (input)="setSearch($event)" />
+    <app-dictate [for]="searchField" />
   </div>
   <button mat-stroked-button type="submit">{{ 'admin.find' | transloco }}</button>
 </form>

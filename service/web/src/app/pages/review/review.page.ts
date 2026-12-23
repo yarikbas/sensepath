@@ -8,6 +8,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { AnnotatedImage, Box, Dataset } from '../../core/catalog/catalog.models';
+import { Dictate } from '../../core/dictation/dictate';
 
 /**
  * Admin: one dataset's labels drawn on its photos, then approve or send back with a note
@@ -17,6 +18,7 @@ import { AnnotatedImage, Box, Dataset } from '../../core/catalog/catalog.models'
 @Component({
   selector: 'app-review-page',
   imports: [
+    Dictate,
     RouterLink,
     FormsModule,
     MatButtonModule,

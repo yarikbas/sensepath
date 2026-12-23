@@ -2,8 +2,8 @@ import { DOCUMENT, Injectable, effect, inject } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription, filter } from 'rxjs';
-import { Words, describe, describeGroup, groupsOf, sentence, valueOf } from './describe';
-import { Narrator } from './narrator';
+import { Words, describe, describeGroup, groupsOf, sentence, signNames, valueOf } from './describe';
+import { NarrationMode, Narrator } from './narrator';
 import { piecesOf, textOf } from './reading-order';
 
 /** Lets the page redraw itself and joins what happens at once: the new focus goes first, then messages. */
@@ -14,7 +14,7 @@ const APPEARING = '[role=alert], [role=status]';
 const DIALOGS = '[role=dialog], [role=alertdialog]';
 
 /**
- * Reads the whole interface aloud while {@link Narrator.on}: every control that gets the focus,
+ * Says what {@link Narrator.mode} asks for. Reading aloud is the whole interface: every control that gets the focus,
  * every change of a value, every message, and with Alt+arrows all the text of the page.
  * It looks at the page the way a screen reader does, so pages need no code of their own.
  */
@@ -45,10 +45,16 @@ export class PageNarrator {
   private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
 
   constructor() {
-    effect(() => (this.narrator.on() ? this.start() : this.stop()));
+    effect(() => {
+      const mode = this.narrator.mode();
+      this.stop();
+      if (mode !== 'off') {
+        this.start(mode);
+      }
+    });
   }
 
-  private start(): void {
+  private start(mode: NarrationMode): void {
     this.listeners = new AbortController();
     const { signal } = this.listeners;
     const listen = <K extends keyof DocumentEventMap>(
@@ -57,8 +63,10 @@ export class PageNarrator {
     ) => this.document.addEventListener(type, handler, { signal, capture: true });
 
     listen('focusin', (e) => this.onFocus(e.target as Element));
-    listen('input', (e) => this.onInput(e as InputEvent));
-    listen('keydown', (e) => this.onKey(e));
+    if (mode === 'all') {
+      listen('input', (e) => this.onInput(e as InputEvent));
+      listen('keydown', (e) => this.onKey(e));
+    }
     this.observer.observe(this.document.body, {
       subtree: true,
       childList: true,
@@ -75,7 +83,9 @@ export class PageNarrator {
         path = this.path();
       });
     // Browsers keep a page silent until the first key press, so after a reload it is greeted then.
-    this.greeting = !(this.document.defaultView?.navigator.userActivation?.hasBeenActive ?? true);
+    this.greeting =
+      mode === 'all' &&
+      !(this.document.defaultView?.navigator.userActivation?.hasBeenActive ?? true);
   }
 
   private stop(): void {
@@ -101,6 +111,10 @@ export class PageNarrator {
       return;
     }
     this.place = { element, text: '', nth: 0 };
+    // Without reading aloud only the focus moved by a voice command is told.
+    if (this.narrator.isHandled(element) || !(this.narrator.on() || this.narrator.isAnswering)) {
+      return;
+    }
     this.focused = element;
     this.urgentBefore = this.narrator.urgentCount;
     this.changed = null;
@@ -109,6 +123,9 @@ export class PageNarrator {
 
   private onInput(event: InputEvent): void {
     const el = event.target as Element;
+    if (this.narrator.isHandled(el)) {
+      return;
+    }
     const typing =
       el instanceof HTMLTextAreaElement ||
       (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range'].includes(el.type));
@@ -126,8 +143,7 @@ export class PageNarrator {
     if ((field as HTMLInputElement).type === 'password') {
       return this.words('hiddenCharacter');
     }
-    const names = this.i18n.translateObject('narrator.characters') as Record<string, string>;
-    return names[char] ?? char;
+    return signNames(this.i18n.translateObject('narrator.characters')).get(char) ?? char;
   }
 
   private onKey(event: KeyboardEvent): void {

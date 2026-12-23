@@ -23,12 +23,14 @@ describe('App shell', () => {
     notice: signal(false),
     reading: signal(false),
     toggle: vi.fn(),
+    dictate: vi.fn(),
     silence: vi.fn(),
   };
 
   const pageNarrator = vi.fn(() => ({}));
   const narrator = {
     on: signal(false),
+    mode: () => (narrator.on() ? 'all' : 'off'),
     inviting: signal(false),
     voiceMissing: signal(false),
     invite: vi.fn(),
@@ -220,6 +222,21 @@ describe('App shell', () => {
     narrator.on.set(true);
     fixture.detectChanges();
     await vi.waitFor(() => expect(pageNarrator).toHaveBeenCalledTimes(1));
+  });
+
+  it('dictates into the field with the cursor by Alt+G on any layout', async () => {
+    await render();
+    const press = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'п', code: 'KeyG', altKey: true }),
+      );
+    press();
+    expect(voice.dictate).not.toHaveBeenCalled();
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.focus();
+    press();
+    expect(voice.dictate).toHaveBeenCalledWith(field);
+    field.remove();
   });
 
   it('says where to find a Ukrainian voice when the browser has none', async () => {

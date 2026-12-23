@@ -25,6 +25,7 @@ import {
   subscriptionCost,
 } from '../../core/billing/billing.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { Dictate } from '../../core/dictation/dictate';
 
 /** What to say to a payer who is back, by the payment's status or by `?paid=` of the test page and of "back" on Stripe's. */
 const RETURNED = new Map([
@@ -75,7 +76,7 @@ export const OPEN_CHECKOUT = new InjectionToken<(form: CheckoutForm) => void>('O
 /** Trial and subscription state, paying (also for someone else), the device, history and discounts (`/billing`). */
 @Component({
   selector: 'app-billing-page',
-  imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [Dictate, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './billing.page.html',
   styleUrl: './billing.page.scss',
 })

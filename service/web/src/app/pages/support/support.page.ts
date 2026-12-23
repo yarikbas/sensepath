@@ -6,11 +6,12 @@ import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
 import { MAX_SUBJECT, MAX_TEXT, TicketSummary } from '../../core/support/support.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { Dictate } from '../../core/dictation/dictate';
 
 /** Ask support a question and see my earlier questions (`/support`). */
 @Component({
   selector: 'app-support-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [Dictate, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './support.page.html',
   styleUrl: '../billing/billing.page.scss',
 })

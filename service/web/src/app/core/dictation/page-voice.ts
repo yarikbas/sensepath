@@ -1,0 +1,439 @@
+import { Location } from '@angular/common';
+import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
+import { signNames } from '../narrator/describe';
+import { Narrator } from '../narrator/narrator';
+import { normalizeTranscript } from '../voice/voice-command-matcher';
+import {
+  Button,
+  Field,
+  TextField,
+  buttonsOf,
+  fieldsOf,
+  isUnavailable,
+  nameOf,
+  workingArea,
+} from './fields';
+import { findNames } from './find-name';
+import { addText, spokenEmail, spokenNumber } from './spoken-text';
+
+type Command = 'form' | 'field' | 'press' | 'choose' | 'clear' | 'here' | 'where' | 'back';
+type FieldCommand =
+  'next' | 'previous' | 'erase' | 'undo' | 'read' | 'spell' | 'done' | 'yes' | 'no';
+
+/** More names than this are not remembered by ear. */
+const MOST_CHOICES = 9;
+
+/**
+ * Lets a person fill in any field and press any button of the open page by voice. It finds them by
+ * the same names a screen reader says, so pages need no code of their own.
+ */
+@Injectable({ providedIn: 'root' })
+export class PageVoice {
+  private readonly i18n = inject(TranslocoService);
+  private readonly document = inject(DOCUMENT);
+  private readonly narrator = inject(Narrator);
+  private readonly location = inject(Location);
+
+  private readonly current = signal<Field | null>(null);
+  /** The text of the field before every phrase, for "remove the last one". */
+  private history: string[] = [];
+  private hinted = false;
+  /** Buttons with similar names; the person picks one by its number. */
+  private choices: Button[] = [];
+
+  /** The element that takes the dictation now. */
+  readonly field = signal<HTMLElement | null>(null);
+
+  /** Returns what to answer, or null when the phrase is not about the open page. */
+  handle(transcript: string): string | null {
+    const said = normalizeTranscript(transcript);
+    this.follow();
+    if (this.current()) {
+      return this.inField(this.current()!, transcript, said);
+    }
+    const choices = this.choices;
+    this.choices = [];
+    if (choices.length > 0) {
+      const number = spokenNumber(said, this.map<number>('numbers'));
+      const button = number === null ? undefined : choices[number - 1];
+      if (button) {
+        return this.press(button);
+      }
+    }
+    return this.command(said);
+  }
+
+  /** Starts dictation into one text field. */
+  begin(element: TextField): string {
+    const field = this.fields().find((f) => f.elements.includes(element));
+    return field ? this.open(field) : this.t('noFields');
+  }
+
+  end(): void {
+    this.current.set(null);
+    this.field.set(null);
+    this.history = [];
+  }
+
+  private command(said: string): string | null {
+    const phrases = this.i18n.translateObject('dictation.commands') as Record<Command, string[]>;
+    const found = (Object.entries(phrases) as [Command, string[]][])
+      .flatMap(([command, list]) => list.map((phrase) => ({ command, phrase })))
+      .sort((a, b) => b.phrase.length - a.phrase.length)
+      .find(({ phrase }) => said === phrase || said.startsWith(`${phrase} `));
+    if (!found) {
+      return null;
+    }
+    const rest = said.slice(found.phrase.length).trim();
+    switch (found.command) {
+      case 'form':
+        return this.openForm();
+      case 'field':
+        return this.openNamed(rest);
+      case 'press':
+        return this.pressNamed(rest);
+      case 'choose':
+        return this.mark(rest, true);
+      case 'clear':
+        return this.mark(rest, false);
+      case 'here':
+        return rest ? null : this.whatIsHere();
+      case 'where':
+        return rest ? null : this.t('here', { page: this.document.title });
+      case 'back':
+        this.location.back();
+        return '';
+    }
+  }
+
+  private openForm(): string {
+    const first = this.fields()[0];
+    return first ? this.open(first) : this.t('noFields');
+  }
+
+  private openNamed(said: string): string {
+    const fields = this.fields();
+    if (fields.length === 0) {
+      return this.t('noFields');
+    }
+    const names = fields.map((f) => f.name);
+    const [index] = findNames(said, names);
+    return index === undefined
+      ? this.t('noField', { said, names: names.join(', ') })
+      : this.open(fields[index]);
+  }
+
+  private open(field: Field): string {
+    this.current.set(field);
+    this.history = [];
+    const [element] = field.elements;
+    this.field.set(element);
+    this.focus(element);
+    const prompt = this.prompt(field);
+    if (this.hinted) {
+      return prompt;
+    }
+    this.hinted = true;
+    return `${prompt} ${this.t('hint')}`;
+  }
+
+  private prompt(field: Field): string {
+    const { kind, name } = field;
+    const value = this.valueOf(field);
+    switch (kind) {
+      case 'text':
+      case 'email':
+        return value ? this.t('textFilled', { name, value }) : this.t('text', { name });
+      case 'number':
+        return name.includes(value) && value
+          ? this.t('numberNamed', { name })
+          : this.t('number', { name, value: value || this.t('empty') });
+      case 'password':
+        return this.t('password', { name });
+      case 'list':
+      case 'choices':
+        return this.t('list', {
+          name,
+          value: value || this.t('nothing'),
+          options: this.optionsOf(field).join(', '),
+        });
+      case 'check':
+        return this.t('check', { name, value });
+    }
+  }
+
+  private inField(field: Field, transcript: string, said: string): string {
+    const phrases = this.i18n.translateObject('dictation.inField') as Record<
+      FieldCommand,
+      string[]
+    >;
+    const command = (Object.keys(phrases) as FieldCommand[]).find((c) => phrases[c].includes(said));
+    const isYesOrNo = command === 'yes' || command === 'no';
+    if (field.kind === 'check' && isYesOrNo) {
+      return this.set(field.elements[0] as HTMLInputElement, command === 'yes', field.name);
+    }
+    switch (command) {
+      case 'next':
+        return this.step(1);
+      case 'previous':
+        return this.step(-1);
+      case 'done':
+        this.end();
+        return this.t('done');
+      case 'read':
+        return field.kind === 'password'
+          ? this.prompt(field)
+          : `${field.name}: ${this.valueOf(field) || this.t('empty')}`;
+      case 'spell':
+        return field.kind === 'password' ? this.prompt(field) : this.spell(this.valueOf(field));
+      case 'erase':
+        if (field.kind === 'text' || field.kind === 'email') {
+          this.write(field, '');
+          return this.t('erased');
+        }
+        break;
+      case 'undo':
+        if (this.history.length > 0) {
+          this.type(field.elements[0] as TextField, this.history.pop()!);
+          return this.t('written', { value: this.valueOf(field) || this.t('empty') });
+        }
+        break;
+    }
+    return this.dictate(field, transcript, said);
+  }
+
+  private dictate(field: Field, transcript: string, said: string): string {
+    const before = this.valueOf(field);
+    const [element] = field.elements;
+    switch (field.kind) {
+      case 'password':
+        return this.prompt(field);
+      case 'check':
+        return this.t('noAnswer');
+      case 'list': {
+        const list = element as HTMLSelectElement;
+        const [index] = findNames(said, this.optionsOf(field));
+        if (index === undefined) {
+          return this.noOption(field, said);
+        }
+        list.selectedIndex = index;
+        this.tell(list, 'change');
+        return this.t('chosen', { value: this.valueOf(field) });
+      }
+      case 'choices': {
+        const options = this.optionsOf(field);
+        const [index] = findNames(said, options);
+        return index === undefined
+          ? this.noOption(field, said)
+          : this.set(field.elements[index] as HTMLInputElement, true, options[index]);
+      }
+      case 'number': {
+        const number = spokenNumber(transcript, this.map('numbers'));
+        return number === null ? this.t('noNumber') : this.write(field, `${number}`);
+      }
+      case 'email': {
+        const part = spokenEmail(transcript, this.map('email'), this.map('latin'));
+        if (!part) {
+          return this.t('noAddress');
+        }
+        // Said again from the beginning rather than continued.
+        const again = part.includes('@') && before.includes('@');
+        return this.write(field, again ? part : before + part);
+      }
+      case 'text':
+        return this.write(
+          field,
+          addText(before, transcript, this.map('marks'), element instanceof HTMLTextAreaElement),
+        );
+    }
+  }
+
+  private write(field: Field, value: string): string {
+    const element = field.elements[0] as TextField;
+    this.history.push(element.value);
+    const max = element.maxLength;
+    const fits = max < 0 || value.length <= max;
+    this.type(element, fits ? value : value.slice(0, max));
+    const written = { value: element.value };
+    return fits ? this.t('written', written) : this.t('tooLong', { ...written, max });
+  }
+
+  private type(element: TextField, value: string): void {
+    // A slider keeps the number inside its limits by itself, a number field does not.
+    element.value = value;
+    if (element instanceof HTMLInputElement && element.validity?.rangeOverflow) {
+      element.value = element.max;
+    } else if (element instanceof HTMLInputElement && element.validity?.rangeUnderflow) {
+      element.value = element.min;
+    }
+    this.tell(element, 'input');
+    this.tell(element, 'change');
+  }
+
+  private step(by: number): string {
+    const fields = this.fields();
+    const now = this.current()!.elements[0];
+    const index = fields.findIndex((f) => f.elements.includes(now));
+    const next = fields[index + by];
+    if (next) {
+      return this.open(next);
+    }
+    if (by < 0) {
+      return this.prompt(this.current()!);
+    }
+    this.end();
+    const submit = now.form?.querySelector<HTMLElement>('button[type=submit], [type=submit]');
+    if (!submit) {
+      return this.t('last');
+    }
+    this.focus(submit);
+    return this.t('lastButton', { button: nameOf(submit) });
+  }
+
+  /** "Познач ключі" works without opening the field first. */
+  private mark(said: string, on: boolean): string {
+    const options = this.fields()
+      .filter((f) => f.kind === 'choices' || f.kind === 'check')
+      .flatMap((f) => f.elements as HTMLInputElement[]);
+    const names = options.map(nameOf);
+    const [index] = findNames(said, names);
+    return index === undefined
+      ? this.t('noOption', { said, options: names.join(', ') || this.t('nothing') })
+      : this.set(options[index], on, names[index]);
+  }
+
+  private set(input: HTMLInputElement, on: boolean, value: string): string {
+    if (input.checked !== on) {
+      this.narrator.handle(input);
+      input.click();
+    }
+    return this.t(input.checked ? 'chosen' : 'unchosen', { value });
+  }
+
+  private pressNamed(said: string): string {
+    const find = (buttons: Button[]) =>
+      findNames(
+        said,
+        buttons.map((b) => b.name),
+      ).map((i) => buttons[i]);
+    const inside = find(buttonsOf(this.document, 'area'));
+    const found = inside.length > 0 ? inside : find(buttonsOf(this.document, 'rest'));
+    if (found.length === 0) {
+      return this.t('noButton', { said });
+    }
+    if (found.length === 1) {
+      return this.press(found[0]);
+    }
+    this.choices = found.slice(0, MOST_CHOICES);
+    const names = this.choices.map(({ name }, i) => this.t('numbered', { number: i + 1, name }));
+    return this.t('several', { names: names.join(', ') });
+  }
+
+  private press({ element, name }: Button): string {
+    if (isUnavailable(element)) {
+      return this.t('unavailable', { name });
+    }
+    // A browser opens the choice of files only after a key or a click of the person.
+    let needsKey = false;
+    const onFile = (event: Event) => {
+      if ((event.target as Element).matches('input[type=file]')) {
+        needsKey = true;
+        event.preventDefault();
+      }
+    };
+    this.focus(element);
+    this.document.addEventListener('click', onFile, { capture: true });
+    element.click();
+    this.document.removeEventListener('click', onFile, { capture: true });
+    return needsKey ? this.t('keyboardOnly') : this.t('pressing', { name });
+  }
+
+  private whatIsHere(): string {
+    const fields = this.fields().map((f) => f.name);
+    const buttons = buttonsOf(this.document, 'area').map((b) => b.name);
+    return [
+      this.t('here', { page: this.document.title }),
+      fields.length > 0 ? this.t('fields', { names: fields.join(', ') }) : '',
+      buttons.length > 0 ? this.t('buttons', { names: buttons.join(', ') }) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  /** The keyboard and the voice may be used together; and a page may drop the field. */
+  private follow(): void {
+    const field = this.current();
+    if (!field) {
+      return;
+    }
+    const focused = this.document.activeElement;
+    const moved = this.fields().find((f) => f.elements.some((e) => e === focused));
+    if (moved && moved.elements[0] !== field.elements[0]) {
+      this.current.set(moved);
+      this.field.set(moved.elements[0]);
+      this.history = [];
+    } else if (!field.elements[0].isConnected) {
+      this.end();
+    }
+  }
+
+  private valueOf(field: Field): string {
+    const [element] = field.elements;
+    switch (field.kind) {
+      case 'password':
+        return '';
+      case 'list':
+        return (element as HTMLSelectElement).selectedOptions[0]?.text.trim() ?? '';
+      case 'choices':
+        return field.elements
+          .filter((e) => (e as HTMLInputElement).checked)
+          .map(nameOf)
+          .join(', ');
+      case 'check':
+        return this.t((element as HTMLInputElement).checked ? 'yes' : 'no');
+      default:
+        return element.value;
+    }
+  }
+
+  private optionsOf(field: Field): string[] {
+    const [element] = field.elements;
+    return element instanceof HTMLSelectElement
+      ? [...element.options].map((o) => o.text.trim())
+      : field.elements.map(nameOf);
+  }
+
+  private noOption(field: Field, said: string): string {
+    return this.t('noOption', { said, options: this.optionsOf(field).join(', ') });
+  }
+
+  private spell(value: string): string {
+    const names = signNames(this.i18n.translateObject('narrator.characters'));
+    return [...value].map((c) => names.get(c) ?? c).join(', ') || this.t('empty');
+  }
+
+  /** The answer names the field already, so reading aloud must not say it again. */
+  private focus(element: HTMLElement): void {
+    this.narrator.handle(element);
+    element.focus();
+  }
+
+  private tell(element: HTMLElement, type: string): void {
+    this.narrator.handle(element);
+    element.dispatchEvent(new Event(type, { bubbles: true }));
+  }
+
+  private fields(): Field[] {
+    return fieldsOf(workingArea(this.document));
+  }
+
+  private map<T = string>(key: string): Record<string, T> {
+    return this.i18n.translateObject(`dictation.${key}`) as Record<string, T>;
+  }
+
+  private t(key: string, params?: Record<string, unknown>): string {
+    // A name or a dictated text may end with its own mark.
+    return this.i18n.translate(`dictation.${key}`, params).replace(/([.!?…:])\.(?=\s|$)/g, '$1');
+  }
+}

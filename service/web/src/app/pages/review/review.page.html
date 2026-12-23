@@ -44,7 +44,8 @@
     </button>
     <mat-form-field appearance="outline" class="note">
       <mat-label>{{ 'review.note' | transloco }}</mat-label>
-      <textarea matInput rows="3" maxlength="1000" [(ngModel)]="note"></textarea>
+      <textarea matInput #noteField rows="3" maxlength="1000" [(ngModel)]="note"></textarea>
+      <app-dictate matSuffix [for]="noteField" />
     </mat-form-field>
     <button mat-stroked-button type="button" class="reject" [disabled]="busy()" (click)="reject()">
       {{ 'review.reject' | transloco }}

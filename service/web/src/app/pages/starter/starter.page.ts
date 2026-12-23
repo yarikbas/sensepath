@@ -12,11 +12,13 @@ import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { Starter, StarterPhoto } from '../../core/catalog/catalog.models';
 import { MAX_NAME } from '../dataset-form/dataset-form.page';
 import { focusFirstInvalid } from '../form-utils';
+import { Dictate } from '../../core/dictation/dictate';
 
 /** The ready-made dataset: look at it and take a copy, whole or only some classes (`/datasets/starter`). */
 @Component({
   selector: 'app-starter-page',
   imports: [
+    Dictate,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,

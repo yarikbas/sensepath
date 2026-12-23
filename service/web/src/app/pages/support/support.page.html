@@ -11,6 +11,7 @@
     <div class="field">
       <label for="subject">{{ 'support.subject' | transloco }}</label>
       <input
+        #subjectField
         id="subject"
         type="text"
         autocomplete="off"
@@ -18,16 +19,19 @@
         [value]="subject()"
         (input)="setSubject($event)"
       />
+      <app-dictate [for]="subjectField" />
     </div>
     <div class="field">
       <label for="text">{{ 'support.text' | transloco }}</label>
       <textarea
+        #textField
         id="text"
         rows="5"
         [maxLength]="maxText"
         [value]="text()"
         (input)="setText($event)"
       ></textarea>
+      <app-dictate [for]="textField" />
     </div>
     <button mat-flat-button type="submit" [disabled]="busy()">
       {{ 'support.send' | transloco }}

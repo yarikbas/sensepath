@@ -1,0 +1,227 @@
+import { TestBed } from '@angular/core/testing';
+import { translocoTesting } from '../../../testing/i18n';
+import { FakeSpeech } from '../../../testing/speech';
+import { SPEECH_OUTPUT } from '../voice/speech';
+import { TextField } from './fields';
+import { PageVoice } from './page-voice';
+
+describe('PageVoice', () => {
+  let voice: PageVoice;
+  let main: HTMLElement;
+
+  const $ = <T extends HTMLElement = HTMLInputElement>(selector: string) =>
+    main.querySelector<T>(selector)!;
+
+  function show(html: string): void {
+    main.innerHTML = html;
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [translocoTesting()],
+      providers: [{ provide: SPEECH_OUTPUT, useValue: new FakeSpeech() }],
+    });
+    voice = TestBed.inject(PageVoice);
+    main = document.createElement('main');
+    main.id = 'main-content';
+    document.body.append(main);
+  });
+
+  afterEach(() => main.remove());
+
+  const FORM = `<form>
+    <label>Назва <input type="text" maxlength="20"></label>
+    <label>Опис <textarea></textarea></label>
+    <label>Пошта <input type="email"></label>
+    <button type="submit">Зберегти</button></form>`;
+
+  it('leaves what it does not know to others', () => {
+    show(FORM);
+    expect(voice.handle('датасети')).toBeNull();
+    expect(voice.handle('гучність 60')).toBeNull();
+  });
+
+  it('fills in a form field by field and leads to its button', () => {
+    show(FORM);
+    const typed = vi.fn();
+    $('input').addEventListener('input', typed);
+    expect(voice.handle('заповни форму')).toContain('Назва. Диктуйте.');
+    expect(document.activeElement).toBe($('input'));
+    expect(voice.handle('мої ключі')).toBe('Записано: Мої ключі.');
+    expect($('input').value).toBe('Мої ключі');
+    expect(typed).toHaveBeenCalledTimes(1);
+
+    expect(voice.handle('Далі.')).toBe('Опис. Диктуйте.');
+    voice.handle('від дому кома з брелоком');
+    expect($<HTMLTextAreaElement>('textarea').value).toBe('Від дому, з брелоком');
+
+    expect(voice.handle('далі')).toBe('Пошта. Диктуйте.');
+    expect(voice.handle('олена равлик джимейл крапка ком')).toBe('Записано: olena@gmail.com.');
+    expect(voice.handle('по літерах')).toBe(
+      'o, l, e, n, a, равлик, g, m, a, i, l, крапка, c, o, m',
+    );
+
+    expect(voice.handle('далі')).toContain('«натисни Зберегти»');
+    expect(document.activeElement).toBe($('button'));
+    expect(voice.field()).toBeNull();
+  });
+
+  it('opens a field by its name and says what is there', () => {
+    show(FORM);
+    $('input').value = 'Ключі';
+    expect(voice.handle('поле назва')).toContain('Зараз там: Ключі');
+    expect(voice.field()).toBe($('input'));
+    expect(voice.handle('поле адреса')).toBe('Записано: Ключі поле адреса.');
+    voice.handle('готово');
+    expect(voice.field()).toBeNull();
+    expect(voice.handle('поле адреса')).toContain('Є: Назва, Опис, Пошта.');
+  });
+
+  it('corrects: removes the last phrase, erases, goes back', () => {
+    show(FORM);
+    voice.handle('поле опис');
+    voice.handle('перше речення');
+    voice.handle('друге');
+    expect(voice.handle('видали останнє')).toBe('Записано: Перше речення.');
+    voice.handle('очисти');
+    expect($<HTMLTextAreaElement>('textarea').value).toBe('');
+    expect(voice.handle('прочитай')).toBe('Опис: порожньо');
+    expect(voice.handle('назад')).toContain('Назва.');
+  });
+
+  it('says when not everything fits', () => {
+    show(FORM);
+    voice.handle('поле назва');
+    expect(voice.handle('дуже довга назва мого датасету')).toContain('не більше символів, ніж 20');
+    expect($('input').value).toBe('Дуже довга назва мог');
+  });
+
+  it('never writes or repeats a password', () => {
+    show('<label>Пароль <input type="password" value="Secret1"></label>');
+    expect(voice.handle('поле пароль')).toContain('на клавіатурі');
+    const answers = ['мій пароль', 'прочитай', 'по літерах'].map((said) => voice.handle(said));
+    expect($('input').value).toBe('Secret1');
+    expect(answers.join()).not.toContain('Secret1');
+    expect(answers.join()).not.toContain('S, e');
+  });
+
+  it('chooses an option of a list, a number and a yes or no', () => {
+    show(`<label>Стан <select><option>Усі</option><option>Чернетка</option></select></label>
+      <label>Гучність <input type="range" min="0" max="100" value="50"></label>
+      <label>Згода <input type="checkbox"></label>`);
+    const changed = vi.fn();
+    $('select').addEventListener('change', changed);
+    expect(voice.handle('заповни форму')).toContain('Можна вибрати: Усі, Чернетка.');
+    expect(voice.handle('чернетку')).toBe('Вибрано: Чернетка.');
+    expect($<HTMLSelectElement>('select').selectedIndex).toBe(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(voice.handle('готовий')).toContain('Немає варіанта');
+
+    voice.handle('далі');
+    expect(voice.handle('двісті')).toBe('Не розчув числа.');
+    expect(voice.handle('150')).toBe('Записано: 100.');
+
+    expect(voice.handle('далі')).toContain('Згода: ні.');
+    expect(voice.handle('так')).toContain('Згода');
+    expect($('[type=checkbox]').checked).toBe(true);
+    voice.handle('ні');
+    expect($('[type=checkbox]').checked).toBe(false);
+  });
+
+  it('treats a group of buttons or boxes as one field', () => {
+    show(`<fieldset><legend>Речі</legend><label><input type="checkbox"> Ключі</label>
+        <label><input type="checkbox"> Чашка</label></fieldset>
+      <fieldset><legend>Напрямок</legend><label><input type="radio" name="d"> сторони</label>
+        <label><input type="radio" name="d"> годинник</label></fieldset>`);
+    const boxes = main.querySelectorAll<HTMLInputElement>('input');
+    expect(voice.handle('заповни форму')).toContain('Речі. Вибрано: нічого.');
+    expect(voice.handle('чашку')).toBe('Вибрано: Чашка.');
+    expect(boxes[1].checked).toBe(true);
+    expect(voice.handle('далі')).toContain('Напрямок');
+    voice.handle('годинник');
+    expect(boxes[3].checked).toBe(true);
+    voice.handle('готово');
+
+    expect(voice.handle('познач ключі')).toBe('Вибрано: Ключі.');
+    expect(voice.handle('зніми чашку')).toBe('Знято: Чашка.');
+    expect([boxes[0].checked, boxes[1].checked]).toEqual([true, false]);
+  });
+
+  it('presses a button by its name and asks for a number when there are several', () => {
+    show(`<button class="a">Видалити фото</button><button class="b">Видалити фото</button>
+      <button aria-disabled="true">Зібрати пакет</button>`);
+    const pressed: string[] = [];
+    main.addEventListener('click', (e) => pressed.push((e.target as Element).className));
+    expect(voice.handle('натисни видалити')).toContain('1: Видалити фото, 2: Видалити фото');
+    expect(voice.handle('друге')).toBe('Натискаю: Видалити фото');
+    expect(pressed).toEqual(['b']);
+    expect(voice.handle('друге')).toBeNull();
+    expect(voice.handle('натисни зібрати пакет')).toContain('недоступно');
+    expect(voice.handle('натисни продати')).toContain('Немає кнопки');
+    expect(pressed).toEqual(['b']);
+  });
+
+  it('presses the button of the page rather than a link of the menu with the same name', () => {
+    show('<button>Увійти</button>');
+    const menu = document.createElement('nav');
+    menu.innerHTML = '<a href="#login">Увійти</a><a href="#home">Головна</a>';
+    document.body.prepend(menu);
+    const pressed: string[] = [];
+    const log = (e: Event) => pressed.push((e.target as Element).tagName);
+    document.addEventListener('click', log);
+    expect(voice.handle('натисни увійти')).toBe('Натискаю: Увійти');
+    expect(voice.handle('натисни головна')).toBe('Натискаю: Головна');
+    expect(pressed).toEqual(['BUTTON', 'A']);
+    document.removeEventListener('click', log);
+    menu.remove();
+  });
+
+  it('works only with the dialog while one is open', () => {
+    show(`<button>Так</button><div role="alertdialog"><button class="in">Скасувати</button></div>`);
+    expect(voice.handle('натисни так')).toContain('Немає кнопки');
+    expect(voice.handle('натисни скасувати')).toBe('Натискаю: Скасувати');
+  });
+
+  it('tells that a browser opens files only from the keyboard', () => {
+    show('<button>Додати фото</button><input type="file" hidden>');
+    const picker = vi.spyOn($('input'), 'click');
+    $('button').addEventListener('click', () => $('input').click());
+    expect(voice.handle('натисни додати фото')).toContain('Натисніть Enter');
+    expect(picker).toHaveBeenCalled();
+    expect(document.activeElement).toBe($('button'));
+  });
+
+  it('tells where the person is and what is there', () => {
+    document.title = 'Пакети — SensePath';
+    show(FORM);
+    expect(voice.handle('де я')).toBe('Сторінка: Пакети — SensePath.');
+    const here = voice.handle('що тут є');
+    expect(here).toContain('Поля: Назва, Опис, Пошта.');
+    expect(here).toContain('Кнопки й посилання: Зберегти.');
+  });
+
+  it('goes on in the field the person moved to with the keyboard', () => {
+    show(FORM);
+    voice.begin($<HTMLElement>('input') as TextField);
+    $('textarea').focus();
+    voice.handle('текст');
+    expect($('input').value).toBe('');
+    expect($<HTMLTextAreaElement>('textarea').value).toBe('Текст');
+  });
+
+  it('does not double the punctuation and the value of a label', () => {
+    show(`<label>Що сталося? <textarea></textarea></label>
+      <label>Гучність: 50% <input type="range" value="50" aria-valuetext="50%"></label>`);
+    expect(voice.handle('заповни форму')).toContain('Що сталося? Диктуйте.');
+    expect(voice.handle('як увімкнути знак питання')).toBe('Записано: Як увімкнути?');
+    expect(voice.handle('далі')).toBe('Гучність: 50%. Скажіть число.');
+  });
+
+  it('forgets a field that is no longer on the page', () => {
+    show(FORM);
+    voice.handle('поле назва');
+    show('');
+    expect(voice.handle('датасети')).toBeNull();
+    expect(voice.field()).toBeNull();
+  });
+});

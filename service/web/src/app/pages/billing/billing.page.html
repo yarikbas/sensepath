@@ -49,6 +49,7 @@
     <div class="field">
       <label for="beneficiary">{{ 'billing.beneficiary' | transloco }}</label>
       <input
+        #beneficiaryField
         id="beneficiary"
         type="email"
         autocomplete="off"
@@ -56,6 +57,7 @@
         (input)="setBeneficiary($event)"
         aria-describedby="beneficiary-hint"
       />
+      <app-dictate [for]="beneficiaryField" />
       <p id="beneficiary-hint" class="hint">{{ 'billing.beneficiaryHint' | transloco }}</p>
     </div>
     @if (cost(); as c) {

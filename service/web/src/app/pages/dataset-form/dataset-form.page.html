@@ -20,7 +20,15 @@
 
   <mat-form-field>
     <mat-label>{{ 'datasetForm.name' | transloco }}</mat-label>
-    <input matInput formControlName="name" required [maxlength]="maxName" autocomplete="off" />
+    <input
+      matInput
+      #nameField
+      formControlName="name"
+      required
+      [maxlength]="maxName"
+      autocomplete="off"
+    />
+    <app-dictate matSuffix [for]="nameField" />
     @if (form.controls.name.hasError('required')) {
       <mat-error>{{ 'datasetForm.required' | transloco }}</mat-error>
     }
@@ -29,11 +37,13 @@
   <mat-form-field>
     <mat-label>{{ 'datasetForm.description' | transloco }}</mat-label>
     <textarea
+      #descriptionField
       matInput
       formControlName="description"
       rows="3"
       [maxlength]="maxDescription"
     ></textarea>
+    <app-dictate matSuffix [for]="descriptionField" />
     <mat-hint>{{ 'datasetForm.tooLong' | transloco: { max: maxDescription } }}</mat-hint>
   </mat-form-field>
 
@@ -68,12 +78,14 @@
     <mat-form-field>
       <mat-label>{{ 'datasetForm.className' | transloco }}</mat-label>
       <input
+        #classField
         matInput
         formControlName="className"
         [maxlength]="maxName"
         autocomplete="off"
         (keydown.enter)="addClass($event)"
       />
+      <app-dictate matSuffix [for]="classField" />
     </mat-form-field>
     <mat-form-field>
       <mat-label>{{ 'datasetForm.classKey' | transloco }}</mat-label>

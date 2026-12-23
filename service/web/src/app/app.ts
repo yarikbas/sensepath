@@ -34,6 +34,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
   host: {
     // The key itself, not its letter: on the Ukrainian layout the same key types "м".
     '(document:keydown.code.alt.keyv)': 'toggleVoice($event)',
+    '(document:keydown.code.alt.keyg)': 'dictate($event)',
     '(document:keydown.code.alt.keyo)': 'toggleNarration($event)',
     '(document:keydown.tab)': 'narrator.invite()',
     '(document:keydown.escape)': 'escape()',
@@ -58,12 +59,21 @@ export class App {
     const injector = inject(Injector);
     const destroyRef = inject(DestroyRef);
     effect(() => {
-      if (this.narrator.on()) {
+      if (this.narrator.mode() !== 'off') {
         void import('./core/narrator/page-narrator').then(
           (m) => destroyRef.destroyed || injector.get(m.PageNarrator),
         );
       }
     });
+  }
+
+  /** Dictates into the field where the cursor is. */
+  protected dictate(event: Event): void {
+    event.preventDefault();
+    const field = this.document.activeElement;
+    if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
+      void this.voice.dictate(field);
+    }
   }
 
   protected toggleNarration(event?: Event): void {
