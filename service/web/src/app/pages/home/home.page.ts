@@ -14,6 +14,9 @@ import { News } from '../../core/news/news.service';
     <h1>{{ 'home.title' | transloco }}</h1>
     @if (closed()) {
       <p role="alert" class="closed">{{ 'home.closed' | transloco }}</p>
+      <p>
+        <a class="mode" routerLink="/settings/mode">{{ 'pages.mode' | transloco }}</a>
+      </p>
     }
     @if (auth.user(); as user) {
       <p>{{ 'home.user' | transloco: { name: user.displayName } }}</p>
@@ -56,7 +59,7 @@ import { News } from '../../core/news/news.service';
   `,
 })
 export class HomePage {
-  /** The person asked for a page that their roles do not open. */
+  /** The person asked for a page that the current mode does not open. */
   protected readonly closed = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.has('closed'))),
   );

@@ -42,7 +42,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
 
     /// <summary>The caller's datasets of the kinds their roles keep.</summary>
     public Task<Page<Dataset>> ListDatasetsAsync(Caller caller, DatasetQuery query, CancellationToken ct) =>
-        store.ListDatasetsAsync(caller.UserId, [.. Enum.GetValues<DatasetKind>().Where(caller.Keeps)], query, ct);
+        store.ListDatasetsAsync(caller.UserId, [.. Enum.GetValues<DatasetKind>().Where(k => caller.Keeps(k) && (query.Kind is null || query.Kind == k))], query, ct);
 
     public async Task<Dataset> GetDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {

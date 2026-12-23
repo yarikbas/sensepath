@@ -19,6 +19,7 @@ export type VoiceCommandId =
   | 'packages'
   | 'billing'
   | 'support'
+  | 'mode'
   | 'login'
   | 'register'
   | 'help'
@@ -37,11 +38,12 @@ const PAGES: Partial<Record<VoiceCommandId, string>> = {
   packages: '/packages',
   billing: '/billing',
   support: '/support',
+  mode: '/settings/mode',
   login: '/login',
   register: '/register',
 };
 
-/** Pages that are not for every signed-in person. */
+/** Pages that only some modes have. */
 const AREAS: Partial<Record<VoiceCommandId, Area>> = {
   datasets: 'datasets',
   training: 'training',
@@ -200,7 +202,7 @@ export class VoiceControlService {
     }
   }
 
-  /** Only what this person can open and do. */
+  /** Only what the current mode can open and do. */
   private help(phrases: Record<VoiceCommandId, string[]>): string {
     const signedIn = this.auth.isAuthenticated();
     const pages = (Object.keys(PAGES) as VoiceCommandId[]).filter((command) => {
@@ -208,7 +210,7 @@ export class VoiceControlService {
       if (area) {
         return signedIn && canOpen(this.auth, area);
       }
-      return command === 'home' || signedIn === (command === 'profile');
+      return command === 'home' || signedIn === (command === 'profile' || command === 'mode');
     });
     const commands: VoiceCommandId[] = [
       ...pages,

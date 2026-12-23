@@ -30,7 +30,7 @@ describe('BillingPage', () => {
     query: Record<string, string> = {},
     payment = PAYMENT,
     confirm: () => Promise<Payment> = () => Promise.reject(new Error('nothing to confirm')),
-    roles: Role[] = ['user', 'helper'],
+    mode: Role = 'user',
   ) {
     Object.values(api).forEach((f) => f.mockReset());
     api.confirmPayment.mockImplementation(confirm);
@@ -51,7 +51,7 @@ describe('BillingPage', () => {
       providers: [
         provideRouter([]),
         { provide: BillingApi, useValue: api },
-        { provide: AuthService, useValue: fakeAuth(...roles) },
+        { provide: AuthService, useValue: fakeAuth(mode) },
         { provide: OPEN_CHECKOUT, useValue: openCheckout },
         {
           provide: ActivatedRoute,
@@ -73,13 +73,17 @@ describe('BillingPage', () => {
     fixture.detectChanges();
   }
 
-  it('shows the trial, the discount, the history and what discounts are made of', async () => {
+  it('shows the trial, the discount, and the history', async () => {
     const { el } = await setup();
 
     expect(el.querySelector('.status')?.textContent).toContain('Пробний період до');
     expect(el.querySelector('.credits')?.textContent).toContain(usd(120));
     expect(el.querySelector('table.payments tbody tr')?.textContent).toContain('3 міс.');
     expect(el.querySelector('table.payments tbody tr')?.textContent).toContain(usd(1380));
+  });
+
+  it('shows a helper what the discount is made of', async () => {
+    const { el } = await setup(ACCOUNT, {}, PAYMENT, undefined, 'helper');
     expect(el.querySelector('.contributions')?.textContent).toContain('120');
   });
 
@@ -87,7 +91,7 @@ describe('BillingPage', () => {
     ['user' as Role, true, false, 'збирати й завантажувати пакети'],
     ['helper' as Role, false, true, 'навчати моделі'],
   ])('shows a %s only what they pay for and earn', async (role, device, earns, intro) => {
-    const { el } = await setup(ACCOUNT, {}, PAYMENT, undefined, [role]);
+    const { el } = await setup(ACCOUNT, {}, PAYMENT, undefined, role);
     expect(el.querySelector('#device-heading') !== null).toBe(device);
     expect(el.querySelector('#contributions-heading') !== null).toBe(earns);
     expect(api.contributions).toHaveBeenCalledTimes(earns ? 1 : 0);

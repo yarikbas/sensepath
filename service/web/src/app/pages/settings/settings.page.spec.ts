@@ -2,13 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { SettingsPage } from './settings.page';
-import { AuthService } from '../../core/auth/auth.service';
-import { Role } from '../../core/auth/auth.models';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
 import { CONFIG, PUBLISHED, SETTINGS } from '../../../testing/devices';
-import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('SettingsPage', () => {
@@ -23,7 +20,7 @@ describe('SettingsPage', () => {
     },
   };
 
-  async function setup(...roles: Role[]) {
+  async function setup() {
     handler = null;
     removed.mockReset();
     api.config.mockReset().mockResolvedValue(CONFIG);
@@ -46,7 +43,6 @@ describe('SettingsPage', () => {
       providers: [
         provideRouter([]),
         { provide: DevicesApi, useValue: api },
-        { provide: AuthService, useValue: fakeAuth('user', ...roles) },
         { provide: CatalogApi, useValue: catalog },
         { provide: VoiceControlService, useValue: voice },
       ],
@@ -185,15 +181,10 @@ describe('SettingsPage', () => {
     expect(removed).toHaveBeenCalled();
   });
 
-  it('links to the choice of the training computer', async () => {
-    const { el } = await setup('helper');
-
-    expect(el.querySelector('a.training-place')!.getAttribute('href')).toBe('/settings/training');
-  });
-
-  it('says nothing about training to a person who only uses a device', async () => {
+  it('leads to the other modes of the site and says nothing about training', async () => {
     const { el } = await setup();
 
-    expect(el.querySelector('a.training-place')).toBeNull();
+    expect(el.querySelector('a.mode')!.getAttribute('href')).toBe('/settings/mode');
+    expect(el.querySelector('a[href="/settings/training"]')).toBeNull();
   });
 });

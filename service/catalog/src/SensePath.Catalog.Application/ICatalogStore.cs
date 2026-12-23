@@ -12,7 +12,7 @@ public enum DatasetSort
     CreatedAsc,
 }
 
-public sealed record DatasetQuery(string? Search, DatasetStatus? Status, DatasetSort Sort, int Page, int PageSize)
+public sealed record DatasetQuery(string? Search, DatasetStatus? Status, DatasetSort Sort, int Page, int PageSize, DatasetKind? Kind = null)
 {
     public const int MaxPageSize = 100;
 }

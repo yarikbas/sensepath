@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { ProfilePage } from './profile.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { UserProfile } from '../../core/auth/auth.models';
@@ -17,7 +18,10 @@ describe('ProfilePage', () => {
     });
     TestBed.configureTestingModule({
       imports: [ProfilePage, translocoTesting()],
-      providers: [{ provide: AuthService, useValue: { ...fakeAuth('user', 'annotator'), user } }],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { ...fakeAuth('user', 'annotator'), user } },
+      ],
     });
     const fixture = TestBed.createComponent(ProfilePage);
     await fixture.whenStable();
@@ -26,5 +30,6 @@ describe('ProfilePage', () => {
     expect(text).toContain('Олена');
     expect(text).toContain('Користувач пристрою, Розмітник');
     expect(text).toContain('Видалити акаунт');
+    expect(text).toContain('Режим сайту');
   });
 });

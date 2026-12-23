@@ -37,8 +37,6 @@ public class OwnRolesTests(IdentityApiFactory factory)
         var client = await factory.CreateClientWithRoleAsync("helper");
 
         (await client.PutAsJsonAsync("/users/me/roles", new SetRolesRequest(["user", role]), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await factory.CreateClient().PostAsJsonAsync("/auth/register", new RegisterRequest($"{role}-me@example.com", "Eve", "uk", [role]), Ct))
-            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         (await RolesAsync(client)).ShouldBe(["helper", "user"]);
     }
@@ -62,18 +60,5 @@ public class OwnRolesTests(IdentityApiFactory factory)
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("NoRole");
-    }
-
-    [Fact]
-    public async Task Registration_takes_the_choice()
-    {
-        var client = factory.CreateClient();
-        var email = $"both-{Guid.NewGuid():N}@example.com";
-        (await client.PostAsJsonAsync("/auth/register", new RegisterRequest(email, "Olena", "uk", ["user", "helper"]), Ct)).EnsureSuccessStatusCode();
-        var (userId, token) = factory.Mailbox.LastLink(email);
-        var tokens = await (await client.PostAsJsonAsync("/auth/set-password", new SetPasswordRequest(userId, token, "Password123"), Ct)).Content.ReadFromJsonAsync<TokenResponse>(Ct);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens!.AccessToken);
-
-        (await RolesAsync(client)).ShouldBe(["helper", "user"]);
     }
 }

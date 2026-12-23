@@ -97,6 +97,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage),
   },
   {
+    path: 'settings/mode',
+    title: 'pages.mode',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/mode/mode.page').then((m) => m.ModePage),
+  },
+  {
     path: 'settings/training',
     title: 'pages.trainingPlace',
     canActivate: [areaGuard('training')],

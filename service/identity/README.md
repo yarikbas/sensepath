@@ -6,7 +6,7 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/auth/register` | — | `{email, displayName, preferredLanguage?, roles?}`: create an account without a password (`roles`: `user` and/or `helper`, `user` by default) and email a link → `202`; an address that is already taken gets the same answer and its owner a letter |
+| POST | `/auth/register` | — | `{email, displayName, preferredLanguage?}`: create an account without a password (role `user`) and email a link → `202`; an address that is already taken gets the same answer and its owner a letter |
 | POST | `/auth/set-password` | — | `{userId, token, password}` from the link → tokens (the person is signed in, older sessions end); broken rules → `400 errors.password`; invalid/used/expired link → `400 errors.link` |
 | POST | `/auth/send-link` | — | `{email}` → `202` always; a letter only if the account exists (new account, forgotten password, lockout), at most 3 an hour |
 | POST | `/auth/login` | — | Email + password → tokens (lockout for 15 minutes after 5 failures); the right password of a blocked account → `403`; anything else → `401` |

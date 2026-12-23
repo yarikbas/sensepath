@@ -27,6 +27,8 @@ export class News {
   private readonly gapMs = inject(NEWS_GAP_MS);
 
   private readonly userId = computed(() => this.auth.user()?.id ?? null);
+  /** Another mode of the site waits for other things. */
+  private readonly viewer = computed(() => `${this.userId()} ${this.auth.mode()}`);
   private readonly answered = signal<TicketSummary[]>([]);
   private readonly sentBack = signal<DatasetSummary[]>([]);
   private readonly readAt = signal<Record<string, string>>(loadRead());
@@ -39,7 +41,7 @@ export class News {
 
   constructor() {
     effect(() => {
-      this.userId();
+      this.viewer();
       this.answered.set([]);
       this.sentBack.set([]);
       void this.refresh();
@@ -58,8 +60,8 @@ export class News {
 
   /** A service that does not answer changes nothing: the next page asks again. */
   async refresh(): Promise<void> {
-    const user = this.userId();
-    if (user === null) {
+    const viewer = this.viewer();
+    if (this.userId() === null) {
       return;
     }
     this.askedAt = Date.now();
@@ -70,7 +72,7 @@ export class News {
         ? this.catalog.listDatasets({ status: 'Labeling', pageSize: PAGE })
         : { items: [] },
     ]);
-    if (this.userId() !== user) {
+    if (this.viewer() !== viewer) {
       return;
     }
     if (tickets.status === 'fulfilled') {

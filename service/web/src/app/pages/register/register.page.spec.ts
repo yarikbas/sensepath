@@ -55,27 +55,10 @@ describe('RegisterPage', () => {
       displayName: 'Олена',
       email: 'olena@example.com',
       preferredLanguage: 'uk',
-      roles: ['user'],
     });
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(el.querySelector('[role="status"]')?.textContent).toContain('olena@example.com');
     expect(el.querySelector('form')).toBeNull();
-  });
-
-  it('registers with what the person will do here, and asks for at least one thing', async () => {
-    const { el, fillValid, accept, submit } = await setup();
-    auth.register.mockResolvedValue(undefined);
-    fillValid();
-    accept();
-    const box = (role: string) => el.querySelector<HTMLInputElement>(`input[value=${role}]`)!;
-    box('user').click();
-    await submit();
-    expect(auth.register).not.toHaveBeenCalled();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Виберіть хоча б одне');
-
-    box('helper').click();
-    await submit();
-    expect(auth.register.mock.lastCall![0].roles).toEqual(['helper']);
   });
 
   it('shows the reasons the server gave', async () => {

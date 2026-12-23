@@ -19,7 +19,7 @@ import { keepsOnlyItems } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
-import { DatasetKind, ObjectClass } from '../../core/catalog/catalog.models';
+import { ObjectClass } from '../../core/catalog/catalog.models';
 import { focusFirstInvalid } from '../form-utils';
 
 export const MAX_NAME = 100;
@@ -48,11 +48,8 @@ export class DatasetFormPage implements OnInit {
   /** Route parameter; empty for a new dataset. */
   readonly id = input<string>();
 
-  private readonly auth = inject(AuthService);
-  protected readonly itemsOnly = keepsOnlyItems(this.auth);
+  protected readonly itemsOnly = keepsOnlyItems(inject(AuthService));
   protected readonly words = this.itemsOnly ? 'items' : 'datasetForm';
-  /** Personal items are for the person's own device. */
-  protected readonly canChooseKind = this.auth.hasAnyRole(['user']);
 
   protected readonly maxName = MAX_NAME;
   protected readonly maxDescription = MAX_DESCRIPTION;
@@ -60,7 +57,6 @@ export class DatasetFormPage implements OnInit {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(MAX_NAME)]],
     description: ['', Validators.maxLength(MAX_DESCRIPTION)],
-    kind: (this.itemsOnly ? 'personal' : 'training') as DatasetKind,
     newClass: inject(FormBuilder).nonNullable.group({ className: '', classKey: '' }),
   });
 
@@ -133,7 +129,7 @@ export class DatasetFormPage implements OnInit {
       focusFirstInvalid(this.formRef().nativeElement);
       return;
     }
-    const { name, description, kind } = this.form.getRawValue();
+    const { name, description } = this.form.getRawValue();
     // Keep the order the classes are shown in, so the request does not depend on click order.
     const classIds = this.classes()
       .map((c) => c.id)
@@ -145,7 +141,7 @@ export class DatasetFormPage implements OnInit {
     try {
       const saved = id
         ? await this.api.updateDataset(id, body)
-        : await this.api.createDataset({ ...body, kind });
+        : await this.api.createDataset({ ...body, kind: this.itemsOnly ? 'personal' : 'training' });
       await this.router.navigate(['/datasets', saved.id]);
     } catch (e) {
       this.error.set(catalogErrorKey(e));

@@ -3,10 +3,10 @@ import { Role } from './auth.models';
 import { fakeAuth } from '../../../testing/auth';
 
 describe('access by role', () => {
-  const areas = (...roles: Role[]) =>
-    (Object.keys(ACCESS) as Area[]).filter((a) => canOpen(fakeAuth(...roles), a));
+  const areas = (mode: Role) =>
+    (Object.keys(ACCESS) as Area[]).filter((a) => canOpen(fakeAuth(mode), a));
 
-  it('gives every role only what it works with', () => {
+  it('shows in every mode only what it works with', () => {
     expect(areas('user')).toEqual([
       'datasets',
       'settings',
@@ -36,9 +36,9 @@ describe('access by role', () => {
     ]);
   });
 
-  it('calls datasets "things" only for people who do not train models', () => {
+  it('calls datasets "things" only in the mode for device users', () => {
     expect(keepsOnlyItems(fakeAuth('user'))).toBe(true);
-    expect(keepsOnlyItems(fakeAuth('user', 'helper'))).toBe(false);
+    expect(keepsOnlyItems(fakeAuth('helper', 'user'))).toBe(false);
     expect(keepsOnlyItems(fakeAuth('admin'))).toBe(false);
   });
 });

@@ -43,6 +43,18 @@ public sealed class RolesApiTests(CatalogApiFactory factory)
         (await both.GetFromJsonAsync<DatasetPage>("/datasets", Ct))!.Total.ShouldBe(2);
     }
 
+    [Fact]
+    public async Task Somebody_with_both_roles_lists_one_kind_at_a_time()
+    {
+        var both = factory.CreateClientFor();
+        var item = await CreateAsync(both, "Мої ключі", "personal");
+        var training = await CreateAsync(both, "Кухня", "training");
+
+        (await both.GetFromJsonAsync<DatasetPage>("/datasets?kind=personal", Ct))!.Items.Select(d => d.Id).ShouldBe([item]);
+        (await both.GetFromJsonAsync<DatasetPage>("/datasets?kind=training", Ct))!.Items.Select(d => d.Id).ShouldBe([training]);
+        (await both.GetAsync("/datasets?kind=other", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     [Theory]
     [InlineData("user", "GET", "/starter")]
     [InlineData("user", "GET", "/labeling")]

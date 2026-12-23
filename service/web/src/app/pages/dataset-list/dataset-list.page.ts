@@ -137,7 +137,10 @@ export class DatasetsPage {
     request.page = q.page;
     request.pageSize = q.pageSize;
     try {
-      const page = await this.api.listDatasets(request);
+      const page = await this.api.listDatasets({
+        ...request,
+        kind: this.itemsOnly ? 'personal' : 'training',
+      });
       this.items.set(page.items);
       this.total.set(page.total);
       this.failed.set(false);

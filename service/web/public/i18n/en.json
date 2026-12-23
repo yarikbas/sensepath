@@ -60,17 +60,18 @@
     "itemNew": "New thing",
     "itemEdit": "Edit thing",
     "item": "My thing",
-    "labeling": "Labeling tasks"
+    "labeling": "Labeling tasks",
+    "mode": "Site mode"
   },
   "home": {
     "title": "Welcome to SensePath",
     "guest": "SensePath helps blind people teach a wearable device to recognise their own things. Log in or sign up to start.",
-    "user": "Welcome, {{name}}! Everything you need is in the site menu. If something is missing, add it in your profile.",
+    "user": "Welcome, {{name}}! Everything you need is in the site menu.",
     "answers": "Support has answered: {{subject}}",
     "returned": "A dataset was sent back for changes: {{name}}",
     "newsTitle": "Waiting for you",
     "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer.",
-    "closed": "This page is not part of what you do on the site. You can change that in your profile."
+    "closed": "This page is in another mode of the site."
   },
   "auth": {
     "email": "Email",
@@ -165,12 +166,13 @@
       "devices": ["devices", "my devices", "pair a device"],
       "packages": ["packages", "my packages"],
       "billing": ["subscription", "billing", "payment"],
-      "support": ["support", "contact support", "write to support"]
+      "support": ["support", "contact support", "write to support"],
+      "mode": ["site mode", "mode", "change mode"]
     },
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "helpStop": "To interrupt the reading, press Escape.",
     "itemsCommand": "my things",
-    "notForYou": "“{{page}}” is not one of your pages. You can add it in your profile."
+    "notForYou": "“{{page}}” is in another mode of the site. To change it, say “site mode”."
   },
   "common": {
     "networkError": "The service is temporarily unavailable. Please try again later.",
@@ -229,9 +231,6 @@
     "classAdded": "Class “{{name}}” added and selected",
     "required": "Required",
     "tooLong": "At most {{max}} characters",
-    "kind": "What is it?",
-    "kindTraining": "Photos to train a model",
-    "kindPersonal": "My own item (for example, my keys)",
     "kindPersonalHint": "Choose one class, for example \"Keys\", and add at least 3 photos of the item from different sides. The device will say \"my keys\", not just \"keys\".",
     "libraryHint": "Only classes SensePath has ready photos of are here.",
     "libraryLink": "See and take the ready photos"
@@ -662,7 +661,6 @@
     },
     "credits": "Your discount: {{amount}}.",
     "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
-    "payIntro": "The subscription lets you change device settings, train models and build packages. A month costs {{price}}.",
     "months": "How many months",
     "monthsOption": "{{count}} mo.",
     "useCredits": "Use the discount (up to {{amount}})",
@@ -863,18 +861,6 @@
     "showCredits": "Show all photos and authors",
     "authorOnPage": "The author is named on the photo page"
   },
-  "roleChoice": {
-    "title": "What will you do on the site?",
-    "user": "I use a SensePath device",
-    "userHint": "My things, device settings and packages for it.",
-    "helper": "I help to train models",
-    "helperHint": "Datasets with photos, labeling objects and training models. Needs sight.",
-    "required": "Choose at least one.",
-    "profileTitle": "What I do on the site",
-    "profileIntro": "The site shows only what you need. If you take something off, its data stays and comes back with the tick.",
-    "saved": "Saved. The site menu is updated.",
-    "failed": "Could not save. Try again."
-  },
   "items": {
     "title": "My things",
     "create": "Add a thing",
@@ -892,5 +878,19 @@
     "submitNamed": "Send “{{name}}” for review",
     "empty": "Nothing to label now. New tasks will appear here.",
     "noProgress": "Label Studio does not answer, so there is no link or progress. Reload the page in a few minutes."
+  },
+  "mode": {
+    "intro": "The site shows only what the current mode needs. You can switch at any time: the data of the other modes stays.",
+    "user": "My things, device settings, packages for it, subscription.",
+    "helper": "Datasets with photos, labeling objects and training models. Needs sight.",
+    "annotator": "Labeling tasks for other people's datasets.",
+    "support": "Tickets and the list of users.",
+    "admin": "Users, label review, training, models, tickets and statistics.",
+    "current": "On now",
+    "switch": "Switch",
+    "switchNamed": "Switch to the mode “{{mode}}”",
+    "switched": "The mode is now “{{mode}}”. The site menu has changed.",
+    "failed": "Could not change the mode. Try again.",
+    "now": "Mode: {{mode}}"
   }
 }

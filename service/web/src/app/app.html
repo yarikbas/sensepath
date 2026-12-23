@@ -71,6 +71,11 @@
   </button>
 
   @if (auth.isAuthenticated()) {
+    @if (auth.mode() !== 'user' && auth.roles().length > 1) {
+      <a mat-button class="mode" routerLink="/settings/mode">{{
+        'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
+      }}</a>
+    }
     <button mat-button type="button" (click)="logout()">{{ 'app.logout' | transloco }}</button>
   }
 </mat-toolbar>

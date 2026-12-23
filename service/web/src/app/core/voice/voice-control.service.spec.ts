@@ -46,7 +46,7 @@ describe('VoiceControlService', () => {
   let router: Router;
   let announced: string[];
   const auth = {
-    ...fakeAuth('user', 'helper'),
+    ...fakeAuth('helper', 'user'),
     logout: vi.fn(async () => undefined),
   };
 
@@ -56,7 +56,7 @@ describe('VoiceControlService', () => {
     announced = [];
     auth.logout.mockClear();
     auth.isAuthenticated.set(true);
-    auth.roles.set(['user', 'helper']);
+    auth.mode.set('helper');
     localStorage.setItem('sensepath.voiceNotice', 'seen');
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
@@ -92,12 +92,14 @@ describe('VoiceControlService', () => {
     expect(announced).toEqual(['Слухаю']);
   });
 
-  it('opens and lists only the pages of the person’s roles', () => {
-    auth.roles.set(['user']);
+  it('opens and lists only the pages of the current mode', () => {
+    auth.mode.set('user');
     voice.start();
     input.heard.next('навчання');
     expect(router.navigateByUrl).not.toHaveBeenCalled();
-    expect(output.said.at(-1)).toContain('немає серед ваших сторінок');
+    expect(output.said.at(-1)).toContain('в іншому режимі');
+    input.heard.next('режим сайту');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/settings/mode');
 
     input.heard.next('мої речі');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/datasets');
@@ -112,7 +114,7 @@ describe('VoiceControlService', () => {
 
   it('tells a guest how to come in', () => {
     auth.isAuthenticated.set(false);
-    auth.roles.set([]);
+    auth.mode.set(null);
     voice.start();
     input.heard.next('допомога');
     expect(output.said.at(-1)).toContain('головна, увійти, реєстрація, прочитай сторінку, стоп.');
@@ -296,6 +298,7 @@ describe('VoiceControlService', () => {
   });
 
   it('opens device settings, devices and packages by voice', () => {
+    auth.mode.set('user');
     voice.start();
     input.heard.next('налаштування пристрою');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/settings');

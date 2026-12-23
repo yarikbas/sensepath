@@ -28,5 +28,5 @@ export const roleGuard =
       : inject(Router).createUrlTree(['/'], { queryParams: { closed: true } });
   };
 
-/** Only people whose roles open this part of the site. */
+/** Only in a mode that has this part of the site. */
 export const areaGuard = (area: Area): CanActivateFn => roleGuard(...ACCESS[area]);

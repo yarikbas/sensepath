@@ -48,6 +48,7 @@ describe('HomePage', () => {
 
   it('explains why another page did not open', async () => {
     const el = await setup([], [], { closed: 'true' });
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('у профілі');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('в іншому режимі');
+    expect(el.querySelector('a.mode')?.getAttribute('href')).toBe('/settings/mode');
   });
 });

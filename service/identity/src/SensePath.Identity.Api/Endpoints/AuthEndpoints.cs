@@ -3,8 +3,7 @@ using SensePath.Identity.Application.Auth;
 
 namespace SensePath.Identity.Api.Endpoints;
 
-/// <param name="Roles">What the person will do on the site: "user" (default), "helper" or both.</param>
-public sealed record RegisterRequest(string Email, string DisplayName, string? PreferredLanguage = null, IReadOnlyCollection<string>? Roles = null);
+public sealed record RegisterRequest(string Email, string DisplayName, string? PreferredLanguage = null);
 
 public sealed record LoginRequest(string Email, string Password);
 
@@ -36,7 +35,7 @@ internal static class AuthEndpoints
             }
 
             var result = await auth.RegisterAsync(
-                new NewUser(request.Email.Trim(), request.DisplayName.Trim(), request.PreferredLanguage ?? "uk", request.Roles),
+                new NewUser(request.Email.Trim(), request.DisplayName.Trim(), request.PreferredLanguage ?? "uk"),
                 ct);
             // 202: the letter is on its way. The answer is the same for an address that is already registered.
             return result.Succeeded

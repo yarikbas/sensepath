@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from './auth.service';
 import { MemoryTokenStorage, TOKEN_STORAGE } from './token-storage';
-import { TokenResponse, UserProfile } from './auth.models';
+import { Role, TokenResponse, UserProfile } from './auth.models';
 import { nextRequest } from '../../../testing/http';
 
 const tokens = (n: number): TokenResponse => ({
@@ -28,6 +28,7 @@ describe('AuthService', () => {
   let storage: MemoryTokenStorage;
 
   beforeEach(() => {
+    localStorage.clear();
     storage = new MemoryTokenStorage();
     TestBed.configureTestingModule({
       providers: [
@@ -77,7 +78,6 @@ describe('AuthService', () => {
       email: 'a@example.com',
       displayName: 'А',
       preferredLanguage: 'uk',
-      roles: ['user'],
     });
     const req = http.expectOne('/api/identity/auth/register');
     expect(req.request.body.preferredLanguage).toBe('uk');
@@ -86,19 +86,58 @@ describe('AuthService', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
-  it('takes new tokens and the new profile after the person chose other roles', async () => {
-    storage.setRefreshToken('refresh-1');
-    const done = auth.chooseRoles(['user', 'helper']);
+  async function signInAs(...roles: Role[]): Promise<void> {
+    const done = auth.login('olena@example.com', 'Secret123');
+    http.expectOne('/api/identity/auth/login').flush(tokens(1));
+    (await nextRequest(http, '/api/identity/users/me')).flush({ ...profile, roles });
+    await done;
+  }
+
+  it('gets the role with the first switch to helping, then shows only that part', async () => {
+    await signInAs('user');
+    expect(auth.mode()).toBe('user');
+
+    const done = auth.switchMode('helper');
     const req = http.expectOne('/api/identity/users/me/roles');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({ roles: ['user', 'helper'] });
     req.flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((r) => setTimeout(r, 0));
-    http.expectOne('/api/identity/auth/refresh').flush(tokens(2));
-    await flushProfile();
+    (await nextRequest(http, '/api/identity/auth/refresh')).flush(tokens(2));
+    (await nextRequest(http, '/api/identity/users/me')).flush({
+      ...profile,
+      roles: ['user', 'helper'],
+    });
     await done;
-    expect(storage.getRefreshToken()).toBe('refresh-2');
-    expect(auth.user()?.displayName).toBe('Олена');
+
+    expect(auth.mode()).toBe('helper');
+    expect(auth.hasAnyRole(['user'])).toBe(false);
+
+    await auth.switchMode('user'); // no request: the person has this role
+    expect(auth.hasAnyRole(['user'])).toBe(true);
+  });
+
+  it('stays in the old mode when the new role did not arrive', async () => {
+    await signInAs('user');
+    const done = auth.switchMode('helper');
+    http.expectOne('/api/identity/users/me/roles').flush(null);
+    (await nextRequest(http, '/api/identity/auth/refresh')).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    await expect(done).rejects.toBeTruthy();
+    expect(auth.mode()).toBe('user');
+  });
+
+  it('remembers the mode of each person, and forgets one whose role is gone', async () => {
+    await signInAs('user', 'admin');
+    expect(auth.mode()).toBe('admin');
+    await auth.switchMode('user');
+    await signInAs('user', 'admin');
+    expect(auth.mode()).toBe('user');
+
+    await auth.switchMode('admin');
+    await signInAs('user');
+    expect(auth.mode()).toBe('user');
   });
 
   it('sets the password from the letter and signs in with the returned tokens', async () => {

@@ -20,6 +20,7 @@ export type DatasetSort =
   'name' | '-name' | 'updatedAt' | '-updatedAt' | 'createdAt' | '-createdAt';
 
 export interface DatasetQuery {
+  kind?: DatasetKind;
   search?: string;
   status?: DatasetStatus;
   sort?: DatasetSort;

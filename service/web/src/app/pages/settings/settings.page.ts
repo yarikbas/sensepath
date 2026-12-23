@@ -2,8 +2,6 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { canOpen } from '../../core/auth/access';
-import { AuthService } from '../../core/auth/auth.service';
 import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
@@ -45,7 +43,6 @@ export class SettingsPage implements OnInit {
   private readonly i18n = inject(TranslocoService);
   private readonly names = inject(ClassNames);
 
-  protected readonly trains = canOpen(inject(AuthService), 'training');
   protected readonly limits = LIMITS;
   protected readonly actions = JOYSTICK_ACTIONS;
   protected readonly gestures = GESTURES;

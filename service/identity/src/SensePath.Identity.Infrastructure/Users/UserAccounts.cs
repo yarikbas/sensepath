@@ -8,7 +8,7 @@ namespace SensePath.Identity.Infrastructure.Users;
 
 internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, TimeProvider clock) : IUserAccounts
 {
-    public async Task<AccountResult> RegisterAsync(NewUser user, IReadOnlyCollection<string> roles, CancellationToken cancellationToken)
+    public async Task<AccountResult> RegisterAsync(NewUser user, string initialRole, CancellationToken cancellationToken)
     {
         var entity = new ApplicationUser
         {
@@ -26,7 +26,7 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
             return AccountResult.Failure([.. created.Errors.Select(e => e.Code)]);
         }
 
-        var role = await userManager.AddToRolesAsync(entity, roles.Distinct());
+        var role = await userManager.AddToRoleAsync(entity, initialRole);
         if (!role.Succeeded)
         {
             await userManager.DeleteAsync(entity);

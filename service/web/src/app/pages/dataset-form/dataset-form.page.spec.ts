@@ -34,7 +34,7 @@ describe('DatasetFormPage', () => {
     createClass: vi.fn(),
   };
 
-  async function setup(id?: string, roles: Role[] = ['user', 'helper']) {
+  async function setup(id?: string, mode: Role = 'helper') {
     Object.values(api).forEach((f) => f.mockReset());
     api.listClasses.mockResolvedValue(classes);
     api.getDataset.mockResolvedValue(kitchen);
@@ -43,7 +43,7 @@ describe('DatasetFormPage', () => {
       providers: [
         provideRouter([]),
         { provide: CatalogApi, useValue: api },
-        { provide: AuthService, useValue: fakeAuth(...roles) },
+        { provide: AuthService, useValue: fakeAuth(mode) },
       ],
     }).compileComponents();
     const router = TestBed.inject(Router);
@@ -105,25 +105,6 @@ describe('DatasetFormPage', () => {
       kind: 'training',
     });
     expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd9']);
-  });
-
-  it('makes a personal item for a person who only uses a device, without asking', async () => {
-    const { fixture, el } = await setup(undefined, ['user']);
-    expect(el.querySelector('h1')?.textContent).toContain('Нова річ');
-    expect(el.querySelector('fieldset.kind')).toBeNull();
-    expect(el.querySelector('a[href="/datasets/starter"]')).toBeNull();
-    api.createDataset.mockResolvedValue(kitchen);
-    fill(el, 'name', 'Моя чашка');
-    checkbox(el, 'Чашка').click();
-    el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-    expect(api.createDataset.mock.lastCall![0].kind).toBe('personal');
-  });
-
-  it('offers a helper no personal items', async () => {
-    const { el } = await setup(undefined, ['helper']);
-    expect(el.querySelector('h1')?.textContent).toContain('Новий датасет');
-    expect(el.querySelector('fieldset.kind')).toBeNull();
   });
 
   it('edits an existing dataset', async () => {
@@ -191,11 +172,11 @@ describe('DatasetFormPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('уже не чернетка');
   });
 
-  it('creates a personal item with one class', async () => {
-    const { fixture, el, router } = await setup();
+  it('creates a personal item for a device user, without speaking of datasets', async () => {
+    const { fixture, el, router } = await setup(undefined, 'user');
+    expect(el.querySelector('h1')?.textContent).toContain('Нова річ');
+    expect(el.querySelector('a[href="/datasets/starter"]')).toBeNull();
     api.createDataset.mockResolvedValue({ ...kitchen, id: 'd7', kind: 'personal' });
-    el.querySelector<HTMLInputElement>('input[type="radio"][value="personal"]')!.click();
-    fixture.detectChanges();
     expect(el.querySelector('.kind-hint')?.textContent).toContain('щонайменше 3 фото');
     fill(el, 'name', 'Мої ключі');
     checkbox(el, 'Мої ключі').click();
@@ -210,10 +191,5 @@ describe('DatasetFormPage', () => {
       kind: 'personal',
     });
     expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd7']);
-  });
-
-  it('does not offer to change the kind when editing', async () => {
-    const { el } = await setup('d1');
-    expect(el.querySelector('input[type="radio"]')).toBeNull();
   });
 });

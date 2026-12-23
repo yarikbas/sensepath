@@ -9,8 +9,7 @@ public sealed record UserAccount(
     bool EmailConfirmed,
     bool Blocked = false);
 
-/// <param name="Roles">What the person will do on the site, from <c>Roles.SelfChosen</c>.</param>
-public sealed record NewUser(string Email, string DisplayName, string PreferredLanguage, IReadOnlyCollection<string>? Roles = null);
+public sealed record NewUser(string Email, string DisplayName, string PreferredLanguage);
 
 public sealed record AccountResult(UserAccount? Account, IReadOnlyList<string> Errors)
 {
@@ -25,7 +24,7 @@ public sealed record AccountResult(UserAccount? Account, IReadOnlyList<string> E
 public interface IUserAccounts
 {
     /// <summary>Creates an account without a password.</summary>
-    Task<AccountResult> RegisterAsync(NewUser user, IReadOnlyCollection<string> roles, CancellationToken cancellationToken);
+    Task<AccountResult> RegisterAsync(NewUser user, string initialRole, CancellationToken cancellationToken);
 
     /// <summary>Returns the account when the credentials are valid and the account is not locked out.</summary>
     Task<UserAccount?> FindByCredentialsAsync(string email, string password, CancellationToken cancellationToken);

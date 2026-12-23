@@ -14,17 +14,17 @@ Coursework scope (web technologies, due 2027-01-03, demo week of 2027-01-11): th
 
 ## 2. Roles
 
-A person may have several roles, and the site shows only what those roles work with.
+A person may have several roles. The site works in one **mode** (one of these roles) at a time and shows only what that mode needs.
 
 | Role | Given by | Can do |
 |---|---|---|
-| `user` | chosen by the person | Uses a device: personal items, device settings (also by voice), devices, packages, buying the device, subscription, own tickets. |
-| `helper` | chosen by the person | A sighted helper or volunteer: training datasets, the ready-made dataset, labeling, trainings, models, where to train, subscription and contributions, own tickets. |
+| `user` | registration | Uses a device: personal items, device settings (also by voice), devices, packages, buying the device, subscription, own tickets. |
+| `helper` | first switch to the mode | A sighted helper or volunteer: training datasets, the ready-made dataset, labeling, trainings, models, where to train, subscription and contributions, own tickets. |
 | `annotator` | admin | Everybody's datasets that wait for boxes (`/labeling`), own tickets. |
 | `support` | admin | Ticket queue, read-only list of users. |
 | `admin` | admin | Users and roles, blocking an account, labeling, label review, trainings (no subscription needed), model publishing, ticket queue, statistics. |
 
-`user` and `helper` are ticked at registration (`user` by default) and in the profile later; staff roles only by an admin. Taking a role away hides its data and deletes nothing. The split is checked three times: the web app (`core/auth/access.ts`: menu, routes, voice commands), the gateway (a policy per service) and each service (`SiteRoles`, per endpoint and per kind of dataset). Not built: acting on behalf of a linked blind person.
+Everybody starts as `user`. The mode is switched on `/settings/mode` (from the settings, the profile or by voice) and remembered per person in the browser; the first switch to `helper` adds the role. Staff roles come only from an admin, and staff start in their staff mode. The data of the other modes stays. The web app follows the mode (`core/auth/access.ts`: menu, routes, voice commands); the servers follow the roles: the gateway (a policy per service) and each service (`SiteRoles`, per endpoint and per kind of dataset). Not built: acting on behalf of a linked blind person.
 
 ## 3. Services
 

@@ -27,8 +27,6 @@
         }
       </mat-form-field>
 
-      <app-role-choice [(chosen)]="roles" [missing]="roleMissing()" />
-
       <mat-checkbox formControlName="disclaimer" aria-describedby="disclaimer-error">
         {{ 'auth.disclaimer' | transloco }}
       </mat-checkbox>

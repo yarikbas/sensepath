@@ -12,7 +12,8 @@ describe('App shell', () => {
     isAuthenticated: signal(false),
     user: signal(null),
     roles: signal<string[]>([]),
-    hasAnyRole: (roles: string[]) => roles.some((r) => auth.roles().includes(r)),
+    mode: () => auth.roles()[0] ?? null,
+    hasAnyRole: (roles: string[]) => roles.includes(auth.roles()[0]),
     logout: vi.fn(async () => undefined),
   };
   const news = { answers: signal<unknown[]>([]), returned: signal<unknown[]>([]) };
@@ -93,6 +94,19 @@ describe('App shell', () => {
     auth.roles.set([role]);
     const { el } = await render();
     expect(pages(el)).toEqual(expected);
+  });
+
+  it('names the mode and leads back when the person left the usual one', async () => {
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['helper', 'user']);
+    const { el, fixture } = await render();
+    const link = el.querySelector('a.mode')!;
+    expect(link.textContent).toContain('Режим: Помічник');
+    expect(link.getAttribute('href')).toBe('/settings/mode');
+
+    auth.roles.set(['user', 'helper']);
+    await fixture.whenStable();
+    expect(el.querySelector('a.mode')).toBeNull();
   });
 
   it('counts in the menu what waits for the person', async () => {

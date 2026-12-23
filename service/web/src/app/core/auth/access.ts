@@ -24,13 +24,15 @@ export const ACCESS = {
 
 export type Area = keyof typeof ACCESS;
 
-/** Roles people choose for themselves; the others are given by an admin. */
+/** Everybody may switch to these modes; the others need a role given by an admin. */
 export const SELF_CHOSEN = ['user', 'helper'] as const satisfies readonly Role[];
+
+/** The site works in one mode at a time, so nobody meets the pages of their other roles. In the order they are offered. */
+export const SITE_MODES: readonly Role[] = ['user', 'helper', 'annotator', 'support', 'admin'];
 
 type Roles = Pick<AuthService, 'hasAnyRole'>;
 
 export const canOpen = (auth: Roles, area: Area): boolean => auth.hasAnyRole(ACCESS[area]);
 
-/** Someone who only uses a device keeps just personal items, so the site says "my things", not "datasets". */
-export const keepsOnlyItems = (auth: Roles): boolean =>
-  auth.hasAnyRole(['user']) && !auth.hasAnyRole(['helper']);
+/** With a device a person keeps just personal items, so the site says "my things", not "datasets". */
+export const keepsOnlyItems = (auth: Roles): boolean => auth.hasAnyRole(['user']);
