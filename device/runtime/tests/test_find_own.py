@@ -25,8 +25,8 @@ def own(name: str, colour, label: str = "keys") -> PersonalItem:
     return PersonalItem(name, name, label, (np.array(colour),))
 
 
-def ask(tmp_path, heard: str, seen: list[Detection], *items: PersonalItem, settings=None) -> str:
-    install_package(tmp_path, settings=settings)
+def ask(tmp_path, heard: str, seen: list[Detection], *items: PersonalItem, **package) -> str:
+    install_package(tmp_path, **package)
     camera, speaker = FakeCamera(), FakeSpeaker()
     camera.seen = seen
     personal = PersonalItems(list(items), embed)
@@ -69,6 +69,18 @@ def test_any_keys_will_do_but_the_own_ones_first(tmp_path):
     both = [thing(BLUE, 0.99, 0.9), thing(RED, 0.9, 0.1)]
     assert ask(tmp_path, "знайди ключі", both, MINE) == "Мої ключі ліворуч."
     assert ask(tmp_path / "2", "знайди ключі", both[:1], MINE) == "Ключі праворуч."
+
+
+@pytest.mark.parametrize(
+    ("heard", "name", "label", "answer"),
+    [
+        ("знайди ключі", "Ключі", "keys", "Ключі праворуч."),
+        ("знайди картку", "Моя картка", "bank-card", "Банківська картка праворуч."),
+    ],
+)
+def test_without_my_a_name_that_fits_both_means_any_thing(tmp_path, heard, name, label, answer):
+    stranger = [thing(BLUE, 0.99, 0.9, label)]
+    assert ask(tmp_path, heard, stranger, own(name, RED, label), labels=("keys", "bank-card")) == answer
 
 
 def test_own_things_come_first_when_scrolling(tmp_path):

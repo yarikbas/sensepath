@@ -73,7 +73,9 @@ class Runtime:
         self._home = home
         self._personal = personal or PersonalItems.empty()
         self._targets = self._things_to_find()
-        self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in self._targets})
+        # When a request fits both «моя картка» and «банківська картка», the first one wins: without "my" any will do.
+        any_first = sorted(self._targets, key=lambda target: target.own is not None)
+        self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
         self._mode = 0
         self._target = 0
         self._volume = max(MIN_VOLUME, self.settings.volume)
