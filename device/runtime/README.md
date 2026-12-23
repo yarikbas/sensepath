@@ -99,9 +99,11 @@ The OAK, webcam, Piper and Vosk adapters need hardware and are checked on the de
 
 On the website a user makes a dataset of kind "personal item": one class (for example `keys`) and at least
 3 photos of their own thing. The packager puts those photos into the package (`personal.json`,
-`personal/<id>/<n>.jpg` or `.png`). At start the runtime turns each photo into a vector; when the detector finds an
-object of that class, the object's crop is compared with the photos (cosine similarity, threshold 0.75) and
-the best match is spoken by the user's name for it. One item names at most one object in a frame.
+`personal/<id>/<n>.jpg` or `.png`). At start the package's own `detector.onnx` cuts the item out of each photo, so
+that a small item on a big table is not compared as a table; photos where it finds nothing are used only when it
+finds the item on none of them. Each cut-out becomes a vector; when the detector finds an object of that class, the
+object's crop is compared with the photos (cosine similarity, threshold 0.75) and the best match is spoken by the
+user's name for it. One item names at most one object in a frame.
 
 The vector is a smoothed colour histogram (`ColorHistogramEmbedder`): no extra model, fast on a CPU, and it
 tells a red key fob from a blue one. It does not tell apart two items of the same colour,

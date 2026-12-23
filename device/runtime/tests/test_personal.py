@@ -1,4 +1,5 @@
 import json
+import weakref
 
 import numpy as np
 from helpers import install_package
@@ -123,3 +124,67 @@ def test_a_crop_is_cut_from_a_bgr_frame_as_rgb():
     assert tuple(crop[0, 0]) == (0, 0, 255)
     assert crop_rgb(frame, (8, 8, 8, 9)) is None
     assert crop_rgb(frame, (-5, -5, 20, 20)).shape == (10, 10, 3)
+
+
+def small_red_on_grey() -> np.ndarray:
+    """A reference photo as people take them: the item fills a ninth of the picture, the rest is a table."""
+    image = picture((210, 208, 204), noise=4)
+    image[22:43, 22:43] = RED
+    return image
+
+
+def test_a_reference_photo_is_compared_by_the_item_not_by_the_table_around_it(tmp_path):
+    folder = install_package(tmp_path)
+    add_personal(folder, [("i1", "мої ключі", "keys", [RED])])
+    Image.fromarray(small_red_on_grey()).save(folder / "personal/i1/1.jpg", quality=95)
+    personal_json = load_current(tmp_path).personal_path
+    asked = []
+
+    def find_item(image, class_key):
+        asked.append(class_key)
+        return image[22:43, 22:43]
+
+    mine = Detection("keys", 0.9, 0.5, None, crop=picture(RED, noise=8, seed=4))
+    whole = PersonalItems.load(personal_json, ColorHistogramEmbedder())
+    cropped = PersonalItems.load(personal_json, ColorHistogramEmbedder(), find_item)
+
+    assert whole.identify([mine])[0].name is None
+    assert cropped.identify([mine])[0].name == "мої ключі"
+    assert asked == ["keys"]
+
+
+def test_photos_without_a_found_item_are_left_out_when_others_have_it(tmp_path):
+    folder = install_package(tmp_path)
+    add_personal(folder, [("i1", "мої ключі", "keys", [RED, BLUE])])
+
+    def find_item(image, _):
+        return image if image[0, 0, 0] > 128 else None  # nothing found on the blue photo
+
+    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), find_item)
+
+    assert len(items.items[0].vectors) == 1
+    assert items.identify([Detection("keys", 0.9, 0.5, None, crop=picture(BLUE))])[0].name is None
+
+
+def test_whole_photos_are_used_when_the_item_is_found_on_none(tmp_path):
+    folder = install_package(tmp_path)
+    add_personal(folder, [("i1", "мої ключі", "keys", [RED, RED, RED])])
+
+    items = PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), lambda *_: None)
+
+    assert len(items.items[0].vectors) == 3
+
+
+def test_large_photos_are_not_kept_in_memory(tmp_path):
+    folder = install_package(tmp_path)
+    add_personal(folder, [("i1", "мої ключі", "keys", [RED, RED, RED])])
+    seen = []
+
+    def find_item(image, _):
+        assert all(photo() is None for photo in seen)
+        seen.append(weakref.ref(image))
+        return image[:10, :10].copy()
+
+    PersonalItems.load(load_current(tmp_path).personal_path, ColorHistogramEmbedder(), find_item)
+
+    assert len(seen) == 3

@@ -9,8 +9,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# OAK-D S2 camera (detector runs on the camera's chip from model/detector.blob).
-oak = ["depthai>=2.28,<3"]
+# OAK-D S2 camera (detector runs on the camera's chip from model/detector.blob; onnxruntime looks at the
+# photos of the person's own things at start).
+oak = ["depthai>=2.28,<3", "onnxruntime>=1.20,<2"]
 # Any webcam, detector on the laptop CPU from model/detector.onnx.
 webcam = ["onnxruntime>=1.20,<2", "opencv-python-headless>=4.10,<6"]
 # Offline voice commands (Vosk, Ukrainian model downloaded separately, see README).

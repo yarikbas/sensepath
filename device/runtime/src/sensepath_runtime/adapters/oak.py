@@ -14,9 +14,7 @@ import numpy as np
 from ..latest_frame import LatestFrame
 from ..personal import crop_rgb
 from ..ports import Detection
-from ..yolox import decode_yolox
-
-INPUT_SIZE = 416
+from ..yolox import INPUT_SIZE, decode_yolox
 
 
 class OakCamera:  # pragma: no cover - needs an OAK device
