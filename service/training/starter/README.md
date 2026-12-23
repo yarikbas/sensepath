@@ -1,21 +1,28 @@
 # The model everyone starts with
 
-`model.onnx` (YOLOX-Tiny, 416×416) was trained on the ready-made dataset (`service/catalog/starter/`) by the same
-`YoloxTrainer` that ml-worker uses, from the COCO weights of YOLOX (Apache-2.0). `model.json` has its labels, the
+`model.onnx` (YOLOX-Tiny, 416×416) was trained by the same `YoloxTrainer` that ml-worker uses, from the COCO weights of
+YOLOX (Apache-2.0), on the ready-made dataset (`service/catalog/starter/`) and 3086 photos more. `model.json` has its labels, the
 number of epochs and its quality on the photos kept for validation (`evaluation`: the counts for every class). `StarterModelImport` publishes both.
 
-60 epochs on a CPU. It was trained just before 7 of its 421 photos were taken out of the dataset (5 for their licence,
-2 spoiled by a false face blur); the classes are the same.
+12 epochs on a CPU. The other photos are from Open Images V7, COCO and LVIS, all under CC BY 2.0. They are not in the repository:
+`extra-photos.txt` lists them, for those of COCO with their address on Flickr. None is a validation photo of the ready-made dataset.
 
-On the 135 objects of the 83 validation photos, at the certainty from which the device speaks (0.5), it finds 83 (61 %),
-and 85 % of what it names is right. Glasses, cups and phones come out best; doors (3 of 11) and keys (3 of 7) worst.
-These photos look like the ones it learned from, so expect less at home.
+| | the model before (only the ready-made dataset) | this one |
+| --- | --- | --- |
+| mAP50 / mAP50-95 on the 83 validation photos | 0.70 / 0.46 | 0.72 / 0.51 |
+| finds of their 135 objects at 0.5, from where the device speaks | 83 (61 %) | 84 (62 %) |
+| right of what it names there | 85 % | 82 % |
+| names the right kind on a frame filmed by a blind person (1070 frames, ORBIT-India) | 4 % | 12 % |
+
+The last row is closest to life, and it is low: bottles 34 %, phones 29 %, remote controls 20 %, cups 15 %, but glasses,
+headphones and wallets are almost never named there. On the validation photos doors (4 of 11), keys (2 of 7) and glasses (5 of
+11, before 9) are the worst. A person's own photos help more than anything here.
 
 `model.blob` is the same model compiled for the chip of the OAK-D (OpenVINO 2022.1, half precision, 6 shaves), so the
 first package already has a model for the camera. `compile-blob.sh` makes it from `model.onnx` in Docker, without the camera
 and without Luxonis' online compiler. Checked without a camera: DepthAI 2 reads the file (416×416 bytes in, 3549×18
 out), and on 20 photos of the dataset the half-precision model that it is compiled from finds the same best object as
-`model.onnx` on each, with a certainty that differs by 0.013 at most. Not yet run on a real OAK-D.
+`model.onnx` on each, with a certainty that differs by 0.005 at most. Not yet run on a real OAK-D.
 
 ## Replacing it
 

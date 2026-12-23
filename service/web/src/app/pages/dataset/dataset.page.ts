@@ -34,6 +34,7 @@ import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
+import { PhotoConsentPanel } from '../photo-consent/photo-consent';
 
 /** How often the list is refreshed while photos are being cleaned. */
 export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
@@ -48,7 +49,14 @@ interface Message {
 /** One dataset: details, classes, photos and photo upload (`/datasets/:id`). */
 @Component({
   selector: 'app-dataset-page',
-  imports: [RouterLink, MatButtonModule, MatIconModule, TranslocoPipe, LocalDatePipe],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    TranslocoPipe,
+    LocalDatePipe,
+    PhotoConsentPanel,
+  ],
   templateUrl: './dataset.page.html',
   styleUrl: './dataset.page.scss',
 })
@@ -89,7 +97,6 @@ export class DatasetPage implements OnInit {
   protected readonly uploading = signal(false);
   /** When the person agreed to the processing of their photos; without it catalog refuses uploads. */
   protected readonly consentAt = signal<string | null>(null);
-  protected readonly consentBusy = signal(false);
   protected readonly hasCleanPhotos = computed(() =>
     this.images().some((i) => i.status === 'Processed'),
   );
@@ -144,22 +151,11 @@ export class DatasetPage implements OnInit {
     }
   }
 
-  protected async giveConsent(): Promise<void> {
-    if (this.consentBusy()) {
-      return;
-    }
-    this.problems.set([]);
-    this.consentBusy.set(true);
-    try {
-      this.consentAt.set(await this.api.givePhotoConsent());
-      this.status.set({ key: 'consent.saved' });
-      // The pressed button is gone: continue from the one that took its place.
-      this.focus('.add-photos');
-    } catch (e) {
-      this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
-    } finally {
-      this.consentBusy.set(false);
-    }
+  protected consentGiven(at: string | null): void {
+    this.consentAt.set(at);
+    this.status.set({ key: 'consent.saved' });
+    // The pressed button is gone: continue from the one that took its place.
+    this.focus('.add-photos');
   }
 
   /** The button stays focusable while photos are sent, so it still gets clicks. */

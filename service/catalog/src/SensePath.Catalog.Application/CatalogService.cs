@@ -68,6 +68,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     {
         var dataset = await OwnDatasetAsync(caller, id, ct);
         dataset.Update(name, description, await ClassesAsync(classIds, ct), clock.GetUtcNow());
+        store.Remove((await store.AnnotationsOfAsync(id, ct)).Where(b => !dataset.ClassIds.Contains(b.ClassId)));
         await store.SaveChangesAsync(ct);
         return dataset;
     }

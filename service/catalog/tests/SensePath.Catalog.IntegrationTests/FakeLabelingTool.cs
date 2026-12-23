@@ -28,7 +28,7 @@ public sealed class FakeLabelingTool : ILabelingTool
 
         foreach (var image in images)
         {
-            Projects[projectId].Labels[image.ImageId] = new LabeledImage(image.ImageId, false, []);
+            Projects[projectId].Labels[image.ImageId] = new LabeledImage(image.ImageId, image.Boxes.Count > 0, image.Boxes);
             Projects[projectId].Keys[image.ImageId] = image.StorageKey;
         }
 

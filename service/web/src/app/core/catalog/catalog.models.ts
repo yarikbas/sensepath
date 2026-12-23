@@ -155,7 +155,6 @@ export interface ImageItem {
   createdAt: string;
 }
 
-/** Where to label (Label Studio project) and how many photos are done. */
 /** A dataset of somebody else that waits for boxes; `note` says why an admin sent it back. */
 export interface LabelingTask {
   id: string;
@@ -164,6 +163,7 @@ export interface LabelingTask {
   note: string | null;
 }
 
+/** Where to label (Label Studio project) and how many photos are done. */
 export interface LabelingState {
   url: string;
   done: number;
@@ -186,7 +186,7 @@ export interface AnnotatedImage {
   width: number | null;
   height: number | null;
   boxes: Box[];
-  /** Only for photos of the ready-made dataset. */
+  /** For photos of the ready-made dataset and those that came with an archive. */
   credit?: PhotoCredit | null;
 }
 
