@@ -1,11 +1,18 @@
 import { InjectionToken } from '@angular/core';
 import { Observable } from 'rxjs';
 
+/** What the person has answered about the microphone; `ask` means nothing yet. */
+export type MicrophoneAccess = 'granted' | 'denied' | 'ask';
+
 /** Port: turns the microphone into a stream of final transcripts. Unsubscribing stops listening. */
 export interface SpeechInput {
   readonly supported: boolean;
   /** Fails when there is no access to the microphone or when recognition keeps failing. */
   listen(lang: string): Observable<string>;
+  /** Asks nobody and shows nothing. */
+  access(): Promise<MicrophoneAccess>;
+  /** The browser asks the person, unless it knows the answer; `missing` means there is no microphone. */
+  requestAccess(): Promise<'granted' | 'denied' | 'missing'>;
 }
 
 /** Port: reads text aloud. */
@@ -18,6 +25,8 @@ export interface SpeechOutput {
   hasVoice(lang: string): Promise<boolean>;
   /** True while something is being read, so the microphone can ignore our own voice. */
   isSpeaking(): boolean;
+  /** Something has been said aloud. Browsers may keep a page silent until the first key press or click. */
+  readonly heard: boolean;
 }
 
 export const SPEECH_INPUT = new InjectionToken<SpeechInput>('SPEECH_INPUT');

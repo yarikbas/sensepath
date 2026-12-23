@@ -9,41 +9,24 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Assistant } from './core/assistant/assistant';
-import { Area, canOpen, keepsOnlyItems } from './core/auth/access';
+import { AssistantSwitch } from './core/assistant/assistant-switch';
 import { AuthService } from './core/auth/auth.service';
 import { Narrator } from './core/narrator/narrator';
 import { News } from './core/news/news.service';
+import { OpenPage, PAGES, PageId, choicesOf, parentOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
-
-/** In this order; everybody sees only the parts their roles open. */
-const MENU: readonly { area: Area; path: string; label: string }[] = [
-  { area: 'datasets', path: '/datasets', label: 'nav.datasets' },
-  { area: 'labeling', path: '/labeling', label: 'nav.labeling' },
-  { area: 'review', path: '/review', label: 'nav.review' },
-  { area: 'training', path: '/training', label: 'nav.training' },
-  { area: 'models', path: '/models', label: 'nav.models' },
-  { area: 'settings', path: '/settings', label: 'nav.settings' },
-  { area: 'devices', path: '/devices', label: 'nav.devices' },
-  { area: 'packages', path: '/packages', label: 'nav.packages' },
-  { area: 'billing', path: '/billing', label: 'nav.billing' },
-  { area: 'support', path: '/support', label: 'nav.support' },
-  { area: 'supportQueue', path: '/support-queue', label: 'nav.supportQueue' },
-  { area: 'users', path: '/admin/users', label: 'nav.users' },
-  { area: 'admin', path: '/admin', label: 'nav.admin' },
-];
 
 @Component({
   selector: 'app-root',
   imports: [
     RouterOutlet,
     RouterLink,
-    RouterLinkActive,
     MatButtonModule,
     MatIconModule,
     MatToolbarModule,
@@ -53,47 +36,36 @@ const MENU: readonly { area: Area; path: string; label: string }[] = [
   styleUrl: './app.scss',
   host: {
     // The key itself, not its letter: on the Ukrainian layout the same key types "м".
-    '(document:keydown.code.alt.keyv)': 'toggleVoice($event)',
+    '(document:keydown.code.alt.keyv)': 'toggleAssistant($event)',
     '(document:keydown.code.alt.keyg)': 'dictate($event)',
-    '(document:keydown.code.alt.keyq)': 'openAssistant($event)',
+    '(document:keydown.code.alt.keyq)': 'openAnswers($event)',
     '(document:keydown.code.alt.keyo)': 'toggleNarration($event)',
-    '(document:keydown.tab)': 'narrator.invite()',
-    '(document:keydown.escape)': 'escape()',
+    '(document:keydown.escape)': 'silence()',
   },
 })
 export class App {
   protected readonly auth = inject(AuthService);
-  private readonly assistant = inject(Assistant);
+  private readonly answers = inject(Assistant);
+  protected readonly assistant = inject(AssistantSwitch);
   protected readonly news = inject(News);
   protected readonly voice = inject(VoiceControlService);
   protected readonly narrator = inject(Narrator);
-  private readonly router = inject(Router);
+  protected readonly page = inject(OpenPage);
   private readonly document = inject(DOCUMENT);
-  private readonly voiceButton = viewChild.required<string, ElementRef<HTMLElement>>(
-    'voiceButton',
-    {
-      read: ElementRef,
-    },
+  private readonly assistantButton = viewChild.required<string, ElementRef<HTMLElement>>(
+    'assistantButton',
+    { read: ElementRef },
   );
 
   protected readonly menu = computed(() =>
-    MENU.filter((item) => canOpen(this.auth, item.area)).map((item) =>
-      item.area === 'datasets' && keepsOnlyItems(this.auth)
-        ? { ...item, label: 'nav.items' }
-        : item,
-    ),
+    (choicesOf(this.auth, 'home') as readonly PageId[]).map((id) => ({ id, path: PAGES[id].path })),
   );
-
-  /** What waits for the person in this part of the site. */
-  protected waiting(area: Area): { key: string; count: number } | null {
-    const waiting =
-      area === 'datasets'
-        ? { key: 'nav.returnedCount', count: this.news.returned().length }
-        : area === 'support'
-          ? { key: 'nav.answersCount', count: this.news.answers().length }
-          : null;
-    return waiting?.count ? waiting : null;
-  }
+  private readonly section = computed(() => sectionOf(this.auth, this.page.id()));
+  /** One level up; pages of the menu have the menu itself. */
+  protected readonly parent = computed(() => {
+    const id = parentOf(this.auth, this.page.id());
+    return id && { id, path: PAGES[id].path };
+  });
 
   constructor() {
     // Loaded only for those who need it; from then on it follows the narrator and the page itself.
@@ -106,6 +78,28 @@ export class App {
         );
       }
     });
+    // The browser may answer for the person while the focus is still in the question.
+    effect(() => {
+      if (!this.assistant.asking()) {
+        this.leave('.assistant-panel');
+      }
+    });
+  }
+
+  /** "true" for the part of the site the open page belongs to. */
+  protected currentIn(section: PageId): 'page' | 'true' | null {
+    return this.page.id() === section ? 'page' : this.section() === section ? 'true' : null;
+  }
+
+  /** What waits for the person in this part of the site. */
+  protected waiting(section: PageId): { key: string; count: number } | null {
+    const waiting =
+      section === 'datasets'
+        ? { key: 'nav.returnedCount', count: this.news.returned().length }
+        : section === 'support'
+          ? { key: 'nav.answersCount', count: this.news.answers().length }
+          : null;
+    return waiting?.count ? waiting : null;
   }
 
   /** Dictates into the field where the cursor is. */
@@ -117,62 +111,39 @@ export class App {
     }
   }
 
-  protected openAssistant(event?: Event): void {
-    event?.preventDefault();
-    void this.assistant.open();
+  protected openAnswers(event: Event): void {
+    event.preventDefault();
+    void this.answers.open();
   }
 
-  protected toggleNarration(event?: Event): void {
-    event?.preventDefault();
-    this.keepFocus(() => {
-      if (this.narrator.on()) {
-        this.narrator.turnOff();
-      } else {
-        void this.narrator.turnOn();
-      }
-    });
+  protected toggleAssistant(event: Event): void {
+    event.preventDefault();
+    this.assistant.toggle();
   }
 
-  protected useOwnReader(): void {
-    this.keepFocus(() => this.narrator.useOwnReader());
-  }
-
-  protected refuseNarration(): void {
-    this.keepFocus(() => this.narrator.turnOff());
-  }
-
-  /** Stops the voice; Escape is also the answer "no" to the offer to read the site aloud. */
-  protected escape(): void {
-    if (this.narrator.inviting()) {
-      this.refuseNarration();
+  protected toggleNarration(event: Event): void {
+    event.preventDefault();
+    if (this.narrator.on()) {
+      this.narrator.turnOff();
+    } else {
+      void this.narrator.turnOn();
     }
-    this.silence();
-  }
-
-  protected toggleVoice(event?: Event): void {
-    event?.preventDefault();
-    this.voice.toggle();
   }
 
   protected silence(): void {
-    this.keepFocus(() => this.voice.silence());
+    this.leave('.voice-notice');
+    this.assistant.hush();
   }
 
   protected agree(): void {
-    this.keepFocus(() => this.voice.toggle());
+    this.leave('.voice-notice');
+    this.voice.agree();
   }
 
-  /** A panel disappears together with the button that was pressed in it: the focus goes to the voice button. */
-  private keepFocus(action: () => void): void {
-    const inPanel = this.document.activeElement?.closest('.voice-panel');
-    action();
-    if (inPanel) {
-      this.voiceButton().nativeElement.focus();
+  /** A panel disappears together with the button that was pressed in it: the focus goes to the assistant. */
+  private leave(panel: string): void {
+    if (this.document.activeElement?.closest(panel)) {
+      this.assistantButton().nativeElement.focus();
     }
-  }
-
-  protected async logout(): Promise<void> {
-    await this.auth.logout();
-    await this.router.navigateByUrl('/');
   }
 }

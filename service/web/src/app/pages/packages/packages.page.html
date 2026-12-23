@@ -5,45 +5,23 @@
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
-<section aria-labelledby="models-heading">
-  <h2 id="models-heading">{{ 'packages.modelsTitle' | transloco }}</h2>
-  @if (models(); as list) {
-    @if (list.length > 0) {
-      <ul class="models">
-        @for (m of list; track m.id) {
-          <li>
-            @if (m.starter) {
-              <h3>{{ 'packages.starter' | transloco: { version: m.version } }}</h3>
-              <p class="starter-hint">{{ 'packages.starterHint' | transloco }}</p>
-            } @else {
-              <h3>{{ names().ofModel(m.name) }} · v{{ m.version }}</h3>
-            }
-            <p>
-              {{
-                'packages.modelSummary'
-                  | transloco: { classes: m.labels.length, map: percent(m.map50) }
-              }}
-              · {{ (m.hasBlob ? 'models.blob' : 'models.onnxOnly') | transloco }}
-            </p>
-            <button
-              mat-flat-button
-              type="button"
-              class="build"
-              [disabled]="busy() !== null"
-              disabledInteractive
-              [attr.aria-label]="
-                'packages.buildNamed'
-                  | transloco: { name: names().ofModel(m.name), version: m.version }
-              "
-              (click)="build(m)"
-            >
-              {{ 'packages.build' | transloco }}
-            </button>
-          </li>
-        }
-      </ul>
+<section aria-labelledby="build-heading">
+  <h2 id="build-heading">{{ 'packages.buildTitle' | transloco }}</h2>
+  @if (chosen(); as c) {
+    @if (c.model; as m) {
+      <p>{{ 'packages.buildHint' | transloco: { name: device.title(m, c.names) } }}</p>
+      <button
+        mat-flat-button
+        type="button"
+        class="build"
+        [disabled]="busy() !== null"
+        disabledInteractive
+        (click)="build()"
+      >
+        {{ 'packages.build' | transloco }}
+      </button>
     } @else {
-      <p>{{ 'packages.noModels' | transloco }}</p>
+      <p>{{ 'packages.noModel' | transloco }}</p>
     }
   } @else if (!error()) {
     <p>{{ 'common.loading' | transloco }}</p>
@@ -56,9 +34,7 @@
   <p role="status" class="packages-status">
     @for (n of news(); track n.package.id) {
       {{
-        n.key
-          | transloco
-            : { name: names().ofModel(n.package.modelName), version: n.package.modelVersion }
+        n.key | transloco: { name: nameOf(n.package.modelName), version: n.package.modelVersion }
       }}
     }
   </p>
@@ -77,7 +53,7 @@
         <tbody>
           @for (p of packages(); track p.id) {
             <tr>
-              <th scope="row">{{ names().ofModel(p.modelName) }} · v{{ p.modelVersion }}</th>
+              <th scope="row">{{ nameOf(p.modelName) }} · v{{ p.modelVersion }}</th>
               <td>{{ 'packages.configVersion' | transloco: { version: p.configVersion } }}</td>
               <td>
                 {{ 'packageStatus.' + p.status | transloco }}
@@ -106,7 +82,7 @@
                     disabledInteractive
                     [attr.aria-label]="
                       'packages.downloadNamed'
-                        | transloco: { name: names().ofModel(p.modelName), version: p.modelVersion }
+                        | transloco: { name: nameOf(p.modelName), version: p.modelVersion }
                     "
                     (click)="download(p)"
                   >

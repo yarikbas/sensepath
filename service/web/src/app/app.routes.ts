@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { ResolveFn, Routes } from '@angular/router';
+import { CanActivateFn, ResolveFn, Router, Routes } from '@angular/router';
 import { keepsOnlyItems } from './core/auth/access';
 import { areaGuard, authGuard, guestGuard } from './core/auth/auth.guards';
 import { AuthService } from './core/auth/auth.service';
@@ -9,6 +9,14 @@ const itemsTitle =
   (items: string, datasets: string): ResolveFn<string> =>
   () =>
     keepsOnlyItems(inject(AuthService)) ? items : datasets;
+
+/** With a device a person has items, not datasets; old links and bookmarks still work. */
+const datasetsGuard: CanActivateFn = (route, state) =>
+  inject(AuthService).isAuthenticated() && keepsOnlyItems(inject(AuthService))
+    ? inject(Router).createUrlTree(['/device/model/items'])
+    : areaGuard('datasets')(route, state);
+
+const hub = () => import('./pages/hub/hub.page').then((m) => m.HubPage);
 
 export const routes: Routes = [
   {
@@ -55,9 +63,51 @@ export const routes: Routes = [
       import('./pages/profile/delete-account.page').then((m) => m.DeleteAccountPage),
   },
   {
+    path: 'profile/voice',
+    title: 'pages.siteVoice',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/site-voice/site-voice.page').then((m) => m.SiteVoicePage),
+  },
+  {
+    path: 'device',
+    title: 'pages.device',
+    canActivate: [areaGuard('settings')],
+    loadComponent: hub,
+  },
+  {
+    path: 'device/community',
+    title: 'pages.community',
+    canActivate: [areaGuard('packages')],
+    loadComponent: () => import('./pages/community/community.page').then((m) => m.CommunityPage),
+  },
+  {
+    path: 'device/model',
+    title: 'pages.model',
+    canActivate: [areaGuard('packages')],
+    loadComponent: hub,
+  },
+  {
+    path: 'device/model/items',
+    title: 'pages.items',
+    canActivate: [areaGuard('settings')],
+    loadComponent: () => import('./pages/items/items.page').then((m) => m.ItemsPage),
+  },
+  {
+    path: 'device/model/add',
+    title: 'pages.addItems',
+    canActivate: [areaGuard('settings')],
+    loadComponent: hub,
+  },
+  {
+    path: 'device/model/add/provided',
+    title: 'pages.provided',
+    canActivate: [areaGuard('settings')],
+    loadComponent: () => import('./pages/provided/provided.page').then((m) => m.ProvidedPage),
+  },
+  {
     path: 'datasets',
-    title: itemsTitle('pages.items', 'pages.datasets'),
-    canActivate: [areaGuard('datasets')],
+    title: 'pages.datasets',
+    canActivate: [datasetsGuard],
     loadComponent: () =>
       import('./pages/dataset-list/dataset-list.page').then((m) => m.DatasetsPage),
   },

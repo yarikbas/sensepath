@@ -2,9 +2,11 @@ import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { AssistantSwitch } from '../../core/assistant/assistant-switch';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
+import { VoiceControlService } from '../../core/voice/voice-control.service';
 import { SpokenCode } from '../spoken-code/spoken-code';
 import { safeReturnUrl, serviceErrorKey } from '../form-utils';
 
@@ -38,7 +40,10 @@ export class ConfirmPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly assistant = inject(AssistantSwitch);
+  private readonly voice = inject(VoiceControlService);
   protected readonly letter = inject(Letter);
+  private readonly i18n = inject(TranslocoService);
   private readonly words = viewChild(SpokenCode);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
@@ -60,6 +65,9 @@ export class ConfirmPage {
     this.busy.set(true);
     try {
       await this.auth.confirmCode(this.form.getRawValue().code);
+      if (this.assistant.on()) {
+        void this.voice.tell(this.i18n.translate('code.welcome'));
+      }
       await this.router.navigateByUrl(
         safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
       );

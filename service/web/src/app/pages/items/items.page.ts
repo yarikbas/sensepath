@@ -1,0 +1,190 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { CatalogApi } from '../../core/catalog/catalog-api';
+import { catalogErrorKey } from '../../core/catalog/catalog-errors';
+import { DatasetSummary } from '../../core/catalog/catalog.models';
+import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
+import { devicesErrorKey } from '../../core/devices/devices-errors';
+import { injectFocusAfterRender } from '../../core/ui/focus';
+
+const PAGE = 100;
+
+/** Everything the device recognises now (`/device/model/items`): what the model knows and the person's own items. */
+@Component({
+  selector: 'app-items-page',
+  imports: [RouterLink, MatButtonModule, TranslocoPipe],
+  template: `
+    <h1>{{ 'items.title' | transloco }}</h1>
+    @if (error(); as e) {
+      <p role="alert" class="error">{{ e | transloco }}</p>
+    }
+    <p role="status" tabindex="-1">
+      @if (status(); as s) {
+        {{ s.key | transloco: { name: s.name } }}
+      }
+    </p>
+
+    @if (chosen(); as c) {
+      <section aria-labelledby="known-title">
+        <h2 id="known-title">{{ 'items.known' | transloco }}</h2>
+        @if (c.model; as m) {
+          <p>
+            {{ 'items.model' | transloco: { name: title() } }}
+            {{ 'items.knownCount' | transloco: { count: c.active.length } }}
+          </p>
+          <ul class="known">
+            @for (key of c.active; track key) {
+              <li>
+                <span>{{ c.names.of(key) }}</span>
+                <button
+                  mat-button
+                  type="button"
+                  [disabled]="busy()"
+                  disabledInteractive
+                  [attr.aria-label]="'items.removeNamed' | transloco: { name: c.names.of(key) }"
+                  (click)="remove(key)"
+                >
+                  {{ 'items.remove' | transloco }}
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p>{{ 'items.noModel' | transloco }}</p>
+        }
+      </section>
+    } @else if (!error()) {
+      <p>{{ 'common.loading' | transloco }}</p>
+    }
+
+    @if (own(); as list) {
+      <section aria-labelledby="own-title">
+        <h2 id="own-title">{{ 'items.own' | transloco }}</h2>
+        <ul class="own">
+          @for (item of list; track item.id) {
+            <li>
+              <a [routerLink]="['/datasets', item.id]">{{ item.name }}</a>,
+              {{ (item.status === 'Ready' ? 'items.ownReady' : 'items.ownDraft') | transloco }}
+            </li>
+          }
+        </ul>
+        @if (list.length === 0) {
+          <p>{{ 'items.noOwn' | transloco }}</p>
+        }
+        <a routerLink="/device/model/add">{{ 'pages.addItems' | transloco }}</a>
+      </section>
+    }
+
+    @if (chosen()?.model) {
+      <section aria-labelledby="update-title">
+        <h2 id="update-title">{{ 'items.updateTitle' | transloco }}</h2>
+        <p>{{ 'items.updateHint' | transloco }}</p>
+        <button
+          mat-flat-button
+          type="button"
+          class="update"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="update()"
+        >
+          {{ 'items.update' | transloco }}
+        </button>
+      </section>
+    }
+  `,
+  styles: `
+    .known {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+      gap: 0 1.5rem;
+      padding: 0;
+      list-style: none;
+    }
+    .known li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--mat-sys-outline-variant);
+    }
+    .own li {
+      margin: 0.5rem 0;
+    }
+    .error {
+      color: var(--mat-sys-error);
+    }
+  `,
+})
+export class ItemsPage implements OnInit {
+  private readonly device = inject(DeviceModel);
+  private readonly catalog = inject(CatalogApi);
+  private readonly router = inject(Router);
+  private readonly focus = injectFocusAfterRender();
+
+  protected readonly chosen = signal<ChosenModel | null>(null);
+  protected readonly own = signal<DatasetSummary[] | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly status = signal<{ key: string; name: string } | null>(null);
+
+  /** One service may be down while the other works: then its half of the page is still useful. */
+  async ngOnInit(): Promise<void> {
+    await Promise.all([
+      this.device.load().then(
+        (chosen) => this.chosen.set(chosen),
+        (e) => this.error.set(devicesErrorKey(e)),
+      ),
+      this.catalog.listDatasets({ kind: 'personal', pageSize: PAGE }).then(
+        ({ items }) => this.own.set(items),
+        (e) => this.error.set(catalogErrorKey(e)),
+      ),
+    ]);
+  }
+
+  protected title(): string {
+    const { model, names } = this.chosen()!;
+    return model ? this.device.title(model, names) : '';
+  }
+
+  protected async remove(key: string): Promise<void> {
+    const chosen = this.chosen()!;
+    const name = chosen.names.of(key);
+    if (chosen.active.length === 1) {
+      this.status.set({ key: 'items.lastOne', name });
+      return;
+    }
+    await this.run(async () => {
+      const left = chosen.active.filter((k) => k !== key);
+      this.chosen.set(await this.device.callOut(chosen, left));
+      this.status.set({ key: 'items.removed', name });
+      // The pressed button is gone.
+      this.focus('[role="status"]');
+    });
+  }
+
+  /** The next page tells how the package is being built. */
+  protected async update(): Promise<void> {
+    await this.run(async () => {
+      const chosen = this.chosen()!;
+      await this.device.install(chosen, chosen.model!);
+      await this.router.navigateByUrl('/packages');
+    });
+  }
+
+  private async run(action: () => Promise<void>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    this.status.set(null);
+    try {
+      await action();
+    } catch (e) {
+      this.error.set(devicesErrorKey(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

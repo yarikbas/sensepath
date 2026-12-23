@@ -66,11 +66,15 @@ describe('HomePage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('адміністратор дав');
   });
 
-  it('says which mode is on and where to change it', async () => {
-    const el = await setup([], [], { query: { closed: 'nonsense' } });
-    expect(el.querySelector('[role="alert"]')).toBeNull();
-    expect(el.textContent).toContain('Режим: Користувач пристрою');
-    expect(el.querySelector('a.mode')).not.toBeNull();
+  it('offers the parts of the site with a sentence about each', async () => {
+    const el = await setup([], []);
+    const links = [...el.querySelectorAll('app-choices a')];
+    expect(links.map((a) => a.textContent!.trim())).toEqual([
+      'Конфігурація пристрою',
+      'Підтримка',
+      'Профіль',
+    ]);
+    expect(el.querySelector('a.mode')).toBeNull();
   });
 
   it('names the next step with one link', async () => {

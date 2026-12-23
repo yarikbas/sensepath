@@ -1,5 +1,5 @@
 import { Observable } from 'rxjs';
-import { SpeechInput, SpeechOutput } from './speech';
+import { MicrophoneAccess, SpeechInput, SpeechOutput } from './speech';
 
 // Minimal shapes of the Web Speech API (not every TypeScript DOM lib ships them).
 interface RecognitionResult {
@@ -22,23 +22,59 @@ interface Recognition {
 }
 type RecognitionCtor = new () => Recognition;
 
+interface Microphone {
+  mediaDevices?: {
+    getUserMedia(what: { audio: true }): Promise<{ getTracks(): { stop(): void }[] }>;
+  };
+  permissions?: { query(what: { name: PermissionName }): Promise<{ state: PermissionState }> };
+}
+
 /** Pauses after the first and the second failure in a row; the third one ends listening. */
 const RETRY_AFTER_MS = [1000, 2000];
 
 /** Adapter: browser Web Speech API recognition (Chrome, Edge, Safari). */
 export class WebSpeechInput implements SpeechInput {
   private readonly ctor: RecognitionCtor | undefined;
+  private readonly microphone: Microphone;
 
   constructor(win: object) {
     const w = win as {
+      navigator?: Microphone;
       SpeechRecognition?: RecognitionCtor;
       webkitSpeechRecognition?: RecognitionCtor;
     };
     this.ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    this.microphone = w.navigator ?? {};
   }
 
   get supported(): boolean {
     return this.ctor !== undefined;
+  }
+
+  async access(): Promise<MicrophoneAccess> {
+    try {
+      const name = 'microphone' as PermissionName;
+      const answer = await this.microphone.permissions?.query({ name });
+      return !answer || answer.state === 'prompt' ? 'ask' : answer.state;
+    } catch {
+      // Some browsers do not tell about the microphone; asking the person always works.
+      return 'ask';
+    }
+  }
+
+  async requestAccess(): Promise<'granted' | 'denied' | 'missing'> {
+    const { mediaDevices } = this.microphone;
+    if (!mediaDevices) {
+      return 'missing';
+    }
+    try {
+      const stream = await mediaDevices.getUserMedia({ audio: true });
+      // Only the answer was needed: recognition opens the microphone by itself.
+      stream.getTracks().forEach((track) => track.stop());
+      return 'granted';
+    } catch (e) {
+      return (e as Partial<DOMException>).name === 'NotFoundError' ? 'missing' : 'denied';
+    }
   }
 
   listen(lang: string): Observable<string> {
@@ -111,12 +147,15 @@ interface Synth {
 interface Utterance {
   lang: string;
   rate: number;
+  onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: (() => void) | null;
 }
 /** Browsers load the list of voices in the background and may give an empty one at first. */
 const VOICES_WAIT_MS = 100;
 const VOICES_TRIES = 15;
+/** Letters of one phrase, unless a single sentence is longer. */
+const MOST_AT_ONCE = 200;
 
 type UtteranceCtor = new (text: string) => Utterance;
 
@@ -124,6 +163,9 @@ type UtteranceCtor = new (text: string) => Utterance;
 export class WebSpeechOutput implements SpeechOutput {
   private readonly synth: Synth | undefined;
   private readonly utterance: UtteranceCtor | undefined;
+  private hasStarted = false;
+  /** Chrome may drop a phrase nobody points to, and then never says that it has ended. */
+  private current: Utterance[] = [];
 
   constructor(win: object) {
     const w = win as { speechSynthesis?: Synth; SpeechSynthesisUtterance?: UtteranceCtor };
@@ -135,17 +177,26 @@ export class WebSpeechOutput implements SpeechOutput {
     return this.synth !== undefined && this.utterance !== undefined;
   }
 
+  get heard(): boolean {
+    return this.hasStarted;
+  }
+
   speak(text: string, lang: string): Promise<void> {
     const { synth, utterance } = this;
     if (!synth || !utterance) {
       return Promise.resolve();
     }
     synth.cancel();
-    const u = new utterance(text);
-    u.lang = lang;
     return new Promise((resolve) => {
-      u.onend = u.onerror = () => resolve();
-      synth.speak(u);
+      this.current = inPieces(text).map((piece) => {
+        const u = new utterance(piece);
+        u.lang = lang;
+        u.onstart = () => (this.hasStarted = true);
+        u.onerror = () => resolve();
+        return u;
+      });
+      this.current.at(-1)!.onend = () => resolve();
+      this.current.forEach((u) => synth.speak(u));
     });
   }
 
@@ -169,4 +220,18 @@ export class WebSpeechOutput implements SpeechOutput {
   isSpeaking(): boolean {
     return this.synth?.speaking ?? false;
   }
+}
+
+/** Some voices fall silent in the middle of a long text, so it is given to them by sentences. */
+function inPieces(text: string): string[] {
+  const pieces: string[] = [];
+  for (const sentence of text.match(/.+?(?:[.!?…]\s+|$)/gs) ?? [text]) {
+    const last = pieces.at(-1);
+    if (last !== undefined && last.length + sentence.length <= MOST_AT_ONCE) {
+      pieces[pieces.length - 1] = last + sentence;
+    } else {
+      pieces.push(sentence);
+    }
+  }
+  return pieces;
 }

@@ -10,68 +10,38 @@ import {
 import { Router } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { Assistant } from '../assistant/assistant';
-import { Area, canOpen, keepsOnlyItems, modesWith } from '../auth/access';
+import { modesWith } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
+import { OpenPage, PAGES, PageId, canSee, pageFor } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
-export type VoiceCommandId =
-  | 'home'
-  | 'profile'
-  | 'datasets'
-  | 'training'
-  | 'models'
-  | 'settings'
-  | 'devices'
-  | 'packages'
-  | 'billing'
-  | 'support'
-  | 'mode'
-  | 'login'
-  | 'register'
+/** A command is a page to open or one of these things to do. */
+type Action =
   | 'help'
+  | 'rules'
+  | 'more'
+  | 'overview'
   | 'readPage'
   | 'narrationOn'
   | 'narrationOff'
   | 'logout'
   | 'stop'
+  | 'assistantOff'
   | 'assistant'
   | 'hint'
   | 'nextStep'
   | 'go';
 
-const PAGES: Partial<Record<VoiceCommandId, string>> = {
-  home: '/',
-  profile: '/profile',
-  datasets: '/datasets',
-  training: '/training',
-  models: '/models',
-  settings: '/settings',
-  devices: '/devices',
-  packages: '/packages',
-  billing: '/billing',
-  support: '/support',
-  mode: '/settings/mode',
-  login: '/login',
-  register: '/register',
-};
+type VoiceCommandId = PageId | Action;
+type Phrases = Record<VoiceCommandId, string[]>;
 
-/** Pages that only some modes have. */
-const AREAS: Partial<Record<VoiceCommandId, Area>> = {
-  datasets: 'datasets',
-  training: 'training',
-  models: 'models',
-  settings: 'settings',
-  devices: 'devices',
-  packages: 'packages',
-  billing: 'billing',
-  support: 'support',
-};
+const isPage = (command: VoiceCommandId): command is PageId => Object.hasOwn(PAGES, command);
 
 const NOTICE_KEY = 'sensepath.voiceNotice';
 
@@ -99,6 +69,7 @@ export class VoiceControlService {
   private readonly i18n = inject(TranslocoService);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly document = inject(DOCUMENT);
+  private readonly openPage = inject(OpenPage);
 
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -106,7 +77,7 @@ export class VoiceControlService {
   private readonly isActive = signal(false);
   private readonly pageVoice = signal<PageVoice | null>(null);
   /** The microphone was turned on for one field and goes off with it. */
-  private forField = false;
+  private readonly forField = signal(false);
   /** The field waits for the agreement to use the microphone. */
   private wanted: TextField | null = null;
   private readonly isNotice = signal(false);
@@ -116,6 +87,10 @@ export class VoiceControlService {
   private pageHandler: PageVoiceHandler | null = null;
 
   readonly active = this.isActive.asReadonly();
+  /** Listens to everything the person says, not only for one field. */
+  readonly listening = computed(() => this.isActive() && !this.forField());
+  /** The person has asked by voice to turn the whole assistant off. */
+  readonly dismissed = new Subject<void>();
   readonly supported = this.input.supported;
   /** The field that takes the dictation now. */
   readonly dictating = computed(() => this.pageVoice()?.field() ?? null);
@@ -134,38 +109,30 @@ export class VoiceControlService {
     };
   }
 
-  /** The first time ever it only explains where the sound goes; the second press is the agreement. */
-  toggle(): void {
-    if (this.isActive()) {
-      this.stop();
-    } else if (this.input.supported && !this.isNotice() && !this.noticeSeen()) {
-      this.isNotice.set(true);
-      this.say(this.t('voice.notice'));
-    } else {
-      if (this.isNotice()) {
-        this.rememberNotice();
-      }
-      if (this.wanted) {
-        const field = this.wanted;
-        this.isNotice.set(false);
-        void this.dictate(field);
-      } else {
-        this.start();
-      }
+  /** The person knows who recognises speech and wants to dictate. */
+  agree(): void {
+    this.rememberNotice();
+    this.isNotice.set(false);
+    if (this.wanted) {
+      void this.dictate(this.wanted);
     }
   }
 
   /** Dictation into one field; the second call for the same field ends it. */
   async dictate(field: TextField): Promise<void> {
     if (!this.input.supported) {
-      this.say(this.t('voice.unsupported'));
+      this.tell(this.t('voice.unsupported'));
       return;
     }
-    if (!this.noticeSeen()) {
+    if (!this.noticeSeen() && !(this.isNotice() && this.wanted === field)) {
       this.wanted = field;
       this.isNotice.set(true);
-      this.say(this.t('voice.notice'));
+      this.tell(this.t('voice.notice'));
       return;
+    }
+    if (this.isNotice()) {
+      this.rememberNotice();
+      this.isNotice.set(false);
     }
     this.wanted = null;
     const page = await this.loadPageVoice();
@@ -174,15 +141,15 @@ export class VoiceControlService {
     }
     if (this.dictating() === field) {
       page.end();
-      this.say(this.t('dictation.done'));
+      this.tell(this.t('dictation.done'));
       this.finishField();
       return;
     }
     if (!this.isActive()) {
-      this.forField = true;
+      this.forField.set(true);
       this.listen();
     }
-    this.say(page.begin(field));
+    this.tell(page.begin(field));
   }
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
@@ -193,18 +160,15 @@ export class VoiceControlService {
     this.narrator.stop();
   }
 
+  /** Says nothing itself: whoever turns the microphone on tells why. */
   start(): void {
-    if (this.isActive()) {
-      return;
-    }
-    if (!this.input.supported) {
-      this.say(this.t('voice.unsupported'));
-      return;
-    }
     this.isNotice.set(false);
-    void this.loadPageVoice();
-    this.listen();
-    this.say(this.t('voice.listening'));
+    this.rememberNotice();
+    this.forField.set(false);
+    if (!this.isActive() && this.input.supported) {
+      void this.loadPageVoice();
+      this.listen();
+    }
   }
 
   private listen(): void {
@@ -213,31 +177,25 @@ export class VoiceControlService {
     this.subscription = this.input.listen(this.lang()).subscribe({
       next: (text) => this.handle(text),
       error: () => {
-        this.turnOff();
-        this.say(this.t('voice.failed'));
+        const reason = this.forField() ? 'voice.failedField' : 'voice.failed';
+        this.stop();
+        this.tell(this.t(reason));
       },
     });
   }
 
   stop(): void {
-    if (this.isActive()) {
-      this.turnOff();
-      this.say(this.t('voice.stopped'));
-    }
-  }
-
-  private turnOff(): void {
     this.subscription?.unsubscribe();
     this.subscription = null;
-    this.forField = false;
+    this.forField.set(false);
     this.pageVoice()?.end();
     this.isActive.set(false);
     this.narrator.followVoiceControl(false);
   }
 
   private finishField(): void {
-    if (this.forField) {
-      this.turnOff();
+    if (this.forField()) {
+      this.stop();
     }
   }
 
@@ -253,10 +211,11 @@ export class VoiceControlService {
   }
 
   private handle(transcript: string): void {
-    const phrases = this.i18n.translateObject('voice.commands') as Record<VoiceCommandId, string[]>;
+    const phrases = this.i18n.translateObject('voice.commands') as Phrases;
+    const said = normalizeTranscript(transcript);
     if (this.output.isSpeaking()) {
       // Most likely our own voice coming back through the microphone. Only a lone "стоп" gets through.
-      if (phrases.stop.includes(normalizeTranscript(transcript))) {
+      if (phrases.stop.includes(said)) {
         this.silence();
       }
       return;
@@ -265,47 +224,79 @@ export class VoiceControlService {
       return;
     }
     this.narrator.noteCommand();
-    // "Як навчити модель" holds the command "навчити модель", so questions go first. But a field
-    // takes every word that is dictated into it.
+    // A field takes every word that is dictated into it. Otherwise a phrase that is a command from
+    // the first to the last word is one: "вибрати з наданих предметів" is a page, not an option.
+    const dictating = this.dictating() !== null;
+    const whole = dictating ? null : wholeCommand(this.ofThisMode(phrases), said);
+    if (whole) {
+      this.run(whole, said, phrases);
+      return;
+    }
+    // "Як навчити модель" holds the command "навчити модель", so questions go first.
     const answer =
-      (this.dictating() ? null : this.assistant.answerAloud(transcript)) ??
+      (dictating
+        ? null
+        : (this.details(said, phrases) ?? this.assistant.answerAloud(transcript))) ??
       this.pageVoice()?.handle(transcript) ??
       this.pageHandler?.(transcript) ??
       null;
     if (answer !== null) {
       if (answer) {
-        this.say(answer);
+        this.tell(answer);
       }
       if (!this.dictating()) {
         this.finishField();
       }
       return;
     }
-    const { go, ...commands } = phrases;
-    // Only the bare word: "перейти в моделі" names its page itself.
-    if (go.includes(normalizeTranscript(transcript))) {
-      this.goToOffered();
-      return;
+    // Only the bare words: "перейти в моделі" names its page itself.
+    const { go: _go, more: _more, ...rest } = phrases;
+    const command =
+      new VoiceCommandMatcher<VoiceCommandId>(this.ofThisMode(rest)).match(transcript) ??
+      new VoiceCommandMatcher<VoiceCommandId>(rest).match(transcript);
+    if (command) {
+      this.run(command, said, phrases);
+    } else {
+      this.tell(this.notUnderstood(transcript));
     }
-    const command = new VoiceCommandMatcher<VoiceCommandId>(commands).match(transcript);
-    const page = command ? PAGES[command] : undefined;
+  }
 
-    if (command && page) {
-      const name = this.t(`pages.${this.wording(command)}`);
-      const area = AREAS[command];
-      // A guest goes on to the login page and from there to the page.
-      if (area && this.auth.isAuthenticated() && !canOpen(this.auth, area)) {
-        const modes = modesWith(this.auth, area).map((m) => this.t(`roles.${m}`));
-        this.say(this.t('voice.notForYou', { page: name, modes: modes.join(', ') }));
-        return;
-      }
-      void this.router.navigateByUrl(page);
-      this.say(this.t('voice.opening', { page: name }));
+  /** The same words may name different pages in different modes: "моделі" of others and own ones. */
+  private ofThisMode<T extends Partial<Phrases>>(phrases: T): Partial<Phrases> {
+    return Object.fromEntries(
+      Object.entries(phrases).filter(
+        ([id]) => !isPage(id as VoiceCommandId) || canSee(this.auth, id as PageId),
+      ),
+    );
+  }
+
+  /** "Детальніше про створення власної моделі", or null when it is something else. */
+  private details(said: string, phrases: Phrases): string | null {
+    const start = [...phrases.more]
+      .map(normalizeTranscript)
+      .sort((a, b) => b.length - a.length)
+      .find((phrase) => said.startsWith(`${phrase} `));
+    return start ? this.assistant.moreAloud(said.slice(start.length).trim()) : null;
+  }
+
+  private run(command: VoiceCommandId, said: string, phrases: Phrases): void {
+    if (isPage(command)) {
+      this.goTo(command);
       return;
     }
     switch (command) {
       case 'help':
-        this.say(`${this.t('dictation.help')} ${this.help(phrases)}`);
+        this.tell(this.help());
+        break;
+      case 'rules':
+        this.tell(this.t('assistantSwitch.rules'));
+        break;
+      case 'more':
+      case 'hint':
+        this.tell(this.assistant.hintAloud());
+        break;
+      case 'overview':
+        this.tell(this.assistant.overview());
         break;
       case 'readPage':
         this.readPage();
@@ -318,27 +309,28 @@ export class VoiceControlService {
         break;
       case 'logout':
         // The microphone may hear a screen reader say "Вийти, кнопка", so only the bare command counts.
-        if (!phrases.logout.includes(normalizeTranscript(transcript))) {
-          this.say(this.t('voice.logoutAlone'));
+        if (!phrases.logout.includes(said)) {
+          this.tell(this.t('voice.logoutAlone'));
           break;
         }
         void this.auth.logout().then(() => this.router.navigateByUrl('/'));
-        this.say(this.t('app.loggedOut'));
+        this.tell(this.t('app.loggedOut'));
         break;
       case 'stop':
-        this.stop();
+        this.silence();
+        break;
+      case 'assistantOff':
+        this.dismissed.next();
         break;
       case 'assistant':
         void this.assistant.open();
         break;
-      case 'hint':
-        this.say(this.assistant.hintAloud());
-        break;
       case 'nextStep':
-        void this.assistant.nextStepAloud().then((step) => this.say(step));
+        void this.assistant.nextStepAloud().then((step) => this.tell(step));
         break;
-      default:
-        this.say(this.notUnderstood(transcript));
+      case 'go':
+        this.goToOffered();
+        break;
     }
   }
 
@@ -352,42 +344,53 @@ export class VoiceControlService {
   private goToOffered(): void {
     const page = this.assistant.takePage();
     if (page) {
-      void this.router.navigateByUrl(page.path);
+      this.open(page.path, page.title);
+    } else {
+      this.tell(this.t('assistant.nowhere'));
     }
-    this.say(page ? this.t('voice.opening', { page: page.title }) : this.t('assistant.nowhere'));
   }
 
-  /** Only what the current mode can open and do. */
-  private help(phrases: Record<VoiceCommandId, string[]>): string {
-    const signedIn = this.auth.isAuthenticated();
-    const pages = (Object.keys(PAGES) as VoiceCommandId[]).filter((command) => {
-      const area = AREAS[command];
-      if (area) {
-        return signedIn && canOpen(this.auth, area);
-      }
-      return command === 'home' || signedIn === (command === 'profile' || command === 'mode');
-    });
-    const commands: VoiceCommandId[] = [
-      ...pages,
-      'readPage',
-      'narrationOn',
-      'narrationOff',
-      ...(signedIn ? (['logout'] as const) : []),
-      'stop',
-    ];
-    const list = commands.map((c) =>
-      this.wording(c) === 'items' ? this.t('voice.itemsCommand') : phrases[c][0],
+  private goTo(asked: PageId): void {
+    // A guest goes on to the login page and from there to the page.
+    const page = pageFor(this.auth, asked) ?? (this.auth.isAuthenticated() ? null : asked);
+    if (page) {
+      this.open(PAGES[page].path, this.t(`pages.${page}`));
+      return;
+    }
+    const { access } = PAGES[asked];
+    if (access === 'guest' || access === 'signedIn' || access === 'anyone') {
+      this.tell(this.t('voice.alreadyIn'));
+      return;
+    }
+    const modes = modesWith(this.auth, access).map((m) => this.t(`roles.${m}`));
+    this.tell(
+      modes.length > 0
+        ? this.t('voice.notForYou', { page: this.t(`pages.${asked}`), modes: modes.join(', ') })
+        : this.t('home.notYours'),
     );
-    return [
-      this.t('voice.help', { commands: list.join(', ') }),
-      ...(pages.includes('settings') ? [this.t('voice.helpSettings')] : []),
-      this.t('voice.helpAssistant'),
-      this.t('voice.helpStop'),
-    ].join(' ');
   }
 
-  private wording(command: VoiceCommandId): string {
-    return command === 'datasets' && keepsOnlyItems(this.auth) ? 'items' : command;
+  private open(path: string, title: string): void {
+    if (this.router.url.split(/[?#]/)[0] === path) {
+      this.tell(this.t('voice.alreadyHere', { page: title }));
+      return;
+    }
+    void this.router.navigateByUrl(path);
+    // While the site is read aloud, the new page names itself.
+    if (!this.narrator.on()) {
+      this.tell(this.t('voice.opening', { page: title }));
+    }
+  }
+
+  private help(): string {
+    return [
+      this.t('assistantSwitch.rules'),
+      this.t('voice.helpMore'),
+      ...(this.openPage.id() === 'settings' ? [this.t('voice.helpSettings')] : []),
+      this.assistant.options(),
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   /** Not announced as well when the browser can speak: the screen reader reads the page by itself. */
@@ -402,7 +405,7 @@ export class VoiceControlService {
     if (this.output.supported && !this.narrator.ownReader()) {
       this.speak(text);
     } else {
-      this.say(text);
+      this.tell(text);
     }
   }
 
@@ -430,20 +433,21 @@ export class VoiceControlService {
     return text;
   }
 
-  private say(text: string): void {
+  /** Says it in both ways: aloud and, for a screen reader, in the live region. */
+  tell(text: string): Promise<void> {
     this.narrator.willBeAnnounced(text);
     void this.announcer.announce(text);
-    this.speak(text);
+    return this.speak(text);
   }
 
   /** A screen reader reads the announcement, so the site itself keeps silent next to it. */
-  private speak(text: string): void {
+  private speak(text: string): Promise<void> {
     if (this.narrator.ownReader()) {
-      return;
+      return Promise.resolve();
     }
     const phrase = ++this.phrase;
     this.isReading.set(this.output.supported && text.length > LONG_TEXT);
-    void this.narrator.say(text).then(() => {
+    return this.narrator.say(text).then(() => {
       if (phrase === this.phrase) {
         this.isReading.set(false);
       }
@@ -473,4 +477,11 @@ export class VoiceControlService {
   private lang(): string {
     return speechLang(this.i18n.getActiveLang());
   }
+}
+
+function wholeCommand(phrases: Partial<Phrases>, said: string): VoiceCommandId | null {
+  const found = (Object.entries(phrases) as [VoiceCommandId, string[]][]).find(([, list]) =>
+    list.some((phrase) => normalizeTranscript(phrase) === said),
+  );
+  return found?.[0] ?? null;
 }

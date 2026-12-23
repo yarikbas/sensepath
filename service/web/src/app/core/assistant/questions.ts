@@ -1,48 +1,4 @@
-import { Area } from '../auth/access';
-
-/** Pages the assistant can send a person to: the end of the `pages.*` title key and the address. */
-export const PAGES = {
-  datasetNew: '/datasets/new',
-  datasets: '/datasets',
-  starter: '/datasets/starter',
-  training: '/training',
-  trainingPlace: '/settings/training',
-  models: '/models',
-  settings: '/settings',
-  devices: '/devices',
-  packages: '/packages',
-  billing: '/billing',
-  support: '/support',
-  profile: '/profile',
-  deleteAccount: '/profile/delete',
-  setPassword: '/set-password',
-  mode: '/settings/mode',
-  login: '/login',
-  register: '/register',
-} as const;
-
-export type PageId = keyof typeof PAGES;
-
-/** Who can open each page: a part of the site, everybody who has signed in, or only those who have not. */
-export const PAGE_ACCESS: Record<PageId, Area | 'signedIn' | 'guest'> = {
-  datasetNew: 'datasets',
-  datasets: 'datasets',
-  starter: 'starter',
-  training: 'training',
-  trainingPlace: 'training',
-  models: 'models',
-  settings: 'settings',
-  devices: 'devices',
-  packages: 'packages',
-  billing: 'billing',
-  support: 'support',
-  profile: 'signedIn',
-  deleteAccount: 'signedIn',
-  setPassword: 'signedIn',
-  mode: 'signedIn',
-  login: 'guest',
-  register: 'guest',
-};
+import { PageId } from '../site-map/site-map';
 
 /**
  * The prepared questions by topic, each with the page where the thing is done.
@@ -51,12 +7,12 @@ export const PAGE_ACCESS: Record<PageId, Area | 'signedIn' | 'guest'> = {
 export const TOPICS: Record<string, Record<string, PageId | null>> = {
   start: {
     whatIs: null,
-    start: 'packages',
+    start: 'community',
     register: 'register',
     spokenPassword: 'login',
     password: 'login',
     noLetter: 'login',
-    recognises: 'starter',
+    recognises: 'items',
     notYet: null,
     safety: null,
   },
@@ -64,7 +20,7 @@ export const TOPICS: Record<string, Record<string, PageId | null>> = {
     voice: null,
     dictation: null,
     readAloud: null,
-    noVoice: null,
+    noVoice: 'siteVoice',
     shortcuts: null,
     micPrivacy: null,
   },
@@ -89,6 +45,7 @@ export const TOPICS: Record<string, Record<string, PageId | null>> = {
     shareModel: 'models',
   },
   device: {
+    ownModel: 'model',
     package: null,
     buildPackage: 'packages',
     offlineInstall: 'packages',
@@ -98,7 +55,7 @@ export const TOPICS: Record<string, Record<string, PageId | null>> = {
     deviceVoice: null,
     settings: 'settings',
     settingsNotApplied: 'packages',
-    deviceSilent: 'settings',
+    deviceSilent: 'items',
     threshold: 'settings',
     offline: null,
   },
@@ -127,10 +84,16 @@ export const PAGE_QUESTIONS: Record<string, readonly string[]> = {
   register: ['register', 'noLetter', 'safety', 'photoPrivacy'],
   setPassword: ['noLetter', 'password'],
   deleteAccount: ['deleteAccount', 'photoPrivacy'],
-  profile: ['deleteAccount', 'photoPrivacy'],
+  profile: ['price', 'photoPrivacy'],
+  siteVoice: ['readAloud', 'noVoice'],
+  device: ['start', 'ownModel'],
+  community: ['ownModel', 'recognises'],
+  model: ['ownModel', 'personalItem'],
   datasets: ['personalItem', 'dataset', 'starter', 'review'],
   datasetNew: ['personalItem', 'createDataset', 'starter'],
-  items: ['personalItem', 'recognises', 'photoPrivacy'],
+  items: ['recognises', 'deviceSilent'],
+  addItems: ['personalItem', 'ownModel'],
+  provided: ['recognises', 'ownModel'],
   itemNew: ['personalItem', 'photoPrivacy'],
   item: ['personalItem', 'photos', 'photoPrivacy'],
   datasetEdit: ['labeling', 'dataset'],

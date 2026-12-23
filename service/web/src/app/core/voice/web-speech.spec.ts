@@ -122,6 +122,32 @@ describe('WebSpeechInput', () => {
     FakeRecognition.instances[0].onerror?.({ error: 'not-allowed' });
     expect(error).toBe('not-allowed');
   });
+
+  it('asks for the microphone only to know the answer, and lets it go', async () => {
+    const stop = vi.fn();
+    const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] });
+    const input = new WebSpeechInput({ navigator: { mediaDevices: { getUserMedia } } });
+    expect(await input.requestAccess()).toBe('granted');
+    expect(getUserMedia).toHaveBeenCalledWith({ audio: true });
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    getUserMedia.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    expect(await input.requestAccess()).toBe('denied');
+    getUserMedia.mockRejectedValue(new DOMException('', 'NotFoundError'));
+    expect(await input.requestAccess()).toBe('missing');
+    expect(await new WebSpeechInput({}).requestAccess()).toBe('missing');
+  });
+
+  it('knows the answer given before without asking again', async () => {
+    const query = vi.fn().mockResolvedValue({ state: 'granted' });
+    const input = new WebSpeechInput({ navigator: { permissions: { query } } });
+    expect(await input.access()).toBe('granted');
+    query.mockResolvedValue({ state: 'prompt' });
+    expect(await input.access()).toBe('ask');
+    query.mockRejectedValue(new TypeError('no such permission'));
+    expect(await input.access()).toBe('ask');
+    expect(await new WebSpeechInput({}).access()).toBe('ask');
+  });
 });
 
 describe('WebSpeechOutput', () => {
@@ -149,7 +175,7 @@ describe('WebSpeechOutput', () => {
   });
 
   it('tells when a phrase has ended, been cancelled or failed', async () => {
-    const spoken: { onend?: () => void; onerror?: () => void }[] = [];
+    const spoken: { onstart?: () => void; onend?: () => void; onerror?: () => void }[] = [];
     const output = new WebSpeechOutput({
       speechSynthesis: {
         speaking: true,
@@ -163,6 +189,35 @@ describe('WebSpeechOutput', () => {
     spoken[0].onend?.();
     spoken[1].onerror?.();
     await expect(Promise.all([read, cancelled])).resolves.toBeDefined();
+    // A page is kept silent until the first key press: nothing has started yet.
+    expect(output.heard).toBe(false);
+    void output.speak('три', 'uk-UA');
+    spoken[2].onstart?.();
+    expect(output.heard).toBe(true);
+  });
+
+  it('gives a long text to the voice by whole sentences and waits for the last one', async () => {
+    const spoken: { text: string; onend?: () => void }[] = [];
+    class Utterance {
+      constructor(public text: string) {}
+    }
+    const output = new WebSpeechOutput({
+      speechSynthesis: { cancel: () => undefined, speak: (u: never) => spoken.push(u) },
+      SpeechSynthesisUtterance: Utterance,
+    });
+    const text = `Швидкість 1.5.\n${'Слово за словом. '.repeat(30)}Кінець`;
+    let ended = false;
+    void output.speak(text, 'uk-UA').then(() => (ended = true));
+    expect(spoken.length).toBeGreaterThan(2);
+    expect(spoken.map((u) => u.text).join('')).toBe(text);
+    expect(spoken.every((u) => u.text.length <= 200)).toBe(true);
+    expect(spoken[0].text).toMatch(/^Швидкість 1\.5\.\nСлово за словом\./);
+    spoken[0].onend?.();
+    await Promise.resolve();
+    expect(ended).toBe(false);
+    spoken.at(-1)!.onend?.();
+    await Promise.resolve();
+    expect(ended).toBe(true);
   });
 
   it('is a silent no-op without speechSynthesis', async () => {

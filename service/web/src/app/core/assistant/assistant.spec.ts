@@ -9,7 +9,7 @@ import { Role } from '../auth/auth.models';
 import { AuthService } from '../auth/auth.service';
 import { Assistant } from './assistant';
 import { NextStep } from '../next-step/next-step';
-import { PAGES, PAGE_QUESTIONS, QUESTION_PAGES, TOPICS } from './questions';
+import { PAGE_QUESTIONS, QUESTION_PAGES, TOPICS } from './questions';
 
 @Component({ template: '' })
 class Blank {}
@@ -48,13 +48,6 @@ describe('texts of the assistant', () => {
     const listed = Object.values(PAGE_QUESTIONS).flat();
     expect(listed.filter((id) => !(id in QUESTION_PAGES))).toEqual([]);
   });
-
-  it('sends people only to pages that exist, by their right names', () => {
-    for (const [title, path] of Object.entries(PAGES)) {
-      const route = routes.find((r) => `/${r.path}` === path);
-      expect(route && titlesOf(route)).toContain(`pages.${title}`);
-    }
-  });
 });
 
 describe('Assistant', () => {
@@ -71,6 +64,7 @@ describe('Assistant', () => {
         provideRouter([
           { path: 'devices', title: 'pages.devices', component: Blank },
           { path: 'review', title: 'pages.review', component: Blank },
+          { path: 'device', title: 'pages.device', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
         { provide: NextStep, useValue: next },
@@ -84,7 +78,7 @@ describe('Assistant', () => {
     const answer = assistant.answerAloud('як прив’язати пристрій')!;
     expect(answer).toContain('Отримати код');
     expect(answer).toContain('скажіть «перейти»');
-    expect(assistant.takePage()).toEqual({ title: 'Пристрої', path: '/devices' });
+    expect(assistant.takePage()).toEqual({ title: 'Мої пристрої', path: '/devices' });
     expect(assistant.takePage()).toBeNull();
   });
 
@@ -127,7 +121,7 @@ describe('Assistant', () => {
 
   it('offers only the pages of the current mode and calls them as the mode does', () => {
     expect(assistant.question('train').page).toBeNull();
-    expect(assistant.question('personalItem').page?.title).toBe('Нова річ');
+    expect(assistant.question('personalItem').page?.title).toBe('Завантажити власний предмет');
     auth.mode.set('helper');
     expect(assistant.question('train').page?.path).toBe('/training');
     expect(assistant.question('personalItem').page?.title).toBe('Новий датасет');
@@ -141,6 +135,50 @@ describe('Assistant', () => {
     expect(assistant.hint()).toContain('Перевірте рамки');
     expect(assistant.pageQuestions()).toEqual([]);
     expect(assistant.hintAloud()).toBe(assistant.hint());
+  });
+
+  it('describes a page in full once and then only what can be chosen on it', async () => {
+    await TestBed.inject(Router).navigateByUrl('/device');
+    const choices =
+      'Можна вибрати: Моделі ком’юніті, Моя модель, Голос і керування, Мої пристрої, Пакети.';
+    expect(assistant.overview()).toBe(
+      `Конфігурація пристрою. Тут усе, що стосується вашого пристрою. ${choices} ` +
+        'Щоб дізнатися більше, скажіть «детальніше про» і назву, наприклад «детальніше про створення власної моделі».',
+    );
+    expect(assistant.overview()).toBe(`Конфігурація пристрою. ${choices}`);
+    await TestBed.inject(Router).navigateByUrl('/devices');
+    expect(assistant.overview()).toBe(`Мої пристрої. ${assistant.hint()}`);
+  });
+
+  it('gives a guest an example that a guest can use', async () => {
+    auth.isAuthenticated.set(false);
+    auth.mode.set(null);
+    await TestBed.inject(Router).navigateByUrl('/');
+    expect(assistant.overview()).toMatch(
+      /Можна вибрати: Реєстрація, Вхід\. .*«детальніше про реєстрацію»/,
+    );
+    expect(assistant.moreAloud('реєстрацію')).toMatch(/^Реєстрація\. Створити акаунт.*«перейти»/);
+  });
+
+  it.each([
+    ['створення власної моделі', 'почати з готової моделі ком’юніті', '/device/model'],
+    ['моделі ком’юніті', 'поділилися інші люди', '/device/community'],
+    ['мою модель', 'Їх можна переглянути, прибрати', '/device/model'],
+    ['мої пристрої', 'Прив’язати пристрій до акаунта', '/devices'],
+    ['голос і керування', 'рухи джойстика', '/settings'],
+    ['підписку', 'До якої дати діє доступ', '/billing'],
+    ['вихід з акаунта', 'Вийти на цьому пристрої', null],
+    ['голосовий пароль', 'три звичайні слова', null],
+  ])('tells more about "%s"', (said, text, path) => {
+    expect(assistant.moreAloud(said)).toContain(text);
+    expect(assistant.takePage()?.path ?? null).toBe(path);
+  });
+
+  it('says what can be asked when it knows nothing more', async () => {
+    await TestBed.inject(Router).navigateByUrl('/device');
+    expect(assistant.moreAloud('погоду')).toMatch(
+      /^Про «погоду» нічого додати\. .*: Моделі ком’юніті, Моя модель/,
+    );
   });
 
   it('tells the next step', async () => {

@@ -3,30 +3,14 @@
     "name": "SensePath",
     "skipToContent": "Skip to main content",
     "menu": "Menu",
-    "logout": "Log out",
+    "logout": "Log out of the account",
     "loggedOut": "You have logged out"
   },
   "nav": {
-    "home": "Home",
-    "profile": "Profile",
-    "login": "Log in",
-    "register": "Sign up",
-    "datasets": "Datasets",
-    "review": "Review",
-    "training": "Training",
-    "models": "Models",
-    "settings": "Settings",
-    "devices": "Devices",
-    "packages": "Packages",
-    "billing": "Subscription",
-    "support": "Support",
-    "supportQueue": "Tickets",
-    "admin": "Administration",
+    "home": "{{name}}, home page",
     "answersCount": "new answers: {{count}}",
     "returnedCount": "sent back for changes: {{count}}",
-    "items": "My things",
-    "labeling": "Labeling",
-    "users": "Users"
+    "up": "Back: {{page}}"
   },
   "pages": {
     "home": "Home page",
@@ -44,9 +28,9 @@
     "training": "Model training",
     "trainingJob": "Training run",
     "models": "Models",
-    "settings": "Device settings",
+    "settings": "Voice and controls",
     "trainingPlace": "Where to train models",
-    "devices": "Devices",
+    "devices": "My devices",
     "packages": "Packages",
     "billing": "Subscription",
     "testPayment": "Test payment",
@@ -56,26 +40,31 @@
     "admin": "Administration",
     "adminUsers": "Users and roles",
     "starter": "Ready-made dataset",
-    "items": "My things",
-    "itemNew": "New thing",
-    "itemEdit": "Edit thing",
-    "item": "My thing",
+    "items": "Items recognised now",
+    "itemNew": "Upload your own item",
+    "itemEdit": "Edit item",
+    "item": "My item",
     "labeling": "Labeling tasks",
     "mode": "Site mode",
     "confirm": "Spoken password",
-    "deleteAccount": "Deleting the account"
+    "deleteAccount": "Deleting the account",
+    "device": "Device configuration",
+    "community": "Community models",
+    "model": "My model",
+    "addItems": "Add items to recognise",
+    "provided": "Choose from the provided items",
+    "siteVoice": "Voice of the site"
   },
   "home": {
     "title": "Welcome to SensePath",
-    "guest": "SensePath helps blind people teach a wearable device to recognise their own things. Log in or sign up to start.",
-    "user": "Welcome, {{name}}! Everything you need is in the site menu.",
+    "guest": "SensePath helps blind people teach a wearable device to recognise their own items. Sign up or log in to start.",
+    "user": "Welcome, {{name}}!",
     "answers": "Support has answered: {{subject}}",
     "returned": "A dataset was sent back for changes: {{name}}",
     "newsTitle": "Waiting for you",
-    "voiceHint": "Press the microphone button or Alt+V and say “help” to hear the list of commands. By voice you can move between pages, listen to them and change device settings. Fill in forms with a keyboard or with the dictation of your phone or computer.",
+    "voiceHint": "The voice assistant is the first button at the top left, or Alt+V. Say “help” to hear what it can do.",
     "closed": "This page is in another mode of the site: {{modes}}.",
-    "notYours": "This page is only for people who got the role from an admin.",
-    "changeMode": "Change the site mode"
+    "notYours": "This page is only for people who got the role from an admin."
   },
   "auth": {
     "email": "Email",
@@ -112,7 +101,7 @@
     "PasswordRequiresUpper": "an upper-case Latin letter"
   },
   "profile": {
-    "title": "My profile",
+    "title": "Profile",
     "email": "Email",
     "displayName": "Name",
     "language": "Language",
@@ -138,22 +127,18 @@
     "back": "Go home"
   },
   "voice": {
-    "start": "Turn on voice control",
-    "stop": "Turn off voice control",
     "listening": "Listening",
-    "stopped": "Voice control is off",
-    "notice": "Your browser recognises speech, not SensePath. Chrome sends the sound from the microphone to Google servers, other browsers may send it to their makers. To turn the microphone on, press Alt+V or the button again.",
+    "notice": "Your browser recognises speech, not SensePath. Chrome sends the sound from the microphone to Google servers, other browsers may send it to their makers. To turn the microphone on, press Alt+G or the button again.",
     "noticeTitle": "Who hears your voice",
     "agree": "Turn on the microphone",
     "refuse": "Keep it off",
     "stopReading": "Stop reading",
-    "failed": "Voice control is off: there is no access to the microphone or to the internet. Allow the microphone for this site, check the connection and turn voice control on again.",
+    "failed": "I cannot hear you any more: there is no access to the microphone or to the internet. Check them, then turn the assistant off and on again with Alt+V.",
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
     "opening": "Opening: {{page}}",
-    "help": "Commands: {{commands}}.",
     "commands": {
-      "home": ["home", "go home"],
+      "home": ["home page", "home", "go home"],
       "profile": ["profile", "my profile"],
       "login": ["log in", "login"],
       "register": ["sign up", "register"],
@@ -161,21 +146,30 @@
       "narrationOn": ["read aloud"],
       "narrationOff": ["stop reading aloud"],
       "readPage": ["read page", "read"],
-      "logout": ["log out", "logout"],
-      "stop": ["stop", "voice off"],
-      "datasets": ["datasets", "my datasets", "my things", "personal things"],
+      "logout": ["log out", "logout", "log out of the account"],
+      "stop": ["stop", "quiet", "enough"],
+      "datasets": ["datasets", "my datasets"],
       "training": ["training", "train a model"],
       "models": ["models", "my models"],
-      "settings": ["settings", "device settings"],
+      "settings": ["voice and controls", "settings", "device settings"],
       "devices": ["devices", "my devices", "pair a device"],
       "packages": ["packages", "my packages"],
       "billing": ["subscription", "billing", "payment"],
       "support": ["support", "contact support", "write to support"],
-      "mode": ["site mode", "mode", "change mode"]
+      "mode": ["site mode", "mode", "change mode"],
+      "device": ["device configuration", "configuration", "my device"],
+      "community": ["community models", "ready models", "models"],
+      "model": ["my model", "own model"],
+      "items": ["items recognised now", "current items", "my items"],
+      "addItems": ["add items to recognise", "add items", "add an item"],
+      "itemNew": ["upload your own item", "upload my own", "own item", "new item"],
+      "provided": ["choose from the provided items", "choose from the provided", "provided items"],
+      "more": ["more about", "tell me more about", "details about"],
+      "rules": ["repeat the rules", "rules"],
+      "overview": ["what is on the screen", "what can i choose"],
+      "assistantOff": ["turn off the assistant", "assistant off"]
     },
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
-    "helpStop": "To interrupt the reading, press Escape.",
-    "itemsCommand": "my things",
     "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”."
   },
   "common": {
@@ -235,7 +229,7 @@
     "classAdded": "Class “{{name}}” added and selected",
     "required": "Required",
     "tooLong": "At most {{max}} characters",
-    "kindPersonalHint": "Choose one class, for example \"Keys\", and add at least 3 photos of the item from different sides. The device will say \"my keys\", not just \"keys\".",
+    "kindPersonalHint": "Mark what it is, for example \"Keys\", and add at least 3 photos from different sides on the next page. The device will say \"my keys\", not just \"keys\".",
     "libraryHint": "Only classes SensePath has ready photos of are here.",
     "libraryLink": "See and take the ready photos"
   },
@@ -256,7 +250,7 @@
     "InvalidNote": "Write what to fix (up to 1000 characters).",
     "UnknownLabel": "The labels use a class the dataset does not have.",
     "TooFewPhotos": "Add at least 3 photos of the item from different sides",
-    "PersonalItemNeedsOneClass": "A personal item has exactly one class, for example \"Keys\"",
+    "PersonalItemNeedsOneClass": "A personal item has exactly one kind, for example \"Keys\"",
     "ConsentRequired": "agree to photo processing first",
     "NoBoxes": "The dataset has no boxes. Mark the objects on at least one photo.",
     "StarterNotReady": "The ready-made dataset is still being prepared. Try again in a few minutes."
@@ -269,7 +263,6 @@
     "confirmDelete": "Delete “{{name}}” with all its photos, trainings and models? Packages already built with these models keep working. This cannot be undone.",
     "confirmDeletePersonal": "Delete “{{name}}” with all its photos and the built packages that contain them? The device keeps working with what it has until you build a new package. This cannot be undone.",
     "confirm": "Yes, delete",
-    "deleted": "Dataset “{{name}}” deleted",
     "status": "Status",
     "description": "Description",
     "classes": "Classes",
@@ -287,7 +280,6 @@
     "deletePhoto": "Delete photo {{name}}",
     "confirmDeletePhoto": "Delete photo {{name}}?",
     "photoDeleted": "Photo deleted",
-    "back": "Back to datasets",
     "processing": "Processing: removing metadata and blurring faces…",
     "facesBlurred": "Faces blurred: {{count}}",
     "duplicateOf": "Looks like «{{name}}»",
@@ -333,7 +325,6 @@
   "review": {
     "empty": "Nothing waits for review.",
     "classes": "Classes: {{count}}",
-    "back": "Back to the review queue",
     "photoAlt": "Photo {{name}}. Marked: {{labels}}",
     "nothingMarked": "Nothing marked",
     "approve": "Approve",
@@ -361,7 +352,6 @@
     "jobs": "Training runs",
     "noJobs": "Nothing has been trained yet.",
     "jobLine": "{{status}} · epoch {{epoch}} of {{epochs}}",
-    "back": "Back to training",
     "worker": "Running on: {{worker}}",
     "waitingWorker": "Waiting for a free training machine.",
     "waitingOwnComputer": "Waiting for your computer. Start the training program on it.",
@@ -474,7 +464,7 @@
   },
   "settings": {
     "intro": "How the device speaks and how the joystick works. Changes reach the device with the next package.",
-    "voiceHint": "Everything can be changed by voice: turn on voice control and say, for example, \"volume 60\" or \"slower\", then \"save\".",
+    "voiceHint": "Everything can be changed by voice: turn the assistant on and say, for example, \"volume 60\", then \"save\".",
     "version": "Version {{version}}",
     "saved": "Saved. Version {{version}}. Build a new package so the device gets the changes.",
     "speech": "Speech",
@@ -497,9 +487,6 @@
       "sides": "left, ahead, right",
       "clock": "clock face (\"at two o'clock\")"
     },
-    "classes": "What to name",
-    "classesHint": "Nothing selected means the device names every class of the model.",
-    "noClasses": "No published models yet, so there is nothing to choose from.",
     "joystick": "Joystick",
     "joystickHint": "Every action has its own joystick move.",
     "joystickClash": "Two actions have the same joystick move. Choose a different one for each."
@@ -598,12 +585,8 @@
   "packages": {
     "intro": "A package holds the model and your settings, signed by SensePath. The device checks the signature before installing.",
     "failedHint": "Please build it again. If it happens again, write to support.",
-    "removedHint": "It contained photos of an item you deleted. Build a new one.",
-    "modelsTitle": "Published models",
-    "modelSummary": "Classes: {{classes}} · mAP@0.5: {{map}}%",
-    "build": "Build package",
-    "buildNamed": "Build a package with model {{name}}, version {{version}}",
-    "noModels": "No published models yet. After training an admin publishes a model and it appears here. You see other people's models if their owners allow it.",
+    "removedHint": "The package contained photos of an item you deleted. Build a new one.",
+    "build": "Build a new package",
     "listTitle": "My packages",
     "howToInstall": "A paired device downloads a ready package by itself. Without internet, download the zip and copy it to the device by cable or USB stick.",
     "model": "Model",
@@ -616,8 +599,9 @@
     "download": "Download zip",
     "downloadNamed": "Download zip of package {{name}}, version {{version}}",
     "none": "No packages yet.",
-    "starter": "Ready-made SensePath model · v{{version}}",
-    "starterHint": "Trained on the ready-made dataset of household objects. You can build a package with it right away, with the default settings or your own."
+    "buildTitle": "New package",
+    "buildHint": "The package will hold the model “{{name}}”, your items and settings.",
+    "noModel": "A package needs a model, and there are none yet."
   },
   "packageStatus": {
     "Requested": "Building",
@@ -733,15 +717,15 @@
     "reply": "Your reply",
     "reopenHint": "The ticket is closed. Your message opens it again.",
     "close": "Close ticket",
-    "backToMine": "Back to my tickets",
-    "backToQueue": "Back to the queue",
     "stats": "Waiting: {{open}}, answered: {{answered}}, closed: {{closed}}, total: {{total}}",
     "filter": "Show",
     "all": "All",
     "queueEmpty": "Nothing here.",
     "owner": "User",
     "state": "State",
-    "updated": "Updated"
+    "updated": "Updated",
+    "askAssistant": "Ask the assistant first: it answers common questions at once.",
+    "openQuestions": "Open the prepared answers"
   },
   "supportErrors": {
     "InvalidSubject": "The subject must be 1–150 characters.",
@@ -866,14 +850,10 @@
     "authorOnPage": "The author is named on the photo page"
   },
   "items": {
-    "title": "My things",
-    "create": "Add a thing",
-    "found": "Things found: {{count}}",
-    "empty": "No things yet. Add your keys, for example: the device will say \"my keys\", not just \"keys\".",
-    "titleNew": "New thing",
-    "titleEdit": "Edit thing",
-    "back": "To the list of things",
-    "delete": "Delete the thing"
+    "title": "Items recognised now",
+    "titleNew": "Upload your own item",
+    "titleEdit": "Edit item",
+    "delete": "Delete the item"
   },
   "labelingTasks": {
     "intro": "Draw a box around every object on every photo. When everything is labelled, send the task for review.",
@@ -885,7 +865,7 @@
   },
   "mode": {
     "intro": "The site shows only what the current mode needs. You can switch at any time: the data of the other modes stays.",
-    "user": "My things, device settings, packages for it, subscription.",
+    "user": "Items your device recognises, its voice and controls, subscription.",
     "helper": "Datasets with photos, labeling objects and training models. Needs sight.",
     "annotator": "Labeling tasks for other people's datasets.",
     "support": "Tickets and the list of users.",
@@ -912,6 +892,7 @@
     "commands": {
       "again": ["send a new letter", "new letter", "send again"],
       "clear": ["clear", "start over"]
-    }
+    },
+    "welcome": "Thank you! The device is confirmed, you are logged in."
   }
 }

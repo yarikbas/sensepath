@@ -242,7 +242,7 @@ describe('PageNarrator', () => {
 
   it('says nothing when it is off', async () => {
     await show('<button>Зберегти</button>');
-    TestBed.inject(Narrator).useOwnReader();
+    TestBed.inject(Narrator).chooseReader(true);
     TestBed.tick();
     expect(await said(() => $('button').focus())).toEqual([]);
     expect(await said(() => press('ArrowDown'))).toEqual([]);

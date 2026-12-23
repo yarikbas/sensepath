@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { AssistantSwitch } from '../../core/assistant/assistant-switch';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter, SentLetter } from '../../core/auth/letter';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
@@ -10,6 +11,8 @@ import { ConfirmPage } from './confirm.page';
 
 describe('ConfirmPage', () => {
   const auth = { confirmCode: vi.fn(), askForCode: vi.fn() };
+  const assistant = { on: signal(false) };
+  const tell = vi.fn();
   const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
 
   async function setup(letter: SentLetter | null = LETTER, returnUrl?: string) {
@@ -21,11 +24,13 @@ describe('ConfirmPage', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: auth },
+        { provide: AssistantSwitch, useValue: assistant },
         { provide: Letter, useValue: { sent: signal(letter) } },
         {
           provide: VoiceControlService,
           useValue: {
             supported: true,
+            tell,
             dictating: signal(null),
             setPageHandler: (handler: PageVoiceHandler) => {
               say = handler;
@@ -67,6 +72,15 @@ describe('ConfirmPage', () => {
     await type('яблуко море літак');
     expect(auth.confirmCode).toHaveBeenCalledWith('яблуко море літак');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
+    expect(tell).not.toHaveBeenCalled();
+  });
+
+  it('says thanks aloud when the assistant is on', async () => {
+    assistant.on.set(true);
+    const { type } = await setup();
+    await type('яблуко море літак');
+    expect(tell).toHaveBeenCalledWith('Дякую! Пристрій підтверджено, ви ввійшли.');
+    assistant.on.set(false);
   });
 
   it('signs in as soon as three words have been said, without any button', async () => {

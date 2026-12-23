@@ -66,7 +66,7 @@ describe('NextStep', () => {
 
   it('leads to the first package', async () => {
     devices.packages.mockResolvedValue([{ ...PACKAGE, status: 'Failed' }]);
-    expect((await find()).step).toBe('package');
+    expect(await find()).toMatchObject({ step: 'package', path: '/device/community' });
     devices.packages.mockResolvedValue([{ ...PACKAGE, status: 'Requested' }]);
     expect((await find()).step).toBe('building');
     devices.packages.mockResolvedValue([]);
@@ -83,7 +83,7 @@ describe('NextStep', () => {
 
   it('then to the own things of the person', async () => {
     catalog.listDatasets.mockResolvedValue({ items: [{ ...item, kind: 'training' }] });
-    expect(await find()).toMatchObject({ step: 'item', path: '/datasets/new' });
+    expect(await find()).toMatchObject({ step: 'item', page: 'itemNew', path: '/datasets/new' });
   });
 
   it('then to the item that is not finished, counting the photos it still needs', async () => {
@@ -93,7 +93,7 @@ describe('NextStep', () => {
       step: 'photos',
       name: 'Мої ключі',
       count: 2,
-      page: 'dataset',
+      page: 'item',
       path: '/datasets/k',
     });
     catalog.listImages.mockResolvedValue(Array(3).fill({ status: 'Processed' }));

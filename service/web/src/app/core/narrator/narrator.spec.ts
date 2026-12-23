@@ -21,31 +21,22 @@ describe('Narrator', () => {
     speech = new FakeSpeech();
   });
 
-  it('offers to read the site once, until the person answers', async () => {
-    const narrator = create();
-    void narrator.invite();
-    void narrator.invite();
-    await vi.waitFor(() => expect(speech.said.length).toBe(1));
-    expect(speech.said[0]).toContain('Alt і латинську O');
-    expect(narrator.inviting()).toBe(true);
-
-    narrator.turnOff();
-    expect(narrator.inviting()).toBe(false);
-    void create().invite();
-    await Promise.resolve();
-    expect(speech.said.filter((s) => s.includes('латинську O')).length).toBe(1);
-  });
-
-  it('remembers that it is on and explains the keys', async () => {
+  it('remembers reading alone, but not reading as a part of the assistant', async () => {
     void create().turnOn();
     await vi.waitFor(() => expect(speech.said.at(-1)).toContain('Alt зі стрілкою вниз'));
-    expect(speech.said.at(-1)).toContain('Microsoft');
-    expect(create().on()).toBe(true);
+    const narrator = create();
+    expect(narrator.on()).toBe(true);
+    narrator.set(false);
+    expect(narrator.on()).toBe(false);
+    expect(create().on()).toBe(false);
+    narrator.set(true);
+    expect(narrator.on()).toBe(true);
+    expect(create().on()).toBe(false);
   });
 
   it('keeps silent next to the own screen reader, and again after trying the site voice', () => {
     const narrator = create();
-    narrator.useOwnReader();
+    narrator.chooseReader(true);
     expect(narrator.on()).toBe(false);
     expect(narrator.ownReader()).toBe(true);
 
@@ -54,6 +45,9 @@ describe('Narrator', () => {
     narrator.turnOff();
     expect(narrator.ownReader()).toBe(true);
     expect(create().ownReader()).toBe(true);
+
+    narrator.chooseReader(false);
+    expect(create().hasOwnReader()).toBe(false);
   });
 
   it('says in English where to go when there is no Ukrainian voice', async () => {
@@ -87,6 +81,24 @@ describe('Narrator', () => {
     expect(speech.said).toEqual(['один', 'два', 'чотири']);
   });
 
+  it('says a firm phrase to its end, whatever comes after it', async () => {
+    const narrator = create();
+    let ended = false;
+    void narrator.say('вітаю', { firm: true }).then(() => (ended = true));
+    void narrator.say('кнопка');
+    void narrator.say('поле');
+    await Promise.resolve();
+    expect(ended).toBe(false);
+    await speech.finish();
+    expect(ended).toBe(true);
+    expect(speech.said).toEqual(['вітаю', 'поле']);
+
+    void narrator.say('вітаю', { firm: true });
+    narrator.stop();
+    void narrator.say('кнопка');
+    expect(speech.said.at(-1)).toBe('кнопка');
+  });
+
   it('keeps only the newest of the waiting messages of one place', async () => {
     const narrator = create();
     void narrator.say('кнопка');
@@ -109,6 +121,17 @@ describe('Narrator', () => {
     expect(narrator.isEcho('мої ключі')).toBe(false);
     vi.setSystemTime(Date.now() + 1500);
     expect(narrator.isEcho('скажіть готово')).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('knows for a while what the page is about to announce', () => {
+    const narrator = create();
+    narrator.willBeAnnounced('Моя  модель');
+    narrator.willBeAnnounced('Збережено');
+    expect(narrator.wasSaid('Моя модель')).toBe(true);
+    expect(narrator.wasSaid('Моя модель')).toBe(false);
+    vi.setSystemTime(Date.now() + 6000);
+    expect(narrator.wasSaid('Збережено')).toBe(false);
     vi.useRealTimers();
   });
 

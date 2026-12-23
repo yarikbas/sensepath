@@ -1,12 +1,10 @@
 <div class="header">
-  <h1>{{ words + '.title' | transloco }}</h1>
+  <h1>{{ 'datasets.title' | transloco }}</h1>
   <div class="actions">
-    @if (!itemsOnly) {
-      <a mat-stroked-button class="starter" routerLink="/datasets/starter">
-        {{ 'datasets.starter' | transloco }}
-      </a>
-    }
-    <a mat-flat-button routerLink="/datasets/new">{{ words + '.create' | transloco }}</a>
+    <a mat-stroked-button class="starter" routerLink="/datasets/starter">
+      {{ 'datasets.starter' | transloco }}
+    </a>
+    <a mat-flat-button routerLink="/datasets/new">{{ 'datasets.create' | transloco }}</a>
   </div>
 </div>
 
@@ -36,14 +34,14 @@
 
 <p role="status" class="summary">
   @if (loaded() && !failed()) {
-    {{ words + '.found' | transloco: { count: total() } }}
+    {{ 'datasets.found' | transloco: { count: total() } }}
   }
 </p>
 
 @if (failed()) {
   <p role="alert" class="error">{{ 'common.networkError' | transloco }}</p>
 } @else if (loaded() && total() === 0) {
-  <p class="empty">{{ words + '.empty' | transloco }}</p>
+  <p class="empty">{{ 'datasets.empty' | transloco }}</p>
 } @else if (loaded()) {
   <table
     mat-table

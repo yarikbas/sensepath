@@ -126,16 +126,6 @@ describe('DatasetsPage', () => {
     expect(el.querySelector('table')).toBeNull();
   });
 
-  it('speaks of things, not datasets, to a person who only uses a device', async () => {
-    const { el } = await setup({}, undefined, 'user');
-    expect(api.listDatasets.mock.lastCall![0].kind).toBe('personal');
-    expect(el.querySelector('h1')?.textContent).toContain('Мої речі');
-    expect(el.textContent).not.toMatch(/датасет/i);
-    expect(el.querySelector('a.starter')).toBeNull();
-    const statuses = [...el.querySelectorAll('option')].map((o) => o.getAttribute('value'));
-    expect(statuses).toEqual(['', 'Draft', 'Ready']);
-  });
-
   it('reports a failure as an alert', async () => {
     const { el } = await setup({}, Promise.reject(new HttpErrorResponse({ status: 503 })));
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('тимчасово недоступний');

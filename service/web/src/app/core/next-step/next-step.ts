@@ -111,7 +111,7 @@ export class NextStep {
       }
       return models?.length === 0
         ? advice('model', 'mode', '/settings/mode')
-        : advice('package', 'packages', '/packages');
+        : advice('package', 'community', '/device/community');
     }
 
     if (!devices) {
@@ -134,8 +134,8 @@ export class NextStep {
       return this.finishItem(unfinished);
     }
     return items.length === 0
-      ? advice('item', 'datasetNew', '/datasets/new')
-      : advice('done', 'settings', '/settings');
+      ? advice('item', 'itemNew', '/datasets/new')
+      : advice('done', 'items', '/device/model/items');
   }
 
   private async finishItem(item: DatasetSummary): Promise<Advice> {
@@ -153,8 +153,8 @@ function advice(step: Step, page: string, path: string): Advice {
   return { step, page, path };
 }
 
-function aboutDataset(step: Step, { id, name }: { id: string; name: string }): Advice {
-  return { step, name, page: 'dataset', path: `/datasets/${id}` };
+function aboutDataset(step: Step, { id, name, kind }: DatasetSummary): Advice {
+  return { step, name, page: kind === 'personal' ? 'item' : 'dataset', path: `/datasets/${id}` };
 }
 
 function orNull<T>(answer: Promise<T>): Promise<T | null> {

@@ -551,7 +551,7 @@ describe('DatasetPage', () => {
     const hints = [...el.querySelectorAll('.photo-hints[role="status"] li')];
     expect(hints.map((h) => h.textContent?.trim())).toEqual([
       'a.jpg: темно. Увімкніть світло або підійдіть до вікна і зніміть ще раз.',
-      'b.jpg: розмито. Протріть камеру, тримайте телефон нерухомо за 30–50 сантиметрів від речі.',
+      'b.jpg: розмито. Протріть камеру, тримайте телефон нерухомо за 30–50 сантиметрів від предмета.',
     ]);
 
     choose(el, [jpeg('d.jpg')]);

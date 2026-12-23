@@ -10,10 +10,10 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
+import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
-import { DevicePackage, PublishedModel, isWaiting } from '../../core/devices/devices.models';
+import { DevicePackage, isWaiting } from '../../core/devices/devices.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
 /** How often the list is fetched again while a package is being built. */
@@ -72,7 +72,7 @@ const TRANSLIT: Record<string, string> = {
   я: 'ia',
 };
 
-/** Build a package for the wearable from a published model, and download it for offline install (`/packages`). */
+/** Build a package for the wearable from its model, and download it for offline install (`/packages`). */
 @Component({
   selector: 'app-packages-page',
   imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
@@ -84,12 +84,11 @@ export class PackagesPage implements OnInit {
   private readonly pollMs = inject(PACKAGES_POLL_MS);
   private readonly saveFile = inject(SAVE_FILE);
   private readonly i18n = inject(TranslocoService);
-  private readonly classNames = inject(ClassNames);
+  protected readonly device = inject(DeviceModel);
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
-  protected readonly models = signal<PublishedModel[] | null>(null);
-  protected readonly names = signal(new ClassNameList());
+  protected readonly chosen = signal<ChosenModel | null>(null);
   protected readonly packages = signal<DevicePackage[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
@@ -106,21 +105,18 @@ export class PackagesPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [models, packages, names] = await Promise.all([
-        this.api.models(),
-        this.api.packages(),
-        this.classNames.load(),
-      ]);
-      this.names.set(names);
-      this.models.set(models);
-      this.show(packages);
+      const chosen = await this.device.load();
+      this.chosen.set(chosen);
+      this.show([...chosen.packages]);
+      // People come here right after they have changed the model or the items.
+      this.tell(chosen.packages.filter(isWaiting));
     } catch (e) {
       this.error.set(devicesErrorKey(e));
     }
   }
 
-  protected percent(value: number): number {
-    return Math.round(value * 100);
+  protected nameOf(modelName: string): string {
+    return this.chosen()?.names.ofModel(modelName) ?? modelName;
   }
 
   /** Size in megabytes with one decimal, in the page language's number format. */
@@ -130,9 +126,10 @@ export class PackagesPage implements OnInit {
     );
   }
 
-  protected async build(model: PublishedModel): Promise<void> {
-    await this.run(model.id, async () => {
-      const requested = await this.api.requestPackage(model.id);
+  protected async build(): Promise<void> {
+    await this.run('new', async () => {
+      const chosen = this.chosen()!;
+      const requested = await this.device.install(chosen, chosen.model!);
       this.show([requested, ...this.packages().filter((p) => p.id !== requested.id)]);
       this.tell([requested]);
     });
@@ -146,7 +143,7 @@ export class PackagesPage implements OnInit {
   }
 
   private fileName(p: DevicePackage): string {
-    const slug = [...this.names().ofModel(p.modelName).toLocaleLowerCase()]
+    const slug = [...this.nameOf(p.modelName).toLocaleLowerCase()]
       .map((ch) => TRANSLIT[ch] ?? ch)
       .join('')
       .replace(/[^a-z0-9]+/g, '-')

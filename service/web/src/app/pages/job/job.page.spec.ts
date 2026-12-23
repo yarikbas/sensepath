@@ -127,7 +127,7 @@ describe('JobPage', () => {
     fixture.componentInstance.ngOnInit();
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
 
-    const back = el.querySelector<HTMLAnchorElement>('a[href="/training"]')!;
+    const back = host.appendChild(document.createElement('button'));
     back.focus();
     const calls = api.job.mock.calls.length;
     await vi.waitFor(() => expect(api.job.mock.calls.length).toBeGreaterThan(calls + 1));

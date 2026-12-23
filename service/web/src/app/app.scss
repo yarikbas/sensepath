@@ -13,32 +13,62 @@
   }
 }
 
+/* The assistant is on the left of the menu; its questions open under both of them. */
+header {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: stretch;
+  background: var(--mat-sys-surface-container);
+}
+
+.assistant-switch {
+  grid-area: 1 / 1;
+  align-self: center;
+  margin: 0.5rem 0 0.5rem 0.75rem;
+  min-height: 48px;
+
+  &.on {
+    outline: 3px solid var(--mat-sys-error);
+    outline-offset: 2px;
+  }
+}
+
 mat-toolbar {
+  grid-area: 1 / 2;
   gap: 0.5rem;
   flex-wrap: wrap;
   height: auto;
   min-height: 64px;
+  background: transparent;
 }
 
-.brand {
-  color: inherit;
-  font-weight: 700;
-  text-decoration: none;
-  margin-right: 1rem;
-}
-
-.spacer {
-  flex: 1;
+.voice-panel {
+  grid-column: 1 / -1;
 }
 
 nav {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
+  align-items: center;
+
+  a {
+    min-height: 44px;
+  }
 }
 
-nav .active {
+nav [aria-current] {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.5rem;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
 }
 
 .count {
@@ -55,43 +85,32 @@ nav .active {
   text-align: center;
 }
 
-.voice-toggle.listening,
-.narration-toggle.listening {
-  outline: 3px solid var(--mat-sys-error);
-  border-radius: 50%;
-}
-
-.question-mark {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.voice-notice {
+.voice-panel {
   box-sizing: border-box;
   width: calc(100% - 2rem);
   max-width: 60rem;
-  margin: 1rem auto 0;
+  margin: 1rem auto;
   padding: 0 1rem 1rem;
   border: 2px solid var(--mat-sys-primary);
   border-radius: 12px;
+  background: var(--mat-sys-surface);
 
   h2 {
     font-size: 1.25rem;
   }
-}
-
-/* The link to the content shows above it on the same key press. */
-.narration-invite {
-  margin-top: 5rem;
 
   button {
     margin: 0 0.5rem 0.5rem 0;
   }
+
+  &[role='alert'] {
+    padding-top: 1rem;
+  }
 }
 
-.voice-missing {
-  padding: 1rem;
+.press-key {
+  font-size: 1.25rem;
+  font-weight: 600;
 }
 
 .stop-reading {
@@ -106,4 +125,9 @@ main {
   margin: 0 auto;
   padding: 1rem;
   outline: none;
+}
+
+.up {
+  display: inline-block;
+  padding: 0.5rem 0;
 }

@@ -38,6 +38,7 @@ export class PageNarrator {
   private place: { element: Element; text: string; nth: number } | null = null;
   private urgentBefore = 0;
   private lastFocusText = '';
+  /** The first key press lets the site speak, and the assistant greets the person then. */
   private greeting = false;
   private polite = false;
   private movingTo: Element | null = null;
@@ -82,7 +83,6 @@ export class PageNarrator {
         }
         path = this.path();
       });
-    // Browsers keep a page silent until the first key press, so after a reload it is greeted then.
     this.greeting =
       mode === 'all' &&
       !(this.document.defaultView?.navigator.userActivation?.hasBeenActive ?? true);
@@ -149,7 +149,6 @@ export class PageNarrator {
   private onKey(event: KeyboardEvent): void {
     if (this.greeting) {
       this.greeting = false;
-      void this.narrator.say(this.document.title);
       // The first Tab moves the focus as well: the greeting must not be cut by it.
       this.settle(true);
     }

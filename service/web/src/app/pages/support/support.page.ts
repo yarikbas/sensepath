@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { Assistant } from '../../core/assistant/assistant';
 import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
 import { MAX_SUBJECT, MAX_TEXT, TicketSummary } from '../../core/support/support.models';
@@ -18,6 +19,7 @@ import { Dictate } from '../../core/dictation/dictate';
 export class SupportPage implements OnInit {
   private readonly api = inject(SupportApi);
   private readonly router = inject(Router);
+  protected readonly assistant = inject(Assistant);
 
   protected readonly maxSubject = MAX_SUBJECT;
   protected readonly maxText = MAX_TEXT;

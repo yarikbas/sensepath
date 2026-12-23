@@ -1,4 +1,5 @@
-import { SpeechOutput } from '../app/core/voice/speech';
+import { Observable, Subject } from 'rxjs';
+import { MicrophoneAccess, SpeechInput, SpeechOutput } from '../app/core/voice/speech';
 
 /** Remembers what was said; a phrase lasts until `finish` or, with `instant`, no time at all. */
 export class FakeSpeech implements SpeechOutput {
@@ -8,7 +9,10 @@ export class FakeSpeech implements SpeechOutput {
   said: string[] = [];
   langs: string[] = [];
   cancelled = 0;
-  private done: () => void = () => undefined;
+  speaking = false;
+  /** False for a browser that keeps the page silent until the first key press. */
+  heard = true;
+  done: () => void = () => undefined;
 
   speak(text: string, lang: string): Promise<void> {
     this.said.push(text);
@@ -23,13 +27,47 @@ export class FakeSpeech implements SpeechOutput {
 
   cancel(): void {
     this.cancelled++;
+    this.speaking = false;
+    this.done();
   }
 
   isSpeaking(): boolean {
-    return false;
+    return this.speaking;
   }
 
   async hasVoice(): Promise<boolean> {
     return this.voices;
+  }
+}
+
+/** A microphone that hears what a test says; the person has not been asked about it yet. */
+export class FakeMicrophone implements SpeechInput {
+  supported = true;
+  answer: 'granted' | 'denied' | 'missing' = 'granted';
+  known: MicrophoneAccess = 'ask';
+  asked = 0;
+  listening = 0;
+  lang = '';
+  readonly heard = new Subject<string>();
+
+  listen(lang: string): Observable<string> {
+    this.lang = lang;
+    return new Observable((subscriber) => {
+      this.listening++;
+      const subscription = this.heard.subscribe(subscriber);
+      return () => {
+        this.listening--;
+        subscription.unsubscribe();
+      };
+    });
+  }
+
+  async access(): Promise<MicrophoneAccess> {
+    return this.known;
+  }
+
+  async requestAccess(): Promise<'granted' | 'denied' | 'missing'> {
+    this.asked++;
+    return this.answer;
   }
 }

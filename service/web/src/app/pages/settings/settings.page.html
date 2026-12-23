@@ -1,9 +1,6 @@
 <h1>{{ 'pages.settings' | transloco }}</h1>
 <p>{{ 'settings.intro' | transloco }}</p>
 <p>{{ 'settings.voiceHint' | transloco }}</p>
-<p>
-  <a class="mode" routerLink="/settings/mode">{{ 'pages.mode' | transloco }}</a>
-</p>
 
 @if (loadError(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
@@ -104,29 +101,6 @@
           />
           {{ 'settings.directionFormats.' + f | transloco }}
         </label>
-      }
-    </fieldset>
-
-    <fieldset>
-      <legend>{{ 'settings.classes' | transloco }}</legend>
-      <p class="hint">{{ 'settings.classesHint' | transloco }}</p>
-      @if (classes().length > 0) {
-        <div class="classes">
-          @for (c of classes(); track c) {
-            <label class="choice">
-              <input
-                type="checkbox"
-                name="activeClass"
-                [value]="c"
-                [checked]="s.activeClasses.includes(c)"
-                (change)="toggleClass(c, $any($event.target).checked)"
-              />
-              {{ classNames().of(c) }}
-            </label>
-          }
-        </div>
-      } @else {
-        <p>{{ 'settings.noClasses' | transloco }}</p>
       }
     </fieldset>
 

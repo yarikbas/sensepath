@@ -3,11 +3,17 @@ import { PACKAGES_POLL_MS, PackagesPage, SAVE_FILE } from './packages.page';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { DevicePackage } from '../../core/devices/devices.models';
-import { PACKAGE, PUBLISHED } from '../../../testing/devices';
+import { CONFIG, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('PackagesPage', () => {
-  const api = { models: vi.fn(), packages: vi.fn(), requestPackage: vi.fn(), packageFile: vi.fn() };
+  const api = {
+    models: vi.fn(),
+    packages: vi.fn(),
+    config: async () => CONFIG,
+    requestPackage: vi.fn(),
+    packageFile: vi.fn(),
+  };
   const saveFile = vi.fn();
   let models = [PUBLISHED];
   beforeEach(() => (models = [PUBLISHED]));
@@ -48,27 +54,29 @@ describe('PackagesPage', () => {
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('lists published models and built packages', async () => {
+  it('builds from the model of the device and lists the packages', async () => {
     const { fixture, el } = await setup([PACKAGE]);
     fixture.destroy();
 
-    expect(el.querySelector('.models')!.textContent).toContain('Гроші');
-    expect(el.querySelector('.models')!.textContent).toContain('82%');
+    expect(el.textContent).toContain('модель «Гроші, версія 3»');
     const row = el.querySelector('table.packages tbody tr')!;
     expect(row.textContent).toContain('v3');
     expect(row.textContent).toContain('Готовий');
     expect(row.textContent).toContain('2,4 МБ');
   });
 
-  it('presents the ready-made model as the one to start with', async () => {
-    models = [{ ...PUBLISHED, starter: true }, PUBLISHED];
-    const { fixture, el } = await setup([PACKAGE]);
+  it('says so when there is no model to build from', async () => {
+    models = [];
+    const { fixture, el } = await setup([]);
     fixture.destroy();
+    expect(el.textContent).toContain('потрібна модель');
+    expect(el.querySelector('button.build')).toBeNull();
+  });
 
-    const items = [...el.querySelectorAll('.models li')].map((i) => i.textContent);
-    expect(items[0]).toContain('Готова модель SensePath · v3');
-    expect(items[0]).toContain('стандартними');
-    expect(items[1]).not.toContain('Готова модель');
+  it('tells at once about a package that another page has just asked for', async () => {
+    const { fixture, el } = await setup([waiting]);
+    fixture.destroy();
+    expect(el.querySelector('.packages-status')!.textContent).toContain('Збираємо пакет «Гроші»');
   });
 
   it('requests a package and follows it until it is ready', async () => {
