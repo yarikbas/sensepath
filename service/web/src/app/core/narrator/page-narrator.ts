@@ -1,0 +1,285 @@
+import { DOCUMENT, Injectable, effect, inject } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
+import { TranslocoService } from '@jsverse/transloco';
+import { Subscription, filter } from 'rxjs';
+import { Words, describe, describeGroup, groupsOf, sentence, valueOf } from './describe';
+import { Narrator } from './narrator';
+import { piecesOf, textOf } from './reading-order';
+
+/** Lets the page redraw itself and joins what happens at once: the new focus goes first, then messages. */
+const SETTLE_MS = 60;
+
+const LIVE = '[role=alert], [role=status], [aria-live=polite], [aria-live=assertive]';
+const APPEARING = '[role=alert], [role=status]';
+const DIALOGS = '[role=dialog], [role=alertdialog]';
+
+/**
+ * Reads the whole interface aloud while {@link Narrator.on}: every control that gets the focus,
+ * every change of a value, every message, and with Alt+arrows all the text of the page.
+ * It looks at the page the way a screen reader does, so pages need no code of their own.
+ */
+@Injectable({ providedIn: 'root' })
+export class PageNarrator {
+  private readonly narrator = inject(Narrator);
+  private readonly i18n = inject(TranslocoService);
+  private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
+
+  private readonly observer = new MutationObserver((changes) => this.onMutations(changes));
+  private listeners: AbortController | null = null;
+  private navigation: Subscription | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  private focused: Element | null = null;
+  private changed: Element | null = null;
+  private readonly messages = new Set<Element>();
+  private groups: Element[] = [];
+  /** Where reading with Alt+arrows is now. */
+  private place: { element: Element; text: string; nth: number } | null = null;
+  private urgentBefore = 0;
+  private lastFocusText = '';
+  private greeting = false;
+  private polite = false;
+  private movingTo: Element | null = null;
+
+  private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
+
+  constructor() {
+    effect(() => (this.narrator.on() ? this.start() : this.stop()));
+  }
+
+  private start(): void {
+    this.listeners = new AbortController();
+    const { signal } = this.listeners;
+    const listen = <K extends keyof DocumentEventMap>(
+      type: K,
+      handler: (e: DocumentEventMap[K]) => void,
+    ) => this.document.addEventListener(type, handler, { signal, capture: true });
+
+    listen('focusin', (e) => this.onFocus(e.target as Element));
+    listen('input', (e) => this.onInput(e as InputEvent));
+    listen('keydown', (e) => this.onKey(e));
+    this.observer.observe(this.document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    // The first page opens as usual, with its menu ahead; only later ones start from their content.
+    let path = this.router.navigated ? this.path() : null;
+    this.navigation = this.router.events
+      .pipe(filter((e) => e instanceof NavigationEnd))
+      .subscribe(() => {
+        if (path !== null && this.path() !== path) {
+          this.startPage();
+        }
+        path = this.path();
+      });
+    // Browsers keep a page silent until the first key press, so after a reload it is greeted then.
+    this.greeting = !(this.document.defaultView?.navigator.userActivation?.hasBeenActive ?? true);
+  }
+
+  private stop(): void {
+    this.listeners?.abort();
+    this.listeners = null;
+    this.navigation?.unsubscribe();
+    this.observer.disconnect();
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.focused = this.changed = this.place = null;
+    this.messages.clear();
+    this.groups = [];
+  }
+
+  /** The next Tab and the next Alt+arrow continue from the content of the new page, not from the menu. */
+  private startPage(): void {
+    this.place = null;
+    this.document.getElementById('main-content')?.focus();
+  }
+
+  private onFocus(element: Element): void {
+    if (element === this.movingTo || element.id === 'main-content') {
+      return;
+    }
+    this.place = { element, text: '', nth: 0 };
+    this.focused = element;
+    this.urgentBefore = this.narrator.urgentCount;
+    this.changed = null;
+    this.settle();
+  }
+
+  private onInput(event: InputEvent): void {
+    const el = event.target as Element;
+    const typing =
+      el instanceof HTMLTextAreaElement ||
+      (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range'].includes(el.type));
+    if (typing && event.inputType?.startsWith('delete')) {
+      void this.narrator.say(this.words('deleted'));
+    } else if (typing && event.data?.length === 1) {
+      void this.narrator.say(this.character(event.data, el));
+    } else {
+      this.changed = el;
+      this.settle();
+    }
+  }
+
+  private character(char: string, field: Element): string {
+    if ((field as HTMLInputElement).type === 'password') {
+      return this.words('hiddenCharacter');
+    }
+    const names = this.i18n.translateObject('narrator.characters') as Record<string, string>;
+    return names[char] ?? char;
+  }
+
+  private onKey(event: KeyboardEvent): void {
+    if (this.greeting) {
+      this.greeting = false;
+      void this.narrator.say(this.document.title);
+      // The first Tab moves the focus as well: the greeting must not be cut by it.
+      this.settle(true);
+    }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      this.move(step);
+    }
+  }
+
+  private onMutations(changes: MutationRecord[]): void {
+    for (const change of changes) {
+      const target = change.target instanceof Element ? change.target : change.target.parentElement;
+      this.addMessage(target?.closest(LIVE));
+      for (const node of change.addedNodes) {
+        if (node instanceof Element) {
+          if (node.matches(APPEARING)) {
+            this.addMessage(node);
+          }
+          node.querySelectorAll(APPEARING).forEach((m) => this.addMessage(m));
+        }
+      }
+    }
+    if (this.messages.size > 0) {
+      this.settle();
+    }
+  }
+
+  private addMessage(message: Element | null | undefined): void {
+    if (message) {
+      this.messages.add(message);
+    }
+  }
+
+  private settle(polite = false): void {
+    this.polite ||= polite;
+    this.timer ??= setTimeout(() => {
+      this.timer = undefined;
+      this.flush();
+    }, SETTLE_MS);
+  }
+
+  private flush(): void {
+    const { focused, changed, polite } = this;
+    this.focused = this.changed = null;
+    this.polite = false;
+
+    if (focused?.isConnected) {
+      this.lastFocusText = sentence(this.enter(focused), describe(focused, this.words));
+      // A click moves the focus and is answered at once: the answer must not be cut.
+      const answered = this.narrator.urgentCount !== this.urgentBefore;
+      void this.narrator.say(this.lastFocusText, { wait: polite || answered });
+    } else if (changed?.isConnected) {
+      void this.narrator.say(valueOf(changed, this.words));
+    }
+
+    const messages = [...this.messages].filter(
+      (m) => m.isConnected && !m.closest('[aria-hidden=true]'),
+    );
+    this.messages.clear();
+    const urgency = (m: Element) => (m.matches('[role=alert], [aria-live=assertive]') ? 0 : 1);
+    for (const message of messages.sort((a, b) => urgency(a) - urgency(b))) {
+      const text = textOf(message);
+      if (text && !this.isKnown(message, text)) {
+        void this.narrator.say(text, { wait: true, key: message });
+      }
+    }
+  }
+
+  /** Errors of fields are said with their field; the answer to a voice command has been said already. */
+  private isKnown(message: Element, text: string): boolean {
+    const field = message.closest('mat-form-field');
+    if (
+      field &&
+      (!field.contains(this.document.activeElement) || this.lastFocusText.includes(text))
+    ) {
+      return true;
+    }
+    return this.narrator.wasSaid(text);
+  }
+
+  /** The names of the groups the person has just come into. */
+  private enter(element: Element): string {
+    const before = this.groups;
+    this.groups = groupsOf(element);
+    return sentence(...this.groups.filter((g) => !before.includes(g)).map(describeGroup));
+  }
+
+  private move(step: number): void {
+    const dialogs = this.document.querySelectorAll(DIALOGS);
+    const root = dialogs[dialogs.length - 1] ?? this.document.body;
+    const pieces = piecesOf(root, this.words);
+    const index = this.nextIndex(pieces, step);
+    const piece = pieces[index];
+    if (!piece) {
+      void this.narrator.say(this.words(step > 0 ? 'end' : 'start'));
+      return;
+    }
+    const entered = this.enter(piece.element);
+    // Links split a paragraph into pieces, and two of them may read the same.
+    const nth = pieces.slice(0, index).filter((p) => isSamePiece(p, piece)).length;
+    this.place = { element: piece.element, text: piece.text, nth };
+    this.focusQuietly(piece.element);
+    void this.narrator.say(sentence(entered, piece.text));
+  }
+
+  private nextIndex(pieces: { element: Element; text: string }[], step: number): number {
+    const place = this.place;
+    if (!place?.element.isConnected) {
+      const main = this.document.getElementById('main-content');
+      return pieces.findIndex((p) => !main || main.contains(p.element));
+    }
+    const same = pieces.filter((p) => isSamePiece(p, place))[place.nth];
+    if (same) {
+      return pieces.indexOf(same) + step;
+    }
+    // The place is not a piece itself (or its text has changed): take the closest one.
+    const isAfter = (p: { element: Element }) =>
+      place.element === p.element ||
+      (place.element.compareDocumentPosition(p.element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const after = pieces.findIndex(isAfter);
+    return step > 0 ? after : (after < 0 ? pieces.length : after) - 1;
+  }
+
+  /** The focus follows the reading, so that Enter and Tab work from here; plain text gets it for a while. */
+  private focusQuietly(element: HTMLElement): void {
+    this.movingTo = element;
+    if (element.tabIndex < 0 && !element.hasAttribute('tabindex')) {
+      element.tabIndex = -1;
+      element.addEventListener('blur', () => element.removeAttribute('tabindex'), { once: true });
+    }
+    element.focus();
+    this.movingTo = null;
+  }
+
+  private path(): string {
+    return this.router.url.split(/[?#]/)[0];
+  }
+}
+
+interface Spot {
+  element: Element;
+  text: string;
+}
+
+/** An empty text means the whole element: it got the focus and was not read by pieces. */
+function isSamePiece(piece: Spot, place: Spot): boolean {
+  return piece.element === place.element && (!place.text || piece.text === place.text);
+}

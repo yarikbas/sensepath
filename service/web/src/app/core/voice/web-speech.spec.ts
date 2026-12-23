@@ -170,4 +170,18 @@ describe('WebSpeechOutput', () => {
     expect(output.supported).toBe(false);
     await expect(output.speak('x', 'uk-UA')).resolves.toBeUndefined();
   });
+
+  it('knows whether there is a voice for a language, also when the list comes late', async () => {
+    let voices: { lang: string }[] = [];
+    const output = new WebSpeechOutput({
+      speechSynthesis: { speaking: false, getVoices: () => voices },
+      SpeechSynthesisUtterance: class {},
+    });
+    const answer = output.hasVoice('uk-UA');
+    voices = [{ lang: 'en-US' }, { lang: 'uk_UA' }];
+    expect(await answer).toBe(true);
+    voices = [{ lang: 'en-US' }];
+    expect(await output.hasVoice('uk-UA')).toBe(false);
+    expect(await new WebSpeechOutput({}).hasVoice('uk-UA')).toBe(false);
+  });
 });

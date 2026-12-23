@@ -1,5 +1,21 @@
 <a class="skip-link" href="#main-content">{{ 'app.skipToContent' | transloco }}</a>
 
+@if (narrator.inviting()) {
+  <section class="voice-panel voice-notice narration-invite" aria-labelledby="narration-title">
+    <h2 id="narration-title">{{ 'narrator.inviteTitle' | transloco }}</h2>
+    <p>{{ 'narrator.inviteText' | transloco }}</p>
+    <button mat-flat-button type="button" class="narrate" (click)="toggleNarration()">
+      {{ 'narrator.agree' | transloco }}
+    </button>
+    <button mat-stroked-button type="button" class="own-reader" (click)="useOwnReader()">
+      {{ 'narrator.ownReader' | transloco }}
+    </button>
+    <button mat-button type="button" class="no-narration" (click)="refuseNarration()">
+      {{ 'narrator.refuse' | transloco }}
+    </button>
+  </section>
+}
+
 <mat-toolbar color="primary" role="banner">
   <a class="brand" routerLink="/">{{ 'app.name' | transloco }}</a>
 
@@ -83,6 +99,25 @@
   <button
     mat-icon-button
     type="button"
+    class="narration-toggle"
+    [class.listening]="narrator.on()"
+    [attr.aria-pressed]="narrator.on()"
+    [attr.aria-label]="'narrator.toggle' | transloco"
+    aria-keyshortcuts="Alt+O"
+    (click)="toggleNarration()"
+  >
+    <mat-icon aria-hidden="true">
+      <svg viewBox="0 -960 960 960">
+        <path
+          d="M560-131v-82q90-26 145-100t55-168q0-94-55-168T560-749v-82q124 28 202 125.5T840-481q0 127-78 224.5T560-131ZM120-360v-240h160l200-200v640L280-360H120Zm440 40v-322q47 22 73.5 66t26.5 96q0 51-26.5 94.5T560-320Z"
+        />
+      </svg>
+    </mat-icon>
+  </button>
+
+  <button
+    mat-icon-button
+    type="button"
     #voiceButton
     class="voice-toggle"
     [class.listening]="voice.active()"
@@ -111,6 +146,9 @@
   }
 </mat-toolbar>
 
+@if (narrator.voiceMissing()) {
+  <p class="voice-notice voice-missing" role="alert">{{ 'narrator.voiceMissing' | transloco }}</p>
+}
 @if (voice.notice()) {
   <section class="voice-panel voice-notice" aria-labelledby="voice-notice-title">
     <h2 id="voice-notice-title">{{ 'voice.noticeTitle' | transloco }}</h2>

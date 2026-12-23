@@ -106,6 +106,7 @@ interface Synth {
   readonly speaking: boolean;
   speak(u: unknown): void;
   cancel(): void;
+  getVoices(): { lang: string }[];
 }
 interface Utterance {
   lang: string;
@@ -113,6 +114,10 @@ interface Utterance {
   onend: (() => void) | null;
   onerror: (() => void) | null;
 }
+/** Browsers load the list of voices in the background and may give an empty one at first. */
+const VOICES_WAIT_MS = 100;
+const VOICES_TRIES = 15;
+
 type UtteranceCtor = new (text: string) => Utterance;
 
 /** Adapter: browser speechSynthesis. Uses whatever voices the OS provides. */
@@ -146,6 +151,19 @@ export class WebSpeechOutput implements SpeechOutput {
 
   cancel(): void {
     this.synth?.cancel();
+  }
+
+  async hasVoice(lang: string): Promise<boolean> {
+    const base = lang.split('-')[0].toLowerCase();
+    for (let i = 0; i < VOICES_TRIES; i++) {
+      const voices = this.synth?.getVoices() ?? [];
+      if (voices.length > 0 || !this.synth) {
+        // Android writes "uk_UA".
+        return voices.some((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
+      }
+      await new Promise((r) => setTimeout(r, VOICES_WAIT_MS));
+    }
+    return false;
   }
 
   isSpeaking(): boolean {

@@ -14,6 +14,8 @@ export interface SpeechOutput {
   /** Replaces what is being read now. Resolves when the text has been read, cancelled or could not be read. */
   speak(text: string, lang: string): Promise<void>;
   cancel(): void;
+  /** Many computers have no Ukrainian voice; then Ukrainian text is not heard at all. */
+  hasVoice(lang: string): Promise<boolean>;
   /** True while something is being read, so the microphone can ignore our own voice. */
   isSpeaking(): boolean;
 }

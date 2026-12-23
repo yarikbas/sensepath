@@ -55,7 +55,8 @@ nav .active {
   text-align: center;
 }
 
-.voice-toggle.listening {
+.voice-toggle.listening,
+.narration-toggle.listening {
   outline: 3px solid var(--mat-sys-error);
   border-radius: 50%;
 }
@@ -72,6 +73,19 @@ nav .active {
   h2 {
     font-size: 1.25rem;
   }
+}
+
+/* The link to the content shows above it on the same key press. */
+.narration-invite {
+  margin-top: 5rem;
+
+  button {
+    margin: 0 0.5rem 0.5rem 0;
+  }
+}
+
+.voice-missing {
+  padding: 1rem;
 }
 
 .stop-reading {
