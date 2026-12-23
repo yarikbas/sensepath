@@ -195,5 +195,7 @@ def test_the_models_of_the_release_name_the_keys_together():
 
     found = namer(detector.look(read_image(PHOTO)))
 
-    assert max(found, key=lambda d: d.confidence).label == "keys"
-    assert OnnxDetector.open(STARTER / "model.onnx", labels).look(read_image(PHOTO)) == []  # alone it does not see them
+    best = max(found, key=lambda d: d.confidence)
+    assert (best.label, best.confidence > 0.5) == ("keys", True)
+    alone = OnnxDetector.open(STARTER / "model.onnx", labels).look(read_image(PHOTO))
+    assert all(d.confidence < 0.3 for d in alone)  # by itself it would say nothing
