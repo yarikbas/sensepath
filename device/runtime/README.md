@@ -219,7 +219,8 @@ A detector that gives finished boxes, such as a small transformer, says so in th
 `ready_boxes.py`. The processor of the computer runs it, because the chip of the OAK-D S2 cannot: a package without `model/detector.blob`
 makes the runtime take pictures and depth from the OAK and look for the things itself. The distance is that of the moment of the picture, and
 the age of an answer counts from the picture too, so a computer that thinks longer than about a second and a half says that it has lost the
-camera instead of telling what was there before. Not tried on a real OAK-D yet. Such a package has format 2, which an older device refuses.
+camera instead of telling what was there before. Not tried on a real OAK-D yet. Such a package has format 2, which an older device refuses
+([ADR-0011](../../docs/adr/0011-detectors-on-the-computer.md)).
 
 ## Personal items ("мої ключі" vs "ключі")
 
