@@ -2,7 +2,7 @@ import pytest
 from test_runtime import FakeListener, make
 
 from sensepath_runtime.runtime import VOICE_COMMANDS
-from sensepath_runtime.spoken_names import SpokenNames
+from sensepath_runtime.spoken_names import SpokenNames, spoken_number
 from sensepath_runtime.what_can_be_said import what_can_be_said
 
 
@@ -42,6 +42,8 @@ def test_every_command_can_be_said_as_it_is():
         ("100 гривень", "знайди сто"),
         ("Банківська картка", "знайди картку"),
         ("Банківська картка", "де моя картка"),
+        ("Кабель 25", "знайди кабель двадцять п'ять"),
+        ("Кабель 2000", "знайди кабель дві тисячі"),
         ("Мої старі ключі", "знайди мої старі ключі"),
     ],
 )
@@ -58,6 +60,7 @@ def test_a_thing_is_asked_for_with_every_verb_and_the_endings_people_use(name, p
         ("Окуляри", "де моя окуляри"),
         ("500 гривень", "знайди мої п'ятсот гривень"),
         ("500 гривень", "знайди гривень"),
+        ("Кабель 5", "знайди п'ять"),
         ("Ключі від машини", "знайди машини"),
     ],
 )
@@ -76,6 +79,7 @@ def test_my_is_not_said_twice():
 def test_the_same_in_english():
     phrases = said("Keys", "500 hryvnias", language="en")
 
+    assert "find cable twenty five" in said("Cable 25", language="en")
     assert {"where are my keys", "find keys", "find five hundred hryvnias", "stop"} <= set(phrases)
 
 
@@ -112,6 +116,7 @@ def test_the_device_understands_all_that_it_listens_for(tmp_path, language):
 
 NAMES = ("Ключі", "Банківська картка", "Синя чашка", "Чорна чашка", "Сумка для ноутбука", "1 гривня", "2 гривні", "20 гривень")
 NAMES += ("50 гривень", "100 гривень", "200 гривень", "500 гривень", "1000 гривень", "Пульт", "Двері")
+NAMES += ("Кабель 5", "Кабель 25", "Кабель 150", "Кабель 1000", "Кабель 2000")
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -123,3 +128,12 @@ def test_what_is_heard_leads_to_the_thing_it_was_written_for(name):
 
     assert phrases
     assert {names.find(phrase.split(" ", 1)[1]) for phrase in phrases} == {name}
+
+
+@pytest.mark.parametrize("language", ["uk", "en"])
+def test_every_number_that_is_said_is_understood(language):
+    understood = {number: said for number in range(1, 3000) if (said := spoken_number(language, number))}
+
+    assert {25, 100, 500, 525, 1000} <= set(understood)
+    for number, said_number in understood.items():
+        assert SpokenNames(language, {number: f"x {number}"}).find(f"x {said_number}") == number, said_number

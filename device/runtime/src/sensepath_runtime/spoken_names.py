@@ -26,6 +26,8 @@ _NUMBERS: dict[str, dict[str, int]] = {
 }
 #: Names are compared without the apostrophe, but a recogniser knows these words only with it.
 _WITH_APOSTROPHE = {"пять": "п'ять", "девять": "дев'ять", "пятдесят": "п'ятдесят", "пятсот": "п'ятсот"}
+#: What there can be several of: «дві тисячі», "three hundred".
+_SEVERAL = (("uk", 1000), ("en", 100), ("en", 1000))
 #: «сто» is enough for «100 гривень».
 _CURRENCY = ("грив", "hryvn")
 MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
@@ -40,16 +42,29 @@ _SHORTEST_STEM = 3
 
 
 def spoken_number(language: str, number: int) -> str | None:
-    """«500» → «п'ятсот»; None for a number that the device could not understand either."""
+    """«525» → «п'ятсот двадцять п'ять»; None for a number that ``SpokenNames`` would not understand either."""
     words = {value: word for word, value in reversed(_NUMBERS.get(language, {}).items())}
     if number in words:
         return _WITH_APOSTROPHE.get(words[number], words[number])
-    hundreds, rest = divmod(number, 100)
-    return f"{words[hundreds]} {words[100]}" if hundreds in words and not rest and 100 in words else None
+    for value in sorted(words, reverse=True):
+        many, rest = divmod(number, value)
+        if not many or (many > 1 and (language, value) not in _SEVERAL):
+            continue
+        first = spoken_number(language, value) if many == 1 else _several(language, many, value)
+        # "Thousand two hundred" is multiplied, not added, by ``SpokenNames``.
+        after = "" if not rest else None if language == "en" and rest >= 100 else spoken_number(language, rest)
+        return None if first is None or after is None else f"{first} {after}".strip()
+    return None
+
+
+def _several(language: str, many: int, value: int) -> str | None:
+    if language == "uk":
+        return {2: "дві тисячі", 3: "три тисячі", 4: "чотири тисячі"}.get(many)
+    return f"{spoken_number(language, many)} {spoken_number(language, value)}" if many < 10 else None
 
 
 def is_number(language: str, word: str) -> bool:
-    return word.replace("'", "") in _NUMBERS.get(language, {})
+    return word.split()[0].replace("'", "") in _NUMBERS.get(language, {})
 
 
 def is_currency(word: str) -> bool:

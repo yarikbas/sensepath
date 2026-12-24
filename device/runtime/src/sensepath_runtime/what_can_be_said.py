@@ -49,7 +49,7 @@ def _shorter(language: str, words: list[str]) -> list[list[str]]:
         return []
     if is_number(language, words[0]):
         return [words[:1]] if len(words) == 2 and is_currency(words[1]) else []
-    return [words[-1:]]
+    return [] if is_number(language, words[-1]) else [words[-1:]]
 
 
 def _forms(language: str, words: list[str], verb: str) -> list[str]:
