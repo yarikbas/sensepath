@@ -95,9 +95,11 @@ jobs:
           cache-dependency-path: service/e2e/package-lock.json
       - name: Browser end-to-end tests
         working-directory: service/e2e
+        timeout-minutes: 10 # takes one minute
+        # Without --with-deps: the runner has the libraries, and apt only added fonts and could hang on a slow mirror.
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           npm run typecheck
           npm test
       - uses: actions/upload-artifact@v4
