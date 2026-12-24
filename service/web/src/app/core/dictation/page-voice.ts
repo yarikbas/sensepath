@@ -28,6 +28,8 @@ interface Choice {
   take: () => string;
 }
 
+/** Buttons that pay, publish or send, and ask nothing themselves. */
+const FINAL = '[data-voice-confirm]';
 /** More names than this are not remembered by ear. */
 const MOST_CHOICES = 9;
 /** Commands that may be guessed from a similar phrase: a wrong guess changes nothing on the page. */
@@ -472,19 +474,30 @@ export class PageVoice {
     const choices = found.map((button) => ({
       name: button.name,
       element: button.element,
-      take: () => this.press(button),
+      take: () => (button.element.matches(FINAL) ? this.makeSure(button) : this.press(button)),
     }));
     if (choices.length > 1) {
       return this.ask(choices);
     }
     const [{ element, name }] = found;
     // A link only opens a page. A button may delete or send, so half of its name is not enough.
-    if (element.matches('a:not([role=button])') || isWhole(said, name)) {
+    const whole = element.matches(`a:not([role=button]), ${FINAL}`) || isWhole(said, name);
+    if (whole) {
       return choices[0].take();
     }
     this.end();
     this.choices = choices;
     return this.t('confirm', { name });
+  }
+
+  /** Even the full name may have been misheard, and what this button does cannot be taken back. */
+  private makeSure(button: Button): string {
+    if (isUnavailable(button.element)) {
+      return this.t('unavailable', { name: button.name });
+    }
+    this.end();
+    this.choices = [{ ...button, take: () => this.press(button) }];
+    return this.t('sure', { name: button.name });
   }
 
   private ask(found: Choice[]): string {

@@ -19,6 +19,7 @@ import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
+import { Guess, closestCommand } from './closest-command';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
 /** A command is a page to open or one of these things to do. */
@@ -41,6 +42,15 @@ type Action =
 
 type VoiceCommandId = PageId | Action;
 type Phrases = Record<VoiceCommandId, string[]>;
+
+/** These change how the site works or end the session, so a phrase that is only alike is asked about. */
+const ASKED_ABOUT: readonly VoiceCommandId[] = [
+  'logout',
+  'assistantOff',
+  'language',
+  'narrationOn',
+  'narrationOff',
+];
 
 const isPage = (command: VoiceCommandId): command is PageId => Object.hasOwn(PAGES, command);
 
@@ -85,6 +95,8 @@ export class VoiceControlService {
   private readonly isNotice = signal(false);
   private readonly isReading = signal(false);
   private phrase = 0;
+  /** "Did you mean …?" waits for a yes; any other phrase drops it. */
+  private offered: Guess<VoiceCommandId> | null = null;
   /** Phrases in a row that nobody has understood. */
   private missed = 0;
   private subscription: Subscription | null = null;
@@ -158,6 +170,7 @@ export class VoiceControlService {
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
   silence(): void {
+    this.offered = null;
     this.pageVoice()?.forget();
     this.isNotice.set(false);
     this.wanted = null;
@@ -191,6 +204,7 @@ export class VoiceControlService {
   }
 
   stop(): void {
+    this.offered = null;
     this.subscription?.unsubscribe();
     this.subscription = null;
     this.forField.set(false);
@@ -200,7 +214,7 @@ export class VoiceControlService {
   }
 
   private finishField(): void {
-    if (this.forField() && !this.dictating() && !this.pageVoice()?.waiting) {
+    if (this.forField() && !this.dictating() && !this.pageVoice()?.waiting && !this.offered) {
       this.stop();
     }
   }
@@ -230,6 +244,13 @@ export class VoiceControlService {
       return;
     }
     this.narrator.noteCommand();
+    const { offered } = this;
+    this.offered = null;
+    if (offered && this.isYes(said)) {
+      this.run(offered.id, normalizeTranscript(offered.phrase), phrases);
+      this.finishField();
+      return;
+    }
     const missed = this.missed;
     this.missed = 0;
     // A field takes the words that fit it. Otherwise a phrase that is a command from the first to
@@ -271,10 +292,30 @@ export class VoiceControlService {
       new VoiceCommandMatcher<VoiceCommandId>(rest).match(transcript);
     if (command) {
       this.run(command, said, phrases);
-    } else {
+    } else if (!this.guess(said, rest, phrases)) {
       this.tell(this.notUnderstood(transcript, said, missed + 1));
     }
     this.finishField();
+  }
+
+  /** The phrase was heard not quite right: a harmless command is run at once, others need a yes. */
+  private guess(said: string, commands: Partial<Phrases>, phrases: Phrases): boolean {
+    const found = closestCommand<VoiceCommandId>(said, this.ofThisMode(commands));
+    if (!found) {
+      return false;
+    }
+    if (found.sure && !ASKED_ABOUT.includes(found.id)) {
+      this.run(found.id, said, phrases);
+    } else {
+      this.offered = found;
+      this.tell(this.t('voice.didYouMean', { phrase: found.phrase }));
+    }
+    return true;
+  }
+
+  private isYes(said: string): boolean {
+    const answers = this.i18n.translateObject('dictation.inField') as { yes: string[] };
+    return answers.yes.includes(said);
   }
 
   /** The same words may name different pages in different modes: "моделі" of others and own ones. */

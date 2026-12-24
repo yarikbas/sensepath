@@ -475,7 +475,7 @@ describe('DatasetPage', () => {
     document.body.append(el);
     api.submitLabeling.mockResolvedValue(undefined);
 
-    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
+    el.querySelector<HTMLButtonElement>('button.submit-labeling[data-voice-confirm]')!.click();
     await settle(fixture);
 
     expect(api.submitLabeling).toHaveBeenCalledWith('d1');

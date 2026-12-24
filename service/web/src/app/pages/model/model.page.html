@@ -187,6 +187,7 @@
           mat-flat-button
           type="button"
           class="publish"
+          data-voice-confirm
           [disabled]="busy()"
           disabledInteractive
           (click)="publish()"
@@ -214,6 +215,7 @@
           <button
             mat-stroked-button
             type="submit"
+            data-voice-confirm
             [disabled]="busy()"
             disabledInteractive
             aria-describedby="share-hint"

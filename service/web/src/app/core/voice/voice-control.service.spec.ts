@@ -498,6 +498,68 @@ describe('VoiceControlService', () => {
     main.remove();
   });
 
+  it('opens a page whose name was heard with a small mistake', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('мої пристроі');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/devices');
+  });
+
+  it('asks when a phrase is only somewhat like a command', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('поїчні предмед');
+    expect(output.said.at(-1)).toBe(
+      'Ви мали на увазі «поточні предмети»? Скажіть «так» або повторіть.',
+    );
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    input.heard.next('так');
+    expect(router.navigateByUrl).toHaveBeenCalledTimes(1);
+    input.heard.next('так');
+    expect(router.navigateByUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets what it has offered after any other phrase, «стоп» or a new start', () => {
+    auth.mode.set('user');
+    for (const other of [
+      () => input.heard.next('допомога'),
+      () => voice.silence(),
+      () => {
+        voice.stop();
+        voice.start();
+      },
+    ]) {
+      voice.start();
+      input.heard.next('поїчні предмед');
+      expect(output.said.at(-1)).toContain('Ви мали на увазі');
+      other();
+      input.heard.next('так');
+    }
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('never logs out or turns itself off because of a phrase that is only alike', () => {
+    const dismissed = vi.fn();
+    voice.dismissed.subscribe(dismissed);
+    voice.start();
+    input.heard.next('вихі з акаунту');
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toContain('Ви мали на увазі «вихід з акаунта»?');
+    input.heard.next('так');
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+    input.heard.next('вимкні асистента');
+    expect(dismissed).not.toHaveBeenCalled();
+  });
+
+  it('does not take a far or a short phrase for a command', () => {
+    voice.start();
+    for (const other of ['синій паркан', 'яка сьогодні погода', 'сто']) {
+      input.heard.next(other);
+      expect(output.said.at(-1)).not.toContain('Ви мали на увазі');
+    }
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
+
   it('asks about the microphone before the first dictation too', async () => {
     localStorage.removeItem('sensepath.voiceNotice');
     const main = pageWith('');

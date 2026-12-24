@@ -35,7 +35,14 @@
   </ul>
 
   <section class="decision">
-    <button mat-flat-button type="button" class="approve" [disabled]="busy()" (click)="approve()">
+    <button
+      mat-flat-button
+      type="button"
+      class="approve"
+      data-voice-confirm
+      [disabled]="busy()"
+      (click)="approve()"
+    >
       {{ 'review.approve' | transloco }}
     </button>
     <mat-form-field appearance="outline" class="note">
@@ -43,7 +50,14 @@
       <textarea matInput #noteField rows="3" maxlength="1000" [(ngModel)]="note"></textarea>
       <app-dictate matSuffix [for]="noteField" />
     </mat-form-field>
-    <button mat-stroked-button type="button" class="reject" [disabled]="busy()" (click)="reject()">
+    <button
+      mat-stroked-button
+      type="button"
+      class="reject"
+      data-voice-confirm
+      [disabled]="busy()"
+      (click)="reject()"
+    >
       {{ 'review.reject' | transloco }}
     </button>
   </section>

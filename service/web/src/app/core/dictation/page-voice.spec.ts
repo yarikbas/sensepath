@@ -249,6 +249,29 @@ describe('PageVoice', () => {
     expect(pressed).toEqual(['delete', 'packs', 'link']);
   });
 
+  it('asks before it presses a button that cannot be taken back, however it was chosen', () => {
+    show(`<button class="pay" data-voice-confirm>Оплатити</button>
+      <button class="publish" data-voice-confirm>Опублікувати модель</button>
+      <button class="draft">Опублікувати пізніше</button>`);
+    const pressed: string[] = [];
+    main.addEventListener('click', (e) => pressed.push((e.target as Element).className));
+    expect(voice.handle('натисни оплатити')).toBe(
+      'Натиснути «Оплатити»? Скажіть «так», і я це зроблю.',
+    );
+    expect(voice.waiting).toBe(true);
+    expect(voice.handle('ні')).toBeNull();
+    expect(voice.handle('так')).toBeNull();
+    expect(pressed).toEqual([]);
+
+    voice.handle('натисни опублікувати');
+    expect(voice.handle('перше')).toContain('Натиснути «Опублікувати модель»?');
+    expect(pressed).toEqual([]);
+    voice.handle('так');
+    voice.handle('натисни оплатити');
+    voice.handle('так');
+    expect(pressed).toEqual(['publish', 'pay']);
+  });
+
   it('drops its question when dictation starts, ends or the button is gone', () => {
     const page = '<label>Назва <input></label><button>Видалити фото</button>';
     for (const change of [

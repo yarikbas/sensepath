@@ -147,7 +147,7 @@ describe('ModelPage', () => {
     api.unshare.mockResolvedValue(MODEL);
 
     type('author', ' Майстер ');
-    await press('.share button[type=submit]');
+    await press('.share button[type=submit][data-voice-confirm]');
     expect(api.share).toHaveBeenCalledWith('m1', 'Майстер');
     expect(el.querySelector('.state')!.textContent).toContain('Доступна всім з 22 груд. 2026');
     expect(el.querySelector('[role=status]')!.textContent).toContain('із вашим підписом');
@@ -192,7 +192,7 @@ describe('ModelPage', () => {
     expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('.state')!.textContent).toContain('лише власник');
 
-    await press('button.publish');
+    await press('button.publish[data-voice-confirm]');
 
     expect(api.publish).toHaveBeenCalledWith('m1');
     expect(el.querySelector('button.unpublish')).not.toBeNull();

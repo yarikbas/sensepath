@@ -65,7 +65,14 @@
       <p id="beneficiary-hint" class="hint">{{ 'billing.beneficiaryHint' | transloco }}</p>
     </div>
     @if (cost(); as c) {
-      <button mat-flat-button type="button" class="pay" [disabled]="busy()" (click)="pay()">
+      <button
+        mat-flat-button
+        type="button"
+        class="pay"
+        data-voice-confirm
+        [disabled]="busy()"
+        (click)="pay()"
+      >
         {{ 'billing.pay' | transloco: { amount: money(c.amount) } }}
       </button>
     }
@@ -82,6 +89,7 @@
           mat-stroked-button
           type="button"
           class="buy-device"
+          data-voice-confirm
           [disabled]="busy()"
           (click)="buyDevice()"
         >
