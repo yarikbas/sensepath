@@ -9,6 +9,9 @@ import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
 import { VoiceControlService } from '../voice/voice-control.service';
 import { Assistant } from './assistant';
 
+/** What a person is asked on arrival: who reads the site to them, or only about the microphone. */
+export type Question = 'reader' | 'microphone';
+
 const STATE_KEY = 'sensepath.assistant';
 const RULES_KEY = 'sensepath.assistantRules';
 /** Browsers do not take these keys for a wish to use the page and keep it silent. */
@@ -18,7 +21,8 @@ const START_MS = 3000;
 
 /**
  * The voice assistant as one thing with one switch: it reads the site aloud and listens to the
- * person. It speaks first, asks for the microphone, and is silent for those who refuse until they
+ * person. It speaks first and asks who reads the site: the person's own screen reader or the site
+ * itself. Only then it asks for the microphone. It is silent for those who do not want it until they
  * turn it on themselves.
  */
 @Injectable({ providedIn: 'root' })
@@ -34,7 +38,7 @@ export class AssistantSwitch {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly isAsking = signal(false);
+  private readonly question = signal<Question | null>(null);
   private readonly isBlocked = signal(false);
   private readonly isMute = signal(false);
   /** Every answer of the person makes older questions pointless. */
@@ -42,9 +46,11 @@ export class AssistantSwitch {
   private arrived = false;
   private path = '';
 
-  /** The person has not answered yet whether they want the assistant. */
-  readonly asking = this.isAsking.asReadonly();
-  readonly on = computed(() => !this.isAsking() && (this.narrator.on() || this.voice.listening()));
+  /** What the person has not answered yet. */
+  readonly asking = this.question.asReadonly();
+  readonly on = computed(
+    () => this.question() === null && (this.narrator.on() || this.voice.listening()),
+  );
   /** The person wants the assistant, but the browser does not give the microphone. */
   readonly blocked = this.isBlocked.asReadonly();
   /** The browser keeps the page silent until the first key press. */
@@ -70,19 +76,8 @@ export class AssistantSwitch {
   }
 
   /** The person has asked for the assistant, so it explains itself even when it cannot work. */
-  async turnOn(): Promise<void> {
-    const turn = this.next();
-    this.narrator.stop();
-    if (!this.input.supported) {
-      this.begin([this.t('cannotListen')]);
-      return;
-    }
-    if ((await this.input.access()) === 'ask' && turn === this.turn) {
-      await this.voice.tell(this.t('askMicrophone'));
-    }
-    if (turn === this.turn) {
-      await this.openMicrophone(turn);
-    }
+  turnOn(): Promise<void> {
+    return this.start(false);
   }
 
   turnOff(): void {
@@ -110,13 +105,13 @@ export class AssistantSwitch {
     } else if (listening) {
       this.narrator.set(true);
     } else {
-      void this.turnOn();
+      void this.start(true);
     }
   }
 
   /** Escape: the greeting stops, but the question stays on the page. */
   hush(): void {
-    if (this.isAsking()) {
+    if (this.question() !== null) {
       this.turn++;
       this.isMute.set(false);
     }
@@ -159,13 +154,15 @@ export class AssistantSwitch {
       }
       return;
     }
-    if (access === 'denied') {
-      // They have answered the browser already.
+    this.narrator.set(true);
+    if (state !== 'on') {
+      // The microphone comes after the answer: with a reader of their own they may not need it.
+      this.question.set('reader');
+      await this.sayFirst(turn, this.t('greeting'), true);
       return;
     }
-    const hello = this.t(state === 'on' ? 'welcomeBack' : 'greeting');
-    this.narrator.set(true);
-    if (state === 'on' && access !== 'ask') {
+    const hello = this.t('welcomeBack');
+    if (access !== 'ask') {
       if (access === 'granted') {
         this.voice.start();
       }
@@ -173,21 +170,31 @@ export class AssistantSwitch {
       await this.sayFirst(turn, [hello, listening, this.pageNow()].filter(Boolean).join(' '));
       return;
     }
-    this.isAsking.set(true);
-    await this.sayFirst(turn, access ? `${hello} ${this.t('askMicrophone')}` : hello, true);
-    if (turn !== this.turn) {
+    this.question.set('microphone');
+    await this.sayFirst(turn, `${hello} ${this.t('askMicrophone')}`, true);
+    if (turn === this.turn) {
+      await this.openMicrophone(turn, true);
+    }
+  }
+
+  /** With `readAnyway` the site is read also to those who do not give the microphone. */
+  private async start(readAnyway: boolean): Promise<void> {
+    const turn = this.next();
+    this.narrator.stop();
+    if (!this.input.supported) {
+      this.begin([this.t('cannotListen')]);
       return;
     }
-    if (access) {
-      await this.openMicrophone(turn);
-    } else {
-      this.begin([this.t('cannotListen')]);
+    if ((await this.input.access()) === 'ask' && turn === this.turn) {
+      await this.voice.tell(this.t('askMicrophone'));
+    }
+    if (turn === this.turn) {
+      await this.openMicrophone(turn, readAnyway);
     }
   }
 
   /** The browser shows its own question, and the answer of the person decides. */
-  private async openMicrophone(turn: number): Promise<void> {
-    const wanted = !this.isAsking();
+  private async openMicrophone(turn: number, readAnyway: boolean): Promise<void> {
     const answer = await this.input.requestAccess();
     if (turn !== this.turn) {
       return;
@@ -201,12 +208,14 @@ export class AssistantSwitch {
         this.begin([this.t('noMicrophone')]);
         break;
       case 'denied':
+        if (readAnyway) {
+          this.begin([this.t('readOnly')]);
+          return;
+        }
         this.next();
         this.silence();
-        if (wanted) {
-          this.isBlocked.set(true);
-          void this.voice.tell(this.t('denied'));
-        }
+        this.isBlocked.set(true);
+        void this.voice.tell(this.t('denied'));
     }
   }
 
@@ -231,7 +240,7 @@ export class AssistantSwitch {
   }
 
   private next(): number {
-    this.isAsking.set(false);
+    this.question.set(null);
     this.isBlocked.set(false);
     this.isMute.set(false);
     return ++this.turn;

@@ -1,0 +1,108 @@
+import uk from '../../../../../public/i18n/uk.json';
+import index from '../../../../../public/voice/uk/clips.json';
+import { Clips, stepsOf } from './clips';
+
+/** Every recording is named after what is said in it. */
+function clips(...said: string[]): Clips {
+  return new Map([...said, '#а', '#н', '#g', '#.', '#,', '#@', '#-'].map((key) => [key, key]));
+}
+
+/** Pauses as "|" and "||", unknown words in angle brackets. */
+function plan(text: string, known: Clips): string[] {
+  return stepsOf(text, known).map((step) =>
+    'pause' in step
+      ? step.pause > 200
+        ? '||'
+        : '|'
+      : 'clip' in step
+        ? step.clip
+        : `<${step.text}>`,
+  );
+}
+
+describe('stepsOf', () => {
+  it('takes the longest recordings and pauses at signs', () => {
+    const known = clips('мої', 'мої пристрої', 'кнопка', 'натисніть enter');
+    expect(plan('«Мої пристрої», кнопка. Натисніть  Enter!', known)).toEqual([
+      'мої пристрої',
+      '|',
+      'кнопка',
+      '||',
+      'натисніть enter',
+    ]);
+  });
+
+  it('does not depend on capital letters, apostrophes and the way letters are encoded', () => {
+    expect(plan('Комп’ютер ЇЖА', clips("комп'ютер", 'їжа'))).toEqual(["комп'ютер", 'їжа']);
+  });
+
+  it('gives unknown words back as they were written, together', () => {
+    const known = clips('видалити', 'фото', '1');
+    expect(plan('Видалити «Ключі Олега, старі»: 1 фото', known)).toEqual([
+      'видалити',
+      '<Ключі Олега, старі>',
+      '|',
+      '1',
+      'фото',
+    ]);
+  });
+
+  it('puts numbers together', () => {
+    const known = clips('2000', '300', '26', '7', '0', '5', '10', '#тисяч', '%');
+    expect(plan('2326', known)).toEqual(['2000', '300', '26']);
+    expect(plan('10\u00a0007', known)).toEqual(['10', '#тисяч', '7']);
+    expect(plan('7,5%', known)).toEqual(['7', '#,', '5', '%']);
+    expect(plan('0', known)).toEqual(['0']);
+  });
+
+  it('says a long number and one with a zero in front by digits', () => {
+    const known = clips('0', '5', '7');
+    expect(plan('0507', known)).toEqual(['0', '5', '0', '7']);
+    expect(plan('5075075', known)).toEqual(['5', '0', '7', '5', '0', '7', '5']);
+  });
+
+  it('names the signs inside an address, but not inside a word', () => {
+    const known = clips('будь', 'яка', 'my', 'gmail', 'com');
+    expect(plan('my-my@gmail.com', known)).toEqual(['my', '#-', 'my', '#@', 'gmail', '#.', 'com']);
+    expect(plan('будь-яка', known)).toEqual(['будь', 'яка']);
+  });
+
+  it('names a letter that is said alone, as when somebody types', () => {
+    const known = clips('а', 'н', 'на');
+    expect(plan('Н', known)).toEqual(['#н']);
+    expect(plan('на а', known)).toEqual(['на', 'а']);
+  });
+
+  it('is silent for a text without words', () => {
+    expect(plan(' … ', clips())).toEqual([]);
+  });
+});
+
+describe('the recordings of the site', () => {
+  const recorded: Clips = new Map(Object.entries(index));
+
+  it('are found by the addresses the script gives them', () => {
+    const lost = [...recorded].filter(([key, clip]) => {
+      // A sign between words of an address stood inside a word.
+      const steps = stepsOf(key.replace(/ ([._/:,-]) /g, '$1'), recorded);
+      // Names of letters and signs are looked up directly, and a letter alone gets its name.
+      return (
+        !key.startsWith('#') &&
+        key.length > 1 &&
+        !(steps.length === 1 && 'clip' in steps[0] && steps[0].clip === clip)
+      );
+    });
+    expect(lost).toEqual([]);
+  });
+
+  it('name every sign that somebody may type', () => {
+    const signs = Object.keys(uk.narrator.characters);
+    expect(signs.filter((name) => !recorded.has(name))).toEqual([]);
+  });
+
+  it('make up what the site says', () => {
+    const said =
+      'Крок 3: «Мої пристрої», посилання, поточна сторінка. 24 груд. 2026 р., 13:17. 5,50 USD.';
+    expect(stepsOf(said, recorded).filter((step) => 'text' in step)).toEqual([]);
+  });
+});

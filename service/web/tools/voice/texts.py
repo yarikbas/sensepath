@@ -1,0 +1,74 @@
+"""Which pieces of the texts of the site are recorded and how the site finds them again."""
+
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+from words import STRESS, number, stressed
+
+HERE = Path(__file__).parent
+LANGUAGE_FILE = HERE.parents[1] / "public/i18n/uk.json"
+
+# Lists of what people say to the site; the site itself never reads them aloud.
+SILENT = (
+    r"^(voice\.(commands|examples|foreignWords)|dictation\.(commands|email|numbers|marks)|latin|language)\b"
+    r"|(Words|Phrases|\.ask|English)\b"
+)
+# One consonant is no sound by itself.
+ALONE = {"в": "у", "з": "із", "й": "і", "б": "би"}
+
+# The same as in src/app/core/voice/recorded/clips.ts.
+TOKENS = re.compile(
+    r"\d+|[^\W\d_]+(?:'[^\W\d_]+)*|[%@+]|(?<=\w)[._/:,-](?=\w)",
+)
+
+
+def key_of(text: str) -> str:
+    """Pieces of a text without its punctuation: the address of a recording."""
+    text = re.sub("[’ʼ`]", "'", unicodedata.normalize("NFC", text).lower())
+    return " ".join(TOKENS.findall(text))
+
+
+def _texts(node: object, path: str = "") -> list[str]:
+    if re.search(SILENT, path):
+        return []
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        return [t for name, child in node.items() for t in _texts(child, f"{path}.{name}".lstrip("."))]
+    return []
+
+
+def _pieces(text: str) -> list[str]:
+    """Sentences, cut where the site puts in a name or a number."""
+    return [
+        sentence.strip()
+        for span in re.split(r"\{\{.*?\}\}", text)
+        for sentence in re.findall(r".+?(?:[.!?…]+»?(?=\s|$)|$)", span, re.DOTALL)
+        if re.search(r"\w", sentence)
+    ]
+
+
+def recordings() -> dict[str, str]:
+    """Address of a recording → what the voice says in it."""
+    said: dict[str, str] = {}
+    texts = _texts(json.loads(LANGUAGE_FILE.read_text(encoding="utf-8")))
+    for text in texts:
+        for piece in _pieces(text):
+            key = key_of(piece)
+            if key:
+                said.setdefault(key, stressed(ALONE.get(key, piece)))
+    # Single words, so that a changed or a new text is still read, only less smoothly.
+    words = {w for t in texts for w in re.findall(r"[^\W\d_]+(?:[-'’ʼ][^\W\d_]+)*", t)}
+    for word in sorted(words) + sorted(STRESS):
+        key = key_of(word)
+        if re.fullmatch("[а-яіїєґ' -]+", key):
+            said.setdefault(key, stressed(ALONE.get(key, word)))
+    for value in [*range(100), *range(100, 1000, 100), *range(1000, 10000, 1000)]:
+        said[str(value)] = number(value)
+    for line in (HERE / "extra.txt").read_text(encoding="utf-8").splitlines():
+        if " = " in line and not line.startswith("# "):
+            written, sound = line.split(" = ")
+            said[written if written[0] == "#" else key_of(written)] = sound.lower()
+    return said
