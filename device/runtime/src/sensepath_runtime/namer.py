@@ -35,17 +35,6 @@ class Head:
     #: The key in the metadata of ``detector.onnx``.
     KEY = "sensepath.head"
 
-    def to_json(self) -> str:
-        pack = lambda values: base64.b64encode(values.astype("<f4").tobytes()).decode()  # noqa: E731
-        return json.dumps(
-            {
-                "labels": self.labels,
-                "weights": pack(self.weights),
-                "bias": pack(self.bias),
-                "objectnessPower": self.objectness_power,
-            }
-        )
-
     @classmethod
     def from_json(cls, text: str, labels: tuple[str, ...]) -> Head:
         data = json.loads(text)
