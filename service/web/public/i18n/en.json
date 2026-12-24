@@ -2126,7 +2126,7 @@
     "intro": "Choose who reads this site to you.",
     "choose": "Who reads the site",
     "self": "The site speaks itself",
-    "selfHint": "The assistant names buttons and fields and tells about every page. Your browser's voice speaks: Edge sends the text it reads to Microsoft for that.",
+    "selfHint": "The assistant names buttons and fields and tells about every page. In English your browser's voice speaks: Edge sends the text it reads to Microsoft for that.",
     "own": "My screen reader",
     "ownHint": "The site is silent, so as not to speak at the same time. The assistant only listens to your commands."
   },

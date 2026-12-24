@@ -270,7 +270,7 @@ describe('AssistantSwitch', () => {
   it('says in English what is missing when there is no Ukrainian voice', async () => {
     speech.voices = false;
     await open();
-    expect(speech.said[0]).toContain('Microsoft Edge');
+    expect(speech.said[0]).toContain('could not be loaded');
     expect(speech.langs[0]).toBe('en-US');
     await speech.finish();
     expect(microphone.asked).toBe(1);

@@ -320,10 +320,10 @@ describe('App shell', () => {
     field.remove();
   });
 
-  it('says where to find a Ukrainian voice when the browser has none', async () => {
+  it('says what to do when there is no Ukrainian voice', async () => {
     narrator.voiceMissing.set(true);
     const { el } = await render();
-    expect(el.querySelector('.voice-missing')?.textContent).toContain('Microsoft Edge');
+    expect(el.querySelector('.voice-missing')?.textContent).toContain('Перевірте інтернет');
   });
 
   it('opens the prepared answers with Alt+Q on any layout', async () => {

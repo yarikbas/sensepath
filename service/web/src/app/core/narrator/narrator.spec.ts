@@ -51,12 +51,12 @@ describe('Narrator', () => {
     expect(create().hasOwnReader()).toBe(false);
   });
 
-  it('says in English where to go when there is no Ukrainian voice', async () => {
+  it('says in English what to do when there is no Ukrainian voice', async () => {
     speech.voices = false;
     const narrator = create();
     void narrator.turnOn();
     await vi.waitFor(() => expect(narrator.voiceMissing()).toBe(true));
-    expect(speech.said.at(-1)).toContain('Microsoft Edge');
+    expect(speech.said.at(-1)).toContain('could not be loaded');
     expect(speech.langs.at(-1)).toBe('en-US');
   });
 

@@ -6,6 +6,7 @@ map $uri $cache_control {
   "~^/(api|catalog-images)/"                                 "";
   # The build puts a hash of the content into these names.
   "~*^/(chunk|main|polyfills|styles)-[^/]+\.(js|css)$"        "public, max-age=31536000, immutable";
+  "~^/voice/uk/[0-9a-f]+\.mp3$"                              "public, max-age=31536000, immutable";
   "~*^/media/.+\.woff2?$"                                    "public, max-age=31536000, immutable";
 }
 
@@ -18,7 +19,7 @@ server {
 
   # The engine of the voice model: 15 MB become 4.
   gzip on;
-  gzip_types application/wasm;
+  gzip_types application/wasm application/json;
 
   # Only our own scripts, fonts and pictures. Angular adds component styles as <style> elements.
   # 'wasm-unsafe-eval' lets the browser compile the model that understands voice commands.
@@ -52,7 +53,7 @@ server {
   }
 
   # A file of an older version of the site is gone, not "the page".
-  location ~* \.(js|css|json|woff2?|png|svg|ico|onnx|wasm)$ {
+  location ~* \.(js|css|json|woff2?|png|svg|ico|onnx|wasm|mp3)$ {
     try_files $uri =404;
   }
 

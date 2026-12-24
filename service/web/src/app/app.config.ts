@@ -21,6 +21,8 @@ import { PHOTO_CHECK } from './core/photos/photo-check';
 import { PHRASE_VECTORS } from './core/voice/meaning/phrase-vectors';
 import { browserPhraseVectors } from './core/voice/meaning/worker-phrase-vectors';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from './core/voice/speech';
+import { RecordedSpeech } from './core/voice/recorded/recorded-speech';
+import { WebAudioPlayer, loadClips } from './core/voice/recorded/web-audio-player';
 import { WebSpeechInput, WebSpeechOutput } from './core/voice/web-speech';
 
 export const appConfig: ApplicationConfig = {
@@ -42,7 +44,13 @@ export const appConfig: ApplicationConfig = {
     // Speech adapters: swap these lines to use another engine (e.g. a server-side ASR).
     { provide: PHOTO_CHECK, useFactory: () => new CanvasPhotoCheck() },
     { provide: SPEECH_INPUT, useFactory: () => new WebSpeechInput(window) },
-    { provide: SPEECH_OUTPUT, useFactory: () => new WebSpeechOutput(window) },
+    {
+      provide: SPEECH_OUTPUT,
+      useFactory: () =>
+        new RecordedSpeech(new WebSpeechOutput(window), new WebAudioPlayer(window), () =>
+          loadClips(window),
+        ),
+    },
     { provide: PHRASE_VECTORS, useFactory: () => browserPhraseVectors(window) },
     provideAppInitializer(() => inject(SiteLanguage).announce()),
     provideAppInitializer(() => inject(AuthService).restoreSession()),
