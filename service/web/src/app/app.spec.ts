@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { Component, signal } from '@angular/core';
+import { Component, DestroyRef, signal } from '@angular/core';
 import { App } from './app';
 import { Assistant } from './core/assistant/assistant';
 import { AssistantSwitch } from './core/assistant/assistant-switch';
@@ -33,7 +33,7 @@ describe('App shell', () => {
   };
   const assistant = {
     on: signal(false),
-    asking: signal<'reader' | 'microphone' | null>(null),
+    asking: signal<'welcome' | 'microphone' | null>(null),
     blocked: signal(false),
     mute: signal(false),
     toggle: vi.fn(),
@@ -121,21 +121,57 @@ describe('App shell', () => {
     expect(assistant.toggle).toHaveBeenCalledTimes(2);
   });
 
-  it('asks right after the switch, a screen reader of their own first, and takes three answers', async () => {
-    assistant.asking.set('reader');
-    assistant.mute.set(true);
-    const { el } = await render();
-    const panel = el.querySelector('.assistant-panel')!;
-    expect(panel.querySelector('h2')!.textContent).toContain('Хто читатиме вам сайт?');
-    expect(panel.textContent).not.toContain('Google');
-    expect(panel.textContent).toContain('Натисніть будь-яку клавішу');
-    expect(el.querySelectorAll('button, a')[1]).toBe(panel.querySelector('button.own'));
-    panel.querySelector<HTMLButtonElement>('button.site')!.click();
-    expect(assistant.readWith).toHaveBeenCalledWith(false);
-    panel.querySelector<HTMLButtonElement>('button.without')!.click();
-    expect(assistant.refuse).toHaveBeenCalledTimes(1);
-    panel.querySelector<HTMLButtonElement>('button.own')!.click();
-    expect(assistant.readWith).toHaveBeenCalledWith(true);
+  describe('on the first screen', () => {
+    async function welcome() {
+      const { el, fixture } = await render();
+      document.body.appendChild(el);
+      TestBed.inject(DestroyRef).onDestroy(() => el.remove());
+      assistant.asking.set('welcome');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      return { el, fixture, screen: el.querySelector<HTMLElement>('.welcome')! };
+    }
+    const enter = (target: Element) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    it('has nothing but two buttons, with the assistant and without it', async () => {
+      assistant.mute.set(true);
+      const { el, screen } = await welcome();
+      const buttons = [...screen.querySelectorAll('button')];
+      expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+        'Продовжити з голосовим асистентом',
+        'Продовжити без голосового асистента',
+      ]);
+      expect(screen.textContent).toContain('Натисніть будь-яку клавішу');
+      expect(el.querySelector<HTMLElement>('header')!.hidden).toBe(true);
+      expect(el.querySelector<HTMLElement>('main')!.hidden).toBe(true);
+      buttons[0].click();
+      expect(assistant.readWith).toHaveBeenCalledWith(false);
+      buttons[1].click();
+      expect(assistant.refuse).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes on with the assistant on Enter, and only a button decides otherwise', async () => {
+      const { screen } = await welcome();
+      expect(document.activeElement).toBe(screen);
+      enter(screen);
+      expect(assistant.readWith).toHaveBeenCalledTimes(1);
+
+      screen.querySelector<HTMLButtonElement>('button.without')!.focus();
+      enter(document.activeElement!);
+      expect(assistant.readWith).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the site with the focus on the switch', async () => {
+      const { el, fixture } = await welcome();
+      assistant.asking.set(null);
+      await fixture.whenStable();
+      expect(el.querySelector('.welcome')).toBeNull();
+      expect(el.querySelector<HTMLElement>('header')!.hidden).toBe(false);
+      expect(document.activeElement).toBe(el.querySelector('button.assistant-switch'));
+      enter(document.activeElement!);
+      expect(assistant.readWith).not.toHaveBeenCalled();
+    });
   });
 
   it('asks only about the microphone when it knows who reads the site', async () => {
@@ -149,7 +185,7 @@ describe('App shell', () => {
   });
 
   it('gives the focus to the switch when the question goes away', async () => {
-    assistant.asking.set('reader');
+    assistant.asking.set('microphone');
     const { el, fixture } = await render();
     document.body.appendChild(el);
     el.querySelector<HTMLButtonElement>('button.without')!.focus();

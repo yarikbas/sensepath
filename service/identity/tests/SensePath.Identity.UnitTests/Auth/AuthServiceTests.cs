@@ -18,6 +18,7 @@ public class AuthServiceTests
     private readonly InMemoryRefreshTokens _refreshTokens = new();
     private readonly InMemorySignInCodes _codes = new();
     private readonly RecordingEmailSender _email = new();
+    private readonly IRecordedVoice _voice = Substitute.For<IRecordedVoice>();
     private readonly ILetterQuota _letterQuota = Substitute.For<ILetterQuota>();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly RecordingIdentityEvents _events = new();
@@ -43,6 +44,7 @@ public class AuthServiceTests
             _refreshTokens,
             _codes,
             _email,
+            _voice,
             _letterQuota,
             _unitOfWork,
             _events,
@@ -335,6 +337,35 @@ public class AuthServiceTests
         var result = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
 
         result.Error.ShouldBe(AuthError.RefreshInProgress);
+    }
+
+    [Fact]
+    public async Task Letter_brings_a_sound_that_says_its_words()
+    {
+        byte[] sound = [1, 2, 3];
+        IReadOnlyList<string>? said = null;
+        _voice.SayPassword("uk", Arg.Do<IReadOnlyList<string>>(words => said = words)).Returns(sound);
+
+        var (_, words) = await AskForCodeAsync(Alice.Email);
+
+        var letter = _email.Sent[^1];
+        letter.Attachment.ShouldBe(new EmailAttachment("Голосовий пароль.mp3", "audio/mpeg", sound));
+        string.Join(' ', said!).ShouldBe(words.Trim());
+        letter.TextBody.ShouldContain("звуковий файл");
+        letter.HtmlBody.ShouldContain("звуковий файл");
+    }
+
+    [Fact]
+    public async Task Letter_without_a_voice_for_its_language_promises_no_sound()
+    {
+        _voice.SayPassword("en", Arg.Any<IReadOnlyList<string>>()).Returns((byte[]?)null);
+
+        await _sut.SendCodeAsync(Bob.Email, CancellationToken.None);
+
+        var letter = _email.Sent[^1];
+        letter.Attachment.ShouldBeNull();
+        letter.TextBody.ShouldNotContain("sound file");
+        letter.HtmlBody.ShouldNotContain("sound file");
     }
 
     [Fact]

@@ -12,6 +12,9 @@
     <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.Messaging\SensePath.Messaging.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Email\Voice\uk\*.mp3" LogicalName="voice/uk/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="SensePath.Identity.IntegrationTests" />
   </ItemGroup>
 </Project>

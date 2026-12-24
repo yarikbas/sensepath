@@ -1,4 +1,28 @@
-<header>
+<!-- The very first screen has nothing but the choice. The focus is on it, not on a button: Enter goes on
+     with the assistant, and Tab leads to the first button, then to the second, as the voice says. -->
+@if (welcoming()) {
+  <section
+    #welcome
+    class="assistant-panel welcome"
+    tabindex="-1"
+    aria-labelledby="welcome-title"
+    aria-describedby="welcome-about welcome-how"
+  >
+    <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
+    <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
+    <p id="welcome-how">{{ 'assistantSwitch.howToChoose' | transloco }}</p>
+    <button mat-flat-button type="button" class="with" (click)="assistant.readWith(false)">
+      {{ 'assistantSwitch.withAssistant' | transloco }}
+    </button>
+    <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
+      {{ 'assistantSwitch.withoutAssistant' | transloco }}
+    </button>
+    @if (assistant.mute()) {
+      <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
+    }
+  </section>
+}
+<header [hidden]="welcoming()">
   <!-- Always the first thing on the site, for the eye and for the Tab key. -->
   <button
     [matButton]="assistant.on() ? 'filled' : 'outlined'"
@@ -26,36 +50,19 @@
     {{ 'assistantSwitch.button' | transloco }}
   </button>
 
-  @if (assistant.asking(); as question) {
+  @if (assistant.asking() === 'microphone') {
     <section class="voice-panel assistant-panel" aria-labelledby="assistant-panel-title">
-      <h2 id="assistant-panel-title">
-        {{
-          (question === 'reader' ? 'assistantSwitch.whoReads' : 'assistantSwitch.title') | transloco
-        }}
-      </h2>
+      <h2 id="assistant-panel-title">{{ 'assistantSwitch.title' | transloco }}</h2>
       @if (assistant.mute()) {
         <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
       }
-      @if (question === 'reader') {
-        <!-- First: for them the site is a second voice over their own. -->
-        <button mat-stroked-button type="button" class="own" (click)="assistant.readWith(true)">
-          {{ 'assistantSwitch.ownReader' | transloco }}
-        </button>
-        <button mat-flat-button type="button" class="site" (click)="assistant.readWith(false)">
-          {{ 'assistantSwitch.siteReads' | transloco }}
-        </button>
-        <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
-          {{ 'assistantSwitch.noReading' | transloco }}
-        </button>
-      } @else {
-        <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
-        <button mat-flat-button type="button" class="allow" (click)="assistant.readWith(false)">
-          {{ 'assistantSwitch.allow' | transloco }}
-        </button>
-        <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
-          {{ 'assistantSwitch.without' | transloco }}
-        </button>
-      }
+      <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
+      <button mat-flat-button type="button" class="allow" (click)="assistant.readWith(false)">
+        {{ 'assistantSwitch.allow' | transloco }}
+      </button>
+      <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
+        {{ 'assistantSwitch.without' | transloco }}
+      </button>
     </section>
   }
   @if (assistant.blocked()) {
@@ -129,7 +136,7 @@
   </button>
 }
 
-<main id="main-content" tabindex="-1">
+<main id="main-content" tabindex="-1" [hidden]="welcoming()">
   @if (parent(); as up) {
     <a class="up" [routerLink]="up.path">{{
       'nav.up' | transloco: { page: 'pages.' + up.id | transloco }
