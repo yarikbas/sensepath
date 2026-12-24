@@ -85,6 +85,8 @@ export class VoiceControlService {
   private readonly isNotice = signal(false);
   private readonly isReading = signal(false);
   private phrase = 0;
+  /** Phrases in a row that nobody has understood. */
+  private missed = 0;
   private subscription: Subscription | null = null;
   private pageHandler: PageVoiceHandler | null = null;
 
@@ -226,6 +228,8 @@ export class VoiceControlService {
       return;
     }
     this.narrator.noteCommand();
+    const missed = this.missed;
+    this.missed = 0;
     // A field takes the words that fit it. Otherwise a phrase that is a command from the first to
     // the last word is one: "вибрати з наданих предметів" is a page, not an option.
     const page = this.pageVoice();
@@ -237,7 +241,7 @@ export class VoiceControlService {
     }
     // "Як навчити модель" holds the command "навчити модель", so questions go first.
     const answer =
-      (dictating
+      (dictating || page?.isRequest(said)
         ? null
         : (this.details(said, phrases) ?? this.assistant.answerAloud(transcript))) ??
       page?.handle(transcript) ??
@@ -261,7 +265,7 @@ export class VoiceControlService {
     if (command) {
       this.run(command, said, phrases);
     } else {
-      this.tell(this.notUnderstood(transcript));
+      this.tell(this.notUnderstood(transcript, said, missed + 1));
     }
   }
 
@@ -341,11 +345,23 @@ export class VoiceControlService {
     }
   }
 
-  private notUnderstood(transcript: string): string {
+  private notUnderstood(transcript: string, said: string, missed: number): string {
     const { answered, text } = this.assistant.guessAloud(transcript);
-    return answered
-      ? text
-      : `${this.t('voice.notUnderstood', { text: transcript.trim() })} ${text}`.trim();
+    if (answered) {
+      return text;
+    }
+    this.missed = missed;
+    // The browser writes the words of another language down with the letters of its own.
+    const wrongLanguage = missed > 1 || this.isForeign(said);
+    const more = wrongLanguage ? this.t('voice.listensIn') : text;
+    return `${this.t('voice.notUnderstood', { text: transcript.trim() })} ${more}`.trim();
+  }
+
+  /** At least half of the words are commands of another language: "філ ін зе форм". */
+  private isForeign(said: string): boolean {
+    const foreign = this.i18n.translateObject('voice.foreignWords') as string[];
+    const words = said.split(' ');
+    return words.filter((word) => foreign.includes(word)).length * 2 >= words.length;
   }
 
   private goToOffered(): void {

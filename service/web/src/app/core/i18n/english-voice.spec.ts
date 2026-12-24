@@ -69,6 +69,52 @@ describe('voice control in English', () => {
     expect(pressed).toHaveBeenCalledTimes(1);
   });
 
+  it('takes a command said politely or heard not quite right', async () => {
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
+    const again = [
+      'please fill in the form',
+      'Can you please fill in the form?',
+      'I want to fill in the form',
+      'feel in the form',
+      'filling the form',
+      'full in the form',
+      'fill in this form',
+      'okay feel in the form please',
+    ];
+    for (const phrase of again) {
+      say('done');
+      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Name. Dictate.')]);
+    }
+    for (const phrase of ['filled email', 'feel email', 'please field email']) {
+      say('done');
+      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Email. Dictate.')]);
+    }
+  });
+
+  it('does not take other words for a command', async () => {
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
+    say('done');
+    for (const phrase of [
+      'feel good',
+      'follow the farm road',
+      'thank you please',
+      'what is the weather',
+    ]) {
+      expect([phrase, say(phrase)]).toEqual([
+        phrase,
+        expect.stringContaining('did not understand'),
+      ]);
+    }
+    expect(document.activeElement).not.toBe(main.querySelector('[type=email]'));
+  });
+
+  it('says which language it listens in when nothing is understood twice', () => {
+    expect(say('zebra')).not.toContain('I listen in English');
+    expect(say('zebra')).toContain('I listen in English');
+    say('my devices');
+    expect(say('zebra')).not.toContain('I listen in English');
+  });
+
   it('answers questions', () => {
     expect(say('how do I pair a device')).toContain('press “Get a code”');
     expect(say('more about community models')).toContain('Ready models');

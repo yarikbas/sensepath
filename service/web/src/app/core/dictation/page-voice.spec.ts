@@ -89,6 +89,21 @@ describe('PageVoice', () => {
     expect(voice.handle('назад')).toContain('Назва.');
   });
 
+  it('understands a command said politely or in another form', () => {
+    show(FORM);
+    for (const said of ['будь ласка заповни форму', 'допоможи мені заповнити форму']) {
+      expect([said, voice.handle(said)]).toEqual([said, expect.stringContaining('Назва.')]);
+      voice.end();
+    }
+    for (const said of ['заповніть форму', 'заповнити форми', 'заповни фірму']) {
+      expect(voice.handle(said)).toBeNull();
+      expect([said, voice.insist(said)]).toEqual([said, expect.stringContaining('Назва.')]);
+      voice.end();
+    }
+    expect(voice.insist('заповни профіль')).toBeNull();
+    expect(voice.insist('наступна сторінка')).toBeNull();
+  });
+
   it('says when not everything fits', () => {
     show(FORM);
     voice.handle('поле назва');
