@@ -122,7 +122,7 @@ describe('BillingPage', () => {
       payment: { ...PAYMENT, id: 'pay9', status: 'pending' },
       checkout: form,
     });
-    el.querySelector<HTMLButtonElement>('button.pay')!.click();
+    el.querySelector<HTMLButtonElement>('button.pay[data-voice-confirm]')!.click();
     await settle(fixture);
 
     expect(api.subscribe).toHaveBeenCalledWith({
@@ -172,7 +172,7 @@ describe('BillingPage', () => {
       checkout: { url: 'https://pay.test', fields: {} },
     });
 
-    el.querySelector<HTMLButtonElement>('button.buy-device')!.click();
+    el.querySelector<HTMLButtonElement>('button.buy-device[data-voice-confirm]')!.click();
     await settle(fixture);
     expect(openCheckout).toHaveBeenCalled();
 

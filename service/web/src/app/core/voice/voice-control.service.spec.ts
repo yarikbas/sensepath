@@ -58,6 +58,14 @@ describe('VoiceControlService', () => {
     return main;
   }
 
+  /** The part that waits for answers is loaded a moment after the microphone. */
+  async function offered(phrase: string): Promise<void> {
+    await vi.waitFor(() => {
+      input.heard.next(phrase);
+      expect(output.said.at(-1)).toContain('Ви мали на увазі');
+    });
+  }
+
   it('listens in Ukrainian, and who turns it on says why', () => {
     voice.start();
     expect(voice.listening()).toBe(true);
@@ -496,6 +504,76 @@ describe('VoiceControlService', () => {
     expect(voice.active()).toBe(false);
     expect(input.listening).toBe(0);
     main.remove();
+  });
+
+  it('opens a page whose name was heard with a small mistake', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('мої пристроі');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/devices');
+  });
+
+  it('asks when a phrase is only somewhat like a command', async () => {
+    auth.mode.set('user');
+    voice.start();
+    await offered('поїчні предмед');
+    expect(output.said.at(-1)).toBe(
+      'Ви мали на увазі «поточні предмети»? Скажіть «так» або повторіть.',
+    );
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    input.heard.next('так');
+    expect(router.navigateByUrl).toHaveBeenCalledTimes(1);
+    expect(output.said).not.toContain('');
+    input.heard.next('так');
+    expect(router.navigateByUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets what it has offered after any other phrase, «стоп», dictation or a new start', async () => {
+    auth.mode.set('user');
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label>';
+    const field = main.querySelector('input')!;
+    for (const other of [
+      () => input.heard.next('допомога'),
+      () => input.heard.next('увімкни'),
+      () => voice.silence(),
+      () => voice.dictate(field),
+      () => {
+        voice.stop();
+        voice.start();
+      },
+    ]) {
+      voice.stop();
+      voice.start();
+      await offered('поїчні предмед');
+      await other();
+      input.heard.next('так');
+    }
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(field.value).toBe('Так');
+    main.remove();
+  });
+
+  it('never logs out or turns itself off because of a phrase that is only alike', async () => {
+    const dismissed = vi.fn();
+    voice.dismissed.subscribe(dismissed);
+    voice.start();
+    await offered('вихі з акаунту');
+    expect(auth.logout).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toContain('Ви мали на увазі «вихід з акаунта»?');
+    input.heard.next('так');
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+    input.heard.next('вимкні асистента');
+    expect(dismissed).not.toHaveBeenCalled();
+  });
+
+  it('does not take a far or a short phrase for a command', () => {
+    voice.start();
+    for (const other of ['синій паркан', 'яка сьогодні погода', 'сто']) {
+      input.heard.next(other);
+      expect(output.said.at(-1)).not.toContain('Ви мали на увазі');
+    }
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 
   it('asks about the microphone before the first dictation too', async () => {

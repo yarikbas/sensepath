@@ -46,7 +46,7 @@
       ></textarea>
       <app-dictate [for]="textField" />
     </div>
-    <button mat-flat-button type="submit" [disabled]="busy()">
+    <button mat-flat-button type="submit" data-voice-confirm [disabled]="busy()">
       {{ 'support.send' | transloco }}
     </button>
   </form>

@@ -246,6 +246,7 @@ describe('App shell', () => {
     const { el } = await render();
     const notice = el.querySelector('.voice-notice')!;
     expect(notice.textContent).toContain('Google');
+    expect(notice.querySelector('button.agree')!.textContent.trim()).toBe('Увімкнути мікрофон');
     notice.querySelector<HTMLButtonElement>('button.agree')!.click();
     expect(voice.agree).toHaveBeenCalledTimes(1);
     notice.querySelector<HTMLButtonElement>('button.refuse')!.click();

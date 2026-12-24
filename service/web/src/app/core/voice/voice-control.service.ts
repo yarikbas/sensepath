@@ -19,6 +19,7 @@ import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
+import { closestCommand } from './closest-command';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
 /** A command is a page to open or one of these things to do. */
@@ -41,6 +42,15 @@ type Action =
 
 type VoiceCommandId = PageId | Action;
 type Phrases = Record<VoiceCommandId, string[]>;
+
+/** These change how the site works or end the session, so a phrase that is only alike is asked about. */
+const ASKED_ABOUT: readonly VoiceCommandId[] = [
+  'logout',
+  'assistantOff',
+  'language',
+  'narrationOn',
+  'narrationOff',
+];
 
 const isPage = (command: VoiceCommandId): command is PageId => Object.hasOwn(PAGES, command);
 
@@ -237,7 +247,9 @@ export class VoiceControlService {
     const page = this.pageVoice();
     const chosen = page?.answer(transcript) ?? null;
     if (chosen !== null) {
-      this.tell(chosen);
+      if (chosen) {
+        this.tell(chosen);
+      }
       this.finishField();
       return;
     }
@@ -271,10 +283,32 @@ export class VoiceControlService {
       new VoiceCommandMatcher<VoiceCommandId>(rest).match(transcript);
     if (command) {
       this.run(command, said, phrases);
-    } else {
+    } else if (!this.guess(said, rest, phrases)) {
       this.tell(this.notUnderstood(transcript, said, missed + 1));
     }
     this.finishField();
+  }
+
+  /** The phrase was heard not quite right: a harmless command is run at once, others need a yes. */
+  private guess(said: string, commands: Partial<Phrases>, phrases: Phrases): boolean {
+    const found = closestCommand<VoiceCommandId>(said, this.ofThisMode(commands));
+    if (!found) {
+      return false;
+    }
+    if (found.sure && !ASKED_ABOUT.includes(found.id)) {
+      this.run(found.id, said, phrases);
+      return true;
+    }
+    const page = this.pageVoice();
+    if (!page) {
+      return false;
+    }
+    page.offer(found.phrase, () => {
+      this.run(found.id, normalizeTranscript(found.phrase), phrases);
+      return '';
+    });
+    this.tell(this.t('voice.didYouMean', { phrase: found.phrase }));
+    return true;
   }
 
   /** The same words may name different pages in different modes: "моделі" of others and own ones. */
