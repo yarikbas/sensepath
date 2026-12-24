@@ -134,8 +134,16 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<IReadOnlyList<TrainingJob>> RunningJobsOnAsync(Guid computerId, CancellationToken cancellationToken) =>
         await db.Jobs.Where(j => j.ComputerId == computerId && j.Status == JobStatus.Running).ToListAsync(cancellationToken);
 
+    // Locks the rows FOR UPDATE SKIP LOCKED, the same way TakeNextJobAsync claims one, so a job is never both
+    // rerouted to the cluster here and taken by a server computer that polled before the block became visible.
+    // A row that computer already holds is skipped (it becomes its running job, and the quiet-job sweep is the
+    // long-stop); every row this returns is locked until the caller's transaction commits.
     public async Task<IReadOnlyList<TrainingJob>> JobsWaitingForServerAsync(CancellationToken cancellationToken) =>
-        await db.Jobs.Where(j => j.Status == JobStatus.Queued && j.WaitsForComputer && j.Place == TrainingPlace.RemoteServer).ToListAsync(cancellationToken);
+        await db.Jobs.FromSql($"""
+            SELECT * FROM training_jobs
+            WHERE "Status" = 'Queued' AND "WaitsForComputer" AND "Place" = 'RemoteServer'
+            FOR UPDATE SKIP LOCKED
+            """).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<TrainingJob>> QuietJobsAsync(DateTimeOffset quietSince, DateTimeOffset waitingSince, CancellationToken cancellationToken) =>
         await db.Jobs
