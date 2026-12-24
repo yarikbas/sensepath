@@ -2,7 +2,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sensepath_runtime.adapters.same_frame import SameFrame
+from sensepath_runtime.adapters.same_frame import RecentDepth, SameFrame
 
 
 @dataclass
@@ -68,3 +68,14 @@ def test_without_its_own_picture_there_is_no_crop_and_no_distance():
 
     assert frames.next() == (Message(4, 130), None, None)
     assert frames.next() == (Message(5, 170), Message(5, 170), Message(10, 170))
+
+
+def test_a_detector_on_the_computer_gets_the_depth_of_the_picture_it_looked_at():
+    waiting = Queue(Message(1, 100))
+    depth = RecentDepth(waiting)
+    depth.keep()
+    waiting.waiting.extend([Message(31, 1110), Message(32, 1300)])  # while the detector was thinking
+
+    assert depth.at(timedelta(milliseconds=90)) == Message(1, 100)
+    assert depth.at(timedelta(milliseconds=1100)) == Message(31, 1110)
+    assert depth.at(timedelta(milliseconds=700)) is None

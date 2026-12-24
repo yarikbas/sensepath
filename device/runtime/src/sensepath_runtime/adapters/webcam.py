@@ -47,6 +47,7 @@ class WebcamCamera:  # pragma: no cover - needs a camera
                 time.sleep(0.1)  # unplugged: do not spin the CPU
                 continue
             picture = np.ascontiguousarray(frame[..., ::-1])  # OpenCV gives BGR
+            taken = self._latest.now()
             found = self._detector.look(picture)
             self._picture = picture
-            self._latest.put(found)
+            self._latest.put(found, taken)

@@ -216,8 +216,10 @@ somebody asks, not for every frame. Without the specialist, or when it does not 
 [README of ml-worker](../../service/ml-worker/README.md).
 
 A detector that gives finished boxes, such as a small transformer, says so in the metadata of its `detector.onnx`; the contract is in
-`ready_boxes.py`. It works with a photo and a webcam, on the processor of the computer. The chip of the OAK-D S2 cannot run it, and reading
-the OAK's frames for it is not built yet. The package has format 2 then, which an older device refuses
+`ready_boxes.py`. The processor of the computer runs it, because the chip of the OAK-D S2 cannot: a package without `model/detector.blob`
+makes the runtime take pictures and depth from the OAK and look for the things itself. The distance is that of the moment of the picture, and
+the age of an answer counts from the picture too, so a computer that thinks longer than about a second and a half says that it has lost the
+camera instead of telling what was there before. Not tried on a real OAK-D yet. Such a package has format 2, which an older device refuses
 ([ADR-0011](../../docs/adr/0011-detectors-on-the-computer.md)).
 
 ## Personal items ("мої ключі" vs "ключі")

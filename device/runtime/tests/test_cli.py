@@ -1,4 +1,3 @@
-import json
 import time
 
 import pytest
@@ -42,11 +41,14 @@ def test_a_package_installed_while_the_program_runs_is_used(tmp_path, press, cap
 
 
 def test_a_new_package_the_camera_cannot_run_is_refused(tmp_path, press, capsys, monkeypatch):
-    folder = install_package(tmp_path, "p1", labels=("keys",))
-    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    manifest["model"]["blob"] = "model/detector.blob"
-    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    monkeypatch.setattr(cli, "_oak", lambda package, places: cli.FakeCamera(package.labels))
+    install_package(tmp_path, "p1", labels=("keys",))
+
+    def oak(package, places):
+        if package.package_id == "p2":
+            raise cli.NoCameraError
+        return cli.FakeCamera(package.labels)
+
+    monkeypatch.setattr(cli, "_oak", oak)
     press("center", lambda: install_package(tmp_path, "p2", labels=("cup",)), "center", WAIT, "center")
 
     assert cli.main(["--home", str(tmp_path), "--camera", "oak"]) == 0
@@ -60,7 +62,6 @@ def test_a_new_package_the_camera_cannot_run_is_refused(tmp_path, press, capsys,
 @pytest.mark.parametrize(
     ("arguments", "reason"),
     [
-        (["--camera", "oak"], "no OAK blob"),
         (["--camera", "photo"], "needs --photo"),
         (["--speech", "piper", "--voices", "nowhere"], "No Piper voice"),
     ],

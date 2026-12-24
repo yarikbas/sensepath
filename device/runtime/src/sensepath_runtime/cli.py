@@ -160,8 +160,6 @@ def _camera(package: Package, args: argparse.Namespace, places: bool) -> Camera:
     if args.camera == "fake":
         return FakeCamera(package.labels)
     if args.camera == "oak":
-        if package.blob_path is None:
-            raise CannotStartError("This package has no OAK blob; use --camera webcam")
         return _oak(package, places)
 
     if args.camera == "photo" and args.photo is None:
@@ -180,10 +178,11 @@ def _camera(package: Package, args: argparse.Namespace, places: bool) -> Camera:
 
 def _oak(package: Package, places: bool) -> Camera:  # pragma: no cover - needs an OAK device
     from .adapters.oak import OakCamera
+    from .adapters.onnx_detector import OnnxDetector
 
-    assert package.blob_path is not None
+    model = package.blob_path or OnnxDetector.open(package.onnx_path, package.labels, places)
     try:
-        return OakCamera(package.blob_path, package.labels, places)
+        return OakCamera(model, package.labels, places)
     except RuntimeError as error:  # all that DepthAI raises
         raise NoCameraError from error
 
