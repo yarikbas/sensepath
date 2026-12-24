@@ -84,6 +84,7 @@ jobs:
       - uses: azure/setup-helm@v4
       # The smoke test runs the device agent, the device runtime and the training program of a connected computer.
       - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
       - name: Build images and install the chart
         run: service/deploy/up.sh
       - name: Smoke test
