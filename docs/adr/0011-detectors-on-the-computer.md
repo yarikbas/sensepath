@@ -20,4 +20,4 @@ The chip of the OAK-D S2 cannot run them: Luxonis documents RF-DETR for its newe
 ## Consequences
 - Adding another kind of detector means one export and no change on the device.
 - The processor is busier: 1.2 seconds a photo on the laptop with everything else running, so a search answers more slowly than with the camera's chip.
-- D-FINE's weights learned from Objects365, whose terms are for research, so they serve only for comparison.
+- D-FINE's weights learned from Objects365. Its authors warn that such weights may fall under that dataset's terms and should not be assumed cleared for commercial use. For the university work (coursework, thesis, demo) D-FINE is a full candidate next to RF-DETR (owner's decision, 2026-12-24); the ONNX file names its origin. Before a paid product it needs permission or a replacement, which the contract above makes one export.
