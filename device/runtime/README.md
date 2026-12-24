@@ -21,7 +21,7 @@ voice (Vosk, push to talk) ────────┘──────┘
 | hold ↑ / ↓ | louder / quieter, never below 20 % |
 | hold ← | stop speaking |
 | hold → | repeat the last sentence |
-| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «яка це купюра», «гучніше», «повтори», «це не мої», «стан», «стоп», «вимкнись» |
+| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «яка це купюра», «гучніше», «повтори», «це не мої», «стан», «стоп», «вимкни» |
 | ● ×2 | status: mode, model and settings versions |
 | ● long | power off |
 
@@ -66,7 +66,7 @@ After «знайди», «де» or «шукай» any form of the name works: �
 with both a «чашка» and a «моя чашка» in the package, «знайди мою чашку» looks for the second. If nothing fits, it says
 so instead of looking for something else. The rules are in `spoken_names.py`.
 
-Turning off takes two presses (or two «вимкнись») within 10 seconds, with nothing else between them: a long press in a
+Turning off takes two presses (or two «вимкни») within 10 seconds, with nothing else between them: a long press in a
 pocket or a misheard word must not leave a person without the device in the street.
 
 The person's own things can be asked for by their names and come first when scrolling. The device never answers with
@@ -143,6 +143,28 @@ hryvnias, and a note counts only when at least 12 details lie as on one flat she
 
 No note was seen on 124 photos of other money, 207 photos of rooms and 42 of text. Not tried: crumpled and worn notes, notes in a hand, 200, 1000 and
 2000 on a real photo, a real OAK-D. A new note is added with `tools/build_banknotes.py`.
+
+## Voice commands
+
+The recogniser listens only for what the device can do: the commands, and every verb of looking with every thing of the
+package in the form that agrees with it (`what_can_be_said.py`). What it hears counts only as a whole phrase of that list.
+
+Measured on 24 December 2026 with `vosk-model-small-uk-v3-nano`: 31 phrases, three synthesised voices, clean and with
+noise at 15 dB, and 40 ordinary sentences in the same voices.
+
+| | any word of the language | the list, whole phrases |
+| --- | --- | --- |
+| commands done right, of 186 | 58 | 159 |
+| wrong commands instead of them | 0 | 0 |
+| ordinary sentences taken for a command, of 120 | 11 | 14 |
+
+Of the 27 that were not heard 14 are «знайди …» in noise and six are «стоп»; «досить», «годі» and «зупинись» stop too and
+were heard every time. A word heard as «вимкни» does not turn the device off: it has to be said twice.
+
+No person has spoken to it yet. «Вимкнись», «опиши» and «самоперевірка» are not in the vocabulary of that model: it hears
+«вимкни» and «опишіть» instead, which mean the same here. An own thing whose name has a word the model does not know
+(«Мурчикові ключі») is found with «знайди мої ключі». The numbers of the words in that model do not fit its own graph;
+`vosk_words.py` puts that right. A large model without `graph/Gr.fst` cannot be narrowed and listens to everything.
 
 ## Run
 

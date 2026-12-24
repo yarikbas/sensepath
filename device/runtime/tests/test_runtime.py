@@ -45,11 +45,13 @@ class FakeListener:
     def __init__(self, heard: str) -> None:
         self.heard = heard
         self.works = True
+        self.expected: tuple[str, ...] = ()
 
     def hears(self) -> bool:
         return self.works
 
-    def listen_once(self) -> str:
+    def listen_once(self, expected: tuple[str, ...]) -> str:
+        self.expected = expected
         if not self.works:
             raise MicrophoneUnavailableError
         return self.heard

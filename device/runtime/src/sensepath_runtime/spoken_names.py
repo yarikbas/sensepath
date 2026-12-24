@@ -24,9 +24,13 @@ _NUMBERS: dict[str, dict[str, int]] = {
         **{"twenty": 20, "fifty": 50, "hundred": 100, "thousand": 1000},
     },
 }
+#: Names are compared without the apostrophe, but a recogniser knows these words only with it.
+_WITH_APOSTROPHE = {"пять": "п'ять", "девять": "дев'ять", "пятдесят": "п'ятдесят", "пятсот": "п'ятсот"}
+#: What there can be several of: «дві тисячі», "three hundred".
+_SEVERAL = (("uk", 1000), ("en", 100), ("en", 1000))
 #: «сто» is enough for «100 гривень».
 _CURRENCY = ("грив", "hryvn")
-_MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
+MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
 #: All forms of "my" are this one word.
 _OWN = "my"
 _UK_ENDINGS = (
@@ -35,6 +39,36 @@ _UK_ENDINGS = (
     *("а", "я", "у", "ю", "і", "ї", "и", "е", "є", "о"),
 )
 _SHORTEST_STEM = 3
+
+
+def spoken_number(language: str, number: int) -> str | None:
+    """«525» → «п'ятсот двадцять п'ять»; None for a number that ``SpokenNames`` would not understand either."""
+    words = {value: word for word, value in reversed(_NUMBERS.get(language, {}).items())}
+    if number in words:
+        return _WITH_APOSTROPHE.get(words[number], words[number])
+    for value in sorted(words, reverse=True):
+        many, rest = divmod(number, value)
+        if not many or (many > 1 and (language, value) not in _SEVERAL):
+            continue
+        first = spoken_number(language, value) if many == 1 else _several(language, many, value)
+        # "Thousand two hundred" is multiplied, not added, by ``SpokenNames``.
+        after = "" if not rest else None if language == "en" and rest >= 100 else spoken_number(language, rest)
+        return None if first is None or after is None else f"{first} {after}".strip()
+    return None
+
+
+def _several(language: str, many: int, value: int) -> str | None:
+    if language == "uk":
+        return {2: "дві тисячі", 3: "три тисячі", 4: "чотири тисячі"}.get(many)
+    return f"{spoken_number(language, many)} {spoken_number(language, value)}" if many < 10 else None
+
+
+def is_number(language: str, word: str) -> bool:
+    return word.split()[0].replace("'", "") in _NUMBERS.get(language, {})
+
+
+def is_currency(word: str) -> bool:
+    return word.startswith(_CURRENCY)
 
 
 class SpokenNames[T: Hashable]:
@@ -56,7 +90,7 @@ class SpokenNames[T: Hashable]:
     def _name_words(self, name: str) -> list[str]:
         words = self._words(name)
         if any(w.isdigit() for w in words):
-            words = [w for w in words if not w.startswith(_CURRENCY)]
+            words = [w for w in words if not is_currency(w)]
         return words
 
     def _words(self, text: str) -> list[str]:
@@ -64,7 +98,7 @@ class SpokenNames[T: Hashable]:
         for word in re.findall(r"\w+", re.sub(r"['’ʼ`]", "", text.lower())):
             number = _NUMBERS.get(self._language, {}).get(word)
             if number is None:
-                words.append(_OWN if word in _MINE else self._stem(word))
+                words.append(_OWN if word in MINE else self._stem(word))
             elif number >= 100 and words and words[-1].isdigit() and int(words[-1]) < 10:
                 words[-1] = str(int(words[-1]) * number)  # "five hundred"
             elif words and words[-1].isdigit() and int(words[-1]) > number:
