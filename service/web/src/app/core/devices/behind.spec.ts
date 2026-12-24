@@ -23,7 +23,8 @@ describe('what the newest package does not have', () => {
   });
 
   it('names an own item that was changed after it, for example got more photos', () => {
-    const changed = { ...keys, photos: 6, readyAt: '2026-12-11T09:00:00Z' };
+    // Before the package was requested, but the devices service heard of it later.
+    const changed = { ...keys, photos: 6, readyAt: '2026-12-10T09:59:59Z' };
     expect(behind(now, [changed])).toEqual({ ...nothing, items: [changed] });
   });
 

@@ -34,6 +34,12 @@ public sealed class DevicePackage
     /// <summary>Personal items whose photos are inside.</summary>
     public IReadOnlyList<Guid> PersonalItemIds { get; private set; } = [];
 
+    /// <summary>
+    /// Which state of each item is inside: its <see cref="PersonalItem.ChangedAt"/>, in the order of the ids. The time
+    /// of the request would not do, because a change may be heard of after it.
+    /// </summary>
+    public IReadOnlyList<DateTimeOffset> PersonalItemTimes { get; private set; } = [];
+
     public PackageStatus Status { get; private set; }
 
     public string? Bucket { get; private set; }
@@ -50,7 +56,7 @@ public sealed class DevicePackage
 
     public DateTimeOffset? ReadyAt { get; private set; }
 
-    public static DevicePackage Request(Guid ownerId, Guid modelId, int modelVersion, string modelName, int configVersion, IReadOnlyList<Guid> personalItems, DateTimeOffset now) => new()
+    public static DevicePackage Request(Guid ownerId, Guid modelId, int modelVersion, string modelName, int configVersion, IReadOnlyList<PersonalItem> personalItems, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
         OwnerId = ownerId,
@@ -58,7 +64,8 @@ public sealed class DevicePackage
         ModelVersion = modelVersion,
         ModelName = modelName,
         ConfigVersion = configVersion,
-        PersonalItemIds = personalItems,
+        PersonalItemIds = [.. personalItems.Select(i => i.ItemId)],
+        PersonalItemTimes = [.. personalItems.Select(i => i.ChangedAt)],
         Status = PackageStatus.Requested,
         RequestedAt = now,
     };

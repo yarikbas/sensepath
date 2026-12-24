@@ -25,9 +25,7 @@ export function behind(
   const items = own.filter(
     (i) =>
       model.labels.includes(i.classKey) &&
-      // The services write times with a different number of digits, so they are not compared as texts.
-      (!newest.personalItemIds.includes(i.id) ||
-        Date.parse(i.readyAt) > Date.parse(newest.requestedAt)),
+      !newest.personalItems.some((p) => p.id === i.id && p.readyAt === i.readyAt),
   );
   const settings = configVersion > newest.configVersion;
   const removed = newest.status === 'Removed';

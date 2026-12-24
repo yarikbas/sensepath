@@ -120,6 +120,7 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             p.Property(x => x.Sha256).HasMaxLength(64);
             p.Property(x => x.Error).HasMaxLength(DevicePackage.MaxErrorLength);
             p.PrimitiveCollection(x => x.PersonalItemIds);
+            p.PrimitiveCollection(x => x.PersonalItemTimes);
             p.HasIndex(x => new { x.OwnerId, x.RequestedAt });
         });
 

@@ -41,13 +41,16 @@ public sealed record RequestPackage(Guid ModelId);
 
 public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos, DateTimeOffset ReadyAt);
 
+/// <summary>A personal item in a package and the <see cref="PersonalItemResponse.ReadyAt"/> it had then.</summary>
+public sealed record PackedItemResponse(Guid Id, DateTimeOffset ReadyAt);
+
 public sealed record PackageResponse(
     Guid Id,
     Guid ModelId,
     string ModelName,
     int ModelVersion,
     int ConfigVersion,
-    IReadOnlyList<Guid> PersonalItemIds,
+    IReadOnlyList<PackedItemResponse> PersonalItems,
     string Status,
     long? SizeBytes,
     string? Sha256,
@@ -167,5 +170,5 @@ internal static class DevicesEndpoints
 
     /// <summary>The packager's own error text is for admins; everyone else sees only that the package failed.</summary>
     private static PackageResponse ToResponse(DevicePackage p, bool isAdmin) => new(
-        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.PersonalItemIds, p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
+        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, [.. p.PersonalItemIds.Zip(p.PersonalItemTimes, (id, at) => new PackedItemResponse(id, at))], p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
 }

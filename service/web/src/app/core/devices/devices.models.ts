@@ -84,8 +84,8 @@ export interface DevicePackage {
   modelName: string;
   modelVersion: number;
   configVersion: number;
-  /** Own items whose photos are inside. */
-  personalItemIds: string[];
+  /** Own items whose photos are inside, each with the `readyAt` it had then. */
+  personalItems: { id: string; readyAt: string }[];
   status: PackageStatus;
   sizeBytes: number | null;
   sha256: string | null;
