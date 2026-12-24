@@ -224,6 +224,63 @@ describe('PageVoice', () => {
     expect(pressed).toEqual(['b']);
   });
 
+  it('asks before it presses a button whose name was said only in part', () => {
+    show(`<button class="delete">Видалити модель назавжди</button><button class="packs">Зібрати пакет</button>
+      <a class="link" href="#guide">Відкрити довідник</a>`);
+    const pressed: string[] = [];
+    main.addEventListener('click', (e) => pressed.push((e.target as Element).className));
+    expect(voice.handle('натисни видалити')).toContain('«Видалити модель назавжди»');
+    expect(pressed).toEqual([]);
+    expect(voice.handle('ні')).toBeNull();
+    expect(voice.handle('так')).toBeNull();
+    expect(pressed).toEqual([]);
+
+    expect(voice.handle('натисни видалити модель модель')).toContain('Скажіть «так»');
+    expect(voice.waiting).toBe(true);
+    expect(voice.handle('ні, один')).toBeNull();
+    expect(voice.waiting).toBe(false);
+    expect(pressed).toEqual([]);
+
+    voice.handle('натисни видалити');
+    expect(voice.handle('так')).toBe('Натискаю: Видалити модель назавжди');
+    // Another ending is the same name, and a link only opens a page.
+    voice.handle('натисни зібрати пакети');
+    voice.handle('натисни довідник');
+    expect(pressed).toEqual(['delete', 'packs', 'link']);
+  });
+
+  it('drops its question when dictation starts, ends or the button is gone', () => {
+    const page = '<label>Назва <input></label><button>Видалити фото</button>';
+    for (const change of [
+      () => voice.begin($<HTMLElement>('input') as TextField),
+      () => voice.end(),
+      () => $('button').remove(),
+    ]) {
+      show(page);
+      const pressed = vi.fn();
+      $('button').addEventListener('click', pressed);
+      expect(voice.handle('натисни видалити')).toContain('«Видалити фото»');
+      change();
+      voice.handle('так');
+      expect(pressed).not.toHaveBeenCalled();
+      expect(voice.waiting).toBe(false);
+      voice.end();
+    }
+  });
+
+  it('asks which one to mark when several fit, also while a number is dictated', () => {
+    show(`<label>Гучність <input type="number"></label>
+      <label><input type="checkbox"> Ключі від дому</label>
+      <label><input type="checkbox"> Ключі від машини</label>`);
+    const boxes = main.querySelectorAll<HTMLInputElement>('[type=checkbox]');
+    voice.handle('поле гучність');
+    expect(voice.handle('познач ключі')).toContain('1: Ключі від дому, 2: Ключі від машини');
+    expect([boxes[0].checked, boxes[1].checked]).toEqual([false, false]);
+    expect(voice.handle('друге')).toBe('Вибрано: Ключі від машини.');
+    expect($<HTMLInputElement>('[type=number]').value).toBe('');
+    expect([boxes[0].checked, boxes[1].checked]).toEqual([false, true]);
+  });
+
   it('presses the button of the page rather than a link of the menu with the same name', () => {
     show('<button>Увійти</button>');
     const menu = document.createElement('nav');

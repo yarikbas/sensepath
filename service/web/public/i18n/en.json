@@ -231,6 +231,7 @@
     "unavailable": "“{{name}}” is not available now.",
     "keyboardOnly": "The browser lets you choose a file only from the keyboard. Press Enter.",
     "several": "There are several: {{names}}. Say the number.",
+    "confirm": "This button is called “{{name}}”. Say “yes”, and I will press it.",
     "numbered": "{{number}}: {{name}}",
     "here": "Page: {{page}}.",
     "fields": "Fields: {{names}}.",
