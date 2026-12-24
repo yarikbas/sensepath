@@ -236,6 +236,10 @@ describe('PageVoice', () => {
     expect(pressed).toEqual([]);
 
     voice.handle('натисни видалити');
+    expect(voice.handle('ні, один')).toBeNull();
+    expect(pressed).toEqual([]);
+
+    voice.handle('натисни видалити');
     expect(voice.handle('так')).toBe('Натискаю: Видалити модель назавжди');
     // Another ending is the same name, and a link only opens a page.
     voice.handle('натисни зібрати пакети');
@@ -243,13 +247,16 @@ describe('PageVoice', () => {
     expect(pressed).toEqual(['delete', 'packs', 'link']);
   });
 
-  it('asks which one to mark when several fit', () => {
-    show(`<label><input type="checkbox"> Ключі від дому</label>
+  it('asks which one to mark when several fit, also while a number is dictated', () => {
+    show(`<label>Гучність <input type="number"></label>
+      <label><input type="checkbox"> Ключі від дому</label>
       <label><input type="checkbox"> Ключі від машини</label>`);
-    const boxes = main.querySelectorAll<HTMLInputElement>('input');
+    const boxes = main.querySelectorAll<HTMLInputElement>('[type=checkbox]');
+    voice.handle('поле гучність');
     expect(voice.handle('познач ключі')).toContain('1: Ключі від дому, 2: Ключі від машини');
     expect([boxes[0].checked, boxes[1].checked]).toEqual([false, false]);
     expect(voice.handle('друге')).toBe('Вибрано: Ключі від машини.');
+    expect($<HTMLInputElement>('[type=number]').value).toBe('');
     expect([boxes[0].checked, boxes[1].checked]).toEqual([false, true]);
   });
 

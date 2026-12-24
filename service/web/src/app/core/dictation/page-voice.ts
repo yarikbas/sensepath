@@ -95,14 +95,21 @@ export class PageVoice {
     const choices = this.choices;
     this.choices = [];
     if (choices.length > 0) {
-      const number = spokenNumber(said, this.map<number>('numbers'));
-      const only = choices.length === 1 && this.fieldCommand(said) === 'yes';
-      const chosen = only ? choices[0] : number === null ? undefined : choices[number - 1];
+      const chosen = this.chosenOf(choices, said);
       if (chosen) {
         return chosen.take();
       }
     }
     return this.command(this.withoutPoliteness(said));
+  }
+
+  /** One of several by its number, the only one by a plain yes. */
+  private chosenOf(choices: Choice[], said: string): Choice | undefined {
+    if (choices.length === 1) {
+      return this.fieldCommand(said) === 'yes' ? choices[0] : undefined;
+    }
+    const number = spokenNumber(said, this.map<number>('numbers'));
+    return number === null ? undefined : choices[number - 1];
   }
 
   /**
@@ -447,7 +454,6 @@ export class PageVoice {
       take: () => this.press(button),
     }));
     if (choices.length > 1) {
-      this.end();
       return this.ask(choices);
     }
     const [{ element, name }] = found;
@@ -461,6 +467,8 @@ export class PageVoice {
   }
 
   private ask(found: Choice[]): string {
+    // The number is the answer now, not a text for the open field.
+    this.end();
     this.choices = found.slice(0, MOST_CHOICES);
     const names = this.choices.map(({ name }, i) => this.t('numbered', { number: i + 1, name }));
     return this.t('several', { names: names.join(', ') });
