@@ -144,8 +144,9 @@ def look_on_computer(detector: OnnxDetector, frame: Any, depth: RecentDepth) -> 
     """What is on one picture of the camera, with the distance at the moment it was taken, however long the detector thinks."""
     moment = frame.getTimestampDevice()
     picture = np.ascontiguousarray(to_picture(frame)[..., ::-1])
+    before = depth.at(moment)  # a slow detector takes longer than the depth is kept
     seen = detector.detect(picture)
-    stereo = depth.at(moment)
+    stereo = before or depth.at(moment)
     distances = stereo.getFrame() if stereo is not None else None
     width = picture.shape[1]
     return [

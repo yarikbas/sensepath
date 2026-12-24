@@ -4,7 +4,7 @@ import numpy as np
 
 from sensepath_runtime.adapters.oak import distance_m, look_on_computer, to_picture
 from sensepath_runtime.adapters.onnx_detector import OnnxDetector
-from sensepath_runtime.adapters.same_frame import RecentDepth
+from sensepath_runtime.adapters.same_frame import DEPTH_FRAMES, RecentDepth
 from sensepath_runtime.ready_boxes import ReadyBoxes
 
 
@@ -69,7 +69,7 @@ def test_a_detector_on_the_computer_gives_place_distance_and_crop_of_one_moment(
 
     def run(tensor: np.ndarray) -> np.ndarray:
         seen.append(tensor)
-        depth.shots.append(moved)  # the person walked on while the detector was thinking
+        depth.shots.extend([moved] * DEPTH_FRAMES)  # the person walked on while the detector was thinking for long
         return np.array([[[0.5, 0.5, 1.0, 1.0, 0.9]]], dtype=np.float32)
 
     detector = OnnxDetector(run, ("keys",), ready=ReadyBoxes(size=80))
@@ -79,3 +79,16 @@ def test_a_detector_on_the_computer_gives_place_distance_and_crop_of_one_moment(
     assert found.crop.shape == (40, 40, 3)
     assert found.crop[0, 0].tolist() == [0, 0, 200]  # RGB
     assert seen[0][0, :, 79, 79].tolist() == [0, 0, 200]
+
+
+def test_depth_that_comes_a_little_later_than_its_picture_is_waited_for():
+    depth = DepthQueue()
+
+    def run(_: np.ndarray) -> np.ndarray:
+        depth.shots.append(Shot(np.full((80, 80), 1200, dtype=np.uint16), 110))
+        return np.array([[[0.5, 0.5, 1.0, 1.0, 0.9]]], dtype=np.float32)
+
+    picture = Shot(np.zeros((3, 80, 80), dtype=np.uint8), 100)
+    (found,) = look_on_computer(OnnxDetector(run, ("keys",), ready=ReadyBoxes(size=80)), picture, RecentDepth(depth))
+
+    assert found.distance_m == 1.2
