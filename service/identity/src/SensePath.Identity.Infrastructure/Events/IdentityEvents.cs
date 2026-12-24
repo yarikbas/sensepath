@@ -35,9 +35,9 @@ internal sealed class IdentityEvents(IEventOutbox outbox, TimeProvider clock) : 
         BlockedAt = Timestamp.FromDateTimeOffset(blockedAt),
     });
 
-    public void UserUnblocked(Guid userId) => outbox.Add(UserEventsTopic, userId.ToString(), new UserUnblocked
+    public void UserUnblocked(Guid userId, DateTimeOffset unblockedAt) => outbox.Add(UserEventsTopic, userId.ToString(), new UserUnblocked
     {
         UserId = userId.ToString(),
-        UnblockedAt = Timestamp.FromDateTimeOffset(clock.GetUtcNow()),
+        UnblockedAt = Timestamp.FromDateTimeOffset(unblockedAt),
     });
 }

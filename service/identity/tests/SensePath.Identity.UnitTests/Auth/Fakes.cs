@@ -115,7 +115,7 @@ internal sealed class RecordingIdentityEvents : IIdentityEvents
 
     public void UserBlocked(Guid userId, DateTimeOffset blockedAt) => Blocked.Add(userId);
 
-    public void UserUnblocked(Guid userId) => Unblocked.Add(userId);
+    public void UserUnblocked(Guid userId, DateTimeOffset unblockedAt) => Unblocked.Add(userId);
 }
 
 /// <summary>Keeps codes as they are; every code works once.</summary>

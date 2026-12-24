@@ -192,13 +192,18 @@ public sealed partial class AuthService(
             return AuthError.OwnAccount;
         }
 
-        var now = clock.GetUtcNow();
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        if (!await users.SetBlockedAsync(userId, now, cancellationToken))
+        // Lock the row first, then read the clock: an overlapping unblock is serialized behind this lock, so the
+        // timestamps order the two transitions the way they commit. Reading the clock before the lock let a block
+        // that waited for the lock stamp a time older than the unblock that had committed meanwhile, after which
+        // every downstream service discarded the block as stale and the owner's device and computer keys lived on.
+        if (!await users.LockForTransitionAsync(userId, cancellationToken))
         {
             return AuthError.AccountNotFound;
         }
 
+        var now = clock.GetUtcNow();
+        await users.SetBlockedAsync(userId, now, cancellationToken);
         await refreshTokens.RevokeAllAsync(userId, now, cancellationToken);
         // Tell services that hold the person's long-lived credentials (devices, training computers) to stop.
         events.UserBlocked(userId, now);
@@ -210,12 +215,16 @@ public sealed partial class AuthService(
     public async Task<AuthError> UnblockAsync(Guid userId, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        if (!await users.SetBlockedAsync(userId, null, cancellationToken))
+        // Same ordering as BlockAsync: lock, then read the clock, so a block and an unblock that race order by
+        // commit instead of by whichever happened to read the clock first.
+        if (!await users.LockForTransitionAsync(userId, cancellationToken))
         {
             return AuthError.AccountNotFound;
         }
 
-        events.UserUnblocked(userId);
+        var now = clock.GetUtcNow();
+        await users.SetBlockedAsync(userId, null, cancellationToken);
+        events.UserUnblocked(userId, now);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return AuthError.None;

@@ -17,6 +17,9 @@ public interface IIdentityEvents
     /// </summary>
     void UserBlocked(Guid userId, DateTimeOffset blockedAt);
 
-    /// <summary>Tells those services they may honour the person's credentials again.</summary>
-    void UserUnblocked(Guid userId);
+    /// <summary>
+    /// Tells those services they may honour the person's credentials again. <paramref name="unblockedAt"/> is when
+    /// the unblock took effect, read under the same row lock as a block, so the two order by the way they commit.
+    /// </summary>
+    void UserUnblocked(Guid userId, DateTimeOffset unblockedAt);
 }

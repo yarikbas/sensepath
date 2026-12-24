@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Application.Abstractions;
+using SensePath.Identity.Infrastructure.Persistence;
 
 namespace SensePath.Identity.Infrastructure.Users;
 
-internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, TimeProvider clock) : IUserAccounts
+internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, IdentityDb db, TimeProvider clock) : IUserAccounts
 {
     public async Task<AccountResult> RegisterAsync(NewUser user, string initialRole, CancellationToken cancellationToken)
     {
@@ -101,6 +102,13 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Tim
             ? await ToAccountAsync(user)
             : throw new InvalidOperationException($"The password of user {userId} was not set: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
     }
+
+    public async Task<bool> LockForTransitionAsync(Guid userId, CancellationToken cancellationToken) =>
+        // SELECT ... FOR UPDATE on the account row, inside the caller's transaction, so a concurrent block/unblock
+        // waits here until this one commits. ToListAsync runs the SQL as written (no LIMIT or EXISTS wrapper that
+        // would make Postgres reject FOR UPDATE inside a subquery); one row means the account exists. db is the
+        // same scoped context UserManager writes through, so the lock is held for the whole transaction.
+        (await db.Users.FromSql($"""SELECT * FROM identity."AspNetUsers" WHERE "Id" = {userId} FOR UPDATE""").ToListAsync(cancellationToken)).Count > 0;
 
     public async Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken) =>
         // One statement: saving the whole user would fail when the person signs in at the same moment.
