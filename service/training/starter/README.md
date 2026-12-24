@@ -26,6 +26,20 @@ The last row is closest to life, and it is low: bags 54 %, phones 47 %, bottles 
 and wallets 10 % or less. On the validation photos tables (9 of 22), doors (6 of 11) and keys (4 of 7) are the worst. Only 40 different photos of keys and 55 of
 wallets stand against 450 to 580 of a common kind. A person's own photos help more than anything here.
 
+### On photos that nothing was chosen on
+
+The variants were compared on the photos of the table, so its numbers flatter the model. On 471 other photos (LVIS validation, boxes
+drawn by people, every thing of at least 0.4 % of the picture) it finds **38 % of 1278 things, and 88 % of what it names is right**:
+
+| finds at least 40 % | 30 to 40 % | less |
+| --- | --- | --- |
+| glasses 54 %, phones 48 %, remote controls 44 %, tables 43 %, cups 43 %, bottles 42 %, plates 41 % | keys 35 %, bags 34 %, chairs 33 % | wallets 27 %, headphones 13 % |
+
+LVIS has no doors. Of things over a tenth of the picture it names 58 %, of those under a hundredth 24 %. It mostly sees what it misses but is
+not certain enough: 7 % of the things are never located, and only 1 % get a wrong name. At an equal number of wrong names neither
+two input sizes together, nor a larger input, nor 24 places instead of 12 finds more. Another half of these photos is put aside for
+the next model: it is measured there once, before it replaces this one.
+
 `model.blob` is the same model compiled for the chip of the OAK-D (OpenVINO 2022.1, half precision, 6 shaves), so the
 first package already has a model for the camera. `compile-blob.sh` makes it from `model.onnx` in Docker, without the camera
 and without Luxonis' online compiler. Checked without a camera: DepthAI 2 reads the file (416×416 bytes in, 3549×18
