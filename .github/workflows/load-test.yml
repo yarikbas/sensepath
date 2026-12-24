@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "service/load-test/**"
+      - "service/deploy/helm/sensepath-lib/**"
       - ".github/workflows/load-test.yml"
   workflow_dispatch:
 
@@ -45,33 +46,30 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Build images and install the chart
         run: service/deploy/up.sh
-      - name: Let everybody sign up from one address
+      - name: Let everybody sign up from one address; nobody notices the restart
         # The gateway allows ten a minute from one address, which is what stops guessing of passwords.
+        # The change restarts it, as an update of the site does: meanwhile every request has to be answered.
         run: |
+          (while [[ ! -e $RUNNER_TEMP/restarted ]]; do
+            curl -s -o /dev/null -m 5 -w '%{http_code} %{time_total}\n' http://localhost:8080/api/billing/prices || true
+            sleep 0.05
+          done) > "$RUNNER_TEMP/during-restart" &
           kubectl -n sensepath set env deployment/gateway RateLimiting__Auth__PermitLimit=100000
           kubectl -n sensepath rollout status deployment/gateway --timeout 5m
-      - name: The site answers again
-        # In the first run three requests sent right after the restart of the gateway got no answer for 30 seconds. This shows for how long that lasts.
-        run: |
-          quiet=0
-          for try in $(seq 60); do
-            codes=$(seq 5 | xargs -P 5 -I{} curl -s -o /dev/null -m 5 -w '%{http_code}:%{time_total} ' http://localhost:8080/api/billing/prices || true)
-            echo "$(date +%T) $codes"
-            if grep -qE '(^| )(000|5..):' <<<"$codes"; then quiet=0; else quiet=$((quiet + 1)); fi
-            [[ $quiet -lt 10 ]] || exit 0
-            sleep 1
-          done
-          exit 1
+          sleep 15 # the old one is gone only now
+          touch "$RUNNER_TEMP/restarted"
+          wait
+          cut -d' ' -f1 "$RUNNER_TEMP/during-restart" | sort | uniq -c
+          ! grep -v '^200 ' "$RUNNER_TEMP/during-restart"
       - name: People walk through the site
         run: |
+          kubectl -n sensepath get pods --no-headers -o custom-columns='POD:.metadata.name,RESTARTS:.status.containerStatuses[*].restartCount' | sort > "$RUNNER_TEMP/restarts"
           uv run service/load-test/load_test.py --table "$RUNNER_TEMP/table.md" || failed=1
           { echo "Computer: $(nproc) processors, shared by the cluster and the people."; echo; cat "$RUNNER_TEMP/table.md"; } >> "$GITHUB_STEP_SUMMARY"
           exit ${failed:-0}
       - name: Nothing was restarted under the load
         run: |
-          kubectl -n sensepath get pods
-          killed=$(kubectl -n sensepath get pods -o json | jq -r '.items[] | .metadata.name as $pod | .status.containerStatuses[]? | select(.lastState.terminated.reason == "OOMKilled") | "\($pod) ran out of memory"')
-          [[ -z $killed ]] || { echo "$killed" >&2; exit 1; }
+          diff "$RUNNER_TEMP/restarts" <(kubectl -n sensepath get pods --no-headers -o custom-columns='POD:.metadata.name,RESTARTS:.status.containerStatuses[*].restartCount' | sort)
       - name: Diagnostics
         if: failure() || cancelled()
         run: |

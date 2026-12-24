@@ -5,7 +5,8 @@ through the site together for a minute each. Everybody opens page after page (ho
 training, devices, payments, support) and looks at each for one to three seconds, as people do.
 
 It prints a table with the failures and the waiting times and ends with an error when 25 people do not get 19 of 20
-answers within a second, or when any answer to them fails (`--promise`, `--within`). More people may wait; the table shows how long.
+answers within a second, or when any answer to them fails (`--promise`, `--within`). The second counts for all pages
+together; the table also shows every address for these 25 and for the largest group, so one slow page does not hide. More people may wait.
 
 ```bash
 service/deploy/up.sh

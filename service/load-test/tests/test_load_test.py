@@ -4,7 +4,7 @@ from threading import Thread
 
 import pytest
 
-from load_test import Answer, Site, percentile, problems, summary, visit
+from load_test import Answer, Site, percentile, problems, summary, table, visit
 
 
 def answers(*seconds, path="/api/catalog/datasets", status=200):
@@ -46,6 +46,17 @@ def test_more_people_than_promised_may_wait():
 
 def test_a_promise_that_was_not_measured_is_a_problem():
     assert problems([summary(10, 10.0, answers(0.1))], people=25, seconds=1.0) == ["25 people were not measured"]
+
+
+def test_the_table_shows_every_address_for_the_promised_people_and_for_the_most():
+    quick, busy = answers(0.1), answers(0.2) + answers(3.0, path="/api/support/tickets")
+    rows = [summary(n, 10.0, quick) for n in (10, 25, 100)]
+
+    text = table(rows, {10: quick, 25: busy, 100: busy + answers(9.0)}, promise=25)
+
+    assert "With 25 people" in text and "With 100 people" in text and "With 10 people" not in text
+    assert text.count("| `/api/support/tickets` | 1 | 0 | 3000 ms |") == 2
+    assert "| `/api/catalog/datasets` | 2 | 0 | 9000 ms |" in text
 
 
 @pytest.fixture

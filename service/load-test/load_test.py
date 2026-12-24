@@ -171,7 +171,8 @@ def walk_together(address: str, tokens: list[str], seconds: float) -> list[Answe
         return [a for answers in together.map(person, tokens) for a in answers]
 
 
-def table(rows: list[Row], last: list[Answer]) -> str:
+def table(rows: list[Row], answers: dict[int, list[Answer]], promise: int) -> str:
+    """All groups together, then every address for the promised number of people and for the largest group."""
     lines = [
         "| People at once | Answers | Failed | Answers a second | Half within | 19 of 20 within | Slowest |",
         "|---:|---:|---:|---:|---:|---:|---:|",
@@ -181,12 +182,13 @@ def table(rows: list[Row], last: list[Answer]) -> str:
         f"| {r.median * 1000:.0f} ms | {r.slow * 1000:.0f} ms | {r.slowest * 1000:.0f} ms |"
         for r in rows
     ]
-    lines += ["", f"With {rows[-1].people} people:", "", "| Address | Answers | Failed | 19 of 20 within |"]
-    lines += ["|---|---:|---:|---:|"]
-    for path in dict.fromkeys(path for page in PAGES for path in page):
-        if own := [a for a in last if a.path == path]:
-            row = summary(rows[-1].people, 1, own)
-            lines.append(f"| `{path}` | {row.answers} | {row.failed} | {row.slow * 1000:.0f} ms |")
+    for people in sorted({promise, max(answers)} & set(answers)):
+        lines += ["", f"With {people} people:", "", "| Address | Answers | Failed | 19 of 20 within |"]
+        lines += ["|---|---:|---:|---:|"]
+        for path in dict.fromkeys(path for page in PAGES for path in page):
+            if own := [a for a in answers[people] if a.path == path]:
+                row = summary(people, 1, own)
+                lines.append(f"| `{path}` | {row.answers} | {row.failed} | {row.slow * 1000:.0f} ms |")
     return "\n".join(lines) + "\n"
 
 
@@ -204,13 +206,13 @@ def main() -> int:
     with ThreadPoolExecutor(5) as together:
         tokens = list(together.map(lambda n: sign_up(args.web, args.mailpit, str(n)), range(max(args.people))))
     print(f"{len(tokens)} people signed up", flush=True)
-    rows, answers = [], []
+    rows, answers = [], {}
     for people in sorted(args.people):
         start = time.monotonic()
-        answers = walk_together(args.web, tokens[:people], args.seconds)
-        rows.append(summary(people, time.monotonic() - start, answers))
+        answers[people] = walk_together(args.web, tokens[:people], args.seconds)
+        rows.append(summary(people, time.monotonic() - start, answers[people]))
         print(rows[-1], flush=True)
-    result = table(rows, answers)
+    result = table(rows, answers, args.promise)
     print(result)
     if args.table:
         args.table.write_text(result, encoding="utf-8")
