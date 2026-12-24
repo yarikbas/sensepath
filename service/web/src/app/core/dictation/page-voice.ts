@@ -129,7 +129,7 @@ export class PageVoice {
     const number =
       choices.length > 1
         ? spokenNumber(said, this.map<number>('numbers'))
-        : (this.i18n.translateObject('voice.agree') as string[]).includes(said)
+        : (this.i18n.translateObject('voice.yesPhrases') as string[]).includes(said)
           ? 1
           : null;
     const choice = number === null ? undefined : choices[number - 1];
