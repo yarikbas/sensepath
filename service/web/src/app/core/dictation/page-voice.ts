@@ -22,6 +22,11 @@ type Command = 'form' | 'field' | 'press' | 'choose' | 'clear' | 'here' | 'where
 type FieldCommand =
   'next' | 'previous' | 'erase' | 'undo' | 'read' | 'spell' | 'done' | 'yes' | 'no';
 
+interface Choice {
+  name: string;
+  take: () => string;
+}
+
 /** More names than this are not remembered by ear. */
 const MOST_CHOICES = 9;
 /** Commands that may be guessed from a similar phrase: a wrong guess changes nothing on the page. */
@@ -42,8 +47,8 @@ export class PageVoice {
   /** The text of the field before every phrase, for "remove the last one". */
   private history: string[] = [];
   private hinted = false;
-  /** Buttons with similar names; the person picks one by its number. */
-  private choices: Button[] = [];
+  /** What a phrase may have meant; the person picks one by its number. */
+  private choices: Choice[] = [];
 
   /** The element that takes the dictation now. */
   readonly field = signal<HTMLElement | null>(null);
@@ -91,9 +96,10 @@ export class PageVoice {
     this.choices = [];
     if (choices.length > 0) {
       const number = spokenNumber(said, this.map<number>('numbers'));
-      const button = number === null ? undefined : choices[number - 1];
-      if (button) {
-        return this.press(button);
+      const only = choices.length === 1 && this.fieldCommand(said) === 'yes';
+      const chosen = only ? choices[0] : number === null ? undefined : choices[number - 1];
+      if (chosen) {
+        return chosen.take();
       }
     }
     return this.command(this.withoutPoliteness(said));
@@ -407,10 +413,14 @@ export class PageVoice {
       return this.t('noOptions');
     }
     const names = options.map(nameOf);
-    const [index] = findNames(said, names);
-    return index === undefined
-      ? this.t('noOption', { said, options: names.join(', ') })
-      : this.set(options[index], on, names[index]);
+    const found = findNames(said, names).map((i) => ({
+      name: names[i],
+      take: () => this.set(options[i], on, names[i]),
+    }));
+    if (found.length === 0) {
+      return this.t('noOption', { said, options: names.join(', ') });
+    }
+    return found.length === 1 ? found[0].take() : this.ask(found);
   }
 
   private set(input: HTMLInputElement, on: boolean, value: string): string {
@@ -432,10 +442,25 @@ export class PageVoice {
     if (found.length === 0) {
       return this.t('noButton', { said });
     }
-    if (found.length === 1) {
-      return this.press(found[0]);
+    const choices = found.map((button) => ({
+      name: button.name,
+      take: () => this.press(button),
+    }));
+    if (choices.length > 1) {
+      this.end();
+      return this.ask(choices);
+    }
+    const [{ element, name }] = found;
+    // A link only opens a page. A button may delete or send, so half of its name is not enough.
+    if (element.matches('a:not([role=button])') || sameLength(said, name)) {
+      return choices[0].take();
     }
     this.end();
+    this.choices = choices;
+    return this.t('confirm', { name });
+  }
+
+  private ask(found: Choice[]): string {
     this.choices = found.slice(0, MOST_CHOICES);
     const names = this.choices.map(({ name }, i) => this.t('numbered', { number: i + 1, name }));
     return this.t('several', { names: names.join(', ') });
@@ -548,4 +573,9 @@ export class PageVoice {
     // A name or a dictated text may end with its own mark.
     return this.i18n.translate(`dictation.${key}`, params).replace(/([.!?…:])\.(?=\s|$)/g, '$1');
   }
+}
+
+/** Every word of the name was said, though maybe with another ending. */
+function sameLength(said: string, name: string): boolean {
+  return said.split(' ').length === normalizeTranscript(name).split(' ').length;
 }
