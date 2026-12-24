@@ -47,7 +47,9 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     public async Task<Dataset> GetDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var dataset = await store.FindDatasetAsync(id, ct);
-        if (dataset is not null && (caller.IsAdmin || (dataset.IsStarter && caller.IsHelper)))
+        // Personal items ("мої ключі") are private to their owner. Admins moderate training data and
+        // helpers see the starter, but neither may read another person's personal photos.
+        if (dataset is not null && dataset.Kind != DatasetKind.Personal && (caller.IsAdmin || (dataset.IsStarter && caller.IsHelper)))
         {
             return dataset;
         }
