@@ -58,7 +58,7 @@ service/deploy/up.sh                                  # this version
 service/deploy/upgrade-test.sh check /tmp/upgrade
 ```
 
-A person of the older version comes back: the session and the password, photos, own keys, the paid month, settings, the ticket, the package byte for byte and the device that trusts it. Then the device gets a new package, and no service may have put a message aside. CI does it from `main` for every pull request that changes a database or the chart, a release among them (`.github/workflows/upgrade.yml`).
+A person of the older version comes back: the session and the password, photos, own keys, the paid month, settings, the ticket, the package byte for byte and the device that trusts it. Then the device gets a new package, which both its older programs (`DEVICE=<folder of the older device/>`) and the new ones have to understand: they name the own keys on a photo. No service may have put a message aside. CI does it from `main` for every pull request that changes a database, the packages or the chart, a release among them (`.github/workflows/upgrade.yml`).
 
 ### Pay with Stripe's test cards (optional)
 

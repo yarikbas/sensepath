@@ -13,8 +13,8 @@ MAILPIT=${MAILPIT:-http://localhost:8025}
 NAMESPACE=${NAMESPACE:-sensepath}
 PASSWORD="Upgrade-test1"
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-# The agent of the older version, when there is one: devices are not updated together with the service.
-agent_project=${AGENT_PROJECT:-$repo/device/agent}
+# The programs of the older version, when there is one: devices are not updated together with the service.
+DEVICE=${DEVICE:-$repo/device}
 keys_photos=("$repo"/service/catalog/starter/photos/{oi-055d6d9576c7fcf4,oi-0e3893511f460611,oi-163941f23842464c}.jpg)
 
 fail() { echo "$*" >&2; exit 1; }
@@ -30,7 +30,21 @@ kept() { cat "$state/$1"; }
 api() { curl -sf "$WEB/api$1" -H "Authorization: Bearer $access" "${@:2}"; }
 send() { api "$2" -X "$1" -H 'Content-Type: application/json' -d "$3" "${@:4}"; } # send <method> <path> <json> [curl arguments...]
 refresh() { curl -sf -X POST "$WEB/api/identity/auth/refresh" -H 'Content-Type: application/json' -d "$(jq '{refreshToken}' <<<"$1")"; }
-agent() { uv run --quiet --no-sync --project "$agent_project" sensepath-agent --home "$state/wearable" --service "$WEB/api/devices" "$@"; }
+agent() { uv run --quiet --no-sync --project "$DEVICE/agent" sensepath-agent --home "$state/wearable" --service "$WEB/api/devices" "$@"; }
+
+runtime() { uv run --quiet --no-sync --project "$1" "${@:2}" --home "$state/wearable" 2>"$state/runtime.log"; }
+names_keys() { # names_keys <runtime project>: starts it with the installed package and shows it a photo of the keys
+  local said photo=${keys_photos[0]}
+  uv sync --quiet --locked --no-dev --extra webcam --project "$1"
+  if runtime "$1" sensepath-runtime --help | grep -q -- --photo; then
+    said=$(printf 'down\ncenter\nlong-center\nlong-center\n' | runtime "$1" sensepath-runtime --camera photo --photo "$photo") || { cat "$state/runtime.log" >&2; return 1; }
+  else # A version before the photo camera sees the photo through its webcam, and needs a moment to look.
+    said=$({ sleep 10; echo down; sleep 3; echo center; sleep 5; printf 'long-center\nlong-center\n'; } |
+      runtime "$1" python "$repo/service/deploy/photo-as-webcam.py" "$photo" --camera webcam) || { cat "$state/runtime.log" >&2; return 1; }
+  fi
+  echo "$said"
+  grep -q "[Мм]ої ключі" <<<"$said" || { cat "$state/runtime.log" >&2; return 1; }
+}
 
 package() { api /devices/packages | jq -ec --arg id "$package_id" '.[] | select(.id == $id)'; }
 package_over() { package | jq -e '.status != "Requested"' >/dev/null; }
@@ -92,7 +106,7 @@ prepare() {
   package | jq -e '.status == "Ready"' >/dev/null || fail "the package was not built: $(package)"
   package_file "$state/package.zip"
   keep package "$package_id"
-  uv sync --quiet --locked --no-dev --project "$agent_project"
+  uv sync --quiet --locked --no-dev --project "$DEVICE/agent"
   agent pair "$(api /devices/pairing-codes -X POST | jq -r .code)" --name before
   [[ $(agent sync) == *"Installed package $package_id"* ]] || fail "the agent did not install the package"
   echo "Ready for the upgrade."
@@ -129,7 +143,7 @@ check() {
   package | jq -e '.status == "Ready"' >/dev/null || fail "the old package is not ready any more: $(package)"
   package_file "$state/again.zip"
   cmp "$state/package.zip" "$state/again.zip" || fail "the old package has changed"
-  uv sync --quiet --locked --no-dev --project "$agent_project"
+  uv sync --quiet --locked --no-dev --project "$DEVICE/agent"
   agent sync >"$state/sync.log" || fail "the device cannot reach the service: $(cat "$state/sync.log")"
   ! grep -q "Installed package" "$state/sync.log" || fail "the device installed something nobody asked for"
 
@@ -143,11 +157,8 @@ check() {
   retry 120 package_over
   package | jq -e '.status == "Ready"' >/dev/null || fail "the new package was not built: $(package)"
   [[ $(agent sync) == *"Installed package $package_id"* ]] || fail "the old device did not install the new package"
-  uv sync --quiet --locked --no-dev --extra webcam --project "$repo/device/runtime"
-  said=$(printf 'down\ncenter\nlong-center\nlong-center\n' | uv run --quiet --no-sync --project "$repo/device/runtime" \
-    sensepath-runtime --home "$state/wearable" --camera photo --photo "${keys_photos[0]}" 2>"$state/runtime.log") || { cat "$state/runtime.log" >&2; exit 1; }
-  echo "$said"
-  grep -qi "мої ключі" <<<"$said" || { cat "$state/runtime.log" >&2; fail "the device did not recognise the keys of before the upgrade"; }
+  names_keys "$DEVICE/runtime" || fail "the old device did not recognise the keys of before the upgrade"
+  [[ $DEVICE == "$repo/device" ]] || names_keys "$repo/device/runtime" || fail "an updated device did not recognise the keys of before the upgrade"
 
   echo "6. No service has put a message aside"
   for db in identity catalog training devices billing support; do
