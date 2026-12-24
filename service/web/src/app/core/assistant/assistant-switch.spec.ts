@@ -150,9 +150,12 @@ describe('AssistantSwitch', () => {
     expect(speech.said).toHaveLength(1);
   });
 
-  it('keeps the first Tab for the welcome: it says how many to press', async () => {
+  it.each([
+    ['after the browser has refused the sound', true],
+    ['while it has not answered yet', false],
+  ])('keeps the first Tab for the welcome %s', async (_, answered) => {
     speech.heard = false;
-    speech.instant = true;
+    speech.instant = answered;
     await open();
     const tab = () => {
       const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
@@ -162,6 +165,7 @@ describe('AssistantSwitch', () => {
     expect(tab()).toBe(true);
     await settled();
     expect(speech.said).toHaveLength(2);
+    speech.heard = true;
     expect(tab()).toBe(false);
   });
 

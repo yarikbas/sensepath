@@ -307,7 +307,7 @@ export class AssistantSwitch {
         'keydown',
         (e) => {
           if (!IDLE_KEYS.includes(e.key)) {
-            if (e.key === 'Tab' && this.isMute() && this.question() === 'welcome') {
+            if (e.key === 'Tab' && !this.output.heard && this.question() === 'welcome') {
               // The welcome says how many times to press Tab, counted from the beginning.
               e.preventDefault();
             }
