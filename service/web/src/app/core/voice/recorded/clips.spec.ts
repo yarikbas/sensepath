@@ -1,3 +1,4 @@
+import uk from '../../../../../public/i18n/uk.json';
 import index from '../../../../../public/voice/uk/clips.json';
 import { Clips, stepsOf } from './clips';
 
@@ -66,6 +67,12 @@ describe('stepsOf', () => {
     expect(plan('будь-яка', known)).toEqual(['будь', 'яка']);
   });
 
+  it('names a letter that is said alone, as when somebody types', () => {
+    const known = clips('а', 'н', 'на');
+    expect(plan('Н', known)).toEqual(['#н']);
+    expect(plan('на а', known)).toEqual(['на', 'а']);
+  });
+
   it('is silent for a text without words', () => {
     expect(plan(' … ', clips())).toEqual([]);
   });
@@ -78,13 +85,19 @@ describe('the recordings of the site', () => {
     const lost = [...recorded].filter(([key, clip]) => {
       // A sign between words of an address stood inside a word.
       const steps = stepsOf(key.replace(/ ([._/:,-]) /g, '$1'), recorded);
-      // Names of letters and signs are looked up directly.
+      // Names of letters and signs are looked up directly, and a letter alone gets its name.
       return (
         !key.startsWith('#') &&
+        key.length > 1 &&
         !(steps.length === 1 && 'clip' in steps[0] && steps[0].clip === clip)
       );
     });
     expect(lost).toEqual([]);
+  });
+
+  it('name every sign that somebody may type', () => {
+    const signs = Object.keys(uk.narrator.characters);
+    expect(signs.filter((name) => !recorded.has(name))).toEqual([]);
   });
 
   it('make up what the site says', () => {

@@ -24,6 +24,11 @@ interface Token {
 export function stepsOf(text: string, clips: Clips): Step[] {
   const written = text.normalize('NFC').replace(THOUSANDS, '');
   const tokens = tokensOf(written);
+  const letter = tokens.length === 1 ? clips.get(`#${tokens[0].key}`) : undefined;
+  if (letter !== undefined) {
+    // What somebody types is said letter by letter: "в" is a letter there, not a preposition.
+    return [{ clip: letter }];
+  }
   const longest = Math.max(1, ...lengths(clips));
   const steps: Step[] = [];
   let unknown: { start: number; end: number } | null = null;
