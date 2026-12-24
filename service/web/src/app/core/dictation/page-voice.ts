@@ -107,10 +107,17 @@ export class PageVoice {
     return this.command(this.withoutPoliteness(said));
   }
 
-  /** Asks about a command of the whole site; `take` runs it and returns what is left to say. */
-  offer(name: string, take: () => string): void {
+  /** Asks about commands of the whole site; `take` runs one and returns what is left to say. */
+  offer(commands: readonly { name: string; take: () => string }[]): void {
     this.end();
-    this.choices = [{ name, element: this.document.body, take }];
+    this.choices = commands.map((command) => ({ ...command, element: this.document.body }));
+  }
+
+  /** The names of the choices with their numbers. */
+  numbered(): string {
+    return this.choices
+      .map(({ name }, i) => this.t('numbered', { number: i + 1, name }))
+      .join(', ');
   }
 
   /** Drops the question that waits for an answer. */
@@ -510,8 +517,7 @@ export class PageVoice {
     // The number is the answer now, not a text for the open field.
     this.end();
     this.choices = found.slice(0, MOST_CHOICES);
-    const names = this.choices.map(({ name }, i) => this.t('numbered', { number: i + 1, name }));
-    return this.t('several', { names: names.join(', ') });
+    return this.t('several', { names: this.numbered() });
   }
 
   private press({ element, name }: Button): string {

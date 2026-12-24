@@ -9,6 +9,7 @@ const WORDS = [
   'dictation.marks',
   'dictation.email',
   'latin',
+  'voice.examples',
 ];
 
 type Texts = Record<string, unknown>;

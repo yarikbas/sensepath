@@ -7,7 +7,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { NavigationStart, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subject, Subscription } from 'rxjs';
@@ -20,6 +21,7 @@ import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { closestCommand } from './closest-command';
+import { CommandMeaning } from './meaning/command-meaning';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
 /** A command is a page to open or one of these things to do. */
@@ -52,6 +54,13 @@ const ASKED_ABOUT: readonly VoiceCommandId[] = [
   'narrationOff',
 ];
 
+/** Commands for the fields of the page that may also be said in other words. */
+const PAGE_COMMANDS = ['form', 'where'] as const;
+type PageCommand = (typeof PAGE_COMMANDS)[number];
+
+const isPageCommand = (id: string): id is PageCommand =>
+  (PAGE_COMMANDS as readonly string[]).includes(id);
+
 const isPage = (command: VoiceCommandId): command is PageId => Object.hasOwn(PAGES, command);
 
 const NOTICE_KEY = 'sensepath.voiceNotice';
@@ -74,6 +83,7 @@ export class VoiceControlService {
   private readonly input = inject(SPEECH_INPUT);
   private readonly output = inject(SPEECH_OUTPUT);
   private readonly narrator = inject(Narrator);
+  private readonly meaning = inject(CommandMeaning);
   private readonly router = inject(Router);
   private readonly siteLanguage = inject(SiteLanguage);
   private readonly auth = inject(AuthService);
@@ -97,6 +107,8 @@ export class VoiceControlService {
   private phrase = 0;
   /** Phrases in a row that nobody has understood. */
   private missed = 0;
+  /** Grows with everything that makes an answer still being looked for out of date. */
+  private turn = 0;
   private subscription: Subscription | null = null;
   private pageHandler: PageVoiceHandler | null = null;
 
@@ -112,6 +124,21 @@ export class VoiceControlService {
   readonly notice = this.isNotice.asReadonly();
   /** A long text is being read aloud and can be stopped with {@link silence}. */
   readonly reading = this.isReading.asReadonly();
+
+  constructor() {
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart && pathOf(event.url) !== pathOf(this.router.url)) {
+        this.dropQuestion();
+      }
+    });
+  }
+
+  /** The person has gone on to another page: a question about the old one would only confuse. */
+  private dropQuestion(): void {
+    this.turn++;
+    this.pageVoice()?.forget();
+    this.finishField();
+  }
 
   /** Called by a page when it opens; call the returned function when it closes. */
   setPageHandler(handler: PageVoiceHandler): () => void {
@@ -134,6 +161,7 @@ export class VoiceControlService {
 
   /** Dictation into one field; the second call for the same field ends it. */
   async dictate(field: TextField): Promise<void> {
+    this.turn++;
     if (!this.input.supported) {
       this.tell(this.t('voice.unsupported'));
       return;
@@ -168,6 +196,7 @@ export class VoiceControlService {
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
   silence(): void {
+    this.turn++;
     this.pageVoice()?.forget();
     this.isNotice.set(false);
     this.wanted = null;
@@ -181,7 +210,11 @@ export class VoiceControlService {
     this.isNotice.set(false);
     this.rememberNotice();
     this.forField.set(false);
-    if (!this.isActive() && this.input.supported) {
+    if (!this.input.supported) {
+      return;
+    }
+    void this.meaning.prepare(this.i18n.getActiveLang(), this.examples());
+    if (!this.isActive()) {
       void this.loadPageVoice();
       this.listen();
     }
@@ -201,6 +234,7 @@ export class VoiceControlService {
   }
 
   stop(): void {
+    this.turn++;
     this.subscription?.unsubscribe();
     this.subscription = null;
     this.forField.set(false);
@@ -240,6 +274,7 @@ export class VoiceControlService {
       return;
     }
     this.narrator.noteCommand();
+    this.turn++;
     const missed = this.missed;
     this.missed = 0;
     // A field takes the words that fit it. Otherwise a phrase that is a command from the first to
@@ -284,9 +319,85 @@ export class VoiceControlService {
     if (command) {
       this.run(command, said, phrases);
     } else if (!this.guess(said, rest, phrases)) {
-      this.tell(this.notUnderstood(transcript, said, missed + 1));
+      this.tellOrAsk(transcript, said, phrases, missed + 1);
     }
     this.finishField();
+  }
+
+  /** Nothing has the words of the phrase: a prepared answer, a command with this meaning or neither. */
+  private tellOrAsk(transcript: string, said: string, phrases: Phrases, missed: number): void {
+    const { answered, text } = this.assistant.guessAloud(transcript);
+    if (answered) {
+      this.tell(text);
+      return;
+    }
+    const giveUp = () => this.tell(this.notUnderstood(transcript, said, text, missed));
+    if (!this.meaning.ready || this.forField()) {
+      giveUp();
+      return;
+    }
+    const turn = this.turn;
+    const commands = this.ofThisMode(phrases);
+    void this.meaning
+      .find(said, (id) => isPageCommand(id) || Object.hasOwn(commands, id))
+      .then((ids) => {
+        if (turn === this.turn && !this.askWhich(ids, phrases)) {
+          giveUp();
+        }
+      });
+  }
+
+  /** A meaning is only a guess, so even a harmless command waits for the person's word. */
+  private askWhich(ids: string[], phrases: Phrases): boolean {
+    const page = this.pageVoice();
+    if (!page || ids.length === 0) {
+      return false;
+    }
+    page.offer(ids.map((id) => this.offerOf(id, phrases)));
+    this.tell(
+      ids.length === 1
+        ? this.t('voice.didYouMean', { phrase: this.offerOf(ids[0], phrases).name })
+        : this.t('voice.whichOne', { names: page.numbered() }),
+    );
+    return true;
+  }
+
+  private offerOf(id: string, phrases: Phrases): { name: string; take: () => string } {
+    if (isPageCommand(id)) {
+      const [name] = this.pageCommands()[id];
+      return { name, take: () => this.pageVoice()?.handle(name) ?? '' };
+    }
+    const command = id as VoiceCommandId;
+    const [name] = phrases[command];
+    return {
+      name,
+      take: () => {
+        this.run(command, normalizeTranscript(name), phrases);
+        return '';
+      },
+    };
+  }
+
+  private pageCommands(): Record<PageCommand, string[]> {
+    return this.i18n.translateObject('dictation.commands') as Record<PageCommand, string[]>;
+  }
+
+  /** Every way to say a command the language file has: the commands themselves and more wordings. */
+  private examples(): Record<string, string[]> {
+    const {
+      go: _go,
+      more: _more,
+      ...commands
+    } = this.i18n.translateObject('voice.commands') as Phrases;
+    const { form, where } = this.pageCommands();
+    const all: Record<string, string[]> = { ...commands, form, where };
+    const others = this.i18n.translateObject('voice.examples') as Record<string, string[]>;
+    for (const [id, phrases] of Object.entries(others)) {
+      all[id] = [...(all[id] ?? []), ...phrases];
+    }
+    return Object.fromEntries(
+      Object.entries(all).map(([id, phrases]) => [id, phrases.map(normalizeTranscript)]),
+    );
   }
 
   /** The phrase was heard not quite right: a harmless command is run at once, others need a yes. */
@@ -303,10 +414,11 @@ export class VoiceControlService {
     if (!page) {
       return false;
     }
-    page.offer(found.phrase, () => {
+    const take = () => {
       this.run(found.id, normalizeTranscript(found.phrase), phrases);
       return '';
-    });
+    };
+    page.offer([{ name: found.phrase, take }]);
     this.tell(this.t('voice.didYouMean', { phrase: found.phrase }));
     return true;
   }
@@ -387,15 +499,11 @@ export class VoiceControlService {
     }
   }
 
-  private notUnderstood(transcript: string, said: string, missed: number): string {
-    const { answered, text } = this.assistant.guessAloud(transcript);
-    if (answered) {
-      return text;
-    }
+  private notUnderstood(transcript: string, said: string, similar: string, missed: number): string {
     this.missed = missed;
     // The browser writes the words of another language down with the letters of its own.
     const wrongLanguage = missed > 1 || this.isForeign(said);
-    const more = wrongLanguage ? this.t('voice.listensIn') : text;
+    const more = wrongLanguage ? this.t('voice.listensIn') : similar;
     return `${this.t('voice.notUnderstood', { text: transcript.trim() })} ${more}`.trim();
   }
 
@@ -436,7 +544,7 @@ export class VoiceControlService {
   }
 
   private open(path: string, title: string): void {
-    if (this.router.url.split(/[?#]/)[0] === path) {
+    if (pathOf(this.router.url) === path) {
       this.tell(this.t('voice.alreadyHere', { page: title }));
       return;
     }
@@ -542,6 +650,10 @@ export class VoiceControlService {
   private lang(): string {
     return speechLang(this.i18n.getActiveLang());
   }
+}
+
+function pathOf(url: string): string {
+  return url.split(/[?#]/)[0];
 }
 
 function wholeCommand(phrases: Partial<Phrases>, said: string): VoiceCommandId | null {

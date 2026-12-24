@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { NavigationStart, Router, provideRouter } from '@angular/router';
+import { Subject } from 'rxjs';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/core';
 import { VoiceControlService } from './voice-control.service';
+import { CommandMeaning } from './meaning/command-meaning';
+import { PHRASE_VECTORS } from './meaning/phrase-vectors';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from './speech';
 import { Assistant } from '../assistant/assistant';
 import { SiteLanguage } from '../i18n/site-language';
@@ -10,12 +13,14 @@ import { Narrator } from '../narrator/narrator';
 import { AuthService } from '../auth/auth.service';
 import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
+import { FakePhraseVectors } from '../../../testing/phrase-vectors';
 import { FakeMicrophone, FakeSpeech } from '../../../testing/speech';
 
 describe('VoiceControlService', () => {
   let voice: VoiceControlService;
   let input: FakeMicrophone;
   let output: FakeSpeech;
+  let vectors: FakePhraseVectors;
   let router: Router;
   let announced: string[];
   const auth = {
@@ -26,6 +31,7 @@ describe('VoiceControlService', () => {
   beforeEach(() => {
     input = new FakeMicrophone();
     output = new FakeSpeech();
+    vectors = new FakePhraseVectors();
     announced = [];
     auth.logout.mockClear();
     localStorage.clear();
@@ -38,6 +44,7 @@ describe('VoiceControlService', () => {
         provideRouter([]),
         { provide: SPEECH_INPUT, useValue: input },
         { provide: SPEECH_OUTPUT, useValue: output },
+        { provide: PHRASE_VECTORS, useValue: vectors },
         { provide: AuthService, useValue: auth },
         {
           provide: LiveAnnouncer,
@@ -574,6 +581,113 @@ describe('VoiceControlService', () => {
       expect(output.said.at(-1)).not.toContain('Ви мали на увазі');
     }
     expect(router.navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  describe('a phrase none of whose words is a command', () => {
+    let main: HTMLElement;
+
+    beforeEach(() => {
+      auth.mode.set('user');
+      main = pageWith('');
+      main.innerHTML = '<label>Назва <input></label>';
+    });
+
+    afterEach(() => main.remove());
+
+    /** The model and the part that waits for answers are ready some time after the microphone. */
+    async function startWithModel(): Promise<void> {
+      voice.start();
+      await vi.waitFor(() => {
+        expect(TestBed.inject(CommandMeaning).ready).toBe(true);
+        input.heard.next('де я');
+        expect(output.said.at(-1)).toContain('Сторінка:');
+      });
+    }
+
+    async function answerTo(phrase: string): Promise<string> {
+      const before = output.said.length;
+      input.heard.next(phrase);
+      await vi.waitFor(() => expect(output.said.length).toBeGreaterThan(before));
+      return output.said.at(-1)!;
+    }
+
+    it('is asked about by its meaning, and «так» runs the command', async () => {
+      vectors.same('внести гривні', 'заплатити гроші');
+      await startWithModel();
+      expect(await answerTo('Внести гривні')).toBe(
+        'Ви мали на увазі «підписка»? Скажіть «так» або повторіть.',
+      );
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+      input.heard.next('так');
+      expect(router.navigateByUrl).toHaveBeenLastCalledWith('/billing');
+    });
+
+    it('lets the person choose one of two by its number', async () => {
+      vectors.between('щось таке зовсім інше', 'заплатити гроші', 'написати скаргу');
+      await startWithModel();
+      const question = await answerTo('щось таке зовсім інше');
+      expect(question).toMatch(/1: (підписка|підтримка), 2: (підписка|підтримка)\. Скажіть номер/);
+      input.heard.next(question.includes('1: підтримка') ? 'перше' : 'друге');
+      expect(router.navigateByUrl).toHaveBeenLastCalledWith('/support');
+    });
+
+    it('starts the form of the page after a «так»', async () => {
+      vectors.same('давай усе впишемо', 'почати заповнення');
+      await startWithModel();
+      expect(await answerTo('давай усе впишемо')).toContain('«заповни форму»');
+      input.heard.next('так');
+      expect(output.said.at(-1)).toContain('Назва. Диктуйте.');
+    });
+
+    it('is not understood when it is ordinary talk or a page of another mode', async () => {
+      vectors.same('скільки буде два плюс три', 'котра година');
+      vectors.same('хто чим користується', 'користувачі та ролі');
+      await startWithModel();
+      expect(await answerTo('скільки буде два плюс три')).toContain('Не зрозумів команду');
+      expect(await answerTo('хто чим користується')).toContain('Не зрозумів команду');
+    });
+
+    it('is forgotten when something else happens before the model has answered', async () => {
+      vectors.same('внести гривні', 'заплатити гроші');
+      await startWithModel();
+      input.heard.next('внести гривні');
+      input.heard.next('мої пристрої');
+      await new Promise((r) => setTimeout(r));
+      expect(output.said.at(-1)).toBe('Відкриваю: Мої пристрої');
+      const { length } = output.said;
+      input.heard.next('внести гривні');
+      voice.stop();
+      await new Promise((r) => setTimeout(r));
+      expect(output.said).toHaveLength(length);
+    });
+
+    it('is forgotten when another page opens, before and after the question', async () => {
+      const goesTo = (url: string) =>
+        (router.events as Subject<unknown>).next(new NavigationStart(1, url));
+      vectors.same('внести гривні', 'заплатити гроші');
+      await startWithModel();
+      const { length } = output.said;
+      input.heard.next('внести гривні');
+      goesTo('/new');
+      await new Promise((r) => setTimeout(r));
+      expect(output.said).toHaveLength(length);
+      await answerTo('внести гривні');
+      goesTo('/new');
+      input.heard.next('так');
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+      await answerTo('внести гривні');
+      goesTo(`${router.url}?part=2`);
+      input.heard.next('так');
+      expect(router.navigateByUrl).toHaveBeenLastCalledWith('/billing');
+    });
+
+    it('is not compared by meaning while one field is dictated', async () => {
+      await voice.dictate(main.querySelector('input')!);
+      expect(vectors.asked).toBe(0);
+      // The whole assistant takes the open microphone over.
+      voice.start();
+      expect(vectors.asked).toBe(1);
+    });
   });
 
   it('asks about the microphone before the first dictation too', async () => {
