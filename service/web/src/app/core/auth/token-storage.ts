@@ -4,46 +4,31 @@ import { InjectionToken } from '@angular/core';
  * Port for keeping the refresh token between visits.
  * The access token is never persisted: it lives in memory only.
  *
- * The stored session binds the refresh token to the account it belongs to, as one record,
- * so a tab that is showing one account never silently adopts a session another tab started
- * for a different account (the refresh token is shared across tabs of the browser).
+ * The stored session binds the refresh token to the account it belongs to, so a tab that is showing one
+ * account never silently adopts a session another tab started for a different account (the refresh token
+ * is shared across tabs of the browser). The token itself is kept in its own key as a plain string, the
+ * same shape an older version of the app reads and writes, so during an upgrade a still-open old tab can
+ * keep refreshing instead of misreading the value and clearing a newer tab's session.
  */
 export interface TokenStorage {
   getRefreshToken(): string | null;
-  /** Stores the refresh token together with the account it belongs to, as one bound record. */
+  /** Stores the refresh token together with the account it belongs to, as one bound session. */
   setRefreshToken(token: string, accountId?: string | null): void;
   /** The account the stored session belongs to, or null when unknown (e.g. a token from an older version). */
   getAccountId(): string | null;
   clear(): void;
 }
 
+// The token keeps its historic key and plain-string shape so older tabs stay compatible during an upgrade.
 const KEY = 'sensepath.refreshToken';
-
-interface StoredSession {
-  t: string;
-  a: string | null;
-}
-
-/** Parses a stored value, tolerating a bare token written by an older version. */
-function parse(raw: string): StoredSession {
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (value && typeof value === 'object' && typeof (value as StoredSession).t === 'string') {
-      const session = value as StoredSession;
-      return { t: session.t, a: typeof session.a === 'string' ? session.a : null };
-    }
-  } catch {
-    // Not JSON: a bare refresh token stored before the account was bound.
-  }
-  return { t: raw, a: null };
-}
+// The owning account lives in a separate key; an older tab ignores it, a newer one reads it alongside the token.
+const ACCOUNT_KEY = 'sensepath.refreshOwner';
 
 /** Adapter: browser localStorage (survives reloads and PWA restarts). */
 export class LocalTokenStorage implements TokenStorage {
   getRefreshToken(): string | null {
     try {
-      const raw = localStorage.getItem(KEY);
-      return raw === null ? null : parse(raw).t;
+      return localStorage.getItem(KEY);
     } catch {
       return null;
     }
@@ -51,7 +36,12 @@ export class LocalTokenStorage implements TokenStorage {
 
   setRefreshToken(token: string, accountId: string | null = null): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ t: token, a: accountId } satisfies StoredSession));
+      localStorage.setItem(KEY, token);
+      if (accountId === null) {
+        localStorage.removeItem(ACCOUNT_KEY);
+      } else {
+        localStorage.setItem(ACCOUNT_KEY, accountId);
+      }
     } catch {
       // Storage may be blocked (private mode); the session then lasts until reload.
     }
@@ -59,8 +49,7 @@ export class LocalTokenStorage implements TokenStorage {
 
   getAccountId(): string | null {
     try {
-      const raw = localStorage.getItem(KEY);
-      return raw === null ? null : parse(raw).a;
+      return localStorage.getItem(ACCOUNT_KEY);
     } catch {
       return null;
     }
@@ -69,6 +58,7 @@ export class LocalTokenStorage implements TokenStorage {
   clear(): void {
     try {
       localStorage.removeItem(KEY);
+      localStorage.removeItem(ACCOUNT_KEY);
     } catch {
       // ignore
     }
