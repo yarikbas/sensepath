@@ -104,6 +104,9 @@ public sealed class PackageResults(IDevicesStore store, IPackageFiles files, Tim
         }
 
         await store.DeleteUserAsync(userId, ct);
+        // Keep a terminal tombstone instead of just dropping the block row, so a late block/unblock event
+        // cannot recreate state for the deleted owner.
+        await store.MarkOwnerDeletedAsync(userId, ct);
     }
 
     public async Task BuiltAsync(Guid packageId, string bucket, string key, long size, string sha256, CancellationToken ct)

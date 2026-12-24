@@ -9,6 +9,7 @@ using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Messaging;
 using SensePath.Training.Api.Endpoints;
+using SensePath.Training.Application;
 using SensePath.Training.Infrastructure.Persistence;
 
 namespace SensePath.Training.IntegrationTests;
@@ -188,5 +189,20 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
 
         var failed = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
         (failed.Status, failed.Error).ShouldBe(("Failed", "ComputerDisconnected"));
+    }
+
+    [Fact]
+    public async Task A_block_delayed_past_account_deletion_does_not_leave_the_owner_blocked()
+    {
+        var ownerId = Guid.NewGuid();
+        (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await DeleteUserAsync(ownerId)).ShouldBe(InboxResult.Handled);
+
+        // A block event that was delayed past the deletion must not resurrect a usable block for the deleted owner.
+        (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+
+        await using var scope = _api.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<ITrainingStore>();
+        (await store.IsOwnerBlockedAsync(ownerId, Ct)).ShouldBeFalse();
     }
 }

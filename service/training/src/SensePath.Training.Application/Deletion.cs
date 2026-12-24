@@ -56,5 +56,8 @@ public sealed class Deletion(ITrainingStore store, ITrainingFiles files, IComput
         }
 
         await store.DeleteComputersAndPreferenceAsync(userId, ct);
+        // Keep a terminal tombstone instead of just dropping the block row, so a late block/unblock event
+        // cannot recreate state for the deleted owner.
+        await store.MarkOwnerDeletedAsync(userId, ct);
     }
 }

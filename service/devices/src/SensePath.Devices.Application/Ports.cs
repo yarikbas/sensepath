@@ -96,6 +96,12 @@ public interface IDevicesStore
     /// </summary>
     Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Records that the owner's account was deleted as a terminal tombstone, so a late, out-of-order block or
+    /// unblock event cannot recreate a usable block for them.
+    /// </summary>
+    Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
+
     Task SaveAsync(CancellationToken cancellationToken);
 
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>

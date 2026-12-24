@@ -131,7 +131,6 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
         await db.PersonalItems.Where(i => i.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.ClassNames.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Models.Where(m => m.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
-        await db.BlockedOwners.Where(b => b.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
     public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken) =>
@@ -142,6 +141,11 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
 
     public Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
         ApplyAsync(ownerId, blocked: false, at, cancellationToken);
+
+    // A terminal tombstone: EffectiveAt is set to the far future, so a late, out-of-order block or unblock
+    // (which is always older) can never recreate a usable block for an owner whose account has been deleted.
+    public Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        ApplyAsync(ownerId, blocked: false, DateTimeOffset.MaxValue, cancellationToken);
 
     // One row per owner, kept after an unblock, so a late out-of-order event cannot flip the state back.
     // The caller's SaveChanges (the inbox transaction) commits the change.

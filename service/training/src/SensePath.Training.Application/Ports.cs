@@ -65,6 +65,12 @@ public interface ITrainingStore
     /// </summary>
     Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Records that the owner's account was deleted as a terminal tombstone, so a late, out-of-order block or
+    /// unblock event cannot recreate a usable block for them.
+    /// </summary>
+    Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>Is a shared server computer connected (it may be switched off now)?</summary>
     Task<bool> HasServerComputerAsync(CancellationToken cancellationToken);
 
