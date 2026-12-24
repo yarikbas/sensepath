@@ -9,4 +9,4 @@ This pull request is a discussion and will be closed without merging. Do not rev
 - For a decision that is hard to defend, say what question an examiner would ask and the honest best answer.
 - Never describe an unfixed security hole or how to use one.
 - Write in Ukrainian, plainly. If you agree with a section, leave no comment on it.
-- The first review was about sections 3.2, 3.3, 6.4, 6.5 and 9.2; its findings are answered in the text. Now look hardest at sections 1, 2, 4, 5, 7 and 8, and at important decisions that are missing.
+- Two rounds are done (findings on 2.6, 3.2, 3.3, 3.5, 6.4, 6.5, 7.2, 9.2, answered in the text). This is the last round. Look for: sections 1, 4, 5 and 8, important decisions that are missing, and which three decisions are the hardest to defend and why.
