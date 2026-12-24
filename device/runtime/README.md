@@ -39,7 +39,8 @@ Every start ends with a check (UC-01): the camera gives pictures and the microph
 | no pictures | «Не готово. Камера не працює. Перевірте кабель і перезапустіть пристрій.» |
 | no camera, no package or another failure | «Не готово.» with the reason, and the program ends |
 
-«Перевір пристрій» repeats the check and tells the version of the model.
+«Перевір пристрій» repeats the check, tells the version of the model and names the own things that need better photos
+([Personal items](#personal-items-мої-ключі-vs-ключі)).
 
 ## What it says
 
@@ -229,6 +230,21 @@ lost than it is worth (12 % against 85 %).
 | and three pictures | 88 % | 85 % |
 
 These are ready cuts of pictures, not a search with a camera, and 12 strangers come with the package.
+
+**How many photos.** One photo of a thing (CO3D) is enough for 56 % of its pictures, three for 82 %, six for 91 %. A photo from a new side adds much, a
+photo like the ones already there adds little:
+
+| how alike the new photo is to the nearest one there | own thing recognised more often by (86 things, CO3D) |
+| --- | --- |
+| below 0.6 | 15 % |
+| 0.65 to 0.7 | 11 % |
+| 0.75 to 0.8 | 6 % |
+| above 0.8 | 3 % |
+
+So «перевір пристрій» asks for one more photo while there are fewer than six and each is on the mean less than 0.7 like its nearest: there are sides between them
+that nobody has shown. With three such photos 33 % of the pictures were still missed (with closer ones 11 %) and a fourth photo gave 8 % (3 %). On the few
+things of blind people (ORBIT-India, 5 to 10 things) the difference is smaller: a fourth photo gave 10 % and 4 %. Photos that all show the same side pass
+as enough: the device cannot know that there is another one. It also says when the detector sees the thing on none of its photos.
 
 A package made before that, or a model that does not open, leaves the colours alone (`ColorHistogramMatcher`, limits 0.75
 and 0.94). That tells a red key fob from a blue one, but is weak: at 0.75 it takes most other things of the

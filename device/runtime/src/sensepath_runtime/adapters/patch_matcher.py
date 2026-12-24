@@ -30,6 +30,9 @@ class Look:
 
 
 class PatchMatcher:
+    #: Measured on the shipped model, see the README, "Personal items".
+    varied = 0.7
+
     def __init__(self, run: Callable[[np.ndarray], np.ndarray], input_size: int, threshold: float, sure_threshold: float) -> None:
         self._run = run
         self._size = input_size

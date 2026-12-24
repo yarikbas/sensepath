@@ -61,6 +61,8 @@ class Matcher(Protocol):
     #: The numbers belong to the matcher: another one has another scale (README.md, "Personal items").
     threshold: float
     sure_threshold: float
+    #: Photos of one thing that are less alike than this leave out sides of it. 0: this matcher cannot tell.
+    varied: float
 
     def look(self, image: np.ndarray) -> Any:
         """What there is to compare on an RGB picture."""

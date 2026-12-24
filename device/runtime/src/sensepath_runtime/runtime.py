@@ -411,6 +411,10 @@ class Runtime:
         # The question itself was heard with it.
         said.append(self.phrases.text("microphoneWorks"))
         said.append(self.phrases.text("knows", model=self.package.model_version, count=len(self.package.labels)))
+        needed = self._personal.photos_needed()
+        for problem in ("notOnPhotos", "moreSides"):
+            if names := [item.name for item, need in needed if need == problem]:
+                said.append(self.phrases.text(problem, names=", ".join(names)))
         self._say(" ".join(said))
 
     def _on_powerOff(self) -> None:  # noqa: N802

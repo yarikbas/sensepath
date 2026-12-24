@@ -37,6 +37,7 @@ class ColorHistogramMatcher:
 
     threshold = 0.75
     sure_threshold = 0.94
+    varied = 0.0
 
     def __init__(self, bins: int = 8) -> None:
         self._bins = bins
@@ -90,8 +91,12 @@ def read_image(path: Path) -> np.ndarray:
         return np.asarray(image.convert("RGB"))
 
 
-def _looks(photos: Iterable[np.ndarray], class_key: str, matcher: Matcher, find_item: ItemFinder | None) -> tuple[Any, ...]:
-    """One look per photo. The photos are large, so they are read one by one and not kept."""
+def _looks(
+    photos: Iterable[np.ndarray], class_key: str, matcher: Matcher, find_item: ItemFinder | None
+) -> tuple[tuple[Any, ...], bool]:
+    """One look per photo, and whether they are of the item itself.
+
+    The photos are large, so they are read one by one and not kept."""
     items, whole = [], []
     for photo in photos:
         item = find_item(photo, class_key) if find_item else None
@@ -100,7 +105,7 @@ def _looks(photos: Iterable[np.ndarray], class_key: str, matcher: Matcher, find_
         elif not items:
             whole.append(matcher.look(photo))
     # A photo without a found item is mostly background; it only helps when there is nothing better.
-    return tuple(items or whole)
+    return tuple(items or whole), bool(items) or find_item is None
 
 
 @dataclass(frozen=True)
@@ -110,6 +115,8 @@ class PersonalItem:
     class_key: str
     #: What the matcher remembers of each reference photo.
     looks: tuple[Any, ...]
+    #: False when the item was found on none of its photos: the looks are of whole photos then.
+    seen: bool = True
 
 
 #: The part of the likeness to strangers that is taken off, and how many of the most alike ones make it up.
@@ -118,6 +125,8 @@ _STRANGERS_PART = 0.5
 _NEAREST = 3
 #: Two own things of a kind this close to each other are not told apart for sure.
 _LEAD = 0.05
+#: With so many photos of the item one more adds next to nothing, see the README.
+_ENOUGH = 6
 
 
 @dataclass(frozen=True)
@@ -183,10 +192,28 @@ class PersonalItems:
         items = []
         for entry in json.loads(personal_json.read_text(encoding="utf-8")):
             photos = (read_image(folder / photo) for photo in entry.get("photos", []))
-            looks = _looks(photos, entry["classKey"], matcher, find_item)
+            looks, seen = _looks(photos, entry["classKey"], matcher, find_item)
             if looks:
-                items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], looks))
+                items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], looks, seen))
         return cls(items, matcher, strangers, not_mine)
+
+    def photos_needed(self) -> list[tuple[PersonalItem, str]]:
+        """The items that better photos would help, and what is wrong: ``notOnPhotos`` or ``moreSides`` (names of phrases)."""
+        needed = []
+        for item in self.items:
+            if not item.seen:
+                needed.append((item, "notOnPhotos"))
+            elif self._matcher and len(item.looks) < _ENOUGH and self._kinship(self._matcher, item) < self._matcher.varied:
+                needed.append((item, "moreSides"))
+        return needed
+
+    @staticmethod
+    def _kinship(matcher: Matcher, item: PersonalItem) -> float:
+        """How alike each photo is to its nearest other one, on the mean. Low: there are sides between them nobody has shown."""
+        nearest = [
+            max((matcher.compare(look, other) for other in item.looks if other is not look), default=0.0) for look in item.looks
+        ]
+        return sum(nearest) / len(nearest)
 
     def refuse(self, thing: Detection) -> bool:
         """The person says that ``thing``, named by ``identify``, is not theirs."""
