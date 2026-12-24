@@ -63,11 +63,11 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken) =>
         db.BlockedOwners.AnyAsync(b => b.UserId == ownerId && b.Blocked, cancellationToken);
 
-    public Task ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+    public Task<bool> ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
         ApplyAsync(ownerId, blocked: true, at, cancellationToken);
 
-    public Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
-        ApplyAsync(ownerId, blocked: false, at, cancellationToken);
+    public async Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        await ApplyAsync(ownerId, blocked: false, at, cancellationToken);
 
     // A deleted account must leave nothing behind, so the block row goes too (like every other owner-scoped
     // row, it is hard-deleted). As with the personal-item tombstones, a late event delayed past the deletion
@@ -79,17 +79,21 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     // One row per owner, kept after an unblock, so a late out-of-order event cannot flip the state back.
     // The row is recorded even for an owner with no computer yet: a block must still refuse a computer
     // connected later (within the short window its access token stays valid). The caller's SaveChanges commits.
-    private async Task ApplyAsync(Guid ownerId, bool blocked, DateTimeOffset at, CancellationToken cancellationToken)
+    // Returns the resulting blocked state (from the in-memory row, which a not-yet-saved query would not see).
+    private async Task<bool> ApplyAsync(Guid ownerId, bool blocked, DateTimeOffset at, CancellationToken cancellationToken)
     {
         var row = await db.BlockedOwners.SingleOrDefaultAsync(b => b.UserId == ownerId, cancellationToken);
         if (row is null)
         {
-            db.BlockedOwners.Add(BlockedOwner.At(ownerId, blocked, at));
+            row = BlockedOwner.At(ownerId, blocked, at);
+            db.BlockedOwners.Add(row);
         }
         else
         {
             row.Apply(blocked, at);
         }
+
+        return row.Blocked;
     }
 
     public Task<bool> HasServerComputerAsync(CancellationToken cancellationToken) =>

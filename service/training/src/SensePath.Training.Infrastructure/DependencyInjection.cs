@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<TrainingService>();
         services.AddScoped<WorkerReports>();
         services.AddScoped<Deletion>();
+        services.AddScoped<Blocking>();
         services.AddScoped<ComputersService>();
         services.AddScoped<ComputerJobs>();
         services.Configure<ComputeOptions>(configuration.GetSection(ComputeOptions.SectionName));

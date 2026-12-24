@@ -41,13 +41,13 @@ internal sealed class DeletionHandler(Deletion deletion) : IHandleEvent<DatasetD
 }
 
 /// <summary>An account was blocked or unblocked (identity's <c>UserBlocked</c>/<c>UserUnblocked</c>, topic <c>identity.user-events</c>): refuse or restore the owner's computers.</summary>
-internal sealed class BlockHandler(ITrainingStore store) : IHandleEvent<UserBlocked>, IHandleEvent<UserUnblocked>
+internal sealed class BlockHandler(Blocking blocking) : IHandleEvent<UserBlocked>, IHandleEvent<UserUnblocked>
 {
     public Task HandleAsync(UserBlocked message, EventContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.UserId, out var id)
-            ? store.ApplyBlockAsync(id, message.BlockedAt.ToDateTimeOffset(), cancellationToken)
+            ? blocking.BlockAsync(id, message.BlockedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
 
@@ -55,7 +55,7 @@ internal sealed class BlockHandler(ITrainingStore store) : IHandleEvent<UserBloc
     {
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.UserId, out var id)
-            ? store.ApplyUnblockAsync(id, message.UnblockedAt.ToDateTimeOffset(), cancellationToken)
+            ? blocking.UnblockAsync(id, message.UnblockedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
 }

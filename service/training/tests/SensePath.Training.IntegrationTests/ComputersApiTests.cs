@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SensePath.Contracts.Identity.V1;
 using SensePath.Messaging;
 using SensePath.Training.Api.Endpoints;
+using SensePath.Training.Domain;
 using SensePath.Training.Infrastructure.Persistence;
 
 namespace SensePath.Training.IntegrationTests;
@@ -277,6 +278,32 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
             // The blocked admin's server computer is excluded from routing, so the job goes to the broker
             // (a TrainingRequested event) instead of waiting for a computer that is now refused.
             await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Blocking_an_admin_fails_the_job_their_server_computer_was_running()
+    {
+        var adminId = Guid.NewGuid();
+        var admin = _api.CreateClientFor(adminId, "admin");
+        var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
+            var job = await Scenario.StartAsync(other, otherDataset);
+            (await NextAsync(server))!.Id.ShouldBe(job.Id); // the server computer is running the other user's job
+
+            // The admin is blocked: the computer can no longer report, so the job must not stay running forever;
+            // it fails (and reroutes) just as a disconnect would, rather than hanging until the inactivity sweep.
+            (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+
+            var failed = (await other.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
+            failed.Status.ShouldBe("Failed");
+            failed.Error.ShouldBe(FailureCodes.ComputerDisconnected);
         }
         finally
         {

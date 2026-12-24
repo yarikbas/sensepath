@@ -56,8 +56,9 @@ public interface ITrainingStore
     /// <summary>
     /// Records the block as of <paramref name="at"/>, so the owner's computers are refused until unblocked.
     /// Idempotent, and safe against out-of-order delivery: an event older than the last transition is ignored.
+    /// Returns whether the owner is blocked after applying, which is false when a newer unblock already won.
     /// </summary>
-    Task ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
+    Task<bool> ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
 
     /// <summary>
     /// Records the unblock as of <paramref name="at"/>, so the owner's computers work again. Idempotent, and
