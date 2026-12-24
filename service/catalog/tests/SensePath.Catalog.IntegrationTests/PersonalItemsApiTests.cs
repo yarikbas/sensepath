@@ -115,6 +115,33 @@ public sealed class PersonalItemsApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task An_admin_cannot_read_another_persons_personal_item_or_its_photos()
+    {
+        var (owner, classId, _) = await OwnerWithClassAsync();
+        var item = (await (await owner.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Мої ключі", null, [classId], "personal"), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        await AddCleanPhotosAsync(item.Id, 3);
+
+        // A personal item holds photos of the owner's own belongings; admins moderate training data, not these.
+        var admin = factory.CreateClientFor(roles: "admin");
+
+        (await admin.GetAsync($"/datasets/{item.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await admin.GetAsync($"/datasets/{item.Id}/images", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task An_admin_still_reads_another_persons_training_dataset()
+    {
+        var (owner, classId, _) = await OwnerWithClassAsync();
+        var dataset = (await (await owner.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Дім", null, [classId]), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        dataset.Kind.ShouldBe("training");
+
+        // Moderation of training datasets must keep working: admins approve and review them.
+        var admin = factory.CreateClientFor(roles: "admin");
+
+        (await admin.GetAsync($"/datasets/{dataset.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Reopening_and_deleting_a_ready_item_tell_the_devices()
     {
         var (owner, classId, _) = await OwnerWithClassAsync();
