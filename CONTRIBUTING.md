@@ -13,7 +13,7 @@ We follow gitflow with two long-lived branches:
 3. Commit with [Conventional Commits](https://www.conventionalcommits.org/): `feat(identity): add refresh token rotation`. Scope = service or area (`identity`, `gateway`, `web`, `contracts`, `deploy`, `device`, `docs`, `ci`).
 4. Open a PR into `dev`. It is merged (with a merge commit) when CI is green and the review comments are answered.
 5. After the merge CI runs again on `dev`. If that breaks something, revert the merge first (`git revert -m 1 <merge>` in a PR), then look for the cause.
-6. Release: a PR from `dev` into `main` with a merge commit. Never squash it, or the two branches lose their common history.
+6. Release: a PR from `dev` into `main` with a merge commit. Never squash it, or the two branches lose their common history. The `upgrade` check must be green: it upgrades a filled `main`.
 7. Hotfix: branch from `main`, PR into `main`, then merge `main` back into `dev` straight away.
 
 ## Tests
