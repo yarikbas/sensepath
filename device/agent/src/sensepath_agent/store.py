@@ -7,7 +7,8 @@ keys/<key id>.pem    trusted package signing keys, taken once when the device wa
 packages/<id>/       unpacked packages: the current one and the one before it (to roll back)
 current.json         which package the runtime uses
 history.json         install order (to know which old package to remove)
-running.json         written by the runtime: the package it has loaded, which is never removed
+running.json         written by the runtime: the package it has loaded, which is never removed, and one that did not start
+refusal.json         the package that did not start, once the website knows about it
 ```
 
 A package is unpacked into a temporary folder and only then made current with an atomic rename,
@@ -189,6 +190,24 @@ class AgentStore:
             unneeded = _is_stale(folder) if folder.name.startswith(".") else folder.name not in kept
             if folder.is_dir() and unneeded:
                 shutil.rmtree(folder, ignore_errors=True)
+
+    def not_started(self) -> tuple[str, str] | None:
+        """The package that the runtime could not start, and the one that it runs instead."""
+        note = self._read_json("running.json")
+        if not isinstance(note, dict) or not note.get("refused") or not note.get("packageId"):
+            return None
+        return note["refused"], note["packageId"]
+
+    def refusal_told(self) -> str | None:
+        """Only what this pairing told: after a new one the website has a new record that knows nothing."""
+        note, pairing = self._read_json("refusal.json"), self.pairing()
+        if not isinstance(note, dict) or pairing is None or note.get("deviceId") != pairing.device_id:
+            return None
+        return note.get("packageId")
+
+    def save_refusal_told(self, package_id: str) -> None:
+        pairing = self.pairing()
+        self._write_json("refusal.json", {"packageId": package_id, "deviceId": pairing.device_id if pairing else None})
 
     def _read_json(self, name: str) -> dict | list | None:
         """None when the file is missing or damaged (a full disk, a power cut): the next sync writes it again."""

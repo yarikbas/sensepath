@@ -36,7 +36,8 @@ then `sensepath-agent import <file>`. The same checks apply. To go back to an ol
 | `keys/<key id>.pem` | trusted signing keys, from the moment of pairing |
 | `packages/<id>/` | unpacked packages: the current one and the previous one |
 | `current.json` | the package the runtime uses (switched with an atomic rename) |
-| `running.json` | written by the runtime: the package it has loaded, which is never removed |
+| `running.json` | written by the runtime: the package it has loaded, which is never removed, and one that did not start: the website hears of it |
+| `refusal.json` | the package that did not start, once the website knows about it |
 
 ## Commands
 
