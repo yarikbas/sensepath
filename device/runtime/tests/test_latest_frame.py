@@ -26,6 +26,19 @@ def test_gives_what_the_camera_saw_last():
     assert frame.get() == [KEYS]
 
 
+def test_the_age_counts_from_the_picture_not_from_the_answer_of_a_slow_detector():
+    clock = Clock()
+    frame = LatestFrame(clock)
+    taken = frame.now()
+    clock.now += 2.0
+    frame.put([KEYS], taken)
+
+    clock.now += 0.9
+    assert frame.get() == [KEYS]
+    clock.now += 0.2
+    assert problem(frame) == "cameraLost"
+
+
 def test_an_old_picture_is_not_passed_off_as_the_present():
     clock = Clock()
     frame = LatestFrame(clock)

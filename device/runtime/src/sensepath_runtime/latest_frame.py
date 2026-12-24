@@ -21,9 +21,13 @@ class LatestFrame:
         self._found: list[Detection] = []
         self._lock = threading.Lock()
 
-    def put(self, found: list[Detection]) -> None:
+    def now(self) -> float:
+        """For ``put``: the moment a picture was taken, when finding the things on it takes long."""
+        return self._clock()
+
+    def put(self, found: list[Detection], taken: float | None = None) -> None:
         with self._lock:
-            self._found, self._at = found, self._clock()
+            self._found, self._at = found, self._clock() if taken is None else taken
 
     def get(self) -> list[Detection]:
         """The last detections; raises CameraUnavailableError when the camera has stopped giving pictures."""

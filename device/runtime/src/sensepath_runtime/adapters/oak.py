@@ -1,4 +1,6 @@
-"""OAK-D S2: the detector runs on the camera's chip (``model/detector.blob``), stereo depth gives the distance.
+"""OAK-D S2: stereo depth gives the distance, and the detector runs on the camera's chip (``model/detector.blob``).
+
+A package without that file has a detector the chip cannot run: this computer's processor runs it then (ADR-0011).
 
 Checked on the real camera, not in CI (needs the device). The YOLOX output is decoded on the laptop
 by ``yolox.read_yolox`` because DepthAI's built-in YOLO decoder does not cover YOLOX.
@@ -8,23 +10,27 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ..latest_frame import LatestFrame
-from ..personal import crop_rgb
+from ..personal import crop_rgb, cut
 from ..ports import CameraUnavailableError, Detection
 from ..yolox import INPUT_SIZE, read_yolox
-from .same_frame import DEPTH_FRAMES, SameFrame
+from .onnx_detector import OnnxDetector
+from .same_frame import DEPTH_FRAMES, RecentDepth, SameFrame
 
 #: The camera answers within a few frames.
 STILL_SECONDS = 2.0
 
 
 class OakCamera:  # pragma: no cover - needs an OAK device
-    def __init__(self, blob: Path, labels: tuple[str, ...], places: bool = False) -> None:
+    def __init__(self, model: Path | OnnxDetector, labels: tuple[str, ...], places: bool = False) -> None:
+        """``model``: the blob for the camera's chip, or the detector that runs here."""
         import depthai as dai
 
         self._labels = labels
@@ -36,9 +42,6 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         camera.setPreviewSize(INPUT_SIZE, INPUT_SIZE)
         camera.setInterleaved(False)
         camera.setColorOrder(dai.ColorCameraProperties.ColorOrder.BGR)
-        network = pipeline.create(dai.node.NeuralNetwork)
-        network.setBlobPath(str(blob))
-        camera.preview.link(network.input)
 
         left, right = pipeline.create(dai.node.MonoCamera), pipeline.create(dai.node.MonoCamera)
         left.setBoardSocket(dai.CameraBoardSocket.CAM_B)
@@ -51,13 +54,19 @@ class OakCamera:  # pragma: no cover - needs an OAK device
 
         rgb_out = pipeline.create(dai.node.XLinkOut)
         rgb_out.setStreamName("rgb")
-        network.passthrough.link(rgb_out.input)
-
-        nn_out, depth_out = pipeline.create(dai.node.XLinkOut), pipeline.create(dai.node.XLinkOut)
-        nn_out.setStreamName("nn")
+        depth_out = pipeline.create(dai.node.XLinkOut)
         depth_out.setStreamName("depth")
-        network.out.link(nn_out.input)
         stereo.depth.link(depth_out.input)
+        if isinstance(model, OnnxDetector):
+            camera.preview.link(rgb_out.input)
+        else:
+            network = pipeline.create(dai.node.NeuralNetwork)
+            network.setBlobPath(str(model))
+            camera.preview.link(network.input)
+            network.passthrough.link(rgb_out.input)
+            nn_out = pipeline.create(dai.node.XLinkOut)
+            nn_out.setStreamName("nn")
+            network.out.link(nn_out.input)
 
         # A full picture is taken only when a text is to be read: a stream of them would fill the cable.
         still_out, control = pipeline.create(dai.node.XLinkOut), pipeline.create(dai.node.XLinkIn)
@@ -69,14 +78,17 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         self._device = dai.Device(pipeline)
         self._still = self._device.getOutputQueue("still", maxSize=1, blocking=False)
         self._control = self._device.getInputQueue("control")
-        self._frames = SameFrame(
-            self._device.getOutputQueue("nn", maxSize=1, blocking=False),
+        depth = self._device.getOutputQueue("depth", maxSize=DEPTH_FRAMES, blocking=False)
+        if isinstance(model, OnnxDetector):
+            newest = self._device.getOutputQueue("rgb", maxSize=1, blocking=False)
+            look = partial(self._look_here, model, newest, RecentDepth(depth))
+        else:
+            answers = self._device.getOutputQueue("nn", maxSize=1, blocking=False)
             # A few pictures, so that the one belonging to an answer is still there when the answer is read.
-            self._device.getOutputQueue("rgb", maxSize=4, blocking=False),
-            self._device.getOutputQueue("depth", maxSize=DEPTH_FRAMES, blocking=False),
-        )
+            pictures = self._device.getOutputQueue("rgb", maxSize=4, blocking=False)
+            look = partial(self._look_on_chip, SameFrame(answers, pictures, depth))
         self._closed = False
-        threading.Thread(target=self._run, name="oak", daemon=True).start()
+        threading.Thread(target=self._run, args=(look,), name="oak", daemon=True).start()
 
     def latest(self) -> list[Detection]:
         return self._latest.get()
@@ -101,23 +113,45 @@ class OakCamera:  # pragma: no cover - needs an OAK device
         self._closed = True
         self._device.close()
 
-    def _run(self) -> None:
+    def _run(self, look: Callable[[], None]) -> None:
         while True:
             try:
-                packet, rgb, stereo = self._frames.next()
+                look()
             except RuntimeError:  # DepthAI wakes everyone who waits for a picture when the device is closed
                 if self._closed:
                     return
                 raise
-            picture = to_picture(rgb) if rgb is not None else None
-            depth = stereo.getFrame() if stereo is not None else None
-            layer = np.array(packet.getFirstLayerFp16(), dtype=np.float32)
-            output = layer.reshape(1, -1, 5 + len(self._labels))
-            found = []
-            for label, score, x, box in read_yolox(output, self._labels, self._places):
-                crop = crop_rgb(picture, box) if picture is not None else None
-                found.append(Detection(label, score, x, distance_m(depth, box), crop=crop))
-            self._latest.put(found)
+
+    def _look_here(self, detector: OnnxDetector, pictures: Any, depth: RecentDepth) -> None:
+        picture = pictures.get()
+        taken = self._latest.now()
+        self._latest.put(look_on_computer(detector, picture, depth), taken)
+
+    def _look_on_chip(self, frames: SameFrame) -> None:
+        packet, rgb, stereo = frames.next()
+        picture = to_picture(rgb) if rgb is not None else None
+        depth = stereo.getFrame() if stereo is not None else None
+        layer = np.array(packet.getFirstLayerFp16(), dtype=np.float32)
+        output = layer.reshape(1, -1, 5 + len(self._labels))
+        found = []
+        for label, score, x, box in read_yolox(output, self._labels, self._places):
+            crop = crop_rgb(picture, box) if picture is not None else None
+            found.append(Detection(label, score, x, distance_m(depth, box), crop=crop))
+        self._latest.put(found)
+
+
+def look_on_computer(detector: OnnxDetector, frame: Any, depth: RecentDepth) -> list[Detection]:
+    """What is on one picture of the camera, with the distance at the moment it was taken, however long the detector thinks."""
+    moment = frame.getTimestampDevice()
+    picture = np.ascontiguousarray(to_picture(frame)[..., ::-1])
+    seen = detector.detect(picture)
+    stereo = depth.at(moment)
+    distances = stereo.getFrame() if stereo is not None else None
+    width = picture.shape[1]
+    return [
+        Detection(label, score, min(1.0, (box[0] + box[2]) / 2 / width), distance_m(distances, box), crop=cut(picture, box))
+        for label, score, box in seen
+    ]
 
 
 def to_picture(frame: Any) -> np.ndarray:

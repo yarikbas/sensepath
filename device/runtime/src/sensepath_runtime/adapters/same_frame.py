@@ -23,15 +23,36 @@ class _Queue(Protocol):
     def tryGetAll(self) -> list[Any]: ...  # noqa: N802 - DepthAI's name
 
 
+class RecentDepth:
+    """What the stereo pair has seen lately."""
+
+    def __init__(self, queue: _Queue) -> None:
+        self._queue = queue
+        self._frames: deque[Any] = deque(maxlen=DEPTH_FRAMES)
+
+    def keep(self) -> None:
+        """Takes over what has come, before the queue drops it."""
+        self._frames.extend(self._queue.tryGetAll())
+
+    def at(self, moment: timedelta) -> Any:
+        """The depth nearest to the moment, or None when none is near enough."""
+        self.keep()
+
+        def gap(frame: Any) -> timedelta:
+            return abs(frame.getTimestampDevice() - moment)
+
+        nearest = min(self._frames, key=gap, default=None)
+        return nearest if nearest is not None and gap(nearest) <= MAX_DEPTH_GAP else None
+
+
 class SameFrame:
     """``network`` are the detector's answers, ``pictures`` what it looked at, ``depth`` the stereo pair."""
 
     def __init__(self, network: _Queue, pictures: _Queue, depth: _Queue) -> None:
         self._network = network
         self._pictures = pictures
-        self._depth = depth
+        self._depth = RecentDepth(depth)
         self._picture: Any = None
-        self._recent_depth: deque[Any] = deque(maxlen=DEPTH_FRAMES)
 
     def next(self) -> tuple[Any, Any, Any]:
         """Waits for the next answer; returns it with its picture and depth, or None instead of those."""
@@ -39,14 +60,7 @@ class SameFrame:
         number = answer.getSequenceNum()
         while self._picture is None or self._picture.getSequenceNum() < number:
             self._picture = self._pictures.get()
-        self._recent_depth.extend(self._depth.tryGetAll())
+        self._depth.keep()
         if self._picture.getSequenceNum() != number:
             return answer, None, None
-        return answer, self._picture, self._depth_at(self._picture.getTimestampDevice())
-
-    def _depth_at(self, moment: timedelta) -> Any:
-        def gap(frame: Any) -> timedelta:
-            return abs(frame.getTimestampDevice() - moment)
-
-        nearest = min(self._recent_depth, key=gap, default=None)
-        return nearest if nearest is not None and gap(nearest) <= MAX_DEPTH_GAP else None
+        return answer, self._picture, self._depth.at(self._picture.getTimestampDevice())
