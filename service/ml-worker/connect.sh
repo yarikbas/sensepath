@@ -21,13 +21,11 @@ fi
 command -v uv > /dev/null || { echo "uv is missing: https://docs.astral.sh/uv/getting-started/installation/" >&2; exit 1; }
 
 cd "$(dirname "$0")"
-sync=(uv sync --locked --no-dev --python 3.13 --extra train --extra oak)
+uv sync --locked --no-dev --python 3.13 --extra train --extra oak
 if [ "$device" != cpu ] && command -v nvidia-smi > /dev/null; then
-  # CUDA 12.6 builds still support Pascal cards (GTX 10xx); the PyPI ones do not.
-  "${sync[@]}" --inexact --no-install-package torch --no-install-package torchvision
+  # CUDA 12.6 builds still support Pascal cards (GTX 10xx); the PyPI ones do not. They replace the PyPI one,
+  # which cannot be left out above: YOLOX is compiled against it.
   uv pip install --index-url https://download.pytorch.org/whl/cu126 torch==2.14.0+cu126 torchvision==0.29.0+cu126
-else
-  "${sync[@]}"
 fi
 
 # Weights trained on everyday photos: far better results on small datasets than starting from nothing.
