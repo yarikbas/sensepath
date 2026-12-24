@@ -272,8 +272,12 @@ class Runtime:
             self.updating = False
 
     def _tell_agent(self) -> None:
-        """The agent removes old packages, but not the one to go back to when a new one does not start."""
-        self._write("running.json", {"packageId": self.package.package_id})
+        """
+        The agent removes old packages, but not the one to go back to when a new one does not start. It also tells
+        the website which one did not.
+        """
+        refused = {"refused": self._refused} if self._refused is not None else {}
+        self._write("running.json", {"packageId": self.package.package_id, **refused})
 
     def _disclaimer_heard(self) -> bool:
         try:

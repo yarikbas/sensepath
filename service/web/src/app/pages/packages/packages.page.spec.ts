@@ -14,6 +14,7 @@ describe('PackagesPage', () => {
     models: vi.fn(),
     packages: vi.fn(),
     devices: async () => [DEVICE],
+    deliveries: async () => [],
     config: async () => CONFIG,
     personalItems: vi.fn(),
     requestPackage: vi.fn(),

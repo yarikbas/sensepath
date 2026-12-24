@@ -168,7 +168,7 @@ device beeps and keeps running. The last spoken file is in `~/.sensepath/speech/
 
 A package the agent installs meanwhile is taken at the next press: the device says «Встановлюю оновлення, зачекайте» and
 asks to repeat the command. Stop, volume and power off work meanwhile. If the new package does not start, the previous
-one keeps working; `running.json` tells the agent not to remove it. The same after a restart: a new package that does
+one keeps working; `running.json` tells the agent not to remove it, and which one did not start, so the website says so. The same after a restart: a new package that does
 not start, or files damaged by a power cut, bring back the one that ran last, and the device says so.
 
 Without a terminal, every input line is a gesture name, which is handy for demos and scripts:

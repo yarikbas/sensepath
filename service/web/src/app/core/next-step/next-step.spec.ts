@@ -19,6 +19,7 @@ describe('NextStep', () => {
     devices: vi.fn(),
     config: vi.fn(),
     personalItems: vi.fn(),
+    deliveries: vi.fn(),
   };
   const ready = {
     id: 'k',
@@ -39,6 +40,7 @@ describe('NextStep', () => {
     devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }]);
     devices.config.mockResolvedValue(CONFIG);
     devices.personalItems.mockResolvedValue([ready]);
+    devices.deliveries.mockResolvedValue([]);
     catalog.listDatasets.mockResolvedValue({ items: [item] });
     TestBed.configureTestingModule({
       providers: [
@@ -129,6 +131,26 @@ describe('NextStep', () => {
       page: 'community',
       path: '/device/community',
     });
+  });
+
+  it('then waits until a device has the newest package', async () => {
+    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
+    devices.packages.mockResolvedValue([{ ...next, status: 'Requested' }, PACKAGE]);
+    expect((await find()).step).toBe('building');
+    devices.packages.mockResolvedValue([next, PACKAGE]);
+    expect((await find()).step).toBe('install');
+    const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p2' };
+    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, second]);
+    expect((await find()).step).toBe('done');
+  });
+
+  it('says that the device went back to the package before', async () => {
+    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
+    devices.packages.mockResolvedValue([next, PACKAGE]);
+    devices.deliveries.mockResolvedValue([
+      { deviceId: 'dev1', packageId: 'p2', kind: 'Failed', detail: null, at: '' },
+    ]);
+    expect(await find()).toEqual({ step: 'refused', page: 'items', path: '/device/model/items' });
   });
 
   it('does not say that everything is done when it could not compare', async () => {

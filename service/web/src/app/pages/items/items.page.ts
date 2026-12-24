@@ -46,6 +46,13 @@ const PAGE = 100;
               }}
             </p>
           }
+          @for (l of c.late; track l.device.id) {
+            <p class="late">
+              {{
+                (l.refused ? 'items.refused' : 'items.late') | transloco: { device: l.device.name }
+              }}
+            </p>
+          }
           <ul class="known">
             @for (key of c.active; track key) {
               <li>

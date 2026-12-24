@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 
 import pytest
@@ -224,3 +225,57 @@ def test_a_damaged_state_file_leads_to_a_new_install(agent, api):
 
     assert agent.sync() == Installed("p1")
     assert agent.store.current().package_id == "p1"
+
+
+def runtime_says(agent, **note: str) -> None:
+    (agent.store.root / "running.json").write_text(json.dumps(note), encoding="utf-8")
+
+
+def test_tells_the_website_that_a_package_did_not_start(agent, api):
+    offer(api, "p1", package(KEY, "p1"))
+    agent.sync()
+    offer(api, "p2", package(KEY, "p2"))
+    agent.sync()
+    api.reports.clear()
+    runtime_says(agent, packageId="p1", refused="p2")
+
+    assert isinstance(agent.sync(), NothingNew)
+
+    assert [r[:2] for r in api.reports] == [("p2", "failed"), ("p1", "installed")]
+    assert "did not start" in api.reports[0][2]
+
+    # The service knows it now; also after a restart of the agent there is nothing more to say.
+    api.latest_package = replace(api.latest_package, already_installed=False)
+    api.reports.clear()
+    assert isinstance(agent.sync(), NothingNew)
+    again = Agent(agent.store, api)
+    assert isinstance(again.sync(), NothingNew)
+    assert api.reports == []
+
+
+def test_says_it_later_when_the_connection_was_lost(agent, api):
+    offer(api, "p1", package(KEY, "p1"))
+    agent.sync()
+    runtime_says(agent, packageId="p0", refused="p1")
+    api.lost = {"failed"}
+    agent.sync()
+    api.lost = set()
+    api.reports.clear()
+
+    agent.sync()
+
+    assert [r[:2] for r in api.reports] == [("p1", "failed"), ("p0", "installed")]
+
+
+def test_a_package_that_starts_after_all_is_reported_as_installed(agent, api):
+    offer(api, "p1", package(KEY, "p1"))
+    agent.sync()
+    runtime_says(agent, packageId="p0", refused="p1")
+    agent.sync()
+    api.latest_package = replace(api.latest_package, already_installed=False)
+    api.reports.clear()
+    runtime_says(agent, packageId="p1")
+
+    agent.sync()
+
+    assert api.reports == [("p1", "installed", None)]
