@@ -21,6 +21,16 @@ describe('LocalTokenStorage', () => {
     expect(storage.getAccountId()).toBe('account-a');
   });
 
+  it('treats the owner as unknown when the stored token no longer matches it', () => {
+    storage.setRefreshToken('token-a', 'account-a');
+    // An older tab (or another version) rewrites only the bare token key, leaving the owner record stale.
+    localStorage.setItem(KEY, 'token-b');
+
+    expect(storage.getRefreshToken()).toBe('token-b');
+    // The owner record still describes token-a, so it must not be trusted for token-b.
+    expect(storage.getAccountId()).toBeNull();
+  });
+
   it('reads a bare token written by an older version, with no account', () => {
     localStorage.setItem(KEY, 'legacy-token');
 

@@ -21,8 +21,14 @@ export interface TokenStorage {
 
 // The token keeps its historic key and plain-string shape so older tabs stay compatible during an upgrade.
 const KEY = 'sensepath.refreshToken';
-// The owning account lives in a separate key; an older tab ignores it, a newer one reads it alongside the token.
+// The owning account lives in a separate key an older tab ignores. It records the exact token it belongs to,
+// so if an older tab rewrites only the token key, the now-mismatched owner is treated as unknown, not trusted.
 const ACCOUNT_KEY = 'sensepath.refreshOwner';
+
+interface OwnerRecord {
+  t: string;
+  a: string;
+}
 
 /** Adapter: browser localStorage (survives reloads and PWA restarts). */
 export class LocalTokenStorage implements TokenStorage {
@@ -40,7 +46,10 @@ export class LocalTokenStorage implements TokenStorage {
       if (accountId === null) {
         localStorage.removeItem(ACCOUNT_KEY);
       } else {
-        localStorage.setItem(ACCOUNT_KEY, accountId);
+        localStorage.setItem(
+          ACCOUNT_KEY,
+          JSON.stringify({ t: token, a: accountId } satisfies OwnerRecord),
+        );
       }
     } catch {
       // Storage may be blocked (private mode); the session then lasts until reload.
@@ -49,7 +58,20 @@ export class LocalTokenStorage implements TokenStorage {
 
   getAccountId(): string | null {
     try {
-      return localStorage.getItem(ACCOUNT_KEY);
+      const token = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(ACCOUNT_KEY);
+      if (token === null || raw === null) {
+        return null;
+      }
+      const record: unknown = JSON.parse(raw);
+      // Trust the owner only when it still describes the token actually stored now. If an older tab (or
+      // another version) replaced the token without the owner, the mismatch reads as unknown owner.
+      return record &&
+        typeof record === 'object' &&
+        (record as OwnerRecord).t === token &&
+        typeof (record as OwnerRecord).a === 'string'
+        ? (record as OwnerRecord).a
+        : null;
     } catch {
       return null;
     }
