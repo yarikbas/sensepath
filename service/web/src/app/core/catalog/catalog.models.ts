@@ -15,6 +15,9 @@ export type DatasetKind = 'training' | 'personal';
 /** A personal item needs at least this many photos (the catalog checks it too). */
 export const MIN_PERSONAL_PHOTOS = 3;
 
+/** With fewer different photos another side still helps to recognise the item; the device advises the same. */
+export const ENOUGH_PERSONAL_PHOTOS = 6;
+
 /** `-` in front means descending. */
 export type DatasetSort =
   'name' | '-name' | 'updatedAt' | '-updatedAt' | 'createdAt' | '-createdAt';

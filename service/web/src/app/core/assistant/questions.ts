@@ -30,6 +30,7 @@ export const TOPICS: Record<string, Record<string, readonly PageId[]>> = {
   },
   data: {
     personalItem: ['itemNew'],
+    notMine: ['items'],
     dataset: [],
     createDataset: ['datasetNew'],
     starter: ['starter'],
@@ -98,7 +99,7 @@ export const PAGE_QUESTIONS: Record<string, readonly string[]> = {
   model: ['ownModel', 'personalItem'],
   datasets: ['dataset', 'createDataset', 'starter', 'review'],
   datasetNew: ['createDataset', 'importDataset', 'starter', 'dataset'],
-  items: ['recognises', 'deviceSilent', 'deleteDataset'],
+  items: ['recognises', 'notMine', 'deviceSilent', 'deleteDataset'],
   addItems: ['personalItem', 'ownModel'],
   provided: ['recognises', 'ownModel'],
   itemNew: ['personalItem', 'photos', 'importDataset'],

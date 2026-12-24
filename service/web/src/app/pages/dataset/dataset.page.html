@@ -177,6 +177,9 @@
           </p>
         }
       }
+      @if (fewPhotos(); as count) {
+        <p class="more-photos">{{ 'personal.morePhotos' | transloco: { count } }}</p>
+      }
       @if (d.status === 'Ready') {
         <p>
           {{

@@ -18,6 +18,7 @@ import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DatasetExport } from '../../core/catalog/dataset-export';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import {
+  ENOUGH_PERSONAL_PHOTOS,
   MIN_PERSONAL_PHOTOS,
   Dataset,
   IMAGE_TYPES,
@@ -108,6 +109,11 @@ export class DatasetPage implements OnInit {
   protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
   protected readonly itemsOnly = keepsOnlyItems(this.auth);
   protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
+  /** How many different photos the item has, if it can be ready but more would help; otherwise null. */
+  protected readonly fewPhotos = computed(() => {
+    const count = this.images().filter((i) => i.status === 'Processed' && !i.duplicateOf).length;
+    return count >= MIN_PERSONAL_PHOTOS && count < ENOUGH_PERSONAL_PHOTOS ? count : null;
+  });
   private readonly device = inject(DeviceModel);
   private readonly chosen = signal<ChosenModel | null>(null);
   /** Whether the device can recognise a personal item at all; null while that is not known. */
