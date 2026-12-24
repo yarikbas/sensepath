@@ -107,6 +107,12 @@ export class PageVoice {
     return this.command(this.withoutPoliteness(said));
   }
 
+  /** Asks about a command of the whole site; `take` runs it and returns what is left to say. */
+  offer(name: string, take: () => string): void {
+    this.end();
+    this.choices = [{ name, element: this.document.body, take }];
+  }
+
   /** Drops the question that waits for an answer. */
   forget(): void {
     this.choices = [];

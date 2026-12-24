@@ -19,7 +19,7 @@ import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
-import { Guess, closestCommand } from './closest-command';
+import { closestCommand } from './closest-command';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
 /** A command is a page to open or one of these things to do. */
@@ -95,8 +95,6 @@ export class VoiceControlService {
   private readonly isNotice = signal(false);
   private readonly isReading = signal(false);
   private phrase = 0;
-  /** "Did you mean …?" waits for a yes; any other phrase drops it. */
-  private offered: Guess<VoiceCommandId> | null = null;
   /** Phrases in a row that nobody has understood. */
   private missed = 0;
   private subscription: Subscription | null = null;
@@ -170,7 +168,6 @@ export class VoiceControlService {
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
   silence(): void {
-    this.offered = null;
     this.pageVoice()?.forget();
     this.isNotice.set(false);
     this.wanted = null;
@@ -204,7 +201,6 @@ export class VoiceControlService {
   }
 
   stop(): void {
-    this.offered = null;
     this.subscription?.unsubscribe();
     this.subscription = null;
     this.forField.set(false);
@@ -214,7 +210,7 @@ export class VoiceControlService {
   }
 
   private finishField(): void {
-    if (this.forField() && !this.dictating() && !this.pageVoice()?.waiting && !this.offered) {
+    if (this.forField() && !this.dictating() && !this.pageVoice()?.waiting) {
       this.stop();
     }
   }
@@ -244,13 +240,6 @@ export class VoiceControlService {
       return;
     }
     this.narrator.noteCommand();
-    const { offered } = this;
-    this.offered = null;
-    if (offered && this.isYes(said)) {
-      this.run(offered.id, normalizeTranscript(offered.phrase), phrases);
-      this.finishField();
-      return;
-    }
     const missed = this.missed;
     this.missed = 0;
     // A field takes the words that fit it. Otherwise a phrase that is a command from the first to
@@ -258,7 +247,9 @@ export class VoiceControlService {
     const page = this.pageVoice();
     const chosen = page?.answer(transcript) ?? null;
     if (chosen !== null) {
-      this.tell(chosen);
+      if (chosen) {
+        this.tell(chosen);
+      }
       this.finishField();
       return;
     }
@@ -306,16 +297,18 @@ export class VoiceControlService {
     }
     if (found.sure && !ASKED_ABOUT.includes(found.id)) {
       this.run(found.id, said, phrases);
-    } else {
-      this.offered = found;
-      this.tell(this.t('voice.didYouMean', { phrase: found.phrase }));
+      return true;
     }
+    const page = this.pageVoice();
+    if (!page) {
+      return false;
+    }
+    page.offer(found.phrase, () => {
+      this.run(found.id, normalizeTranscript(found.phrase), phrases);
+      return '';
+    });
+    this.tell(this.t('voice.didYouMean', { phrase: found.phrase }));
     return true;
-  }
-
-  /** A plain yes; "познач" and "увімкни" only answer a check box. */
-  private isYes(said: string): boolean {
-    return (this.i18n.translateObject('voice.agree') as string[]).includes(said);
   }
 
   /** The same words may name different pages in different modes: "моделі" of others and own ones. */
