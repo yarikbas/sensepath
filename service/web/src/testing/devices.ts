@@ -73,6 +73,7 @@ export const PACKAGE: DevicePackage = {
   modelName: 'Гроші',
   modelVersion: 3,
   configVersion: 1,
+  personalItemIds: ['k'],
   status: 'Ready',
   sizeBytes: 2_500_000,
   sha256: 'ab'.repeat(32),

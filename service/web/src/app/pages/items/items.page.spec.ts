@@ -27,7 +27,13 @@ describe('ItemsPage', () => {
     devices.requestPackage.mockClear();
     devices.models.mockResolvedValue([PUBLISHED]);
     devices.personalItems.mockResolvedValue([
-      { id: 'k', name: 'Мої ключі', classKey: 'uah-100', photos: 3 },
+      {
+        id: 'k',
+        name: 'Мої ключі',
+        classKey: 'uah-100',
+        photos: 3,
+        readyAt: '2026-12-10T09:00:00Z',
+      },
     ]);
     catalog.listDatasets.mockResolvedValue({
       items: [
@@ -81,7 +87,9 @@ describe('ItemsPage', () => {
     ['uah-500', ['uah-100'], 'про цей вид пристрій мовчить'],
   ])('says why an own item of the kind %s is not recognised', async (classKey, active, why) => {
     settings = { ...SETTINGS, activeClasses: active };
-    devices.personalItems.mockResolvedValue([{ id: 'k', name: 'Мої ключі', classKey, photos: 3 }]);
+    devices.personalItems.mockResolvedValue([
+      { id: 'k', name: 'Мої ключі', classKey, photos: 3, readyAt: '2026-12-10T09:00:00Z' },
+    ]);
     const { fixture, el } = await setup();
     const own = [...el.querySelectorAll('.own li')].map((li) => li.textContent!);
     expect(own[0]).toContain(why);
@@ -137,6 +145,42 @@ describe('ItemsPage', () => {
     await settle();
     expect(status.textContent).toContain('останній предмет');
     expect(devices.saveConfig).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('says what the device has not got yet, also after a change on the page', async () => {
+    const { fixture, el, settle } = await setup();
+    expect(el.querySelector('.behind')).toBeNull();
+    devices.saveConfig.mockResolvedValueOnce({
+      ...CONFIG,
+      version: 2,
+      settings: { ...SETTINGS, activeClasses: ['uah-500'] },
+    });
+    el.querySelector<HTMLButtonElement>('.known button')!.click();
+    await settle();
+    expect(el.querySelector('.behind')!.textContent).toContain('змінені налаштування');
+    fixture.destroy();
+  });
+
+  it('names the new own items and offers a newer ready-made model', async () => {
+    const old = { ...PUBLISHED, starter: true };
+    devices.models.mockResolvedValue([
+      { ...old, id: 'm2', version: 4, publishedAt: '2026-12-20T08:00:00Z' },
+      old,
+    ]);
+    devices.personalItems.mockResolvedValue([
+      {
+        id: 'n',
+        name: 'Мій гаманець',
+        classKey: 'uah-100',
+        photos: 3,
+        readyAt: '2026-12-10T09:00:00Z',
+      },
+    ]);
+    const { fixture, el } = await setup();
+    expect(el.querySelector('.behind')!.textContent).toContain('Мій гаманець');
+    expect(el.querySelector('.newer')!.textContent).toContain('новіша готова модель');
+    expect(el.querySelector('.newer a')!.getAttribute('href')).toBe('/device/community');
     fixture.destroy();
   });
 

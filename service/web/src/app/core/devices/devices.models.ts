@@ -84,6 +84,8 @@ export interface DevicePackage {
   modelName: string;
   modelVersion: number;
   configVersion: number;
+  /** Own items whose photos are inside. */
+  personalItemIds: string[];
   status: PackageStatus;
   sizeBytes: number | null;
   sha256: string | null;
@@ -99,6 +101,8 @@ export interface PersonalItem {
   name: string;
   classKey: string;
   photos: number;
+  /** The last time it was marked ready. */
+  readyAt: string;
 }
 
 export interface Delivery {

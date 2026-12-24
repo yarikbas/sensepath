@@ -441,8 +441,10 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         var items = await ReadAsync<List<PersonalItemResponse>>(await owner.GetAsync("/personal-items", Ct));
         items.Select(i => i.Name).Order().ShouldBe(["мій гаманець", "мої ключі"]);
+        items.Single(i => i.Id == keys).ReadyAt.ShouldBe(now, TimeSpan.FromMilliseconds(1));
 
         var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        package.PersonalItemIds.ShouldBe([keys], "the site tells by it what the device has not got yet");
         var request = await OutboxAsync<PackageRequested>("devices.package-requested", package.Id.ToString());
         var item = request.PersonalItems.ShouldHaveSingleItem();
         item.ItemId.ShouldBe(keys.ToString());

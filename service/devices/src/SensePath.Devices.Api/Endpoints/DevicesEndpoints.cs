@@ -39,7 +39,7 @@ public sealed record ModelResponse(
 
 public sealed record RequestPackage(Guid ModelId);
 
-public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos);
+public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos, DateTimeOffset ReadyAt);
 
 public sealed record PackageResponse(
     Guid Id,
@@ -47,6 +47,7 @@ public sealed record PackageResponse(
     string ModelName,
     int ModelVersion,
     int ConfigVersion,
+    IReadOnlyList<Guid> PersonalItemIds,
     string Status,
     long? SizeBytes,
     string? Sha256,
@@ -104,7 +105,7 @@ internal static class DevicesEndpoints
 
         api.MapGet("/personal-items", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.PersonalItemsAsync(user.ToCaller(), ct))
-                .Select(i => new PersonalItemResponse(i.ItemId, i.Name, i.ClassKey, i.PhotoKeys.Count)).ToList());
+                .Select(i => new PersonalItemResponse(i.ItemId, i.Name, i.ClassKey, i.PhotoKeys.Count, i.ChangedAt)).ToList());
 
         api.MapPost("/packages", async (RequestPackage request, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
@@ -166,5 +167,5 @@ internal static class DevicesEndpoints
 
     /// <summary>The packager's own error text is for admins; everyone else sees only that the package failed.</summary>
     private static PackageResponse ToResponse(DevicePackage p, bool isAdmin) => new(
-        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
+        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.PersonalItemIds, p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
 }

@@ -52,7 +52,13 @@ describe('DevicesApi', () => {
 
   it('lists the ready items of the person', async () => {
     const items = api.personalItems();
-    const keys = { id: 'i1', name: 'Мої ключі', classKey: 'keys', photos: 3 };
+    const keys = {
+      id: 'i1',
+      name: 'Мої ключі',
+      classKey: 'keys',
+      photos: 3,
+      readyAt: '2026-12-10T09:00:00Z',
+    };
     http.expectOne('/api/devices/personal-items').flush([keys]);
     expect(await items).toEqual([keys]);
   });

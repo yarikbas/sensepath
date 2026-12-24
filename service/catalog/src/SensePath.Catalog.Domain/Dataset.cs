@@ -144,7 +144,6 @@ public sealed class Dataset
         }
     }
 
-    /// <summary>Checks before anything is created in the labeling tool.</summary>
     /// <summary>Boxes drawn elsewhere come only into a draft: from then on the labeling tool has them.</summary>
     public void AcceptLabels(DateTimeOffset now)
     {
@@ -161,6 +160,7 @@ public sealed class Dataset
         UpdatedAt = now;
     }
 
+    /// <summary>Checks before anything is created in the labeling tool.</summary>
     public void EnsureCanStartLabeling(int photos, int processing)
     {
         if (Kind == DatasetKind.Personal)
