@@ -252,6 +252,7 @@
       "let me",
       "let's"
     ],
+    "politeEndings": ["please", "thank you"],
     "heardAsField": ["fields", "filled", "filed", "feel", "fill", "fill in"],
     "commands": {
       "form": ["fill in the form", "fill the form", "fill in the fields"],

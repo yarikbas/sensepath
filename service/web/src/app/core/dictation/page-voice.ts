@@ -96,7 +96,7 @@ export class PageVoice {
         return this.press(button);
       }
     }
-    return this.command(said) ?? this.command(this.withoutPoliteness(said));
+    return this.command(this.withoutPoliteness(said));
   }
 
   /**
@@ -180,11 +180,15 @@ export class PageVoice {
   /** "Can you please fill in the form" without the first three and the last "please". */
   private withoutPoliteness(said: string): string {
     const polite = this.i18n.translateObject('dictation.politeWords') as string[];
+    // Fewer than at the beginning: "press ok" is about a button.
+    const endings = this.i18n.translateObject('dictation.politeEndings') as string[];
     let rest = said;
     for (let before = ''; before !== rest;) {
       before = rest;
       for (const words of polite) {
         rest = rest.startsWith(`${words} `) ? rest.slice(words.length + 1) : rest;
+      }
+      for (const words of endings) {
         rest = rest.endsWith(` ${words}`) ? rest.slice(0, -words.length - 1) : rest;
       }
     }
@@ -289,7 +293,8 @@ export class PageVoice {
   }
 
   /** "Натисни зберегти" with the full name of a button that is on the page. */
-  private isButton(said: string): boolean {
+  private isButton(transcript: string): boolean {
+    const said = this.withoutPoliteness(transcript);
     const names = buttonsOf(this.document, 'area').map((b) => normalizeTranscript(b.name));
     return this.map<string[]>('commands')['press'].some((phrase) =>
       names.some((name) => said === `${phrase} ${name}`),

@@ -85,10 +85,26 @@ describe('voice control in English', () => {
       say('done');
       expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Name. Dictate.')]);
     }
-    for (const phrase of ['filled email', 'feel email', 'please field email']) {
+    for (const phrase of [
+      'filled email',
+      'feel email',
+      'please field email',
+      'field email please',
+    ]) {
       say('done');
       expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Email. Dictate.')]);
     }
+  });
+
+  it('presses a button asked for politely, and one named like a polite word', async () => {
+    main.innerHTML += '<button type="button">OK</button>';
+    const pressed: string[] = [];
+    main.addEventListener('click', (e) => pressed.push((e.target as Element).textContent!));
+    await vi.waitFor(() => expect(say('press ok')).toBe('Pressing: OK'));
+    say('press save please');
+    say('fill in the form');
+    say('please press save');
+    expect(pressed.slice(-3)).toEqual(['OK', 'Save', 'Save']);
   });
 
   it('does not take other words for a command', async () => {
