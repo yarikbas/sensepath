@@ -25,6 +25,7 @@ export interface ChosenModel {
   elsewhere: readonly OtherModel[];
   packages: readonly DevicePackage[];
   settings: DeviceSettings;
+  configVersion: number;
   /** Class names that mean the same for everybody. */
   library: ClassNameList;
   /** Class names of the chosen model. Those of another model may use the same keys for other things. */
@@ -73,6 +74,7 @@ export class DeviceModel {
       elsewhere,
       packages,
       settings: config.settings,
+      configVersion: config.version,
       library,
     });
   }
@@ -86,7 +88,11 @@ export class DeviceModel {
     // The settings page may have saved something in the meantime.
     const { settings } = await this.api.config();
     const saved = await this.api.saveConfig({ ...settings, activeClasses });
-    return this.sorted({ ...chosen, settings: saved.settings });
+    return this.sorted({
+      ...chosen,
+      settings: saved.settings,
+      configVersion: saved.version,
+    });
   }
 
   /** The device gets the model with its next package. Another model starts with all its items on. */
@@ -186,7 +192,7 @@ function itemNames(model: PublishedModel, library: ClassNameList): string[] {
 }
 
 /** The newest package that was not refused and whose model can still be chosen. */
-function newestPackage(
+export function newestPackage(
   models: readonly PublishedModel[],
   packages: readonly DevicePackage[],
 ): DevicePackage | null {

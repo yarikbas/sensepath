@@ -132,7 +132,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
         var labels = model.Labels.ToHashSet(StringComparer.Ordinal);
         var items = (await store.PersonalItemsAsync(caller.UserId, ct)).Where(i => labels.Contains(i.ClassKey)).ToList();
-        var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, [.. items.Select(i => i.ItemId)], clock.GetUtcNow());
+        var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, items, clock.GetUtcNow());
         store.Add(package);
         var names = await store.FindClassNamesAsync(model.DatasetId, ct);
         events.PackageRequested(package, model, config, names?.Names ?? new Dictionary<string, string>(), items);

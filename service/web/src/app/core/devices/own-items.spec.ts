@@ -17,12 +17,29 @@ describe('own items and the model of the device', () => {
   it('claims nothing without a model', () => {
     const none = { models: [], model: null, active: [] };
     expect(kindFit('keys', none)).toBeNull();
-    expect(leftOut([{ id: 'i', name: 'Ключі', classKey: 'keys', photos: 3 }], none)).toEqual([]);
+    expect(
+      leftOut(
+        [{ id: 'i', name: 'Ключі', classKey: 'keys', photos: 3, readyAt: '2026-12-10T09:00:00Z' }],
+        none,
+      ),
+    ).toEqual([]);
   });
 
   it('finds the items that the package will not have', () => {
-    const keys = { id: 'i1', name: 'Мої ключі', classKey: 'keys', photos: 3 };
-    const note = { id: 'i2', name: 'Моя сотня', classKey: 'uah-500', photos: 3 };
+    const keys = {
+      id: 'i1',
+      name: 'Мої ключі',
+      classKey: 'keys',
+      photos: 3,
+      readyAt: '2026-12-10T09:00:00Z',
+    };
+    const note = {
+      id: 'i2',
+      name: 'Моя сотня',
+      classKey: 'uah-500',
+      photos: 3,
+      readyAt: '2026-12-10T09:00:00Z',
+    };
     // A muted kind still gets into the package: the person may turn it on.
     expect(leftOut([keys, note], chosen)).toEqual([keys]);
   });
