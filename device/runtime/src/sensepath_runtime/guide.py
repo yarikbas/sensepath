@@ -54,6 +54,11 @@ class Guide:
         # To a thing that may be somebody else's nobody is led; that it is in view is all that can be said.
         self.over = seen is not None and (_is_near(seen) or search.owner_unknown)
 
+    @property
+    def told(self) -> Detection | None:
+        """The thing the last sentence was about."""
+        return self._told
+
     def update(self, found: list[Detection], now: float, may_speak: bool) -> str | None:
         """What to say now, if anything. ``may_speak``: the last sentence has been heard to the end."""
         seen = choose(self.search.label, found, self._settings.threshold, self.search.own)

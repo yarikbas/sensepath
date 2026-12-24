@@ -21,6 +21,8 @@ class Detection:
     crop: np.ndarray | None = field(default=None, compare=False, repr=False)
     #: The user's own name for it ("мої ключі") once it matched a personal item.
     name: str | None = None
+    #: Which personal item that is: two may have the same name.
+    own_id: str | None = field(default=None, compare=False)
     #: So close to the photos that few other things would be. Says nothing about ``confidence``, which is that of the kind.
     surely_own: bool = False
 

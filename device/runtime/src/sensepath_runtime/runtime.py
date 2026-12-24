@@ -44,6 +44,8 @@ MIN_VOLUME = 20
 OFF_SECONDS = 10.0
 #: How often the device looks where the thing is that it leads to.
 GUIDE_SECONDS = 0.5
+#: «Це не мої» is about the thing the device has named, if that was not longer ago.
+NOT_MINE_SECONDS = 60.0
 #: An own thing is judged by so many pictures before the answer, taken this far apart: the next one would show the same.
 FRAMES = 3
 FRAME_SECONDS = 0.3
@@ -60,6 +62,8 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "status": ("стан", "статус"),
         "cancel": ("стоп", "замовкни"),
         "powerOff": ("вимкнись", "вимкнути"),
+        "notMine": ("не мій", "не моя", "не моє", "не мої", "чужий", "чужа", "чуже", "чужі"),
+        "mineAfterAll": ("таки мій", "таки моя", "таки моє", "таки мої"),
         "find": ("знайди", "знайти", "де", "шукай"),
     },
     "en": {
@@ -73,6 +77,8 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "status": ("status",),
         "cancel": ("stop", "quiet"),
         "powerOff": ("turn off", "power off"),
+        "notMine": ("not mine",),
+        "mineAfterAll": ("mine after all",),
         "find": ("find", "where is", "where are"),
     },
 }
@@ -149,6 +155,8 @@ class Runtime:
         self._study_turn = threading.Lock()
         #: Leads to the thing the person has asked for.
         self._guide: Guide | None = None
+        #: The own thing the device has spoken of last, what was asked for and when.
+        self._named: tuple[Detection, Search, float] | None = None
         #: Where (0..1 across the picture) and when each thing was last seen, by class and own name.
         self._places: dict[tuple[str, str | None], tuple[float, float]] = {}
         self._volume = max(MIN_VOLUME, package.settings.volume)
@@ -170,6 +178,7 @@ class Runtime:
         self._target = 0
         self._guide = None
         self._studying = None
+        self._named = None
 
     # ---- lifecycle ----
 
@@ -333,6 +342,7 @@ class Runtime:
                 return
             said = guide.update(seen, self._clock(), may_speak=not self._speaker.speaking())
             if said:
+                self._remember_named(guide)
                 self._say(said)
             if guide.over:
                 self._guide = None
@@ -437,7 +447,8 @@ class Runtime:
                 if target is not None:
                     self._find(target, asked_for_own=self._spoken.asks_for_own(wanted, target))
                     return
-        for action in ("read", "money", "around", "volumeUp", "volumeDown", "repeat", "check", "status", "cancel", "powerOff"):
+        # «Це не мої гроші» is not a question about banknotes.
+        for action in ("mineAfterAll", "notMine", *(name for name in commands if name != "find")):
             if any(f" {phrase} " in text for phrase in commands[action]):
                 if action == "around":
                     self._describe()
@@ -445,10 +456,29 @@ class Runtime:
                     self._read()
                 elif action == "money":
                     self._recognise_money()
+                elif action == "notMine":
+                    self._not_mine()
+                elif action == "mineAfterAll":
+                    self._say(self.phrases.text("mineAfterAll" if self._personal.take_back() else "nothingToTakeBack"))
                 else:
                     self.action(action)
                 return
         self._say(self.phrases.text("notUnderstood"))
+
+    def _not_mine(self) -> None:
+        """The thing just named is another person's: it is remembered, and the search goes on."""
+        named, self._named = self._named, None
+        if named is None or self._clock() - named[2] > NOT_MINE_SECONDS or not self._personal.refuse(named[0]):
+            self._say(self.phrases.text("askFirst"))
+            return
+        search = named[1]
+        self._places.pop((named[0].label, named[0].name), None)  # that was not where the own thing is
+        self._look(lambda seen: self.phrases.text("notMine") + " " + self._answer(search, seen), closely=search)
+
+    def _remember_named(self, guide: Guide) -> None:
+        """That it is out of view now changes nothing: the person may have picked it up to look at it."""
+        if guide.told and guide.told.name:
+            self._named = guide.told, guide.search, self._clock()
 
     def _things_to_find(self) -> tuple[Target, ...]:
         """The person's own things come first: they are asked for most."""
@@ -479,6 +509,7 @@ class Runtime:
     def _describe(self) -> None:
         self._guide = None
         self._studying = None
+        self._named = None
         self._look(lambda seen: self.phrases.describe(seen, self.settings))
 
     def _read(self) -> None:
@@ -537,6 +568,8 @@ class Runtime:
         now = self._clock()
         thing = choose(search.label, seen, self.settings.threshold, search.own)
         self._guide = Guide(search, thing, self.phrases, self.settings, now)
+        self._named = None
+        self._remember_named(self._guide)
         answer = self.phrases.find(search.label, seen, self.settings, search.own, search.asked_for_own)
         if thing:
             return answer

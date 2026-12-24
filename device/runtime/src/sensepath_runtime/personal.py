@@ -9,6 +9,8 @@ pictures of other people's things of the kind ("strangers"): how much the found 
 
 One picture may be blurred or badly lit, so the last few pictures of the same thing are judged together (``tracks.py``).
 
+What the person has called not theirs (``not_mine.py``) is not taken for that own thing again.
+
 The package brings a small model for that (``adapters/patch_matcher.py``). Without it the colours are compared:
 no model is needed, and it is good enough to tell a red key fob from a blue one.
 """
@@ -23,6 +25,7 @@ from typing import Any
 
 import numpy as np
 
+from .not_mine import KEPT, NotMine
 from .package import StrangersList
 from .ports import Detection, ItemFinder, Matcher
 from .tracks import Tracks
@@ -142,11 +145,23 @@ class _Judge:
 
 
 class PersonalItems:
-    def __init__(self, items: list[PersonalItem], matcher: Matcher | None, strangers: Strangers | None = None) -> None:
+    def __init__(
+        self,
+        items: list[PersonalItem],
+        matcher: Matcher | None,
+        strangers: Strangers | None = None,
+        not_mine: NotMine | None = None,
+    ) -> None:
         self.items = items
         self._matcher = matcher
         self._strangers = strangers
         self._tracks = Tracks(matcher) if matcher else None
+        self._not_mine = not_mine
+        #: What the person has called not theirs, by own item.
+        self._refused: dict[str, list[Any]] = {}
+        if not_mine and matcher:
+            self._refused = {item.item_id: [matcher.look(crop) for crop in not_mine.of(item.item_id)] for item in items}
+        self._last_refusal: tuple[str, Path | None] | None = None
 
     @classmethod
     def empty(cls) -> PersonalItems:
@@ -159,6 +174,7 @@ class PersonalItems:
         matcher: Matcher,
         find_item: ItemFinder | None = None,
         strangers: Strangers | None = None,
+        not_mine: NotMine | None = None,
     ) -> PersonalItems:
         """``find_item`` cuts the item out of its photos, so that it is compared and not the table under it."""
         if personal_json is None or not personal_json.exists():
@@ -170,7 +186,29 @@ class PersonalItems:
             looks = _looks(photos, entry["classKey"], matcher, find_item)
             if looks:
                 items.append(PersonalItem(entry["id"], entry["name"], entry["classKey"], looks))
-        return cls(items, matcher, strangers)
+        return cls(items, matcher, strangers, not_mine)
+
+    def refuse(self, thing: Detection) -> bool:
+        """The person says that ``thing``, named by ``identify``, is not theirs."""
+        item_id = thing.own_id
+        if item_id is None or thing.crop is None or self._not_mine is None or self._matcher is None:
+            return False
+        self._last_refusal = item_id, self._not_mine.add(item_id, thing.crop)
+        self._refused[item_id] = [*self._refused.get(item_id, []), self._matcher.look(thing.crop)][-KEPT:]
+        self._tracks = Tracks(self._matcher)  # its pictures before were judged without knowing that
+        return True
+
+    def take_back(self) -> bool:
+        """The last refusal was a mistake. Only the last one can be taken back, and once."""
+        if self._last_refusal is None or self._matcher is None:
+            return False
+        item_id, file = self._last_refusal
+        if file:
+            file.unlink(missing_ok=True)
+        self._refused[item_id].pop()
+        self._last_refusal = None
+        self._tracks = Tracks(self._matcher)
+        return True
 
     def identify(self, found: list[Detection], now: float | None = None) -> list[Detection]:
         """Returns the detections with ``name`` set on the best match of each personal item.
@@ -187,7 +225,7 @@ class PersonalItems:
         judges = {i: self._judge(self._matcher, look, found[i].label) for i, look in looks.items()}
         scores = {
             i: {
-                item.item_id: max(self._matcher.compare(look, own) for own in item.looks) - judges[i].handicap
+                item.item_id: self._likeness(self._matcher, look, item) - judges[i].handicap
                 for item in self.items
                 if item.class_key == found[i].label
             }
@@ -205,8 +243,13 @@ class PersonalItems:
                 continue
             lead = score - max((other for key, other in scores[i].items() if key != item_id), default=-1.0)
             sure = score >= judges[i].sure_threshold and lead >= _LEAD
-            named[i] = replace(found[i], name=names.pop(item_id), surely_own=sure)
+            named[i] = replace(found[i], name=names.pop(item_id), own_id=item_id, surely_own=sure)
         return [named.get(i, detection) for i, detection in enumerate(found)]
+
+    def _likeness(self, matcher: Matcher, look: Any, item: PersonalItem) -> float:
+        own = max(matcher.compare(look, other) for other in item.looks)
+        refused = max((matcher.compare(look, other) for other in self._refused.get(item.item_id, ())), default=-1.0)
+        return own if own > refused else -1.0
 
     def _judge(self, matcher: Matcher, look: Any, kind: str) -> _Judge:
         others = self._strangers.looks.get(kind, ()) if self._strangers else ()
