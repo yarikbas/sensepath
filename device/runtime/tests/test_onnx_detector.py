@@ -1,8 +1,12 @@
+import json
+
 import numpy as np
+import pytest
 from PIL import Image
 
 from sensepath_runtime.adapters.onnx_detector import OnnxDetector
 from sensepath_runtime.adapters.photo import PhotoCamera
+from sensepath_runtime.ready_boxes import UnknownDetectorError
 from sensepath_runtime.yolox import INPUT_SIZE
 
 LABELS = ("keys", "wallet")
@@ -77,3 +81,46 @@ def test_a_photo_can_stand_in_for_the_camera(tmp_path):
     assert round(seen.x, 2) == 0.4  # 168 of 416 pixels
     assert seen.crop.shape == (80, 80, 3)
     assert seen.crop[40, 40, 0] > 150  # RGB
+
+
+def ready_boxes(run, size: int = 4, places: bool = False) -> OnnxDetector:
+    return OnnxDetector.described(run, LABELS, {"sensepath.detector": json.dumps({"kind": "boxes", "size": size})}, places)
+
+
+def test_a_model_that_says_ready_boxes_gets_the_whole_picture_in_rgb():
+    seen = []
+
+    def run(tensor):
+        seen.append(tensor)
+        return np.zeros((1, 0, 4 + len(LABELS)), dtype=np.float32)
+
+    image = np.zeros((20, 40, 3), dtype=np.uint8)
+    image[..., 0] = 200
+
+    assert ready_boxes(run).detect(image) == []
+
+    assert (seen[0].shape, seen[0].dtype) == ((1, 3, 4, 4), np.float32)
+    assert seen[0][0, 0].tolist() == [[200.0] * 4] * 4  # stretched: no padding anywhere
+    assert seen[0][0, 1:].max() == 0
+
+
+def test_ready_boxes_are_shares_of_the_picture_and_come_back_in_its_pixels():
+    output = np.array(
+        [[[0.1, 0.2, 0.3, 0.6, 0.1, 0.4], [0.5, 0.5, 1.0, 1.0, 0.9, 0.3], [0, 0, 1, 1, 0.19, 0.1]]], dtype=np.float32
+    )
+    image = np.zeros((100, 200, 3), dtype=np.uint8)
+
+    first, second = ready_boxes(lambda _: output).detect(image)
+
+    assert (first[0], round(first[1], 3), [round(v) for v in first[2]]) == ("keys", 0.9, [100, 50, 200, 100])
+    assert (second[0], round(second[1], 3), [round(v) for v in second[2]]) == ("wallet", 0.4, [20, 20, 60, 60])
+    assert round(ready_boxes(lambda _: output).look(image)[1].x, 3) == 0.2
+    assert [label for label, _, _ in ready_boxes(lambda _: output, places=True).detect(image)] == ["", ""]
+
+
+def test_a_model_without_a_description_is_yolox_and_an_unknown_one_is_refused():
+    output = one_object((10, 10), 40, 1, 0.9)
+    assert OnnxDetector.described(lambda _: output, LABELS, {}).detect(np.zeros((416, 416, 3), dtype=np.uint8))[0][0] == "wallet"
+    for text in ('{"kind": "something new", "size": 4}', '{"kind": "boxes"}', "[]", "{"):
+        with pytest.raises(UnknownDetectorError):
+            OnnxDetector.described(lambda _: output, LABELS, {"sensepath.detector": text})

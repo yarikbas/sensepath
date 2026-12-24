@@ -6,7 +6,7 @@ reference photos of the person's own things once, at start.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -14,15 +14,33 @@ from PIL import Image
 
 from ..personal import cut
 from ..ports import Detection
+from ..ready_boxes import ReadyBoxes
 from ..yolox import INPUT_SIZE, Box, read_yolox
 
 
 class OnnxDetector:
-    def __init__(self, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...], places: bool = False) -> None:
-        """``places``: only says where something is; the label stays empty and the certainty is that anything is there."""
+    def __init__(
+        self,
+        run: Callable[[np.ndarray], np.ndarray],
+        labels: tuple[str, ...],
+        places: bool = False,
+        ready: ReadyBoxes | None = None,
+    ) -> None:
+        """``places``: only says where something is; the label stays empty and the certainty is that anything is there.
+
+        ``ready``: how to talk to a model that gives finished boxes; without it the model is YOLOX.
+        """
         self._run = run
         self._labels = labels
         self._places = places
+        self._ready = ready
+
+    @classmethod
+    def described(
+        cls, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...], metadata: Mapping[str, str], places: bool = False
+    ) -> OnnxDetector:
+        """The model's own file says what kind it is."""
+        return cls(run, labels, places, ReadyBoxes.from_metadata(metadata))
 
     @classmethod
     def open(cls, onnx: Path, labels: tuple[str, ...], places: bool = False) -> OnnxDetector:  # pragma: no cover - needs a model
@@ -30,10 +48,14 @@ class OnnxDetector:
 
         session = onnxruntime.InferenceSession(str(onnx), providers=["CPUExecutionProvider"])
         name = session.get_inputs()[0].name
-        return cls(lambda tensor: session.run(None, {name: tensor})[0], labels, places)
+        return cls.described(
+            lambda tensor: session.run(None, {name: tensor})[0], labels, session.get_modelmeta().custom_metadata_map, places
+        )
 
     def detect(self, image: np.ndarray) -> list[tuple[str, float, Box]]:
         """(class key, certainty, box in pixels of ``image``) for every object on an RGB picture, the most certain first."""
+        if self._ready is not None:
+            return self._ready.read(self._run(self._ready.fit(image)), self._labels, self._places, image.shape[1::-1])
         tensor, scale = _fit(image)
         found = read_yolox(self._run(tensor), self._labels, self._places)
         return [(label, score, tuple(v / scale for v in box)) for label, score, _, box in found]
