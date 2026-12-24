@@ -1,0 +1,81 @@
+name: load-test
+
+# How many people the site can serve at once: installs the whole cluster and lets up to 100 people walk through it.
+# Takes about half an hour and its times depend on the computer, so it runs by hand and when the test itself changes.
+on:
+  pull_request:
+    paths:
+      - "service/load-test/**"
+      - "service/deploy/helm/sensepath-lib/**"
+      - ".github/workflows/load-test.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service/load-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  walk:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false # kind-action keeps its binaries there
+          large-packages: false
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: sensepath
+          config: service/deploy/kind/cluster.yaml
+      - uses: azure/setup-helm@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build images and install the chart
+        run: service/deploy/up.sh
+      - name: Let everybody sign up from one address; nobody notices the restart
+        # The gateway allows ten a minute from one address, which is what stops guessing of passwords.
+        # The change restarts it, as an update of the site does: meanwhile every request has to be answered.
+        run: |
+          (while [[ ! -e $RUNNER_TEMP/restarted ]]; do
+            curl -s -o /dev/null -m 5 -w '%{http_code} %{time_total}\n' http://localhost:8080/api/billing/prices || true
+            sleep 0.05
+          done) > "$RUNNER_TEMP/during-restart" &
+          kubectl -n sensepath set env deployment/gateway RateLimiting__Auth__PermitLimit=100000
+          kubectl -n sensepath rollout status deployment/gateway --timeout 5m
+          sleep 15 # the old one is gone only now
+          touch "$RUNNER_TEMP/restarted"
+          wait
+          cut -d' ' -f1 "$RUNNER_TEMP/during-restart" | sort | uniq -c
+          ! grep -v '^200 ' "$RUNNER_TEMP/during-restart"
+      - name: People walk through the site
+        run: |
+          kubectl -n sensepath get pods --no-headers -o custom-columns='POD:.metadata.name,RESTARTS:.status.containerStatuses[*].restartCount' | sort > "$RUNNER_TEMP/restarts"
+          uv run service/load-test/load_test.py --table "$RUNNER_TEMP/table.md" || failed=1
+          { echo "Computer: $(nproc) processors, shared by the cluster and the people."; echo; cat "$RUNNER_TEMP/table.md"; } >> "$GITHUB_STEP_SUMMARY"
+          exit ${failed:-0}
+      - name: Nothing was restarted under the load
+        run: |
+          diff "$RUNNER_TEMP/restarts" <(kubectl -n sensepath get pods --no-headers -o custom-columns='POD:.metadata.name,RESTARTS:.status.containerStatuses[*].restartCount' | sort)
+      - name: Diagnostics
+        if: failure() || cancelled()
+        run: |
+          kubectl -n sensepath get pods -o wide
+          kubectl -n sensepath get events --sort-by=.lastTimestamp | tail -n 60
+          for pod in $(kubectl -n sensepath get pods -o name); do
+            echo "================ $pod"
+            kubectl -n sensepath logs "$pod" --tail=400 || true
+          done

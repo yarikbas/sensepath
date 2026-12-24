@@ -24,6 +24,7 @@ We follow gitflow with two long-lived branches:
 | Rust | `cargo test` | Testcontainers | |
 | Angular | Vitest/Jest + Testing Library | — | |
 | End-to-end | Playwright | full local cluster | key user flows |
+| Load | `service/load-test` | full local cluster | by hand: Actions → `load-test` |
 
 ## Code style
 - `.editorconfig` is the source of truth. C#: `dotnet format`; Python: `ruff`; Rust: `rustfmt` + `clippy`; TypeScript: ESLint + Prettier.
