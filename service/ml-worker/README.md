@@ -39,6 +39,33 @@ ran is dropped without starting. The training service cancels a job itself when 
 | `evaluate.py` | measures the model of a release and writes `model.json` (see `service/training/starter/`) |
 | `metrics.py` | what a model finds and mistakes, per class, at the certainty from which the device speaks (0.5) |
 
+## The model that names
+
+With few photos a detector learns where something is much sooner than what it is. So after every training
+`trainers/naming.py` fits a small table, the head, on descriptions that DINOv2 (`models/eyes.onnx`, the same file as the packager's
+`own-things.onnx`; Apache-2.0) gives of up to 200 boxes of each kind and of the places where the detector sees something
+else. Every kind weighs the same, however many photos it has. On the device the detector then only proposes up to 12 places in a picture, and
+DINOv2 with the head says what is there, or that it is nothing of ours.
+
+The head travels in the metadata of `model.onnx` (`sensepath.head`) with the SHA-256 of the eyes it was made for. It is kept only when mAP50 on the
+validation photos is no worse than the detector's own, and then the metrics on the site are those of the two together. A
+failure here leaves the trained detector as it is. It takes 1.5 minutes for the 331 training photos of the starter dataset on 4 CPU cores and 4 minutes for 4000.
+
+What it does for the starter model at 0.5, from where the device speaks:
+
+| | the detector alone | with the head |
+| --- | --- | --- |
+| mAP50 on the 83 validation photos | 0.72 | 0.75 |
+| finds of their 135 objects / right of what it names | 62 % / 82 % | 70 % / 76 % |
+| keys and wallets on 53 photos no model has seen | 1 of 21, 14 of 39 | 8 of 21, 26 of 39 |
+| the same on 125 more photos | 11 of 78, 16 of 66 | 35 of 78, 47 of 66 |
+| the right kind on a frame filmed by a blind person (1070, ORBIT-India; mean of 9 kinds) | 11 % | 23 % |
+| a wrong kind on such a frame | 4 % | 2 % |
+
+A head fitted only on the 331 photos of the starter dataset does almost as well on the photos (mAP50 0.74) but names 40 % fewer of the blind
+people's frames: more different photos still help. One look costs about 20 ms a place on 4 cloud cores; not tried on a real OAK-D yet. About 25 variants
+were compared on these same pictures, so expect a bit less.
+
 ## Settings
 
 | Variable | Default | |

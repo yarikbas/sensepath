@@ -51,6 +51,50 @@ def test_a_package_without_own_things_stays_small(signer, specialist):  # noqa: 
     assert json.loads(files["manifest.json"])["specialists"] == []
 
 
+def with_head(signer, specialist, head: bytes, **changes) -> dict[str, bytes]:  # noqa: F811
+    """A package whose detector has ``head`` in it, split over two of the pieces it is read in."""
+
+    class Storage(MemoryStorage):
+        def read(self, bucket, key):
+            content = b"".join(super().read(bucket, key))
+            middle = len(content) // 2
+            yield content[:middle]
+            yield content[middle:]
+
+    storage = Storage()
+    storage.objects[("datasets", "d1/1.clean.jpg")] = b"photo-1"
+    storage.objects[(request().bucket, request().onnx_key)] = b"weights " + head + b" weights"
+    result = PackageBuilder(storage, signer, "device-packages", specialist).build(request(**changes))
+    return entries(storage.objects[("device-packages", result.key)])
+
+
+def head_for(model: bytes) -> bytes:
+    return f'{{"eyes": "{hashlib.sha256(model).hexdigest()}"}}'.encode()
+
+
+def test_a_detector_with_a_head_for_the_model_brings_it_to_name_things(signer, specialist):  # noqa: F811
+    files = with_head(signer, specialist, head_for(b"a small network"))
+
+    assert files["specialists/own-things.onnx"] == b"a small network"
+    assert json.loads(files["manifest.json"])["specialists"] == [
+        {"task": "name", "model": "specialists/own-things.onnx", "inputSize": 224}
+    ]
+
+
+def test_naming_and_own_things_share_one_file(signer, specialist):  # noqa: F811
+    files = with_head(signer, specialist, head_for(b"a small network"), personal_items=(ITEM,))
+
+    manifest = json.loads(files["manifest.json"])
+    assert [entry["task"] for entry in manifest["specialists"]] == ["name", "own-things"]
+    assert [f["path"] for f in manifest["files"]].count("specialists/own-things.onnx") == 1
+
+
+def test_a_head_made_for_another_model_is_left_alone(signer, specialist):  # noqa: F811
+    files = with_head(signer, specialist, head_for(b"another network"))
+
+    assert json.loads(files["manifest.json"])["specialists"] == []
+
+
 def test_the_shipped_model_is_the_measured_one():
     """Its limits were measured for exactly this file (README.md, "The model for own things")."""
     with OWN_THINGS.path.open("rb") as model:

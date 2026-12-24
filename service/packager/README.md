@@ -20,7 +20,7 @@ devices ──PackageRequested──▶ devices.package-requested ──▶ pack
 | `labels.json` | class keys in the detector's output order |
 | `names.json` | what the device calls the classes: `{"my-cup": "Моя чашка"}`, copied from catalog |
 | `personal.json`, `personal/<id>/<n>.jpg` or `.png` | the owner's personal items and their reference photos |
-| `specialists/own-things.onnx` | the model that tells the owner's thing from another one of its kind (only with personal items) |
+| `specialists/own-things.onnx` | the model that names what the detector has found and tells the owner's thing from another one of its kind (only with a detector that has a head for it, or with personal items) |
 | `specialists/strangers/` | pictures of other people's things of those kinds, and `strangers.json` with their authors |
 | `config.json` | the user's device settings, copied from devices |
 
@@ -31,8 +31,11 @@ switches to the new package. The same request always gives byte-for-byte the sam
 ## The model for own things
 
 `manifest.json` lists under `specialists` the small models that look closer at what the detector has found: the task, the
-file, the size of the picture and the limits. A device passes over a task it does not know. The one task so far is
-`own-things`: is this *my* key ring or just a key ring?
+file, the size of the picture and the limits. A device passes over a task it does not know. There are two, done by one file:
+
+* `own-things`: is this *my* key ring or just a key ring?
+* `name`: is this a key ring at all? Only when the metadata of `detector.onnx` has a head made for this very file (the packager looks for
+  its SHA-256 there). Training writes it; numbers are in the [README of ml-worker](../ml-worker/README.md).
 
 `models/own-things.onnx` is [DINOv2](https://github.com/facebookresearch/dinov2) ViT-S/14 by Meta AI (code and weights:
 Apache-2.0), unchanged but for the output (patches as unit vectors) and int8 weights: 22 MB, about 70 ms a picture on two

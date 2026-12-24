@@ -15,10 +15,9 @@ import numpy as np
 from PIL import Image
 
 from ..package import OwnThingsModel
+from ..patches import attention
 from ..personal import ColorHistogramMatcher
 
-#: How strongly the patches that do not look like the middle are pushed down.
-_FOCUS = 8.0
 #: The colours against the patches (1.0). Measured together with the thresholds, see the README of the packager.
 _COLOUR = 0.3
 
@@ -49,11 +48,7 @@ class PatchMatcher:
     def look(self, image: np.ndarray) -> Look:
         square = Image.fromarray(image).resize((self._size, self._size), Image.Resampling.BICUBIC)
         patches = self._run(np.asarray(square, dtype=np.float32).transpose(2, 0, 1)[None])[0]
-        side = round(len(patches) ** 0.5)
-        third = slice(side // 3, side - side // 3)
-        middle = patches.reshape(side, side, -1)[third, third].mean((0, 1))
-        weights = np.exp(_FOCUS * (patches @ middle))
-        return Look(patches, weights / weights.sum(), self._colours.look(image))
+        return Look(patches, attention(patches), self._colours.look(image))
 
     def compare(self, look: Look, reference: Look) -> float:
         alike = look.patches @ reference.patches.T

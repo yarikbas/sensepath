@@ -1,7 +1,7 @@
 """OAK-D S2: the detector runs on the camera's chip (``model/detector.blob``), stereo depth gives the distance.
 
 Checked on the real camera, not in CI (needs the device). The YOLOX output is decoded on the laptop
-by ``yolox.decode_yolox`` because DepthAI's built-in YOLO decoder does not cover YOLOX.
+by ``yolox.read_yolox`` because DepthAI's built-in YOLO decoder does not cover YOLOX.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import numpy as np
 from ..latest_frame import LatestFrame
 from ..personal import crop_rgb
 from ..ports import CameraUnavailableError, Detection
-from ..yolox import INPUT_SIZE, LOWEST_THRESHOLD, decode_yolox
+from ..yolox import INPUT_SIZE, read_yolox
 from .same_frame import DEPTH_FRAMES, SameFrame
 
 #: The camera answers within a few frames.
@@ -24,11 +24,11 @@ STILL_SECONDS = 2.0
 
 
 class OakCamera:  # pragma: no cover - needs an OAK device
-    def __init__(self, blob: Path, labels: tuple[str, ...], score_threshold: float = LOWEST_THRESHOLD) -> None:
+    def __init__(self, blob: Path, labels: tuple[str, ...], places: bool = False) -> None:
         import depthai as dai
 
         self._labels = labels
-        self._threshold = score_threshold
+        self._places = places
         self._latest = LatestFrame()
 
         pipeline = dai.Pipeline()
@@ -114,9 +114,9 @@ class OakCamera:  # pragma: no cover - needs an OAK device
             layer = np.array(packet.getFirstLayerFp16(), dtype=np.float32)
             output = layer.reshape(1, -1, 5 + len(self._labels))
             found = []
-            for label, score, x, box in decode_yolox(output, INPUT_SIZE, score_threshold=self._threshold):
+            for label, score, x, box in read_yolox(output, self._labels, self._places):
                 crop = crop_rgb(picture, box) if picture is not None else None
-                found.append(Detection(self._labels[label], score, x, distance_m(depth, box), crop=crop))
+                found.append(Detection(label, score, x, distance_m(depth, box), crop=crop))
             self._latest.put(found)
 
 

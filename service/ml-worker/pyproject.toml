@@ -64,6 +64,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sensepath_ml_worker"]
+# The repository ignores model files; without this line the wheel would leave it out, too.
+artifacts = ["src/sensepath_ml_worker/models/*.onnx"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

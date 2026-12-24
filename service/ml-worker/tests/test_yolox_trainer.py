@@ -20,7 +20,7 @@ import torch  # noqa: E402
 
 from sensepath_ml_worker.ports import Metrics  # noqa: E402
 from sensepath_ml_worker.trainers import yolox_trainer  # noqa: E402
-from sensepath_ml_worker.trainers.yolox_trainer import YoloxTrainer, evaluate_onnx, pick_device  # noqa: E402
+from sensepath_ml_worker.trainers.yolox_trainer import YoloxTrainer, evaluate_alone, pick_device  # noqa: E402
 
 COLOURS = {LABELS[0]: (200, 30, 30), LABELS[1]: (30, 60, 200)}
 
@@ -79,7 +79,7 @@ def test_an_exported_model_is_measured_in_the_pixels_of_the_photo(tmp_path, monk
 
     monkeypatch.setattr(yolox_trainer.onnxruntime, "InferenceSession", SeesEverything)
 
-    measured = evaluate_onnx(tmp_path / "model.onnx", dataset)
+    measured = evaluate_alone(tmp_path / "model.onnx", dataset)
 
     assert (measured.precision, measured.recall) == (1, 1)
     assert measured.map50_95 > 0.95
@@ -105,7 +105,7 @@ def test_doubles_are_suppressed_once_the_way_the_device_does_it(tmp_path, monkey
 
     monkeypatch.setattr(yolox_trainer.onnxruntime, "InferenceSession", SeesThreeBoxes)
 
-    measured = evaluate_onnx(tmp_path / "model.onnx", dataset)
+    measured = evaluate_alone(tmp_path / "model.onnx", dataset)
 
     assert measured.evaluation.classes[0].named == 2 * dataset.val_count
 

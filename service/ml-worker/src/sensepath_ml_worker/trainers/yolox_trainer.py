@@ -25,6 +25,7 @@ from typing import Any
 
 import onnxruntime
 import torch
+from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 from yolox.exp import Exp
 from yolox.utils import ModelEMA, demo_postprocess, load_ckpt, postprocess
@@ -32,6 +33,7 @@ from yolox.utils import ModelEMA, demo_postprocess, load_ckpt, postprocess
 from ..dataset import PreparedDataset
 from ..metrics import SAME_THING, evaluate
 from ..ports import EpochReport, Metrics, TrainedModel
+from .naming import Eyes, NamedDetector, find_all, fit_head, read_head, write_head
 
 log = logging.getLogger(__name__)
 
@@ -160,7 +162,7 @@ class YoloxTrainer:
         model.load_state_dict(best_weights)
         onnx_path = work_dir / "model.onnx"
         self._export(model.cpu(), onnx_path)
-        return TrainedModel(onnx_path, _metrics(best, dataset))
+        return TrainedModel(onnx_path, add_names(onnx_path, dataset, _metrics(best, dataset)))
 
     @staticmethod
     def _export(model: torch.nn.Module, path: Path) -> None:
@@ -198,11 +200,14 @@ def _evaluate(
                         "score": objectness * class_score,
                     }
                 )
+    return _score(predictions, dataset)
+
+
+def _score(predictions: list[dict[str, Any]], dataset: PreparedDataset) -> _Scores:
     if not predictions:
         return _Scores()
-
     with contextlib.redirect_stdout(io.StringIO()):  # pycocotools prints its tables
-        truth = loader.dataset.coco
+        truth = COCO(str(dataset.val_annotations))
         result = COCOeval(truth, truth.loadRes(predictions), "bbox")
         result.evaluate()
         result.accumulate()
@@ -224,8 +229,41 @@ def _metrics(scores: _Scores, dataset: PreparedDataset) -> Metrics:
     return replace(metrics, precision=result.precision, recall=result.recall, evaluation=result)
 
 
+def add_names(model: Path, dataset: PreparedDataset, alone: Metrics) -> Metrics:
+    """Gives the exported detector a head for the eyes (``naming.py``) and measures the two together.
+
+    The detector stays as it was when there are no photos to compare them on or when it does better ``alone``.
+    """
+    if dataset.val_count == 0:
+        return alone
+    try:
+        eyes = Eyes()
+        head = fit_head(model, dataset, eyes)
+        together = _measure_named(NamedDetector(model, eyes, head), dataset)
+        if together.map50 < alone.map50:
+            log.info("The detector names things better itself: mAP50 %.3f against %.3f", alone.map50, together.map50)
+            return alone
+        write_head(model, head, eyes)
+    except Exception:  # hours of training must not be lost for what is only an addition
+        log.warning("The model stays without the head that names things", exc_info=True)
+        return alone
+    log.info("Named by the eyes: mAP50 %.3f, by the detector alone %.3f", together.map50, alone.map50)
+    return together
+
+
 def evaluate_onnx(model: Path, dataset: PreparedDataset) -> Metrics:
     """Measures an exported model on the validation photos the same way as a training does."""
+    eyes = Eyes()
+    head = read_head(model, eyes)
+    return _measure_named(NamedDetector(model, eyes, head), dataset) if head else evaluate_alone(model, dataset)
+
+
+def _measure_named(detector: NamedDetector, dataset: PreparedDataset) -> Metrics:
+    return _metrics(_score(find_all(detector, dataset.root / "val2017", dataset.val_annotations), dataset), dataset)
+
+
+def evaluate_alone(model: Path, dataset: PreparedDataset) -> Metrics:
+    """How the detector does when nobody helps it with the names."""
     session = onnxruntime.InferenceSession(str(model), providers=["CPUExecutionProvider"])
 
     def run(photos: torch.Tensor) -> torch.Tensor:
