@@ -66,8 +66,9 @@ public interface ITrainingStore
     Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Records that the owner's account was deleted as a terminal tombstone, so a late, out-of-order block or
-    /// unblock event cannot recreate a usable block for them.
+    /// Drops the owner's block row on account deletion so nothing of them is left behind. A block or unblock
+    /// event delayed past the deletion cannot resurrect it, because state is only recorded for an owner who
+    /// still has a computer and the deletion has removed them all.
     /// </summary>
     Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
 

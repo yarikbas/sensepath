@@ -195,14 +195,17 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
     public async Task A_block_delayed_past_account_deletion_does_not_leave_the_owner_blocked()
     {
         var ownerId = Guid.NewGuid();
+        await ConnectAsync(_api.CreateClientFor(ownerId), "OwnComputer");
         (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
         (await DeleteUserAsync(ownerId)).ShouldBe(InboxResult.Handled);
 
-        // A block event that was delayed past the deletion must not resurrect a usable block for the deleted owner.
+        // A block event that was delayed past the deletion must not resurrect a usable block for the deleted owner:
+        // their computer is gone, so there is nothing to record the block against and no trace of the user is left.
         (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
 
         await using var scope = _api.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<ITrainingStore>();
         (await store.IsOwnerBlockedAsync(ownerId, Ct)).ShouldBeFalse();
+        (await scope.ServiceProvider.GetRequiredService<TrainingDb>().BlockedOwners.AnyAsync(b => b.UserId == ownerId, Ct)).ShouldBeFalse();
     }
 }

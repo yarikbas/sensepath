@@ -104,8 +104,8 @@ public sealed class PackageResults(IDevicesStore store, IPackageFiles files, Tim
         }
 
         await store.DeleteUserAsync(userId, ct);
-        // Keep a terminal tombstone instead of just dropping the block row, so a late block/unblock event
-        // cannot recreate state for the deleted owner.
+        // Drop the block row so the deleted account leaves nothing behind. The devices are gone now, so a late,
+        // out-of-order block or unblock event has nothing to record state against and cannot resurrect it.
         await store.MarkOwnerDeletedAsync(userId, ct);
     }
 

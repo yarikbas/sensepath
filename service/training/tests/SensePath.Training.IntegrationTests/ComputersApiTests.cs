@@ -261,21 +261,28 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     {
         // An admin owns the only connected server computer, then gets blocked. The cluster has workers
         // (the default), so another user's remote training must go to the cluster, not wait for a computer
-        // that is now refused. After unblock the server computer must still find nothing waiting for it.
+        // that is now refused: the blocked owner's server computer is excluded from routing, so the job
+        // is handed to the broker (a TrainingRequested event) instead of stalling.
         var adminId = Guid.NewGuid();
         var admin = _api.CreateClientFor(adminId, "admin");
-        var (server, _) = await ConnectAsync(admin, "RemoteServer");
+        var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
+            (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = blockedAt }, adminId.ToString())).ShouldBe(InboxResult.Handled);
 
-        var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
-        (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = blockedAt }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+            var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
+            var job = await Scenario.StartAsync(other, otherDataset);
 
-        var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
-        await Scenario.StartAsync(other, otherDataset);
-
-        var unblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(1));
-        (await _scenario.DeliverAsync(new UserUnblocked { UserId = adminId.ToString(), UnblockedAt = unblockedAt }, adminId.ToString())).ShouldBe(InboxResult.Handled);
-
-        (await NextAsync(server)).ShouldBeNull();
+            // The blocked admin's server computer must not pick it up.
+            (await NextAsync(server)).ShouldBeNull();
+            // It goes to the broker instead of stalling.
+            await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+        }
     }
 
     [Fact]
