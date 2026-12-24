@@ -19,12 +19,6 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
             return null;
         }
 
-        // A blocked account is kept out everywhere, including on its connected training computers.
-        if (await store.IsOwnerBlockedAsync(computer.OwnerId, ct))
-        {
-            return null;
-        }
-
         if (computer.Seen(clock.GetUtcNow()))
         {
             await store.SaveChangesAsync(ct);
@@ -32,6 +26,12 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
 
         return computer;
     }
+
+    /// <summary>
+    /// Whether the owner is blocked. The key is still valid, so this is told apart from an unknown key: the
+    /// block is temporary and the connected computer should wait and retry rather than give up and ask to reconnect.
+    /// </summary>
+    public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken ct) => store.IsOwnerBlockedAsync(ownerId, ct);
 
     public Task<TrainingJob?> NextAsync(TrainingComputer computer, CancellationToken ct) =>
         store.TakeNextJobAsync(computer, clock.GetUtcNow(), ct);

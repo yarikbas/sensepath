@@ -115,7 +115,7 @@ internal sealed class BlockHandler(IDevicesStore store) : IHandleEvent<UserBlock
     {
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.UserId, out var id)
-            ? store.BlockOwnerAsync(id, message.BlockedAt.ToDateTimeOffset(), cancellationToken)
+            ? store.ApplyBlockAsync(id, message.BlockedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
 
@@ -123,7 +123,7 @@ internal sealed class BlockHandler(IDevicesStore store) : IHandleEvent<UserBlock
     {
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.UserId, out var id)
-            ? store.UnblockOwnerAsync(id, cancellationToken)
+            ? store.ApplyUnblockAsync(id, message.UnblockedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
 }

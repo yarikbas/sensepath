@@ -65,13 +65,20 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     {
         var ownerId = Guid.NewGuid();
         var (program, _) = await ConnectAsync(_api.CreateClientFor(ownerId));
-        var now = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
+        var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
+        var staleUnblock = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(-5));
+        var freshUnblock = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(5));
         (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
-        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        // The key is still valid, so a block is 403 (temporary), not 401 (reconnect): the computer waits and retries.
+        (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = blockedAt }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
-        (await _scenario.DeliverAsync(new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        // An unblock that predates the block (events can arrive out of order) must not lift it.
+        (await _scenario.DeliverAsync(new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = staleUnblock }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        (await _scenario.DeliverAsync(new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = freshUnblock }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
         (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 

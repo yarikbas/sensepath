@@ -61,18 +61,28 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
         db.Computers.SingleOrDefaultAsync(c => c.KeyHash == keyHash, cancellationToken);
 
     public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        db.BlockedOwners.AnyAsync(b => b.UserId == ownerId, cancellationToken);
+        db.BlockedOwners.AnyAsync(b => b.UserId == ownerId && b.Blocked, cancellationToken);
 
-    public async Task BlockOwnerAsync(Guid ownerId, DateTimeOffset blockedAt, CancellationToken cancellationToken)
+    public Task ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        ApplyAsync(ownerId, blocked: true, at, cancellationToken);
+
+    public Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        ApplyAsync(ownerId, blocked: false, at, cancellationToken);
+
+    // One row per owner, kept after an unblock, so a late out-of-order event cannot flip the state back.
+    // The caller's SaveChanges (the inbox transaction) commits the change.
+    private async Task ApplyAsync(Guid ownerId, bool blocked, DateTimeOffset at, CancellationToken cancellationToken)
     {
-        if (!await db.BlockedOwners.AnyAsync(b => b.UserId == ownerId, cancellationToken))
+        var row = await db.BlockedOwners.SingleOrDefaultAsync(b => b.UserId == ownerId, cancellationToken);
+        if (row is null)
         {
-            db.BlockedOwners.Add(BlockedOwner.Since(ownerId, blockedAt));
+            db.BlockedOwners.Add(BlockedOwner.At(ownerId, blocked, at));
+        }
+        else
+        {
+            row.Apply(blocked, at);
         }
     }
-
-    public Task UnblockOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
 
     public Task<bool> HasServerComputerAsync(CancellationToken cancellationToken) =>
         db.Computers.AnyAsync(c => c.Place == TrainingPlace.RemoteServer && c.DisconnectedAt == null, cancellationToken);
@@ -134,6 +144,7 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     {
         await db.Computers.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Preferences.Where(p => p.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.BlockedOwners.Where(b => b.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)

@@ -134,6 +134,13 @@ internal sealed class ComputerAuthFilter(ComputerJobs jobs) : IEndpointFilter
             return Results.Unauthorized();
         }
 
+        // A blocked account is kept out, but its key is still valid: 403 (not 401) tells the connected
+        // computer the block is temporary, so it waits and retries instead of giving up and asking to reconnect.
+        if (await jobs.IsOwnerBlockedAsync(computer.OwnerId, http.RequestAborted))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         http.Items[typeof(TrainingComputer)] = computer;
         return await next(context);
     }

@@ -120,7 +120,12 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
-        var unblocked = new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        // An unblock that predates the block (events can arrive out of order) must not lift it.
+        var staleUnblock = new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(-5)) };
+        (await DeliverAsync(staleUnblock, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var unblocked = new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(5)) };
         (await DeliverAsync(unblocked, ownerId.ToString())).ShouldBe(InboxResult.Handled);
 
         (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);

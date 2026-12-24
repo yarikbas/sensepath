@@ -16,7 +16,8 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     UserId = table.Column<Guid>(type: "uuid", nullable: false),
-                    BlockedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    Blocked = table.Column<bool>(type: "boolean", nullable: false),
+                    EffectiveAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {

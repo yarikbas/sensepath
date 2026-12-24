@@ -84,11 +84,17 @@ public interface IDevicesStore
     /// <summary>Whether an admin has blocked the owner; then their devices are refused.</summary>
     Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken);
 
-    /// <summary>Records that the owner is blocked, so their devices are refused until unblocked. Idempotent.</summary>
-    Task BlockOwnerAsync(Guid ownerId, DateTimeOffset blockedAt, CancellationToken cancellationToken);
+    /// <summary>
+    /// Records the block as of <paramref name="at"/>, so the owner's devices are refused until unblocked.
+    /// Idempotent, and safe against out-of-order delivery: an event older than the last transition is ignored.
+    /// </summary>
+    Task ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
 
-    /// <summary>Removes the block, so the owner's devices work again. Idempotent.</summary>
-    Task UnblockOwnerAsync(Guid ownerId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Records the unblock as of <paramref name="at"/>, so the owner's devices work again. Idempotent, and
+    /// safe against out-of-order delivery: an event older than the last transition is ignored.
+    /// </summary>
+    Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
 
     Task SaveAsync(CancellationToken cancellationToken);
 
