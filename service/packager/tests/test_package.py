@@ -67,6 +67,15 @@ def test_manifest_describes_the_package_and_hashes_every_file(signer):
         assert entry["size"] == len(files[path])
 
 
+def test_a_detector_that_older_devices_cannot_read_gets_the_next_format(signer):
+    storage = MemoryStorage()
+    storage.objects["training-artifacts", "jobs/j1/model.onnx"] = ONNX + b'sensepath.detector{"kind": "boxes", "size": 384}'
+
+    files = entries(built(request(blob=False), storage, signer))
+
+    assert json.loads(files["manifest.json"])["format"] == 2
+
+
 def test_package_without_blob_runs_on_onnx_only(signer):
     files = entries(built(request(blob=False), MemoryStorage(), signer))
 

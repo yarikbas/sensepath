@@ -215,6 +215,11 @@ When the package lists a specialist for `name`, the detector only says where som
 somebody asks, not for every frame. Without the specialist, or when it does not open, the detector names the things itself. Numbers:
 [README of ml-worker](../../service/ml-worker/README.md).
 
+A detector that gives finished boxes, such as a small transformer, says so in the metadata of its `detector.onnx`; the contract is in
+`ready_boxes.py`. It works with a photo and a webcam, on the processor of the computer. The chip of the OAK-D S2 cannot run it, and reading
+the OAK's frames for it is not built yet. A device with an older program would take it for YOLOX, so the site must not send such a package
+before the format of packages gets a new number.
+
 ## Personal items ("мої ключі" vs "ключі")
 
 On the website a user makes a dataset of kind "personal item": one class (for example `keys`) and at least
