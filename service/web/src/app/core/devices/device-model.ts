@@ -60,10 +60,7 @@ export class DeviceModel {
     ]);
     const newest = newestPackage(models, packages);
     const model =
-      models.find((m) => m.id === newest?.modelId) ??
-      models.find((m) => m.starter) ??
-      models[0] ??
-      null;
+      models.find((m) => m.id === newest?.modelId) ?? newestStarter(models) ?? models[0] ?? null;
     const reported = devices
       .filter((d) => !d.revoked)
       .flatMap((device) => {
@@ -194,6 +191,14 @@ function isChoiceFor(model: PublishedModel | null, activeClasses: readonly strin
 function itemNames(model: PublishedModel, library: ClassNameList): string[] {
   const names = library.with(model.classNames);
   return model.labels.map((key) => names.of(key));
+}
+
+/** The ready-made model of the site as it is now; the ones before it stay published for those who have them. */
+export function newestStarter(models: readonly PublishedModel[]): PublishedModel | null {
+  const [last] = models
+    .filter((m) => m.starter)
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  return last ?? null;
 }
 
 /** The newest package that was not refused and whose model can still be chosen. */

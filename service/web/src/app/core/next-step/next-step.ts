@@ -32,6 +32,8 @@ export type Step =
   | 'annotate'
   | 'answer'
   | 'check'
+  | 'publish'
+  | 'quiet'
   | 'done'
   | 'unknown';
 
@@ -45,7 +47,7 @@ export interface Advice {
   path: string | null;
   /** The dataset or the item the advice is about. */
   name?: string;
-  /** How many photos the item still needs. */
+  /** How many photos the item still needs, or how many datasets or models wait for an admin. */
   count?: number;
 }
 
@@ -81,7 +83,7 @@ export class NextStep {
       case 'support':
         return advice('answer', 'supportQueue', '/support-queue');
       case 'admin':
-        return advice('check', 'reviewQueue', '/review');
+        return this.forAdmin();
       default:
         return UNKNOWN;
     }
@@ -187,6 +189,23 @@ export class NextStep {
     }
     const draft = own.find((d) => d.status === 'Draft');
     return draft ? aboutDataset('fill', draft) : advice('helped', 'models', '/models');
+  }
+
+  /** People wait for an admin twice: with their labels and with the model they trained. */
+  private async forAdmin(): Promise<Advice> {
+    const [queue, waiting] = await Promise.all([
+      orNull(this.catalog.reviewQueue()),
+      orNull(this.training.waitingModels()),
+    ]);
+    if (queue?.length) {
+      return { ...advice('check', 'reviewQueue', '/review'), count: queue.length };
+    }
+    if (!queue || waiting === null) {
+      return UNKNOWN;
+    }
+    return waiting > 0
+      ? { ...advice('publish', 'models', '/models'), count: waiting }
+      : { step: 'quiet', page: null, path: null };
   }
 
   private async finishItem(item: DatasetSummary): Promise<Advice> {

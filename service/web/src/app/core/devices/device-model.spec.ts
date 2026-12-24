@@ -59,6 +59,12 @@ describe('DeviceModel', () => {
     expect(chosen.silent).toEqual([]);
   });
 
+  it('starts with the newest ready-made model', async () => {
+    const old = { ...HOME, id: 'old', publishedAt: '2026-11-01T10:00:00Z' };
+    api.models.mockResolvedValue([old, HOME]);
+    expect((await device.load()).model?.id).toBe('home');
+  });
+
   it('does not take a package for an installed model', async () => {
     const ofHome = { ...PACKAGE, modelId: 'home' };
     expect((await device.load()).state).toBe('new');

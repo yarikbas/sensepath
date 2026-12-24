@@ -10,7 +10,7 @@ import { NextStep } from './next-step';
 
 describe('NextStep', () => {
   let auth: ReturnType<typeof fakeAuth>;
-  const training = { jobs: vi.fn() };
+  const training = { jobs: vi.fn(), waitingModels: vi.fn() };
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
   const devices = {
@@ -28,7 +28,7 @@ describe('NextStep', () => {
     photos: 3,
     readyAt: '2026-12-10T09:00:00Z',
   };
-  const catalog = { listDatasets: vi.fn(), listImages: vi.fn() };
+  const catalog = { listDatasets: vi.fn(), listImages: vi.fn(), reviewQueue: vi.fn() };
 
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
@@ -225,11 +225,40 @@ describe('NextStep', () => {
     });
   });
 
+  describe('for an admin', () => {
+    beforeEach(() => {
+      auth.mode.set('admin');
+      catalog.reviewQueue.mockResolvedValue([]);
+      training.waitingModels.mockResolvedValue(0);
+    });
+
+    it('is the review first, because people wait for it', async () => {
+      catalog.reviewQueue.mockResolvedValue([{ id: 'd1' }, { id: 'd2' }]);
+      training.waitingModels.mockResolvedValue(1);
+      expect(await find()).toEqual({
+        step: 'check',
+        count: 2,
+        page: 'reviewQueue',
+        path: '/review',
+      });
+    });
+
+    it('then the models that no device can get before they are published', async () => {
+      training.waitingModels.mockResolvedValue(3);
+      expect(await find()).toEqual({ step: 'publish', count: 3, page: 'models', path: '/models' });
+    });
+
+    it('says when nobody waits, and does not guess', async () => {
+      expect(await find()).toEqual({ step: 'quiet', page: null, path: null });
+      training.waitingModels.mockRejectedValue(new Error('down'));
+      expect((await find()).step).toBe('unknown');
+    });
+  });
+
   it('sends staff to their work', async () => {
     for (const [mode, path] of [
       ['annotator', '/labeling'],
       ['support', '/support-queue'],
-      ['admin', '/review'],
     ] as const) {
       auth.mode.set(mode);
       expect((await find()).path).toBe(path);

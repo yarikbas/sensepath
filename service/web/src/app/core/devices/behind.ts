@@ -1,4 +1,4 @@
-import { ChosenModel, newestPackage } from './device-model';
+import { ChosenModel, newestPackage, newestStarter } from './device-model';
 import { PersonalItem, PublishedModel } from './devices.models';
 
 /** What has changed on the site since the newest package, so no device can know it yet. */
@@ -42,8 +42,6 @@ function newerStarter(
   if (!current.starter) {
     return null;
   }
-  const [last] = models
-    .filter((m) => m.starter)
-    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-  return Date.parse(last.publishedAt) > Date.parse(current.publishedAt) ? last : null;
+  const last = newestStarter(models);
+  return last && Date.parse(last.publishedAt) > Date.parse(current.publishedAt) ? last : null;
 }

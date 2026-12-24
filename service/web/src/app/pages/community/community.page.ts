@@ -4,7 +4,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { ChosenModel, DeviceModel, ModelState } from '../../core/devices/device-model';
+import {
+  ChosenModel,
+  DeviceModel,
+  ModelState,
+  newestStarter,
+} from '../../core/devices/device-model';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { PublishedModel } from '../../core/devices/devices.models';
 import { ClassNameList } from '../../core/catalog/class-names';
@@ -125,15 +130,30 @@ export class CommunityPage implements OnInit {
   /** The purpose to look for; empty for all. */
   private readonly purpose = signal('');
   private readonly most = signal(AT_ONCE);
+  /** One ready-made model: an older one is only for the person who already has it. */
+  private readonly offered = computed(() => {
+    const chosen = this.chosen();
+    if (!chosen) {
+      return [];
+    }
+    const newest = newestStarter(chosen.models);
+    return chosen.models.filter(
+      (m) =>
+        !m.starter ||
+        m.id === newest?.id ||
+        this.stateOf(m) !== null ||
+        chosen.elsewhere.some((other) => other.package.modelId === m.id),
+    );
+  });
   /** Only purposes that some model has; with few models there is nothing to look for. */
   protected readonly purposes = computed(() => {
-    const models = this.chosen()?.models ?? [];
+    const models = this.offered();
     return models.length > AT_ONCE
       ? PURPOSES.filter((p) => models.some((m) => m.purpose === p))
       : [];
   });
   private readonly matching = computed(() =>
-    (this.chosen()?.models ?? []).filter((m) => !this.purpose() || m.purpose === this.purpose()),
+    this.offered().filter((m) => !this.purpose() || m.purpose === this.purpose()),
   );
   protected readonly shown = computed(() => this.matching().slice(0, this.most()));
   protected readonly hidden = computed(() => this.matching().length - this.shown().length);

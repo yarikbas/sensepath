@@ -61,6 +61,9 @@ public sealed record ModelResponse(
 /// <param name="Evaluation"><c>null</c> for models trained before the counts were kept.</param>
 public sealed record ModelDetailsResponse(ModelResponse Model, ModelEvaluation? Evaluation);
 
+/// <summary>How many models an admin has not published yet; only the newest one of each dataset counts.</summary>
+public sealed record WaitingModelsResponse(int Count);
+
 internal static class TrainingEndpoints
 {
     public static void MapTrainingEndpoints(this IEndpointRouteBuilder app)
@@ -89,6 +92,9 @@ internal static class TrainingEndpoints
 
         api.MapGet("/models", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
             (await training.ModelsAsync(user.ToCaller(), ct)).Select(m => ToResponse(m, user)).ToList());
+
+        api.MapGet("/models/waiting", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
+            new WaitingModelsResponse(await training.WaitingModelsAsync(user.ToCaller(), ct)));
 
         api.MapGet("/models/{id:guid}", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
         {

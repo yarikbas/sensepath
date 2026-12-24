@@ -47,6 +47,14 @@ export class TrainingApi {
     return firstValueFrom(this.http.get<TrainedModel[]>(`${TRAINING_API}/models`));
   }
 
+  /** Admin: how many models are not published yet; the list of models has only the last ones. */
+  async waitingModels(): Promise<number> {
+    const { count } = await firstValueFrom(
+      this.http.get<{ count: number }>(`${TRAINING_API}/models/waiting`),
+    );
+    return count;
+  }
+
   model(id: string): Promise<ModelDetails> {
     return firstValueFrom(this.http.get<ModelDetails>(`${TRAINING_API}/models/${id}`));
   }

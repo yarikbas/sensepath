@@ -17,10 +17,10 @@ const SILENT: readonly Step[] = [
   'unknown',
   'returned',
   'helped',
-  // The work of staff has its place in the menu.
+  'quiet',
+  // The work of these two has its place in the menu; an admin is told how much of it waits.
   'annotate',
   'answer',
-  'check',
 ];
 
 @Component({
