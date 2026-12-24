@@ -21,6 +21,7 @@ from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .adapters.text_reader import PageReader
 from .namer import Namer, NamingCamera, naming_finder
+from .not_mine import NotMine
 from .package import NoPackageError, Package, Settings, load_current, load_last_running
 from .personal import ColorHistogramMatcher, PersonalItems, Strangers
 from .ports import Camera, ItemFinder, Listener, Matcher, Speaker
@@ -125,7 +126,10 @@ def _open(package: Package, args: argparse.Namespace) -> Parts:
     matcher = _matcher(package)
     # The camera of the demonstration knows the names itself.
     namer = None if args.camera == "fake" else _namer(package)
-    personal = PersonalItems.load(package.personal_path, matcher, _item_finder(package, namer), _strangers(package, matcher))
+    not_mine = NotMine(Path(args.home) / "not-mine")
+    personal = PersonalItems.load(
+        package.personal_path, matcher, _item_finder(package, namer), _strangers(package, matcher), not_mine
+    )
     # The camera comes last: when something before it fails, nobody is left holding it.
     camera = _camera(package, args, namer is not None)
     return Parts(NamingCamera(camera, namer) if namer else camera, speaker, personal)

@@ -21,7 +21,7 @@ voice (Vosk, push to talk) ────────┘──────┘
 | hold ↑ / ↓ | louder / quieter, never below 20 % |
 | hold ← | stop speaking |
 | hold → | repeat the last sentence |
-| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «яка це купюра», «гучніше», «повтори», «стан», «стоп», «вимкнись» |
+| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «яка це купюра», «гучніше», «повтори», «це не мої», «стан», «стоп», «вимкнись» |
 | ● ×2 | status: mode, model and settings versions |
 | ● long | power off |
 
@@ -215,6 +215,12 @@ One picture may be blurred, so an own thing is judged by several (`tracks.py`): 
 pictures 0.3 s apart, and while it leads to the thing it keeps the last five of the last seconds. The middle score counts. A
 thing is followed when its place and its look agree; when two would fit, both are judged anew. When two own things of a
 kind are almost equally alike, the answer is «схоже».
+
+**«Це не мої».** When the device takes another person's thing for the own one, the person says so within a minute. The device keeps the
+crop it has just spoken of (`~/.sensepath/not-mine`, the last 10 for each own thing; they never leave the device) and no longer names anything that is
+more like it than like the own photos. «Таки мої» takes the last one back. On the 86 things of CO3D this stops 64 % of the next
+times the same foreign thing would be named, and costs 1.6 % of the pictures where the own one was recognised. With a looser rule more own ones are
+lost than it is worth (12 % against 85 %).
 
 | own things recognised when 5 % of the foreign pictures pass | 11 things of blind people (ORBIT-India) | 86 things (CO3D) |
 | --- | --- | --- |
