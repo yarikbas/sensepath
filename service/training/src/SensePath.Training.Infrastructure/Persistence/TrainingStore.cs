@@ -134,6 +134,9 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<IReadOnlyList<TrainingJob>> RunningJobsOnAsync(Guid computerId, CancellationToken cancellationToken) =>
         await db.Jobs.Where(j => j.ComputerId == computerId && j.Status == JobStatus.Running).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<TrainingJob>> JobsWaitingForServerAsync(CancellationToken cancellationToken) =>
+        await db.Jobs.Where(j => j.Status == JobStatus.Queued && j.WaitsForComputer && j.Place == TrainingPlace.RemoteServer).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<TrainingJob>> QuietJobsAsync(DateTimeOffset quietSince, DateTimeOffset waitingSince, CancellationToken cancellationToken) =>
         await db.Jobs
             .Where(j => (j.Status == JobStatus.Queued && j.CreatedAt < waitingSince)

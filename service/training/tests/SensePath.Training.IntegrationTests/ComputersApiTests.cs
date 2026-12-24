@@ -312,6 +312,35 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task Blocking_the_last_server_computer_sends_waiting_remote_jobs_to_the_cluster()
+    {
+        var adminId = Guid.NewGuid();
+        var admin = _api.CreateClientFor(adminId, "admin");
+        var (_, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
+            var job = await Scenario.StartAsync(other, otherDataset);
+
+            // With the server computer connected the job waits for it; it is not handed to the broker yet.
+            await using (var scope = _api.Services.CreateAsyncScope())
+            {
+                var outbox = scope.ServiceProvider.GetRequiredService<TrainingDb>().Set<OutboxMessage>();
+                (await outbox.AnyAsync(m => m.Key == job.Id.ToString(), Ct)).ShouldBeFalse();
+            }
+
+            // Blocking the admin removes the only server computer, so the waiting job moves to the cluster.
+            (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+
+            await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+        }
+    }
+
+    [Fact]
     public async Task Users_access_token_is_not_a_computer_key()
     {
         (await _api.CreateClientFor().PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);

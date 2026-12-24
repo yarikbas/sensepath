@@ -128,6 +128,18 @@ public sealed class TrainingJob
         return true;
     }
 
+    /// <summary>
+    /// Stop waiting for a server computer and run on the cluster instead: used when the last server computer
+    /// is blocked while this job is still queued. The caller submits it to the compute provider.
+    /// </summary>
+    public void SendToCluster()
+    {
+        if (Status == JobStatus.Queued && WaitsForComputer)
+        {
+            WaitsForComputer = false;
+        }
+    }
+
     /// <summary>A computer that crashed takes its own running job again and starts it over.</summary>
     public void TakenBy(TrainingComputer computer, DateTimeOffset now)
     {
