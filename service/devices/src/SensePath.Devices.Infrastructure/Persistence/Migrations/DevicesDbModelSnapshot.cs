@@ -179,6 +179,10 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("uuid[]");
 
+                    b.PrimitiveCollection<DateTimeOffset[]>("PersonalItemTimes")
+                        .IsRequired()
+                        .HasColumnType("timestamp with time zone[]");
+
                     b.Property<DateTimeOffset?>("ReadyAt")
                         .HasColumnType("timestamp with time zone");
 

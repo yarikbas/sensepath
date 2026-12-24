@@ -5,7 +5,7 @@ import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DevicesApi } from '../devices/devices-api';
 import { TrainingApi } from '../training/training-api';
-import { DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
+import { CONFIG, DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { NextStep } from './next-step';
 
 describe('NextStep', () => {
@@ -13,7 +13,20 @@ describe('NextStep', () => {
   const training = { jobs: vi.fn() };
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
-  const devices = { packages: vi.fn(), models: vi.fn(), devices: vi.fn() };
+  const devices = {
+    packages: vi.fn(),
+    models: vi.fn(),
+    devices: vi.fn(),
+    config: vi.fn(),
+    personalItems: vi.fn(),
+  };
+  const ready = {
+    id: 'k',
+    name: 'Мої ключі',
+    classKey: 'uah-100',
+    photos: 3,
+    readyAt: '2026-12-10T09:00:00Z',
+  };
   const catalog = { listDatasets: vi.fn(), listImages: vi.fn() };
 
   /** Everything is done; each test takes something away. */
@@ -24,6 +37,8 @@ describe('NextStep', () => {
     devices.packages.mockResolvedValue([PACKAGE]);
     devices.models.mockResolvedValue([PUBLISHED]);
     devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }]);
+    devices.config.mockResolvedValue(CONFIG);
+    devices.personalItems.mockResolvedValue([ready]);
     catalog.listDatasets.mockResolvedValue({ items: [item] });
     TestBed.configureTestingModule({
       providers: [
@@ -93,6 +108,31 @@ describe('NextStep', () => {
     catalog.listImages.mockResolvedValue(Array(3).fill({ status: 'Processed' }));
     expect((await find()).step).toBe('finish');
     catalog.listImages.mockRejectedValue(new Error('down'));
+    expect((await find()).step).toBe('unknown');
+  });
+
+  it('then to a new package when the device has not got the last changes', async () => {
+    const update = { step: 'update', page: 'items', path: '/device/model/items' };
+    devices.personalItems.mockResolvedValue([ready, { ...ready, id: 'new' }]);
+    expect(await find()).toEqual(update);
+    devices.personalItems.mockResolvedValue([ready]);
+    devices.config.mockResolvedValue({ ...CONFIG, version: 2 });
+    expect(await find()).toEqual(update);
+  });
+
+  it('then to a newer ready-made model', async () => {
+    const old = { ...PUBLISHED, starter: true };
+    const newer = { ...old, id: 'm2', publishedAt: '2026-12-20T08:00:00Z' };
+    devices.models.mockResolvedValue([newer, old]);
+    expect(await find()).toEqual({
+      step: 'newer',
+      page: 'community',
+      path: '/device/community',
+    });
+  });
+
+  it('does not say that everything is done when it could not compare', async () => {
+    devices.personalItems.mockRejectedValue(new Error('down'));
     expect((await find()).step).toBe('unknown');
   });
 

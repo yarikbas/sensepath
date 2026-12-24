@@ -1,10 +1,11 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { DatasetSummary } from '../../core/catalog/catalog.models';
+import { Behind, behind } from '../../core/devices/behind';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
@@ -95,6 +96,19 @@ const PAGE = 100;
       <section aria-labelledby="update-title">
         <h2 id="update-title">{{ 'items.updateTitle' | transloco }}</h2>
         <p>{{ 'items.updateHint' | transloco }}</p>
+        @if (missing(); as m) {
+          @if (m.items.length > 0 || m.settings) {
+            <p class="behind">
+              {{ 'items.behind' | transloco: { what: whatIsMissing(m) } }}
+            </p>
+          }
+          @if (m.model) {
+            <p class="newer">
+              {{ 'items.newer' | transloco }}
+              <a routerLink="/device/community">{{ 'pages.community' | transloco }}</a>
+            </p>
+          }
+        }
         <button
           mat-flat-button
           type="button"
@@ -135,6 +149,7 @@ export class ItemsPage implements OnInit {
   private readonly devices = inject(DevicesApi);
   private readonly catalog = inject(CatalogApi);
   private readonly router = inject(Router);
+  private readonly i18n = inject(TranslocoService);
   private readonly focus = injectFocusAfterRender();
 
   protected readonly chosen = signal<ChosenModel | null>(null);
@@ -151,6 +166,11 @@ export class ItemsPage implements OnInit {
           : [];
       }),
     );
+  });
+  /** What the device cannot know before the next package. */
+  protected readonly missing = computed(() => {
+    const chosen = this.chosen();
+    return chosen && behind(chosen, this.kinds());
   });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -172,6 +192,11 @@ export class ItemsPage implements OnInit {
         () => undefined, // the page only says less
       ),
     ]);
+  }
+
+  protected whatIsMissing({ items, settings }: Behind): string {
+    const names = items.map((i) => i.name);
+    return [...names, ...(settings ? [this.i18n.translate('items.settings')] : [])].join(', ');
   }
 
   protected async remove(key: string): Promise<void> {

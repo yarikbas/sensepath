@@ -441,8 +441,17 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         var items = await ReadAsync<List<PersonalItemResponse>>(await owner.GetAsync("/personal-items", Ct));
         items.Select(i => i.Name).Order().ShouldBe(["мій гаманець", "мої ключі"]);
+        items.Single(i => i.Id == keys).ReadyAt.ShouldBe(now, TimeSpan.FromMilliseconds(1));
 
         var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        var inside = package.PersonalItems.ShouldHaveSingleItem();
+        inside.Id.ShouldBe(keys);
+        inside.ReadyAt.ShouldBe(items.Single(i => i.Id == keys).ReadyAt);
+
+        // Changed before the package was requested, but heard of only now: the site must see that the package has the old one.
+        await PersonalItemReadyAsync(ownerId, "мої ключі", "keys", now.AddMilliseconds(5), keys);
+        (await ReadAsync<List<PersonalItemResponse>>(await owner.GetAsync("/personal-items", Ct))).Single(i => i.Id == keys).ReadyAt.ShouldNotBe(inside.ReadyAt);
+        (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).Single().PersonalItems.ShouldBe([inside]);
         var request = await OutboxAsync<PackageRequested>("devices.package-requested", package.Id.ToString());
         var item = request.PersonalItems.ShouldHaveSingleItem();
         item.ItemId.ShouldBe(keys.ToString());

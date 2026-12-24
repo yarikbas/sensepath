@@ -78,8 +78,20 @@ describe('PackagesPage', () => {
 
   it('names the own items that the package will not have', async () => {
     api.personalItems.mockResolvedValue([
-      { id: 'i1', name: 'Мій термос', classKey: 'thermos', photos: 3 },
-      { id: 'i2', name: 'Моя сотня', classKey: 'uah-100', photos: 3 },
+      {
+        id: 'i1',
+        name: 'Мій термос',
+        classKey: 'thermos',
+        photos: 3,
+        readyAt: '2026-12-10T09:00:00Z',
+      },
+      {
+        id: 'i2',
+        name: 'Моя сотня',
+        classKey: 'uah-100',
+        photos: 3,
+        readyAt: '2026-12-10T09:00:00Z',
+      },
     ]);
     const { fixture, el } = await setup([PACKAGE]);
     fixture.destroy();

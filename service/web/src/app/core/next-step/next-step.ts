@@ -3,6 +3,7 @@ import { AuthService } from '../auth/auth.service';
 import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
+import { behind } from '../devices/behind';
 import { DevicesApi } from '../devices/devices-api';
 import { TrainingApi } from '../training/training-api';
 
@@ -17,6 +18,8 @@ export type Step =
   | 'install'
   | 'photos'
   | 'finish'
+  | 'update'
+  | 'newer'
   | 'item'
   | 'dataset'
   | 'train'
@@ -82,12 +85,14 @@ export class NextStep {
   }
 
   private async withDevice(): Promise<Advice> {
-    const [account, packages, models, devices, items] = await Promise.all([
+    const [account, packages, models, devices, items, config, own] = await Promise.all([
       orNull(this.billing.account()),
       orNull(this.devices.packages()),
       orNull(this.devices.models()),
       orNull(this.devices.devices()),
       orNull(this.catalog.listDatasets({ kind: 'personal', pageSize: MOST_DATASETS })),
+      orNull(this.devices.config()),
+      orNull(this.devices.personalItems()),
     ]);
 
     if (account?.status === 'expired') {
@@ -123,6 +128,15 @@ export class NextStep {
     const unfinished = items.items.find((d) => d.status === 'Draft');
     if (unfinished) {
       return this.finishItem(unfinished);
+    }
+    if (!models || !config || !own) {
+      return UNKNOWN;
+    }
+    const missing = behind({ models, packages, configVersion: config.version }, own);
+    if (missing) {
+      return missing.model
+        ? advice('newer', 'community', '/device/community')
+        : advice('update', 'items', '/device/model/items');
     }
     return items.items.length === 0
       ? advice('item', 'itemNew', '/datasets/new')
