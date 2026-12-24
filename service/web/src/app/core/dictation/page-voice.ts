@@ -15,6 +15,7 @@ import {
   workingArea,
 } from './fields';
 import { findNames } from './find-name';
+import { soundsLike } from './sounds-like';
 import { addText, spokenEmail, spokenNumber } from './spoken-text';
 
 type Command = 'form' | 'field' | 'press' | 'choose' | 'clear' | 'here' | 'where' | 'back';
@@ -23,6 +24,8 @@ type FieldCommand =
 
 /** More names than this are not remembered by ear. */
 const MOST_CHOICES = 9;
+/** Commands that may be guessed from a similar phrase: a wrong guess changes nothing on the page. */
+const GUESSED: readonly Command[] = ['form', 'here', 'where'];
 
 /**
  * Lets a person fill in any field and press any button of the open page by voice. It finds them by
@@ -71,6 +74,13 @@ export class PageVoice {
     }
   }
 
+  /** "Can you fill in the form" asks to do it, not how it is done. */
+  isRequest(said: string): boolean {
+    const asked = this.withoutPoliteness(said);
+    const phrases = Object.values(this.map<string[]>('commands')).flat();
+    return asked !== said && phrases.includes(asked);
+  }
+
   /** Returns what to answer, or null when the phrase is not about the open page. */
   handle(transcript: string): string | null {
     const said = normalizeTranscript(transcript);
@@ -86,12 +96,19 @@ export class PageVoice {
         return this.press(button);
       }
     }
-    return this.command(said);
+    return this.command(this.withoutPoliteness(said));
   }
 
-  /** Nobody else has understood the phrase, so the open field explains what it waits for. */
+  /**
+   * Nobody else has understood the phrase: it may be a command heard not quite right. Otherwise the
+   * open field explains what it waits for.
+   */
   insist(transcript: string): string | null {
     this.follow();
+    const guessed = this.guess(this.withoutPoliteness(normalizeTranscript(transcript)));
+    if (guessed !== null) {
+      return guessed;
+    }
     const field = this.current();
     return field && this.inField(field, transcript, normalizeTranscript(transcript));
   }
@@ -117,8 +134,11 @@ export class PageVoice {
     if (!found) {
       return null;
     }
-    const rest = said.slice(found.phrase.length).trim();
-    switch (found.command) {
+    return this.run(found.command, said.slice(found.phrase.length).trim());
+  }
+
+  private run(command: Command, rest: string): string | null {
+    switch (command) {
       case 'form':
         return this.openForm();
       case 'field':
@@ -137,6 +157,42 @@ export class PageVoice {
         this.location.back();
         return '';
     }
+  }
+
+  /** "Feel in the form" is "fill in the form", and "filled email" is "field email" where there is one. */
+  private guess(said: string): string | null {
+    const phrases = this.map<string[]>('commands');
+    const command = GUESSED.find((c) => phrases[c].some((phrase) => soundsLike(said, phrase)));
+    if (command) {
+      return this.run(command, '');
+    }
+    const fields = this.fields();
+    const names = fields.map((f) => f.name);
+    for (const word of this.i18n.translateObject('dictation.heardAsField') as string[]) {
+      const [index] = said.startsWith(`${word} `) ? findNames(said.slice(word.length), names) : [];
+      if (index !== undefined) {
+        return this.open(fields[index]);
+      }
+    }
+    return null;
+  }
+
+  /** "Can you please fill in the form" without the first three and the last "please". */
+  private withoutPoliteness(said: string): string {
+    const polite = this.i18n.translateObject('dictation.politeWords') as string[];
+    // Fewer than at the beginning: "press ok" is about a button.
+    const endings = this.i18n.translateObject('dictation.politeEndings') as string[];
+    let rest = said;
+    for (let before = ''; before !== rest;) {
+      before = rest;
+      for (const words of polite) {
+        rest = rest.startsWith(`${words} `) ? rest.slice(words.length + 1) : rest;
+      }
+      for (const words of endings) {
+        rest = rest.endsWith(` ${words}`) ? rest.slice(0, -words.length - 1) : rest;
+      }
+    }
+    return rest;
   }
 
   private openForm(): string {
@@ -237,7 +293,8 @@ export class PageVoice {
   }
 
   /** "Натисни зберегти" with the full name of a button that is on the page. */
-  private isButton(said: string): boolean {
+  private isButton(transcript: string): boolean {
+    const said = this.withoutPoliteness(transcript);
     const names = buttonsOf(this.document, 'area').map((b) => normalizeTranscript(b.name));
     return this.map<string[]>('commands')['press'].some((phrase) =>
       names.some((name) => said === `${phrase} ${name}`),

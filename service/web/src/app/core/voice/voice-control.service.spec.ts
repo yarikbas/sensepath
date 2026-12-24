@@ -311,6 +311,17 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toBe('Не зрозумів команду «яка погода». Скажіть «допомога».');
   });
 
+  it('tells who speaks another language how to change it', () => {
+    voice.start();
+    for (const phrase of ['філ ін зе форм', 'fill in the form', 'Філд нейм', 'press save']) {
+      input.heard.next(phrase);
+      expect(output.said.at(-1)).toContain('Я слухаю українською');
+      input.heard.next('стоп');
+    }
+    input.heard.next('синій паркан');
+    expect(output.said.at(-1)).not.toContain('Я слухаю українською');
+  });
+
   it('ignores what it hears while it is speaking itself', () => {
     voice.start();
     output.speaking = true;

@@ -236,6 +236,24 @@
     "fields": "Fields: {{names}}.",
     "buttons": "Buttons and links: {{names}}.",
     "help": "To fill in the fields, say “fill in the form”, or “field” and its name. To press a button, say “press” and its name. There are also: tick, untick, what is here, where am I, go back. While you dictate into a field: next, back, clear, delete the last, read, spell, done.",
+    "politeWords": [
+      "please",
+      "ok",
+      "okay",
+      "now",
+      "can you",
+      "could you",
+      "would you",
+      "can i",
+      "i want to",
+      "i would like to",
+      "i'd like to",
+      "help me",
+      "let me",
+      "let's"
+    ],
+    "politeEndings": ["please", "thank you"],
+    "heardAsField": ["fields", "filled", "filed", "feel", "fill", "fill in"],
     "commands": {
       "form": ["fill in the form", "fill the form", "fill in the fields"],
       "field": ["fill in the field", "field", "dictate into", "write in"],
@@ -381,6 +399,8 @@
     "failed": "I cannot hear you any more: there is no access to the microphone or to the internet. Check them, then turn the assistant off and on again with Alt+V.",
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
+    "listensIn": "I listen in English. To speak another language, change the language of the site: say “site language”, and the page will open anew.",
+    "foreignWords": [],
     "logoutAlone": "To log out, say only “log out”.",
     "opening": "Opening: {{page}}",
     "commands": {
