@@ -99,9 +99,10 @@ def test_a_model_that_says_ready_boxes_gets_the_whole_picture_in_rgb():
 
     assert ready_boxes(run).detect(image) == []
 
-    assert (seen[0].shape, seen[0].dtype) == ((1, 3, 4, 4), np.float32)
-    assert seen[0][0, 0].tolist() == [[200.0] * 4] * 4  # stretched: no padding anywhere
-    assert seen[0][0, 1:].max() == 0
+    tensor = seen[-1]
+    assert (tensor.shape, tensor.dtype) == ((1, 3, 4, 4), np.float32)
+    assert tensor[0, 0].tolist() == [[200.0] * 4] * 4  # stretched: no padding anywhere
+    assert tensor[0, 1:].max() == 0
 
 
 def test_ready_boxes_are_shares_of_the_picture_and_come_back_in_its_pixels():
@@ -121,6 +122,18 @@ def test_ready_boxes_are_shares_of_the_picture_and_come_back_in_its_pixels():
 def test_a_model_without_a_description_is_yolox_and_an_unknown_one_is_refused():
     output = one_object((10, 10), 40, 1, 0.9)
     assert OnnxDetector.described(lambda _: output, LABELS, {}).detect(np.zeros((416, 416, 3), dtype=np.uint8))[0][0] == "wallet"
-    for text in ('{"kind": "something new", "size": 4}', '{"kind": "boxes"}', "[]", "{"):
+    for text in (
+        '{"kind": "something new", "size": 4}',
+        '{"kind": "boxes"}',
+        '{"kind": "boxes", "size": 0}',
+        '{"kind": "boxes", "size": -4}',
+        "[]",
+        "{",
+    ):
         with pytest.raises(UnknownDetectorError):
             OnnxDetector.described(lambda _: output, LABELS, {"sensepath.detector": text})
+
+
+def test_a_model_made_for_other_classes_is_refused_before_the_camera_starts():
+    with pytest.raises(UnknownDetectorError):
+        ready_boxes(lambda _: np.zeros((1, 300, 4 + len(LABELS) + 1), dtype=np.float32))

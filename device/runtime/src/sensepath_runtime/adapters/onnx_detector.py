@@ -40,7 +40,10 @@ class OnnxDetector:
         cls, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...], metadata: Mapping[str, str], places: bool = False
     ) -> OnnxDetector:
         """The model's own file says what kind it is."""
-        return cls(run, labels, places, ReadyBoxes.from_metadata(metadata))
+        ready = ReadyBoxes.from_metadata(metadata)
+        if ready is not None:
+            ready.check(run, labels)
+        return cls(run, labels, places, ready)
 
     @classmethod
     def open(cls, onnx: Path, labels: tuple[str, ...], places: bool = False) -> OnnxDetector:  # pragma: no cover - needs a model

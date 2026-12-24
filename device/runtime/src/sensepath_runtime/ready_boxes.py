@@ -9,7 +9,7 @@ row for every box: x0, y0, x1, y1 as shares of the picture, then a certainty 0..
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -37,10 +37,18 @@ class ReadyBoxes:
         try:
             data = json.loads(metadata[cls.KEY])
             if data["kind"] == "boxes":
-                return cls(int(data["size"]))
+                if (size := int(data["size"])) < 1:
+                    raise ValueError(f"size {size}")
+                return cls(size)
         except (ValueError, KeyError, TypeError) as error:
             raise UnknownDetectorError(f"the description of the detector cannot be read: {error}") from error
         raise UnknownDetectorError(f"unknown kind of detector: {data['kind']}")
+
+    def check(self, run: Callable[[np.ndarray], np.ndarray], labels: tuple[str, ...]) -> None:
+        """One empty picture: a file that does not do what it says must stop the start, not the camera later."""
+        columns = run(np.zeros((1, 3, self.size, self.size), dtype=np.float32)).shape[-1]
+        if columns != 4 + len(labels):
+            raise UnknownDetectorError(f"the detector gives {columns} numbers for a box instead of {4 + len(labels)}")
 
     def fit(self, image: np.ndarray) -> np.ndarray:
         resized = np.asarray(Image.fromarray(image).resize((self.size, self.size), Image.Resampling.BILINEAR))
