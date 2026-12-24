@@ -158,6 +158,7 @@ export class VoiceControlService {
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
   silence(): void {
+    this.pageVoice()?.forget();
     this.isNotice.set(false);
     this.wanted = null;
     this.isReading.set(false);
@@ -233,10 +234,17 @@ export class VoiceControlService {
     // A field takes the words that fit it. Otherwise a phrase that is a command from the first to
     // the last word is one: "вибрати з наданих предметів" is a page, not an option.
     const page = this.pageVoice();
+    const chosen = page?.answer(transcript) ?? null;
+    if (chosen !== null) {
+      this.tell(chosen);
+      this.finishField();
+      return;
+    }
     const dictating = page?.takes(transcript) ?? false;
     const whole = dictating ? null : wholeCommand(this.ofThisMode(phrases), said);
     if (whole) {
       this.run(whole, said, phrases);
+      this.finishField();
       return;
     }
     // "Як навчити модель" holds the command "навчити модель", so questions go first.
@@ -264,8 +272,8 @@ export class VoiceControlService {
       this.run(command, said, phrases);
     } else {
       this.tell(this.notUnderstood(transcript, said, missed + 1));
-      this.finishField();
     }
+    this.finishField();
   }
 
   /** The same words may name different pages in different modes: "моделі" of others and own ones. */

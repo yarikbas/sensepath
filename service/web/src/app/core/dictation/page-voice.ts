@@ -93,28 +93,35 @@ export class PageVoice {
 
   /** Returns what to answer, or null when the phrase is not about the open page. */
   handle(transcript: string): string | null {
+    const answer = this.answer(transcript);
+    if (answer !== null) {
+      return answer;
+    }
     const said = normalizeTranscript(transcript);
     if (this.takes(transcript)) {
       return this.inField(this.current()!, transcript, said);
     }
-    const choices = this.choices;
-    this.choices = [];
-    if (choices.length > 0) {
-      const chosen = this.chosenOf(choices, said);
-      if (chosen) {
-        return chosen.take();
-      }
-    }
     return this.command(this.withoutPoliteness(said));
   }
 
-  /** One of several by its number, the only one by a plain yes. */
-  private chosenOf(choices: Choice[], said: string): Choice | undefined {
-    if (choices.length === 1) {
-      return this.fieldCommand(said) === 'yes' ? choices[0] : undefined;
+  /** Drops the question that waits for an answer. */
+  forget(): void {
+    this.choices = [];
+  }
+
+  /**
+   * The answer to a question of the page: one of several by its number, the only one by a plain yes.
+   * Any other phrase drops the question and is left to others.
+   */
+  answer(transcript: string): string | null {
+    const choices = this.choices;
+    this.forget();
+    const said = normalizeTranscript(transcript);
+    if (choices.length <= 1) {
+      return this.fieldCommand(said) === 'yes' ? (choices[0]?.take() ?? null) : null;
     }
     const number = spokenNumber(said, this.map<number>('numbers'));
-    return number === null ? undefined : choices[number - 1];
+    return number === null ? null : (choices[number - 1]?.take() ?? null);
   }
 
   /**

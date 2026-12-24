@@ -451,6 +451,7 @@ describe('VoiceControlService', () => {
     const field = main.querySelector('input')!;
     for (const [answer, times] of [
       ['синій паркан', 0],
+      ['допомога', 0],
       ['так', 1],
     ] as const) {
       await voice.dictate(field);
@@ -461,6 +462,26 @@ describe('VoiceControlService', () => {
       expect(pressed).toHaveBeenCalledTimes(times);
       expect(voice.active()).toBe(false);
     }
+    main.remove();
+  });
+
+  it('forgets its question when the person says anything else', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<button>Видалити фото</button>';
+    const pressed = vi.fn();
+    main.querySelector('button')!.addEventListener('click', pressed);
+    voice.start();
+    for (const other of ['допомога', 'як навчити модель', 'стоп']) {
+      await vi.waitFor(() => {
+        input.heard.next('натисни видалити');
+        expect(output.said.at(-1)).toContain('«Видалити фото»');
+      });
+      output.speaking = other === 'стоп';
+      input.heard.next(other);
+      output.speaking = false;
+      input.heard.next('так');
+    }
+    expect(pressed).not.toHaveBeenCalled();
     main.remove();
   });
 
