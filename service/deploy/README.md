@@ -48,6 +48,18 @@ service/deploy/smoke-test.sh   # needs curl, jq, kubectl, helm and uv
 
 This registers a user through the web origin, reads the letter from Mailpit, sets a password with the three words from it, reads the profile, uploads and labels a photo, tries the other services, trains a copy of the ready-made dataset with the program of a connected computer (a pretended training, no GPU), installs a package with the real device agent and lets the real runtime name the user's own keys on a photo, checks that their traces reached Tempo, and puts data back from a backup. The backup step restarts every service. CI runs the same script (`.github/workflows/deploy.yml`).
 
+### Check an upgrade
+
+The smoke test starts from nothing. `upgrade-test.sh` shows whether people keep what they had:
+
+```bash
+service/deploy/upgrade-test.sh prepare /tmp/upgrade   # with the older version installed
+service/deploy/up.sh                                  # this version
+service/deploy/upgrade-test.sh check /tmp/upgrade
+```
+
+A person of the older version comes back: the session and the password, photos, own keys, the paid month, settings, the ticket, the package byte for byte and the device that trusts it. Then the device gets a new package, and no service may have put a message aside. CI does it from `main` for every pull request that changes a database or the chart, a release among them (`.github/workflows/upgrade.yml`).
+
 ### Pay with Stripe's test cards (optional)
 
 Payments use SensePath's own test page. To see them on Stripe's page, still without money:
