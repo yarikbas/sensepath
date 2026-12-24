@@ -150,7 +150,9 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
             .Where(j => (j.Status == JobStatus.Queued && j.CreatedAt < waitingSince)
                 || (j.Status == JobStatus.Running
                     && (j.LastSignAt ?? j.StartedAt) < quietSince
-                    && !db.Computers.Any(c => c.Id == j.ComputerId && c.LastSeenAt >= quietSince)))
+                    // A blocked owner's computer keeps asking and is refused: that is no sign that it works on the job.
+                    && !db.Computers.Any(c => c.Id == j.ComputerId && c.LastSeenAt >= quietSince
+                        && !db.BlockedOwners.Any(b => b.UserId == c.OwnerId && b.Blocked))))
             .ToListAsync(cancellationToken);
 
     public void Add(TrainingPreference preference) => db.Preferences.Add(preference);

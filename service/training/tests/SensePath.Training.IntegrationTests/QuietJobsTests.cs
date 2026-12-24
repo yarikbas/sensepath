@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using Google.Protobuf.WellKnownTypes;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +7,7 @@ using SensePath.Contracts.Training.V1;
 using SensePath.Messaging;
 using SensePath.Training.Api.Endpoints;
 using SensePath.Training.Application;
+using SensePath.Training.Domain;
 using SensePath.Training.Infrastructure.Persistence;
 
 namespace SensePath.Training.IntegrationTests;
@@ -96,6 +98,32 @@ public sealed class QuietJobsTests(ComputersFixture fixture) : IClassFixture<Com
 
         await ChangeAsync(db => db.Computers.Where(c => c.Id == computer.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.LastSeenAt, DateTimeOffset.UtcNow.AddHours(-25)), Ct));
         await FailQuietJobsAsync();
+        (await JobAsync(owner, job.Id)).Error.ShouldBe("NoSignOfLife");
+    }
+
+    [Fact]
+    public async Task Blocked_computer_that_keeps_asking_does_not_keep_a_training_it_took_during_the_block()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var response = await owner.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", "OwnComputer"), Ct);
+        var computer = (await response.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!;
+        var program = _api.CreateClientForComputer(computer.Key);
+        await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct);
+        var job = await Scenario.StartAsync(owner, dataset);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).EnsureSuccessStatusCode();
+
+        // The block looked for running trainings a moment before this one was taken, so it did not stop it.
+        await ChangeAsync(async db =>
+        {
+            var ownerId = await db.Computers.Where(c => c.Id == computer.Id).Select(c => c.OwnerId).SingleAsync(Ct);
+            db.Add(BlockedOwner.At(ownerId, blocked: true, DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync(Ct);
+        });
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await LastSignAsync(job.Id, TimeSpan.FromHours(25));
+
+        await FailQuietJobsAsync();
+
         (await JobAsync(owner, job.Id)).Error.ShouldBe("NoSignOfLife");
     }
 }
