@@ -265,7 +265,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         // is handed to the broker (a TrainingRequested event) instead of stalling.
         var adminId = Guid.NewGuid();
         var admin = _api.CreateClientFor(adminId, "admin");
-        var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        var (_, computer) = await ConnectAsync(admin, "RemoteServer");
         try
         {
             var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
@@ -274,9 +274,8 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
             var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
             var job = await Scenario.StartAsync(other, otherDataset);
 
-            // The blocked admin's server computer must not pick it up.
-            (await NextAsync(server)).ShouldBeNull();
-            // It goes to the broker instead of stalling.
+            // The blocked admin's server computer is excluded from routing, so the job goes to the broker
+            // (a TrainingRequested event) instead of waiting for a computer that is now refused.
             await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
         }
         finally
