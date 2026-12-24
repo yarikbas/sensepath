@@ -210,10 +210,13 @@ export class VoiceControlService {
     this.isNotice.set(false);
     this.rememberNotice();
     this.forField.set(false);
-    if (!this.isActive() && this.input.supported) {
+    if (!this.input.supported) {
+      return;
+    }
+    void this.meaning.prepare(this.i18n.getActiveLang(), this.examples());
+    if (!this.isActive()) {
       void this.loadPageVoice();
       this.listen();
-      void this.meaning.prepare(this.i18n.getActiveLang(), this.examples());
     }
   }
 

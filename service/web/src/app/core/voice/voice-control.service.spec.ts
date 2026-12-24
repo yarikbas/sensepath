@@ -684,6 +684,9 @@ describe('VoiceControlService', () => {
     it('is not compared by meaning while one field is dictated', async () => {
       await voice.dictate(main.querySelector('input')!);
       expect(vectors.asked).toBe(0);
+      // The whole assistant takes the open microphone over.
+      voice.start();
+      expect(vectors.asked).toBe(1);
     });
   });
 
