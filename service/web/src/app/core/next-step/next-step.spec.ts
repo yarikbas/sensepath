@@ -10,7 +10,7 @@ import { NextStep } from './next-step';
 
 describe('NextStep', () => {
   let auth: ReturnType<typeof fakeAuth>;
-  const training = { jobs: vi.fn(), models: vi.fn() };
+  const training = { jobs: vi.fn(), waitingModels: vi.fn() };
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
   const devices = {
@@ -194,17 +194,15 @@ describe('NextStep', () => {
   });
 
   describe('for an admin', () => {
-    const model = { id: 'm1', datasetId: 'd1', version: 1, published: false };
-
     beforeEach(() => {
       auth.mode.set('admin');
       catalog.reviewQueue.mockResolvedValue([]);
-      training.models.mockResolvedValue([]);
+      training.waitingModels.mockResolvedValue(0);
     });
 
     it('is the review first, because people wait for it', async () => {
       catalog.reviewQueue.mockResolvedValue([{ id: 'd1' }, { id: 'd2' }]);
-      training.models.mockResolvedValue([model]);
+      training.waitingModels.mockResolvedValue(1);
       expect(await find()).toEqual({
         step: 'check',
         count: 2,
@@ -214,16 +212,13 @@ describe('NextStep', () => {
     });
 
     it('then the models that no device can get before they are published', async () => {
-      const later = { ...model, id: 'm2', version: 2, published: true };
-      const other = { ...model, id: 'm3', datasetId: 'd2' };
-      // The first version is history: a newer one is published.
-      training.models.mockResolvedValue([later, model, other]);
-      expect(await find()).toEqual({ step: 'publish', count: 1, page: 'models', path: '/models' });
+      training.waitingModels.mockResolvedValue(3);
+      expect(await find()).toEqual({ step: 'publish', count: 3, page: 'models', path: '/models' });
     });
 
     it('says when nobody waits, and does not guess', async () => {
       expect(await find()).toEqual({ step: 'quiet', page: null, path: null });
-      training.models.mockRejectedValue(new Error('down'));
+      training.waitingModels.mockRejectedValue(new Error('down'));
       expect((await find()).step).toBe('unknown');
     });
   });

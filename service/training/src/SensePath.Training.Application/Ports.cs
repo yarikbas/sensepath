@@ -35,6 +35,9 @@ public interface ITrainingStore
     /// <summary>Models of one owner, or of everyone when <paramref name="ownerId"/> is <c>null</c>; newest first.</summary>
     Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid? ownerId, CancellationToken cancellationToken);
 
+    /// <summary>How many datasets have a newest model that is not published.</summary>
+    Task<int> WaitingModelsAsync(CancellationToken cancellationToken);
+
     /// <summary>1 for the first model of a dataset, then counting up.</summary>
     Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken);
 

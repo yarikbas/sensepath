@@ -69,6 +69,10 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
     public Task<IReadOnlyList<ModelVersion>> ModelsAsync(Caller caller, CancellationToken ct) =>
         store.ModelsAsync(caller.IsAdmin ? null : caller.UserId, ct);
 
+    /// <summary>Models that no device can get until an admin publishes them.</summary>
+    public Task<int> WaitingModelsAsync(Caller caller, CancellationToken ct) =>
+        caller.IsAdmin ? store.WaitingModelsAsync(ct) : throw new ForbiddenException("Only an admin publishes models.");
+
     public async Task<ModelVersion> ModelAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var model = await store.FindModelAsync(id, ct);

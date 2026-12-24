@@ -74,6 +74,10 @@ describe('TrainingApi', () => {
     http.expectOne('/api/training/models').flush([MODEL]);
     expect(await list).toEqual([MODEL]);
 
+    const waiting = api.waitingModels();
+    http.expectOne('/api/training/models/waiting').flush({ count: 3 });
+    expect(await waiting).toBe(3);
+
     const published = api.publish('m1');
     const pub = http.expectOne('/api/training/models/m1/publish');
     expect(pub.request.method).toBe('POST');

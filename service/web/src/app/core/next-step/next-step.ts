@@ -6,7 +6,6 @@ import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
 import { behind } from '../devices/behind';
 import { DevicesApi } from '../devices/devices-api';
 import { TrainingApi } from '../training/training-api';
-import { TrainedModel } from '../training/training.models';
 
 export type Step =
   | 'guest'
@@ -180,17 +179,16 @@ export class NextStep {
 
   /** People wait for an admin twice: with their labels and with the model they trained. */
   private async forAdmin(): Promise<Advice> {
-    const [queue, models] = await Promise.all([
+    const [queue, waiting] = await Promise.all([
       orNull(this.catalog.reviewQueue()),
-      orNull(this.training.models()),
+      orNull(this.training.waitingModels()),
     ]);
     if (queue?.length) {
       return { ...advice('check', 'reviewQueue', '/review'), count: queue.length };
     }
-    if (!queue || !models) {
+    if (!queue || waiting === null) {
       return UNKNOWN;
     }
-    const waiting = models.filter((m) => !m.published && isNewest(m, models)).length;
     return waiting > 0
       ? { ...advice('publish', 'models', '/models'), count: waiting }
       : { step: 'quiet', page: null, path: null };
@@ -213,10 +211,6 @@ function advice(step: Step, page: string, path: string): Advice {
 
 function aboutDataset(step: Step, { id, name }: { id: string; name: string }): Advice {
   return { step, name, page: 'dataset', path: `/datasets/${id}` };
-}
-
-function isNewest(model: TrainedModel, models: readonly TrainedModel[]): boolean {
-  return !models.some((m) => m.datasetId === model.datasetId && m.version > model.version);
 }
 
 function orNull<T>(answer: Promise<T>): Promise<T | null> {

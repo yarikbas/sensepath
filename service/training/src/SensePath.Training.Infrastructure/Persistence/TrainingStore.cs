@@ -42,6 +42,9 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid? ownerId, CancellationToken cancellationToken) =>
         await db.Models.Where(m => ownerId == null || m.OwnerId == ownerId).OrderByDescending(m => m.CreatedAt).Take(200).ToListAsync(cancellationToken);
 
+    public Task<int> WaitingModelsAsync(CancellationToken cancellationToken) =>
+        db.Models.CountAsync(m => m.PublishedAt == null && !db.Models.Any(n => n.DatasetId == m.DatasetId && n.Version > m.Version), cancellationToken);
+
     public async Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken) =>
         (await db.Models.Where(m => m.DatasetId == datasetId).MaxAsync(m => (int?)m.Version, cancellationToken) ?? 0) + 1;
 
