@@ -257,6 +257,28 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task A_blocked_owners_server_computer_does_not_stall_other_users_trainings()
+    {
+        // An admin owns the only connected server computer, then gets blocked. The cluster has workers
+        // (the default), so another user's remote training must go to the cluster, not wait for a computer
+        // that is now refused. After unblock the server computer must still find nothing waiting for it.
+        var adminId = Guid.NewGuid();
+        var admin = _api.CreateClientFor(adminId, "admin");
+        var (server, _) = await ConnectAsync(admin, "RemoteServer");
+
+        var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
+        (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = blockedAt }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+
+        var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
+        await Scenario.StartAsync(other, otherDataset);
+
+        var unblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(1));
+        (await _scenario.DeliverAsync(new UserUnblocked { UserId = adminId.ToString(), UnblockedAt = unblockedAt }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+
+        (await NextAsync(server)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Users_access_token_is_not_a_computer_key()
     {
         (await _api.CreateClientFor().PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);

@@ -85,7 +85,13 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     }
 
     public Task<bool> HasServerComputerAsync(CancellationToken cancellationToken) =>
-        db.Computers.AnyAsync(c => c.Place == TrainingPlace.RemoteServer && c.DisconnectedAt == null, cancellationToken);
+        // A blocked owner's computer is refused at sign-in, so it must not count as available here: otherwise
+        // routing would pin other users' remote jobs to a computer that never takes them.
+        db.Computers.AnyAsync(
+            c => c.Place == TrainingPlace.RemoteServer
+                && c.DisconnectedAt == null
+                && !db.BlockedOwners.Any(b => b.UserId == c.OwnerId && b.Blocked),
+            cancellationToken);
 
     public Task<bool> HasOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken) =>
         db.Computers.AnyAsync(c => c.Place == TrainingPlace.OwnComputer && c.OwnerId == ownerId && c.DisconnectedAt == null, cancellationToken);
