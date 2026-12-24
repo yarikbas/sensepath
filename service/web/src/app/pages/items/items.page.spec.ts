@@ -5,7 +5,7 @@ import { CONFIG, DEVICE, PACKAGE, PUBLISHED, SETTINGS } from '../../../testing/d
 import { translocoTesting } from '../../../testing/i18n';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
-import { DeviceSettings } from '../../core/devices/devices.models';
+import { Delivery, DeviceSettings } from '../../core/devices/devices.models';
 import { ItemsPage } from './items.page';
 
 describe('ItemsPage', () => {
@@ -19,6 +19,7 @@ describe('ItemsPage', () => {
     saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: (settings = s) })),
     requestPackage: vi.fn(async () => PACKAGE),
     personalItems: vi.fn(),
+    deliveries: vi.fn(async (): Promise<Delivery[]> => []),
   };
 
   beforeEach(() => {
@@ -160,6 +161,25 @@ describe('ItemsPage', () => {
     await settle();
     expect(el.querySelector('.behind')!.textContent).toContain('змінені налаштування');
     fixture.destroy();
+  });
+
+  it('says which device does not work with the chosen items yet, and which could not', async () => {
+    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
+    devices.packages.mockResolvedValueOnce([next, PACKAGE]);
+    const first = await setup();
+    expect(first.el.querySelector('.late')!.textContent).toContain(
+      '«Окуляри» ще працює з попереднім пакетом',
+    );
+    first.fixture.destroy();
+    TestBed.resetTestingModule();
+
+    devices.packages.mockResolvedValueOnce([next, PACKAGE]);
+    devices.deliveries.mockResolvedValueOnce([
+      { deviceId: 'dev1', packageId: 'p2', kind: 'Failed', detail: null, at: '' },
+    ]);
+    const second = await setup();
+    expect(second.el.querySelector('.late')!.textContent).toContain('не зміг запустити');
+    second.fixture.destroy();
   });
 
   it('names the new own items and offers a newer ready-made model', async () => {

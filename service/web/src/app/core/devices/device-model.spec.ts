@@ -4,7 +4,7 @@ import { translocoTesting } from '../../../testing/i18n';
 import { ClassNameList, ClassNames } from '../catalog/class-names';
 import { DeviceModel } from './device-model';
 import { DevicesApi } from './devices-api';
-import { DeviceSettings, PublishedModel } from './devices.models';
+import { Delivery, DeviceSettings, PublishedModel } from './devices.models';
 
 const HOME: PublishedModel = {
   ...PUBLISHED,
@@ -29,6 +29,7 @@ describe('DeviceModel', () => {
     models: vi.fn(),
     packages: vi.fn(),
     devices: vi.fn(),
+    deliveries: vi.fn(async (): Promise<Delivery[]> => []),
     config: vi.fn(async () => ({ ...CONFIG, settings })),
     saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: s })),
     requestPackage: vi.fn(async (modelId: string) => ({ ...PACKAGE, modelId })),
@@ -111,6 +112,19 @@ describe('DeviceModel', () => {
     chosen = await device.load();
     expect(chosen.state).toBe('installed');
     expect(chosen.elsewhere).toEqual([{ device: glasses, package: before }]);
+  });
+
+  it('knows which device has not taken the newest package, also without the delivery log', async () => {
+    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
+    const glasses = { ...DEVICE, installedPackageId: 'p1' };
+    api.packages.mockResolvedValue([next, PACKAGE]);
+    api.devices.mockResolvedValue([glasses]);
+    api.deliveries.mockRejectedValueOnce(new Error('down'));
+    // The model is there, only the last changes are not.
+    expect(await device.load()).toMatchObject({
+      state: 'installed',
+      late: [{ device: glasses, refused: false }],
+    });
   });
 
   it('calls the items of a shared model as its owner does', async () => {

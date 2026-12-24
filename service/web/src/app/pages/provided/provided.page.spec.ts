@@ -22,6 +22,7 @@ describe('ProvidedPage', () => {
     models: vi.fn(),
     packages: async () => [],
     devices: async () => [DEVICE],
+    deliveries: async () => [],
     config: async () => ({ ...CONFIG, settings }),
     saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: s })),
   };

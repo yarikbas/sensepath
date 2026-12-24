@@ -235,6 +235,18 @@ def test_the_agent_can_see_which_package_is_in_use(device):
     assert in_use() == "p3"
 
 
+def test_the_agent_can_see_which_package_did_not_start(device):
+    def note() -> dict:
+        return json.loads((device.home / "running.json").read_text(encoding="utf-8"))
+
+    runtime = device.start()
+    device.broken.add("p2")
+    install_package(device.home, "p2")
+    update(runtime)
+
+    assert note() == {"packageId": "p1", "refused": "p2"}
+
+
 def test_the_agent_never_sees_half_a_note(device, monkeypatch):
     runtime = device.start()
     note = device.home / "running.json"

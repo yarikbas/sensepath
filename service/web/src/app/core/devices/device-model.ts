@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { ClassNameList, ClassNames } from '../catalog/class-names';
 import { DevicesApi } from './devices-api';
+import { LateDevice, lateDevices } from './late';
 import { Device, DevicePackage, DeviceSettings, PublishedModel } from './devices.models';
 
 /**
@@ -23,6 +24,8 @@ export interface ChosenModel {
   /** Without a package (`new`) it is only the model to start with. */
   state: ModelState;
   elsewhere: readonly OtherModel[];
+  /** Devices that have not taken the newest package: what is chosen here is not what they do. */
+  late: readonly LateDevice[];
   packages: readonly DevicePackage[];
   settings: DeviceSettings;
   configVersion: number;
@@ -47,10 +50,11 @@ export class DeviceModel {
   private readonly i18n = inject(TranslocoService);
 
   async load(): Promise<ChosenModel> {
-    const [models, packages, devices, config, library] = await Promise.all([
+    const [models, packages, devices, deliveries, config, library] = await Promise.all([
       this.api.models(),
       this.api.packages(),
       this.api.devices(),
+      this.api.deliveries().catch(() => []), // without them the page only says less
       this.api.config(),
       this.classNames.load(),
     ]);
@@ -69,6 +73,7 @@ export class DeviceModel {
       model,
       state: elsewhere.length < reported.length ? 'installed' : stateOf(newest),
       elsewhere,
+      late: lateDevices(newest, devices, deliveries),
       packages,
       settings: config.settings,
       configVersion: config.version,

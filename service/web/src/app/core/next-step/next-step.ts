@@ -4,7 +4,9 @@ import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
 import { behind } from '../devices/behind';
+import { newestPackage } from '../devices/device-model';
 import { DevicesApi } from '../devices/devices-api';
+import { lateDevices } from '../devices/late';
 import { TrainingApi } from '../training/training-api';
 
 export type Step =
@@ -20,6 +22,7 @@ export type Step =
   | 'finish'
   | 'update'
   | 'newer'
+  | 'refused'
   | 'item'
   | 'dataset'
   | 'train'
@@ -87,7 +90,7 @@ export class NextStep {
   }
 
   private async withDevice(): Promise<Advice> {
-    const [account, packages, models, devices, items, config, own] = await Promise.all([
+    const [account, packages, models, devices, items, config, own, deliveries] = await Promise.all([
       orNull(this.billing.account()),
       orNull(this.devices.packages()),
       orNull(this.devices.models()),
@@ -95,6 +98,7 @@ export class NextStep {
       orNull(this.catalog.listDatasets({ kind: 'personal', pageSize: MOST_DATASETS })),
       orNull(this.devices.config()),
       orNull(this.devices.personalItems()),
+      orNull(this.devices.deliveries()),
     ]);
 
     if (account?.status === 'expired') {
@@ -131,7 +135,7 @@ export class NextStep {
     if (unfinished) {
       return this.finishItem(unfinished);
     }
-    if (!models || !config || !own) {
+    if (!models || !config || !own || !deliveries) {
       return UNKNOWN;
     }
     const missing = behind({ models, packages, configVersion: config.version }, own);
@@ -139,6 +143,16 @@ export class NextStep {
       return missing.model
         ? advice('newer', 'community', '/device/community')
         : advice('update', 'items', '/device/model/items');
+    }
+    const newest = newestPackage(models, packages);
+    // With several devices one may lie unused in a drawer.
+    if (newest && !active.some((d) => d.installedPackageId === newest.id)) {
+      if (lateDevices(newest, active, deliveries).some((l) => l.refused)) {
+        return advice('refused', 'items', '/device/model/items');
+      }
+      return newest.status === 'Requested'
+        ? advice('building', 'packages', '/packages')
+        : advice('install', 'devices', '/devices');
     }
     return items.items.length === 0
       ? advice('item', 'itemNew', '/datasets/new')

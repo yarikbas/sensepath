@@ -26,6 +26,7 @@ describe('CommunityPage', () => {
     models: vi.fn(),
     packages: vi.fn(),
     devices: vi.fn(),
+    deliveries: async () => [],
     config: async () => CONFIG,
     requestPackage: vi.fn(),
   };
