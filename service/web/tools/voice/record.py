@@ -43,14 +43,14 @@ LOUDNESS = 0.08
 SILENCE = 0.004
 MARGIN = RATE // 25
 # The model starts everything with a vowel of its own ("вчитає" for "читає"). So a word goes first and
-# is cut off where the voice is quietest. After some words it makes no pause; then another one is tried.
-LEADS = [phonemes(word) for word in ("до+бре. ", "ну. ", "та. ")]
+# is cut off where the voice is quietest. After this one nothing of it is left behind.
+LEAD = phonemes("до+бре. ")
 QUIET = 0.004
 FRAME = RATE // 200
 # Where the pause is looked for: this many frames before the place where the model puts the first sound.
 PAUSE = (75, 20)
 # Part of every name: a change here records everything again.
-RECIPE = "speaker-36 int8 speed-1 mp3 lead v3"
+RECIPE = "speaker-36 int8 speed-1 mp3 lead v4"
 
 
 class Voice:
@@ -68,15 +68,8 @@ class Voice:
         self.speaker = voices["values"][names.index(SPEAKER)][None].astype("float32")
 
     def say(self, sounds: str) -> np.ndarray:
-        best, least = None, np.inf
-        for lead in LEADS:
-            sound, start = self._speak(lead + sounds, len(lead))
-            sound, noise = without_lead(sound, start)
-            if noise < least:
-                best, least = sound, noise
-            if noise < QUIET:
-                break
-        return best
+        """The sounds as a wave, from their beginning."""
+        return without_lead(*self._speak(LEAD + sounds, len(LEAD)))
 
     def _speak(self, sounds: str, before: int) -> tuple[np.ndarray, int]:
         """The voice and about where the sound number `before` starts in it."""
@@ -102,8 +95,8 @@ class Voice:
         return sound, start
 
 
-def without_lead(sound: np.ndarray, start: int) -> tuple[np.ndarray, float]:
-    """What comes after the pause before `start`, and how loud that pause is."""
+def without_lead(sound: np.ndarray, start: int) -> np.ndarray:
+    """What comes after the pause before `start`."""
     whole = sound[: len(sound) // FRAME * FRAME].reshape(-1, FRAME)
     loudness = np.convolve(np.sqrt((whole**2).mean(1)), np.ones(3) / 3, "same")
     first = max(0, start // FRAME - PAUSE[0])
@@ -111,7 +104,7 @@ def without_lead(sound: np.ndarray, start: int) -> tuple[np.ndarray, float]:
     quiet = np.flatnonzero(pause <= max(pause.min() * 1.5, QUIET))
     sound = sound[(first + quiet[-1]) * FRAME :].copy()
     sound[:FRAME] *= np.linspace(0, 1, FRAME)
-    return sound, float(pause.min())
+    return sound
 
 
 def finished(sound: np.ndarray) -> np.ndarray:

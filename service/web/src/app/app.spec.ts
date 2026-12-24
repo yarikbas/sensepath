@@ -33,7 +33,7 @@ describe('App shell', () => {
   };
   const assistant = {
     on: signal(false),
-    asking: signal(false),
+    asking: signal<'reader' | 'microphone' | null>(null),
     blocked: signal(false),
     mute: signal(false),
     toggle: vi.fn(),
@@ -84,9 +84,8 @@ describe('App shell', () => {
     pageNarrator.mockClear();
     narrator.on.set(false);
     narrator.voiceMissing.set(false);
-    [assistant.on, assistant.asking, assistant.blocked, assistant.mute].forEach((f) =>
-      f.set(false),
-    );
+    [assistant.on, assistant.blocked, assistant.mute].forEach((f) => f.set(false));
+    assistant.asking.set(null);
     vi.clearAllMocks();
   });
 
@@ -123,27 +122,38 @@ describe('App shell', () => {
   });
 
   it('asks right after the switch, a screen reader of their own first, and takes three answers', async () => {
-    assistant.asking.set(true);
+    assistant.asking.set('reader');
     assistant.mute.set(true);
     const { el } = await render();
     const panel = el.querySelector('.assistant-panel')!;
-    expect(panel.textContent).toContain('Google');
+    expect(panel.querySelector('h2')!.textContent).toContain('Хто читатиме вам сайт?');
+    expect(panel.textContent).not.toContain('Google');
     expect(panel.textContent).toContain('Натисніть будь-яку клавішу');
     expect(el.querySelectorAll('button, a')[1]).toBe(panel.querySelector('button.own'));
-    panel.querySelector<HTMLButtonElement>('button.allow')!.click();
-    expect(assistant.turnOn).toHaveBeenCalledTimes(1);
+    panel.querySelector<HTMLButtonElement>('button.site')!.click();
+    expect(assistant.readWith).toHaveBeenCalledWith(false);
     panel.querySelector<HTMLButtonElement>('button.without')!.click();
     expect(assistant.refuse).toHaveBeenCalledTimes(1);
     panel.querySelector<HTMLButtonElement>('button.own')!.click();
     expect(assistant.readWith).toHaveBeenCalledWith(true);
   });
 
+  it('asks only about the microphone when it knows who reads the site', async () => {
+    assistant.asking.set('microphone');
+    const { el } = await render();
+    const panel = el.querySelector('.assistant-panel')!;
+    expect(panel.textContent).toContain('Google');
+    expect(panel.querySelector('button.own')).toBeNull();
+    panel.querySelector<HTMLButtonElement>('button.allow')!.click();
+    expect(assistant.readWith).toHaveBeenCalledWith(false);
+  });
+
   it('gives the focus to the switch when the question goes away', async () => {
-    assistant.asking.set(true);
+    assistant.asking.set('reader');
     const { el, fixture } = await render();
     document.body.appendChild(el);
     el.querySelector<HTMLButtonElement>('button.without')!.focus();
-    assistant.asking.set(false);
+    assistant.asking.set(null);
     await fixture.whenStable();
     expect(el.querySelector('.assistant-panel')).toBeNull();
     expect(document.activeElement).toBe(el.querySelector('button.assistant-switch'));

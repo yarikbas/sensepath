@@ -28,11 +28,11 @@ test.describe('a new user', () => {
   test('registers and confirms the device with the words from the letter', async ({ page }) => {
     await page.goto('/register');
     // The assistant asks first; whoever refuses gets a silent site, also after a reload.
-    await page.getByRole('button', { name: 'Без асистента' }).click();
+    await page.getByRole('button', { name: 'Озвучення не потрібне' }).click();
     await page.reload();
     const assistant = page.getByRole('button', { name: 'Голосовий асистент' });
     await expect(assistant).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('button', { name: 'Без асистента' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Озвучення не потрібне' })).toHaveCount(0);
     await page.keyboard.press('Tab');
     await expect(assistant).toBeFocused();
 
