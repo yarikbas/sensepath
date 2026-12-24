@@ -30,6 +30,12 @@ export class AuthService {
   private readonly token = signal<string | null>(null);
   private readonly profile = signal<UserProfile | null>(null);
   private refreshInFlight: Promise<boolean> | null = null;
+  /**
+   * The account this tab is operating as, taken from the access token's subject. Tab-local and
+   * kept even after a rejected refresh clears the session, so a tab that refused another account's
+   * session does not adopt it on the next 401. Cleared only on explicit sign-out or a dead session.
+   */
+  private sessionAccount: string | null = null;
 
   readonly accessToken = this.token.asReadonly();
   readonly user = this.profile.asReadonly();
@@ -171,10 +177,9 @@ export class AuthService {
     }
     // The refresh token is shared across tabs of the browser. If another tab has signed a
     // different account into this browser, do not silently adopt its session: sign this tab
-    // out instead, and leave the other account's stored session untouched.
-    const current = this.profile()?.id;
+    // out and keep it out (sessionAccount survives this), leaving the other account untouched.
     const owner = this.storage.getAccountId();
-    if (current && owner && owner !== current) {
+    if (this.sessionAccount && owner && owner !== this.sessionAccount) {
       this.forget(false);
       return false;
     }
@@ -197,20 +202,41 @@ export class AuthService {
     const profile = await firstValueFrom(this.http.get<UserProfile>(`${IDENTITY_API}/users/me`));
     this.chosenMode.set(loadMode(profile.id));
     this.profile.set(profile);
-    this.storage.rememberAccount(profile.id);
   }
 
   private accept(tokens: TokenResponse): void {
+    const account = subjectOf(tokens.accessToken);
+    this.sessionAccount = account;
     this.token.set(tokens.accessToken);
-    this.storage.setRefreshToken(tokens.refreshToken);
+    // Token and owner are stored as one record, so a delayed response never relabels a token
+    // another tab has since replaced.
+    this.storage.setRefreshToken(tokens.refreshToken, account);
   }
 
   private forget(forgetStored = true): void {
     this.token.set(null);
     this.profile.set(null);
     if (forgetStored) {
+      // A full sign-out (explicit logout, or a dead session): this tab no longer belongs to the account.
+      this.sessionAccount = null;
       this.storage.clear();
     }
+  }
+}
+
+/** The account id from a JWT access token's `sub` claim, or null when it cannot be read. */
+function subjectOf(accessToken: string): string | null {
+  const payload = accessToken.split('.')[1];
+  if (!payload) {
+    return null;
+  }
+  try {
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const sub = (JSON.parse(atob(padded)) as { sub?: unknown }).sub;
+    return typeof sub === 'string' ? sub : null;
+  } catch {
+    return null;
   }
 }
 

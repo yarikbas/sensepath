@@ -15,6 +15,13 @@ const tokens = (n: number): TokenResponse => ({
   tokenType: 'Bearer',
 });
 
+// A real JWT access token, so the service can read the account from its `sub` claim.
+const jwt = (sub: string) => `header.${btoa(JSON.stringify({ sub }))}.signature`;
+const sessionFor = (n: number, sub: string): TokenResponse => ({
+  ...tokens(n),
+  accessToken: jwt(sub),
+});
+
 const profile: UserProfile = {
   id: '1',
   email: 'olena@example.com',
@@ -254,39 +261,61 @@ describe('AuthService', () => {
     expect(storage.getRefreshToken()).toBe('refresh-from-another-tab');
   });
 
-  it('signs this tab out instead of adopting an account another tab signed in', async () => {
-    await signInAs('user');
-    expect(storage.getAccountId()).toBe('1');
+  async function signInAsAccount(sub: string): Promise<void> {
+    const done = auth.login('a@example.com', 'Secret123');
+    http.expectOne('/api/identity/auth/login').flush(sessionFor(1, sub));
+    await flushProfile();
+    await done;
+  }
 
-    // Another tab signs a different account into the browser (shared refresh token + account marker).
-    storage.setRefreshToken('refresh-from-account-2');
-    storage.rememberAccount('2');
+  it('signs this tab out and keeps it out instead of adopting an account another tab signed in', async () => {
+    await signInAsAccount('A');
+    expect(storage.getAccountId()).toBe('A');
 
-    const refreshing = auth.refresh();
+    // Another tab signs account B into the browser; the token and its owner are stored together.
+    storage.setRefreshToken('refresh-B', 'B');
+
+    // Silent refresh: rejected without a server call; this tab signs out; B's session is untouched.
+    const first = auth.refresh();
     http.expectNone('/api/identity/auth/refresh');
-
-    expect(await refreshing).toBe(false);
+    expect(await first).toBe(false);
     expect(auth.isAuthenticated()).toBe(false);
     expect(auth.user()).toBeNull();
-    // The other account's stored session is left untouched for the tab that owns it.
-    expect(storage.getRefreshToken()).toBe('refresh-from-account-2');
-    expect(storage.getAccountId()).toBe('2');
+    expect(storage.getRefreshToken()).toBe('refresh-B');
+    expect(storage.getAccountId()).toBe('B');
+
+    // The next 401 must still be rejected, not adopted now that the profile has been cleared.
+    const second = auth.refresh();
+    http.expectNone('/api/identity/auth/refresh');
+    expect(await second).toBe(false);
+    expect(auth.isAuthenticated()).toBe(false);
   });
 
   it('refreshes when the stored session still belongs to the same account', async () => {
-    await signInAs('user');
+    await signInAsAccount('A');
 
     // Another tab of the same account rotated the shared refresh token.
-    storage.setRefreshToken('refresh-rotated');
+    storage.setRefreshToken('refresh-rotated', 'A');
 
     const refreshing = auth.refresh();
     const req = await nextRequest(http, '/api/identity/auth/refresh');
     expect(req.request.body).toEqual({ refreshToken: 'refresh-rotated' });
-    req.flush(tokens(9));
+    req.flush(sessionFor(9, 'A'));
 
     expect(await refreshing).toBe(true);
-    expect(auth.accessToken()).toBe('access-9');
-    expect(storage.getRefreshToken()).toBe('refresh-9');
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(storage.getAccountId()).toBe('A');
+  });
+
+  it('binds the account from the token when restoring a session at start-up', async () => {
+    storage.setRefreshToken('refresh-0', 'A');
+    const done = auth.restoreSession();
+    http.expectOne('/api/identity/auth/refresh').flush(sessionFor(3, 'A'));
+    await flushProfile();
+    await done;
+
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(storage.getAccountId()).toBe('A');
   });
 
   it('waits for another tab and then uses the token that tab has received', async () => {

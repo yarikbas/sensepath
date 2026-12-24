@@ -4,36 +4,54 @@ import { InjectionToken } from '@angular/core';
  * Port for keeping the refresh token between visits.
  * The access token is never persisted: it lives in memory only.
  *
- * The stored session also remembers which account it belongs to, so a tab that
- * is showing one account never silently adopts a session another tab started
+ * The stored session binds the refresh token to the account it belongs to, as one record,
+ * so a tab that is showing one account never silently adopts a session another tab started
  * for a different account (the refresh token is shared across tabs of the browser).
  */
 export interface TokenStorage {
   getRefreshToken(): string | null;
-  setRefreshToken(token: string): void;
-  /** The account the stored session belongs to, or null when unknown. */
+  /** Stores the refresh token together with the account it belongs to, as one bound record. */
+  setRefreshToken(token: string, accountId?: string | null): void;
+  /** The account the stored session belongs to, or null when unknown (e.g. a token from an older version). */
   getAccountId(): string | null;
-  /** Records which account the stored session belongs to, set once the profile is known. */
-  rememberAccount(accountId: string): void;
   clear(): void;
 }
 
 const KEY = 'sensepath.refreshToken';
-const ACCOUNT_KEY = 'sensepath.account';
+
+interface StoredSession {
+  t: string;
+  a: string | null;
+}
+
+/** Parses a stored value, tolerating a bare token written by an older version. */
+function parse(raw: string): StoredSession {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (value && typeof value === 'object' && typeof (value as StoredSession).t === 'string') {
+      const session = value as StoredSession;
+      return { t: session.t, a: typeof session.a === 'string' ? session.a : null };
+    }
+  } catch {
+    // Not JSON: a bare refresh token stored before the account was bound.
+  }
+  return { t: raw, a: null };
+}
 
 /** Adapter: browser localStorage (survives reloads and PWA restarts). */
 export class LocalTokenStorage implements TokenStorage {
   getRefreshToken(): string | null {
     try {
-      return localStorage.getItem(KEY);
+      const raw = localStorage.getItem(KEY);
+      return raw === null ? null : parse(raw).t;
     } catch {
       return null;
     }
   }
 
-  setRefreshToken(token: string): void {
+  setRefreshToken(token: string, accountId: string | null = null): void {
     try {
-      localStorage.setItem(KEY, token);
+      localStorage.setItem(KEY, JSON.stringify({ t: token, a: accountId } satisfies StoredSession));
     } catch {
       // Storage may be blocked (private mode); the session then lasts until reload.
     }
@@ -41,24 +59,16 @@ export class LocalTokenStorage implements TokenStorage {
 
   getAccountId(): string | null {
     try {
-      return localStorage.getItem(ACCOUNT_KEY);
+      const raw = localStorage.getItem(KEY);
+      return raw === null ? null : parse(raw).a;
     } catch {
       return null;
-    }
-  }
-
-  rememberAccount(accountId: string): void {
-    try {
-      localStorage.setItem(ACCOUNT_KEY, accountId);
-    } catch {
-      // Storage may be blocked (private mode); the account check then does not apply.
     }
   }
 
   clear(): void {
     try {
       localStorage.removeItem(KEY);
-      localStorage.removeItem(ACCOUNT_KEY);
     } catch {
       // ignore
     }
@@ -72,14 +82,12 @@ export class MemoryTokenStorage implements TokenStorage {
   getRefreshToken(): string | null {
     return this.token;
   }
-  setRefreshToken(token: string): void {
+  setRefreshToken(token: string, accountId: string | null = null): void {
     this.token = token;
+    this.account = accountId;
   }
   getAccountId(): string | null {
     return this.account;
-  }
-  rememberAccount(accountId: string): void {
-    this.account = accountId;
   }
   clear(): void {
     this.token = null;
