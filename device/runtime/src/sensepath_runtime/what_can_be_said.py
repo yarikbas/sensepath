@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from itertools import product
 
-from .spoken_names import MINE, is_number, spoken_number
+from .spoken_names import MINE, is_currency, is_number, spoken_number
 
 #: After this one a Ukrainian name keeps its form: «де сумка», but «знайди сумку».
 _WHERE = "де"
-#: Those that end like a noun; what follows them does not change either.
-_PREPOSITIONS = ("для", "на", "біля", "за")
+#: What follows them does not change, and it is not what the thing is.
+_PREPOSITIONS = ("для", "на", "біля", "за", "від", "до", "з", "із", "в", "у", "під", "без")
+_HRYVNIA_IS_SHE = {"один": "одна", "два": "дві"}
 
 
 def what_can_be_said(language: str, commands: Mapping[str, Sequence[str]], names: Iterable[str]) -> tuple[str, ...]:
@@ -23,7 +25,8 @@ def what_can_be_said(language: str, commands: Mapping[str, Sequence[str]], names
     for name in names:
         words = _words(language, name)
         if words is not None:
-            phrases += [f"{verb} {thing}" for verb in commands["find"] for thing in _forms(language, words, verb)]
+            for verb, called in product(commands["find"], [words, *_shorter(language, words)]):
+                phrases += [f"{verb} {thing}" for thing in _forms(language, called, verb)]
     return tuple(dict.fromkeys(phrases))
 
 
@@ -35,7 +38,18 @@ def _words(language: str, name: str) -> list[str] | None:
         if number is None:
             return None
         said.append(number)
+    if len(said) > 1 and is_currency(said[1]):
+        said[0] = _HRYVNIA_IS_SHE.get(said[0], said[0])
     return said or None
+
+
+def _shorter(language: str, words: list[str]) -> list[list[str]]:
+    """«Картка» for «банківська картка», «сто» for «сто гривень»: what ``SpokenNames`` takes for the whole name."""
+    if len(words) < 2 or any(word in _PREPOSITIONS or word in MINE for word in words):
+        return []
+    if is_number(language, words[0]):
+        return [words[:1]] if len(words) == 2 and is_currency(words[1]) else []
+    return [words[-1:]]
 
 
 def _forms(language: str, words: list[str], verb: str) -> list[str]:

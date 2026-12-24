@@ -2,6 +2,7 @@ import pytest
 from test_runtime import FakeListener, make
 
 from sensepath_runtime.runtime import VOICE_COMMANDS
+from sensepath_runtime.spoken_names import SpokenNames
 from sensepath_runtime.what_can_be_said import what_can_be_said
 
 
@@ -34,6 +35,13 @@ def test_every_command_can_be_said_as_it_is():
         ("Гаманець", "знайди мій гаманець"),
         ("Пульт", "знайди пульт"),
         ("500 гривень", "знайди п'ятсот гривень"),
+        ("1 гривня", "знайди одну гривню"),
+        ("1 гривня", "де одна гривня"),
+        ("2 гривні", "знайди дві гривні"),
+        ("1000 гривень", "знайди тисячу гривень"),
+        ("100 гривень", "знайди сто"),
+        ("Банківська картка", "знайди картку"),
+        ("Банківська картка", "де моя картка"),
         ("Мої старі ключі", "знайди мої старі ключі"),
     ],
 )
@@ -49,6 +57,8 @@ def test_a_thing_is_asked_for_with_every_verb_and_the_endings_people_use(name, p
         ("Сумка", "шукай мої сумка"),
         ("Окуляри", "де моя окуляри"),
         ("500 гривень", "знайди мої п'ятсот гривень"),
+        ("500 гривень", "знайди гривень"),
+        ("Ключі від машини", "знайди машини"),
     ],
 )
 def test_what_nobody_says_is_left_out_because_noise_is_heard_as_it(name, phrase):
@@ -98,3 +108,18 @@ def test_the_device_understands_all_that_it_listens_for(tmp_path, language):
 
     assert listener.expected
     assert not not_understood
+
+
+NAMES = ("Ключі", "Банківська картка", "Синя чашка", "Чорна чашка", "Сумка для ноутбука", "1 гривня", "2 гривні", "20 гривень")
+NAMES += ("50 гривень", "100 гривень", "200 гривень", "500 гривень", "1000 гривень", "Пульт", "Двері")
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_what_is_heard_leads_to_the_thing_it_was_written_for(name):
+    names = SpokenNames("uk", {name: name for name in NAMES})
+    others = {phrase for other in NAMES if other != name for phrase in said(other)}
+
+    phrases = set(said(name)) - others  # «чашка» alone is the blue one or the black one
+
+    assert phrases
+    assert {names.find(phrase.split(" ", 1)[1]) for phrase in phrases} == {name}

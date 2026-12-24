@@ -52,6 +52,10 @@ def is_number(language: str, word: str) -> bool:
     return word.replace("'", "") in _NUMBERS.get(language, {})
 
 
+def is_currency(word: str) -> bool:
+    return word.startswith(_CURRENCY)
+
+
 class SpokenNames[T: Hashable]:
     def __init__(self, language: str, names: Mapping[T, str]) -> None:
         """``names``: what can be looked for -> the name the device says."""
@@ -71,7 +75,7 @@ class SpokenNames[T: Hashable]:
     def _name_words(self, name: str) -> list[str]:
         words = self._words(name)
         if any(w.isdigit() for w in words):
-            words = [w for w in words if not w.startswith(_CURRENCY)]
+            words = [w for w in words if not is_currency(w)]
         return words
 
     def _words(self, text: str) -> list[str]:
