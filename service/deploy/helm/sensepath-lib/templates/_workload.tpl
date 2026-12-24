@@ -20,7 +20,7 @@ The Service is named after the chart (identity, gateway, web), so services find 
 by the same short DNS name in every environment.
 Values used: image.{repository,tag,pullPolicy} (global.imageTag wins over tag), replicas, port, env (map), envFromSecrets (list),
 envFromOptionalSecrets (list; the service starts without them, and env wins over both),
-probes.{liveness,readiness}, resources, otel.endpoint, grpcPort (optional second port for gRPC over HTTP/2).
+probes.{liveness,readiness}, stopDelaySeconds, resources, otel.endpoint, grpcPort (optional second port for gRPC over HTTP/2).
 */}}
 {{- define "sensepath-lib.workload" -}}
 apiVersion: apps/v1
@@ -111,6 +111,12 @@ spec:
             periodSeconds: 5
           {{- end }}
           {{- end }}
+          # A stopping pod goes on answering while the cluster learns to send people to the new one. Without this
+          # requests in the moment of an update got 502 or no answer for half a minute.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.stopDelaySeconds | default 5 }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
