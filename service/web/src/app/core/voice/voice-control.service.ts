@@ -313,9 +313,9 @@ export class VoiceControlService {
     return true;
   }
 
+  /** A plain yes; "познач" and "увімкни" only answer a check box. */
   private isYes(said: string): boolean {
-    const answers = this.i18n.translateObject('dictation.inField') as { yes: string[] };
-    return answers.yes.includes(said);
+    return (this.i18n.translateObject('voice.agree') as string[]).includes(said);
   }
 
   /** The same words may name different pages in different modes: "моделі" of others and own ones. */

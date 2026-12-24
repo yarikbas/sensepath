@@ -523,6 +523,7 @@ describe('VoiceControlService', () => {
     auth.mode.set('user');
     for (const other of [
       () => input.heard.next('допомога'),
+      () => input.heard.next('увімкни'),
       () => voice.silence(),
       () => {
         voice.stop();

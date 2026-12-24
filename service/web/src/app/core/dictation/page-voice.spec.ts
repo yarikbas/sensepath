@@ -263,6 +263,15 @@ describe('PageVoice', () => {
     expect(voice.handle('так')).toBeNull();
     expect(pressed).toEqual([]);
 
+    // These answer a check box, not a question about money.
+    for (const other of ['познач', 'увімкни']) {
+      voice.handle('натисни оплатити');
+      voice.handle(other);
+      expect(voice.waiting).toBe(false);
+      voice.handle('так');
+    }
+    expect(pressed).toEqual([]);
+
     voice.handle('натисни опублікувати');
     expect(voice.handle('перше')).toContain('Натиснути «Опублікувати модель»?');
     expect(pressed).toEqual([]);
