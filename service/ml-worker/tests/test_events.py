@@ -8,7 +8,7 @@ from sensepath.training.v1.events_pb2 import (
     TrainingSucceeded,
 )
 
-from sensepath_ml_worker.events import EventFactory, decode_request
+from sensepath_ml_worker.events import EventFactory, OutgoingMessage, decode_request
 from sensepath_ml_worker.metrics import ClassQuality, Confusion, Evaluation, ThresholdPoint
 from sensepath_ml_worker.ports import EpochReport, Metrics
 from sensepath_ml_worker.runner import Job
@@ -68,15 +68,17 @@ def test_outgoing_events_are_enveloped_with_type_key_and_headers():
     assert dict(msg.headers)["event-id"] == env.event_id
 
 
+def event_id_of(message: OutgoingMessage) -> str:
+    return EventEnvelope.FromString(message.value).event_id
+
+
 def test_event_ids_are_stable_for_a_retry_and_unique_per_step():
     a = EventFactory(attempt="a1")
     first = a.progress("j1", EpochReport(1, 10, 1.0, 0.1))
 
-    assert EventFactory.event_id_of(first) == EventFactory.event_id_of(a.progress("j1", EpochReport(1, 10, 1.0, 0.1)))
-    assert EventFactory.event_id_of(first) != EventFactory.event_id_of(a.progress("j1", EpochReport(2, 10, 1.0, 0.1)))
-    assert EventFactory.event_id_of(first) != EventFactory.event_id_of(
-        EventFactory(attempt="a2").progress("j1", EpochReport(1, 10, 1.0, 0.1))
-    )
+    assert event_id_of(first) == event_id_of(a.progress("j1", EpochReport(1, 10, 1.0, 0.1)))
+    assert event_id_of(first) != event_id_of(a.progress("j1", EpochReport(2, 10, 1.0, 0.1)))
+    assert event_id_of(first) != event_id_of(EventFactory(attempt="a2").progress("j1", EpochReport(1, 10, 1.0, 0.1)))
 
 
 def test_success_carries_metrics_and_keys():

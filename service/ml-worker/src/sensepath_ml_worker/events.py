@@ -121,10 +121,6 @@ class EventFactory:
     def failed(self, job_id: str, reason: str) -> OutgoingMessage:
         return self._wrap(job_id, "failed", TrainingFailed(job_id=job_id, reason=reason[:1000], failed_at=_now()))
 
-    @staticmethod
-    def event_id_of(message: OutgoingMessage) -> str:
-        return EventEnvelope.FromString(message.value).event_id
-
     def _wrap(self, job_id: str, step: str, event: Message) -> OutgoingMessage:
         event_type = event.DESCRIPTOR.full_name
         event_id = str(uuid.uuid5(EVENT_NAMESPACE, f"{job_id}/{self._attempt}/{step}"))

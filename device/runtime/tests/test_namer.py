@@ -1,5 +1,6 @@
 """The detector finds the places, and the second model of the package says what is there."""
 
+import base64
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -154,7 +155,10 @@ def test_a_detector_for_the_namer_gives_places_without_names():
 
 
 def test_the_head_is_read_from_the_model():
-    text = HEAD.to_json()
+    numbers = {
+        name: base64.b64encode(values.astype("<f4")).decode() for name, values in (("weights", HEAD.weights), ("bias", HEAD.bias))
+    }
+    text = json.dumps({"labels": LABELS, "objectnessPower": 0.25, **numbers})
 
     head = Head.from_json(text, LABELS)
 
