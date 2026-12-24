@@ -498,7 +498,7 @@
     "classAdded": "Class “{{name}}” added and selected",
     "required": "Required",
     "tooLong": "At most {{max}} characters",
-    "kindPersonalHint": "Mark what it is, for example \"Keys\", and add at least 3 photos from different sides on the next page. The device will say \"my keys\", not just \"keys\".",
+    "kindPersonalHint": "Mark what it is, for example \"Keys\", and add at least 3 photos from different sides on the next page. The device will say \"my keys\", not just \"keys\", or \"looks like my keys\" when it is not sure.",
     "libraryHint": "Only classes SensePath has ready photos of are here.",
     "libraryLink": "See and take the ready photos"
   },
@@ -1002,6 +1002,7 @@
   "personal": {
     "title": "Personal item",
     "intro": "Add at least {{min}} photos of the item from different sides and press \"Item ready\". No labeling needed.",
+    "morePhotos": "Different photos: {{count}}. That is enough to save the item, but with six photos from different sides the device will recognise it more often.",
     "markReady": "Item ready",
     "ready": "Done. The device will recognise this item after the next package.",
     "reopen": "Change photos",
@@ -1603,7 +1604,7 @@
       },
       "personalItem": {
         "title": "How do I teach the device to recognise my keys?",
-        "answer": "Open “Upload your own item”, give it a name and tick what it is, for example “Keys”. Add at least 3 photos from different sides and press “Item ready”. Then update the device. The model has to know this kind of items, and the device may confuse items of the same colour.",
+        "answer": "Open “Upload your own item”, give it a name and tick what it is, for example “Keys”. Add at least 3 photos from different sides, better 6, and press “Item ready”. Then update the device. The model has to know this kind of items. The device sometimes takes a very similar thing of somebody else for yours.",
         "ask": [
           "add my own item",
           "make the device find my thing",
@@ -1747,6 +1748,17 @@
           "the settings have not changed on the device",
           "the device does not update",
           "the settings do not work"
+        ]
+      },
+      "notMine": {
+        "title": "What if the device takes somebody else's thing for mine?",
+        "answer": "Within a minute after its answer hold the joystick pressed and say “not mine”. The device remembers that thing and confuses it less often. If you were wrong, say “mine after all”. New photos of your thing help too: six from different sides, in good light. Then update the device.",
+        "ask": [
+          "the device confused my keys with others",
+          "the device took a stranger's thing for mine",
+          "these are not my keys",
+          "the device mixes up similar things",
+          "the device was wrong about my thing"
         ]
       },
       "deviceSilent": {

@@ -604,6 +604,21 @@ describe('DatasetPage', () => {
       expect(el.querySelector('[role="alert"]')?.textContent).toContain('щонайменше 3 різні фото');
     });
 
+    it.each([
+      [2, false],
+      [3, true],
+      [5, true],
+      [6, false],
+    ])('with %i different photos advises more: %s', async (count, advises) => {
+      const photos = Array.from({ length: count }, (_, i) => photo(`i${i}`, `${i}.jpg`));
+      const same = { ...photo('again', 'again.jpg'), duplicateOf: 'i0' };
+      const { el } = await setup(keys, [...photos, same]);
+      expect(el.querySelector('.more-photos') !== null).toBe(advises);
+      if (advises) {
+        expect(el.querySelector('.more-photos')!.textContent).toContain(`Різних фото: ${count}`);
+      }
+    });
+
     it('can be opened again to change the photos', async () => {
       const { fixture, el } = await setup({ ...keys, status: 'Ready' });
       api.reopenPersonal.mockResolvedValue(keys);
