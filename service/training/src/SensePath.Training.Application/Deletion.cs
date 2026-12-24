@@ -56,8 +56,7 @@ public sealed class Deletion(ITrainingStore store, ITrainingFiles files, IComput
         }
 
         await store.DeleteComputersAndPreferenceAsync(userId, ct);
-        // Drop the block row so the deleted account leaves nothing behind. The computers are gone now, so a late,
-        // out-of-order block or unblock event has nothing to record state against and cannot resurrect it.
+        // Drop the block row too, so the deleted account leaves nothing behind.
         await store.MarkOwnerDeletedAsync(userId, ct);
     }
 }

@@ -97,9 +97,7 @@ public interface IDevicesStore
     Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Drops the owner's block row on account deletion so nothing of them is left behind. A block or unblock
-    /// event delayed past the deletion cannot resurrect it, because state is only recorded for an owner who
-    /// still has a device and the deletion has removed them all.
+    /// Drops the owner's block row on account deletion so nothing of them is left behind.
     /// </summary>
     Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
 

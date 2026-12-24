@@ -69,26 +69,26 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
         ApplyAsync(ownerId, blocked: false, at, cancellationToken);
 
-    // A deleted account must leave nothing behind, so the block row goes too. A late, out-of-order block or
-    // unblock cannot resurrect it: ApplyAsync only records state for an owner who still has a computer, and the
-    // deletion above has already removed them all.
+    // A deleted account must leave nothing behind, so the block row goes too (like every other owner-scoped
+    // row, it is hard-deleted). As with the personal-item tombstones, a late event delayed past the deletion
+    // is not specially guarded: the account is gone from identity, so a resurrected row refuses nothing and
+    // protects nothing.
     public Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken) =>
         db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
 
     // One row per owner, kept after an unblock, so a late out-of-order event cannot flip the state back.
-    // A row is only created for an owner we still know (one with a computer); after the account is deleted none
-    // remain, so a block or unblock delayed past the deletion leaves no row and no trace of the user.
-    // The caller's SaveChanges (the inbox transaction) commits the change.
+    // The row is recorded even for an owner with no computer yet: a block must still refuse a computer
+    // connected later (within the short window its access token stays valid). The caller's SaveChanges commits.
     private async Task ApplyAsync(Guid ownerId, bool blocked, DateTimeOffset at, CancellationToken cancellationToken)
     {
         var row = await db.BlockedOwners.SingleOrDefaultAsync(b => b.UserId == ownerId, cancellationToken);
-        if (row is not null)
-        {
-            row.Apply(blocked, at);
-        }
-        else if (await db.Computers.AnyAsync(c => c.OwnerId == ownerId, cancellationToken))
+        if (row is null)
         {
             db.BlockedOwners.Add(BlockedOwner.At(ownerId, blocked, at));
+        }
+        else
+        {
+            row.Apply(blocked, at);
         }
     }
 

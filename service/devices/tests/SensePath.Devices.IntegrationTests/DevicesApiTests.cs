@@ -132,6 +132,20 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task A_block_that_arrives_before_pairing_still_refuses_the_device()
+    {
+        // The account is blocked while it has no device yet; a pairing code issued earlier is then redeemed.
+        // The block, recorded even with no device, must refuse the newly paired device.
+        var ownerId = Guid.NewGuid();
+        var blocked = new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        (await DeliverAsync(blocked, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+
+        var (device, _) = await PairAsync(factory.CreateClientFor(ownerId));
+
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task A_paired_device_gets_the_keys_that_sign_packages()
     {
         const string Pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n";
