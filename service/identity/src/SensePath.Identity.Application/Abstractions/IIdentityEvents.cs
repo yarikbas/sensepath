@@ -11,8 +11,11 @@ public interface IIdentityEvents
     /// <summary>Tells every service to delete what it keeps about the person.</summary>
     void UserDeleted(Guid userId);
 
-    /// <summary>Tells services that hold the person's long-lived credentials to stop honouring them.</summary>
-    void UserBlocked(Guid userId);
+    /// <summary>
+    /// Tells services that hold the person's long-lived credentials to stop honouring them. <paramref name="blockedAt"/>
+    /// is when the block took effect, so a later unblock is never mistaken for an older event.
+    /// </summary>
+    void UserBlocked(Guid userId, DateTimeOffset blockedAt);
 
     /// <summary>Tells those services they may honour the person's credentials again.</summary>
     void UserUnblocked(Guid userId);

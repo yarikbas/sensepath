@@ -201,7 +201,7 @@ public sealed partial class AuthService(
 
         await refreshTokens.RevokeAllAsync(userId, now, cancellationToken);
         // Tell services that hold the person's long-lived credentials (devices, training computers) to stop.
-        events.UserBlocked(userId);
+        events.UserBlocked(userId, now);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return AuthError.None;

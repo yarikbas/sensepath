@@ -29,10 +29,10 @@ internal sealed class IdentityEvents(IEventOutbox outbox, TimeProvider clock) : 
         DeletedAt = Timestamp.FromDateTimeOffset(clock.GetUtcNow()),
     });
 
-    public void UserBlocked(Guid userId) => outbox.Add(UserEventsTopic, userId.ToString(), new UserBlocked
+    public void UserBlocked(Guid userId, DateTimeOffset blockedAt) => outbox.Add(UserEventsTopic, userId.ToString(), new UserBlocked
     {
         UserId = userId.ToString(),
-        BlockedAt = Timestamp.FromDateTimeOffset(clock.GetUtcNow()),
+        BlockedAt = Timestamp.FromDateTimeOffset(blockedAt),
     });
 
     public void UserUnblocked(Guid userId) => outbox.Add(UserEventsTopic, userId.ToString(), new UserUnblocked

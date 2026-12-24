@@ -61,6 +61,7 @@ public static class DependencyInjection
         services.AddSingleton<ILetterQuota, LetterQuota>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IIdentityEvents, IdentityEvents>();
+        services.AddScoped<BlockBackfill>();
         services.AddEventOutbox<IdentityDb>(configuration);
         services.AddScoped<AuthService>();
         services.AddSingleton<MigrationState>();
