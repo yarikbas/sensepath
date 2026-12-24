@@ -39,6 +39,7 @@ jobs:
           config: service/deploy/kind/cluster.yaml
       - uses: azure/setup-helm@v4
       - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
       - name: Install main
         run: before/service/deploy/up.sh
       - name: A person uses it

@@ -23,6 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -44,6 +45,7 @@ jobs:
           config: service/deploy/kind/cluster.yaml
       - uses: azure/setup-helm@v4
       - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
       - name: Build images and install the chart
         run: service/deploy/up.sh
       - name: Let everybody sign up from one address; nobody notices the restart
