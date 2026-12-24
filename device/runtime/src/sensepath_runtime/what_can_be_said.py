@@ -1,7 +1,7 @@
 """Every phrase the device understands, written out for speech recognition.
 
 A small offline model that may hear any word of the language mostly hears a wrong one: of 186 recordings of commands 58
-were right. When it only chooses from this list, 152 are (README, "Voice commands").
+were right. When it only chooses from this list, 159 are (README, "Voice commands").
 """
 
 from __future__ import annotations

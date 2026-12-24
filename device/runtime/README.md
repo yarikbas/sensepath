@@ -147,16 +147,19 @@ No note was seen on 124 photos of other money, 207 photos of rooms and 42 of tex
 ## Voice commands
 
 The recogniser listens only for what the device can do: the commands, and every verb of looking with every thing of the
-package and its endings (`what_can_be_said.py`). What it hears counts only as a whole phrase of that list.
+package in the form that agrees with it (`what_can_be_said.py`). What it hears counts only as a whole phrase of that list.
 
 Measured on 24 December 2026 with `vosk-model-small-uk-v3-nano`: 31 phrases, three synthesised voices, clean and with
 noise at 15 dB, and 40 ordinary sentences in the same voices.
 
 | | any word of the language | the list, whole phrases |
 | --- | --- | --- |
-| commands done right, of 186 | 58 | 152 |
+| commands done right, of 186 | 58 | 159 |
 | wrong commands instead of them | 0 | 0 |
-| ordinary sentences taken for a command, of 120 | 11 | 19 |
+| ordinary sentences taken for a command, of 120 | 11 | 14 |
+
+Of the 27 that were not heard 14 are «знайди …» in noise and six are «стоп»; «досить», «годі» and «зупинись» stop too and
+were heard every time. A word heard as «вимкни» does not turn the device off: it has to be said twice.
 
 No person has spoken to it yet. «Вимкнись», «опиши» and «самоперевірка» are not in the vocabulary of that model: it hears
 «вимкни» and «опишіть» instead, which mean the same here. An own thing whose name has a word the model does not know
