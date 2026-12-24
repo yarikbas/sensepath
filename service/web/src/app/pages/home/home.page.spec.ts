@@ -99,7 +99,7 @@ describe('HomePage', () => {
 
   it('has a button for every step it shows', () => {
     const silent = ['guest', 'done', 'unknown', 'returned'];
-    silent.push('helped', 'annotate', 'answer', 'check');
+    silent.push('helped', 'annotate', 'answer', 'quiet');
     const shown = Object.keys(uk.assistant.next).filter((step) => !silent.includes(step));
     expect(Object.keys(uk.nextStep).sort()).toEqual([...shown, 'title'].sort());
   });

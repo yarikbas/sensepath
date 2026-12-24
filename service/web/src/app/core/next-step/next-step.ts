@@ -6,6 +6,7 @@ import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
 import { behind } from '../devices/behind';
 import { DevicesApi } from '../devices/devices-api';
 import { TrainingApi } from '../training/training-api';
+import { TrainedModel } from '../training/training.models';
 
 export type Step =
   | 'guest'
@@ -29,6 +30,8 @@ export type Step =
   | 'annotate'
   | 'answer'
   | 'check'
+  | 'publish'
+  | 'quiet'
   | 'done'
   | 'unknown';
 
@@ -42,7 +45,7 @@ export interface Advice {
   path: string | null;
   /** The dataset or the item the advice is about. */
   name?: string;
-  /** How many photos the item still needs. */
+  /** How many photos the item still needs, or how many datasets or models wait for an admin. */
   count?: number;
 }
 
@@ -78,7 +81,7 @@ export class NextStep {
       case 'support':
         return advice('answer', 'supportQueue', '/support-queue');
       case 'admin':
-        return advice('check', 'reviewQueue', '/review');
+        return this.forAdmin();
       default:
         return UNKNOWN;
     }
@@ -175,6 +178,24 @@ export class NextStep {
     return draft ? aboutDataset('fill', draft) : advice('helped', 'models', '/models');
   }
 
+  /** People wait for an admin twice: with their labels and with the model they trained. */
+  private async forAdmin(): Promise<Advice> {
+    const [queue, models] = await Promise.all([
+      orNull(this.catalog.reviewQueue()),
+      orNull(this.training.models()),
+    ]);
+    if (queue?.length) {
+      return { ...advice('check', 'reviewQueue', '/review'), count: queue.length };
+    }
+    if (!queue || !models) {
+      return UNKNOWN;
+    }
+    const waiting = models.filter((m) => !m.published && isNewest(m, models)).length;
+    return waiting > 0
+      ? { ...advice('publish', 'models', '/models'), count: waiting }
+      : { step: 'quiet', page: null, path: null };
+  }
+
   private async finishItem(item: DatasetSummary): Promise<Advice> {
     const photos = await orNull(this.catalog.listImages(item.id));
     if (!photos) {
@@ -192,6 +213,10 @@ function advice(step: Step, page: string, path: string): Advice {
 
 function aboutDataset(step: Step, { id, name }: { id: string; name: string }): Advice {
   return { step, name, page: 'dataset', path: `/datasets/${id}` };
+}
+
+function isNewest(model: TrainedModel, models: readonly TrainedModel[]): boolean {
+  return !models.some((m) => m.datasetId === model.datasetId && m.version > model.version);
 }
 
 function orNull<T>(answer: Promise<T>): Promise<T | null> {

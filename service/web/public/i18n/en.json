@@ -361,7 +361,9 @@
     "train": "Train a model",
     "label": "Finish labeling “{{name}}”",
     "fill": "Add photos to the dataset “{{name}}”",
-    "dataset": "Take ready-made photos for training"
+    "dataset": "Take ready-made photos for training",
+    "check": "Review labels, datasets: {{count}}",
+    "publish": "Look at the unpublished models: {{count}}"
   },
   "unsaved": {
     "title": "Leave without saving?",
@@ -1432,7 +1434,9 @@
       "annotate": "Your work here: labeling tasks. Open them and see whether there are new ones.",
       "helped": "Nothing is needed from you now. You can look at your models or create a new dataset.",
       "label": "The dataset “{{name}}” is being labelled. Next step: draw boxes around the items in all the photos and send it for review.",
-      "check": "Your work here: reviewing labels. Open the queue and see whether there are new datasets.",
+      "check": "Datasets waiting for a label review: {{count}}. Next step: open the queue and review the first of them.",
+      "publish": "Models not published yet: {{count}}. Until a model is published, it cannot be put on a device. Next step: open the models, look at their quality and publish those that are good enough.",
+      "quiet": "Nobody is waiting for you now: the labels are reviewed and the models are published.",
       "dataset": "You have no datasets yet. Next step: take ready-made photos, a model can be trained on them at once.",
       "answer": "Your work here: users' tickets. Start with those waiting for support."
     },

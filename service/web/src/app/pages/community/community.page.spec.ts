@@ -111,6 +111,23 @@ describe('CommunityPage', () => {
     expect(removed.querySelector('button.install')).not.toBeNull();
   });
 
+  it('offers one ready-made model, the newest', async () => {
+    const old = { ...HOME, id: 'old', version: 1, publishedAt: '2026-11-01T10:00:00Z' };
+    const older = { ...old, id: 'older', version: 0, publishedAt: '2026-10-01T10:00:00Z' };
+    const headings = (el: HTMLElement) =>
+      [...el.querySelectorAll('h2')].map((h) => h.textContent!.trim());
+    const { el } = await setup([old, HOME, older, PUBLISHED]);
+    expect(headings(el)).toEqual(['Готова модель SensePath, версія 3', 'Гроші, версія 3']);
+
+    // Whoever has an older one still sees what they have.
+    TestBed.resetTestingModule();
+    const having = await setup([old, HOME, older], [{ ...PACKAGE, modelId: 'old' }]);
+    expect(headings(having.el)).toEqual([
+      'Готова модель SensePath, версія 1',
+      'Готова модель SensePath, версія 3',
+    ]);
+  });
+
   it('names the device that still works with the model before', async () => {
     const next = { ...PACKAGE, id: 'p2', modelId: 'home', requestedAt: '2026-12-11T10:00:00Z' };
     const { el } = await setup([HOME, PUBLISHED], [next, PACKAGE]);
