@@ -133,8 +133,9 @@ class Speaker(Protocol):
 
 
 class Listener(Protocol):
-    def listen_once(self) -> str:
-        """Records one phrase (push-to-talk) and returns its transcript; raises MicrophoneUnavailableError without a sound."""
+    def listen_once(self, expected: tuple[str, ...]) -> str:
+        """Records one phrase (push-to-talk) and returns its transcript, of the ``expected`` phrases if the
+        recogniser can listen for them only. Raises MicrophoneUnavailableError without a sound."""
         ...
 
     def hears(self) -> bool:

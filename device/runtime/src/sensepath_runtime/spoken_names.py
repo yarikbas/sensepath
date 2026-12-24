@@ -24,9 +24,11 @@ _NUMBERS: dict[str, dict[str, int]] = {
         **{"twenty": 20, "fifty": 50, "hundred": 100, "thousand": 1000},
     },
 }
+#: Names are compared without the apostrophe, but a recogniser knows these words only with it.
+_WITH_APOSTROPHE = {"пять": "п'ять", "девять": "дев'ять", "пятдесят": "п'ятдесят", "пятсот": "п'ятсот"}
 #: «сто» is enough for «100 гривень».
 _CURRENCY = ("грив", "hryvn")
-_MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
+MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
 #: All forms of "my" are this one word.
 _OWN = "my"
 _UK_ENDINGS = (
@@ -35,6 +37,15 @@ _UK_ENDINGS = (
     *("а", "я", "у", "ю", "і", "ї", "и", "е", "є", "о"),
 )
 _SHORTEST_STEM = 3
+
+
+def spoken_number(language: str, number: int) -> str | None:
+    """«500» → «п'ятсот»; None for a number that the device could not understand either."""
+    words = {value: word for word, value in reversed(_NUMBERS.get(language, {}).items())}
+    if number in words:
+        return _WITH_APOSTROPHE.get(words[number], words[number])
+    hundreds, rest = divmod(number, 100)
+    return f"{words[hundreds]} {words[100]}" if hundreds in words and not rest and 100 in words else None
 
 
 class SpokenNames[T: Hashable]:
@@ -64,7 +75,7 @@ class SpokenNames[T: Hashable]:
         for word in re.findall(r"\w+", re.sub(r"['’ʼ`]", "", text.lower())):
             number = _NUMBERS.get(self._language, {}).get(word)
             if number is None:
-                words.append(_OWN if word in _MINE else self._stem(word))
+                words.append(_OWN if word in MINE else self._stem(word))
             elif number >= 100 and words and words[-1].isdigit() and int(words[-1]) < 10:
                 words[-1] = str(int(words[-1]) * number)  # "five hundred"
             elif words and words[-1].isdigit() and int(words[-1]) > number:

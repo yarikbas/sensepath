@@ -33,6 +33,7 @@ from .ports import (
 )
 from .speech_text import Phrases, choose
 from .spoken_names import SpokenNames
+from .what_can_be_said import what_can_be_said
 
 log = logging.getLogger(__name__)
 
@@ -50,26 +51,31 @@ NOT_MINE_SECONDS = 60.0
 FRAMES = 3
 FRAME_SECONDS = 0.3
 
+#: Any of these inside what was heard is enough; they are also what the recogniser listens for (``what_can_be_said``), so
+#: whole phrases stand here next to their only word that matters.
 VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
     "uk": {
         "read": ("прочитай", "читай", "що написано"),
-        "money": ("купюра", "купюри", "купюру", "банкнота", "банкноти", "гроші", "грошей"),
-        "around": ("що навколо", "що бачиш", "опиши"),
+        "money": ("купюра", "купюри", "купюру", "банкнота", "банкноти", "гроші", "грошей", "яка це купюра"),
+        "around": ("що навколо", "що переді мною", "що бачиш", "опиши", "опишіть", "розкажи"),
         "volumeUp": ("гучніше", "голосніше"),
         "volumeDown": ("тихіше",),
         "repeat": ("повтори", "ще раз"),
         "check": ("перевір пристрій", "перевірка", "самоперевірка"),
         "status": ("стан", "статус"),
-        "cancel": ("стоп", "замовкни"),
-        "powerOff": ("вимкнись", "вимкнути"),
-        "notMine": ("не мій", "не моя", "не моє", "не мої", "чужий", "чужа", "чуже", "чужі"),
+        "cancel": ("стоп", "замовкни", "зупинись", "досить", "годі"),
+        "powerOff": ("вимкнись", "вимкнути", "вимкни", "вимкни пристрій"),
+        "notMine": (
+            *("не мій", "не моя", "не моє", "не мої", "чужий", "чужа", "чуже", "чужі"),
+            *("це не мій", "це не моя", "це не моє", "це не мої"),
+        ),
         "mineAfterAll": ("таки мій", "таки моя", "таки моє", "таки мої"),
         "find": ("знайди", "знайти", "де", "шукай"),
     },
     "en": {
         "read": ("read", "what is written"),
         "money": ("banknote", "banknotes", "money"),
-        "around": ("what is around", "what do you see", "describe"),
+        "around": ("what is around", "what is in front of me", "what do you see", "describe"),
         "volumeUp": ("louder",),
         "volumeDown": ("quieter",),
         "repeat": ("repeat", "again"),
@@ -77,7 +83,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "status": ("status",),
         "cancel": ("stop", "quiet"),
         "powerOff": ("turn off", "power off"),
-        "notMine": ("not mine",),
+        "notMine": ("not mine", "this is not mine"),
         "mineAfterAll": ("mine after all",),
         "find": ("find", "where is", "where are"),
     },
@@ -175,6 +181,7 @@ class Runtime:
         # When a request fits both «моя картка» and «банківська картка», the first one wins: without "my" any will do.
         any_first = sorted(self._targets, key=lambda target: target.own is not None)
         self._spoken = SpokenNames(self.phrases.language, {target: self._name(target) for target in any_first})
+        self._expected = what_can_be_said(self.phrases.language, self._commands(), map(self._name, self._targets))
         self._target = 0
         self._guide = None
         self._studying = None
@@ -436,7 +443,7 @@ class Runtime:
             self._say(self.phrases.text("noMicrophone"))
             return
         try:
-            heard = self._listener.listen_once()
+            heard = self._listener.listen_once(self._expected)
         except MicrophoneUnavailableError:
             log.exception("the microphone does not work")
             self._say(self.phrases.text("noSound"))
@@ -447,7 +454,7 @@ class Runtime:
 
     def _voice(self, transcript: str) -> None:
         text = " " + " ".join(transcript.lower().split()) + " "
-        commands = VOICE_COMMANDS.get(self.phrases.language, VOICE_COMMANDS["uk"])
+        commands = self._commands()
         for word in commands["find"]:
             if f" {word} " in text:
                 wanted = text.split(f" {word} ", 1)[1]
@@ -472,6 +479,9 @@ class Runtime:
                     self.action(action)
                 return
         self._say(self.phrases.text("notUnderstood"))
+
+    def _commands(self) -> dict[str, tuple[str, ...]]:
+        return VOICE_COMMANDS.get(self.phrases.language, VOICE_COMMANDS["uk"])
 
     def _not_mine(self) -> None:
         """The thing just named is another person's: it is remembered, and the search goes on."""
