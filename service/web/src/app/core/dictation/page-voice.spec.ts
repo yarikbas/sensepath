@@ -235,8 +235,10 @@ describe('PageVoice', () => {
     expect(voice.handle('так')).toBeNull();
     expect(pressed).toEqual([]);
 
-    voice.handle('натисни видалити');
+    expect(voice.handle('натисни видалити модель модель')).toContain('Скажіть «так»');
+    expect(voice.waiting).toBe(true);
     expect(voice.handle('ні, один')).toBeNull();
+    expect(voice.waiting).toBe(false);
     expect(pressed).toEqual([]);
 
     voice.handle('натисни видалити');

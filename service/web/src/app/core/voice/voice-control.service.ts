@@ -198,7 +198,7 @@ export class VoiceControlService {
   }
 
   private finishField(): void {
-    if (this.forField()) {
+    if (this.forField() && !this.dictating() && !this.pageVoice()?.waiting) {
       this.stop();
     }
   }
@@ -252,9 +252,7 @@ export class VoiceControlService {
       if (answer) {
         this.tell(answer);
       }
-      if (!this.dictating()) {
-        this.finishField();
-      }
+      this.finishField();
       return;
     }
     // Only the bare words: "перейти в моделі" names its page itself.
@@ -266,6 +264,7 @@ export class VoiceControlService {
       this.run(command, said, phrases);
     } else {
       this.tell(this.notUnderstood(transcript, said, missed + 1));
+      this.finishField();
     }
   }
 

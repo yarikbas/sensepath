@@ -53,6 +53,11 @@ export class PageVoice {
   /** The element that takes the dictation now. */
   readonly field = signal<HTMLElement | null>(null);
 
+  /** The person has been asked something and has not answered yet. */
+  get waiting(): boolean {
+    return this.choices.length > 0;
+  }
+
   /** The words belong to the open field. A text takes everything except a button of the page. */
   takes(transcript: string): boolean {
     this.follow();
@@ -458,7 +463,7 @@ export class PageVoice {
     }
     const [{ element, name }] = found;
     // A link only opens a page. A button may delete or send, so half of its name is not enough.
-    if (element.matches('a:not([role=button])') || sameLength(said, name)) {
+    if (element.matches('a:not([role=button])') || isWhole(said, name)) {
       return choices[0].take();
     }
     this.end();
@@ -584,6 +589,6 @@ export class PageVoice {
 }
 
 /** Every word of the name was said, though maybe with another ending. */
-function sameLength(said: string, name: string): boolean {
-  return said.split(' ').length === normalizeTranscript(name).split(' ').length;
+function isWhole(said: string, name: string): boolean {
+  return findNames(name, [said]).length > 0;
 }
