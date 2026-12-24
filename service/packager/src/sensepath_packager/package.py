@@ -36,6 +36,10 @@ from .signing import Signer, verify
 from .specialists import Specialist
 
 FORMAT = 1
+# The detector is not YOLOX but describes itself. A device that knows only format 1 refuses it and keeps the package it has.
+FORMAT_WITH_DESCRIBED_DETECTOR = 2
+# The key of that description in the metadata of the model (device/runtime, ready_boxes.py).
+_DESCRIBED = b"sensepath.detector"
 MANIFEST = "manifest.json"
 SIGNATURE = "manifest.sig"
 ONNX_PATH = "model/detector.onnx"
@@ -128,7 +132,8 @@ def build_package(
             package.add(NAMES_PATH, [_json(dict(sorted(request.class_names.items())))])
         # A detector whose head was fitted to this very model leaves the names to it (ml-worker writes the head).
         detector = _Search(files.read(request.bucket, request.onnx_key), own_things.digest().encode() if own_things else None)
-        package.add(ONNX_PATH, detector)
+        described = _Search(detector, _DESCRIBED)
+        package.add(ONNX_PATH, described)
         if request.blob_key:
             package.add(BLOB_PATH, files.read(request.bucket, request.blob_key))
         if request.personal_items:
@@ -142,7 +147,7 @@ def build_package(
             specialists.append(_add_own_things(own_things, {item.class_key for item in request.personal_items}, package))
 
         manifest = {
-            "format": FORMAT,
+            "format": FORMAT_WITH_DESCRIBED_DETECTOR if described.found else FORMAT,
             "packageId": request.package_id,
             "ownerId": request.owner_id,
             # The device compares it to refuse an older package, and it does not change when the zip is built again.
