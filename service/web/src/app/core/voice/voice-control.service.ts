@@ -163,6 +163,7 @@ export class VoiceControlService {
     this.wanted = null;
     this.isReading.set(false);
     this.narrator.stop();
+    this.finishField();
   }
 
   /** Says nothing itself: whoever turns the microphone on tells why. */

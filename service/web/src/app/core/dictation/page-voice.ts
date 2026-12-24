@@ -24,6 +24,7 @@ type FieldCommand =
 
 interface Choice {
   name: string;
+  element: Element;
   take: () => string;
 }
 
@@ -117,11 +118,15 @@ export class PageVoice {
     const choices = this.choices;
     this.forget();
     const said = normalizeTranscript(transcript);
-    if (choices.length <= 1) {
-      return this.fieldCommand(said) === 'yes' ? (choices[0]?.take() ?? null) : null;
-    }
-    const number = spokenNumber(said, this.map<number>('numbers'));
-    return number === null ? null : (choices[number - 1]?.take() ?? null);
+    const number =
+      choices.length > 1
+        ? spokenNumber(said, this.map<number>('numbers'))
+        : this.fieldCommand(said) === 'yes'
+          ? 1
+          : null;
+    const choice = number === null ? undefined : choices[number - 1];
+    // The page may have changed since the question.
+    return choice?.element.isConnected ? choice.take() : null;
   }
 
   /**
@@ -140,11 +145,13 @@ export class PageVoice {
 
   /** Starts dictation into one text field. */
   begin(element: TextField): string {
+    this.forget();
     const field = this.fields().find((f) => f.elements.includes(element));
     return field ? this.open(field) : this.t('noFields');
   }
 
   end(): void {
+    this.forget();
     this.current.set(null);
     this.field.set(null);
     this.history = [];
@@ -434,6 +441,7 @@ export class PageVoice {
     const names = options.map(nameOf);
     const found = findNames(said, names).map((i) => ({
       name: names[i],
+      element: options[i],
       take: () => this.set(options[i], on, names[i]),
     }));
     if (found.length === 0) {
@@ -463,6 +471,7 @@ export class PageVoice {
     }
     const choices = found.map((button) => ({
       name: button.name,
+      element: button.element,
       take: () => this.press(button),
     }));
     if (choices.length > 1) {

@@ -249,6 +249,25 @@ describe('PageVoice', () => {
     expect(pressed).toEqual(['delete', 'packs', 'link']);
   });
 
+  it('drops its question when dictation starts, ends or the button is gone', () => {
+    const page = '<label>Назва <input></label><button>Видалити фото</button>';
+    for (const change of [
+      () => voice.begin($<HTMLElement>('input') as TextField),
+      () => voice.end(),
+      () => $('button').remove(),
+    ]) {
+      show(page);
+      const pressed = vi.fn();
+      $('button').addEventListener('click', pressed);
+      expect(voice.handle('натисни видалити')).toContain('«Видалити фото»');
+      change();
+      voice.handle('так');
+      expect(pressed).not.toHaveBeenCalled();
+      expect(voice.waiting).toBe(false);
+      voice.end();
+    }
+  });
+
   it('asks which one to mark when several fit, also while a number is dictated', () => {
     show(`<label>Гучність <input type="number"></label>
       <label><input type="checkbox"> Ключі від дому</label>

@@ -485,6 +485,19 @@ describe('VoiceControlService', () => {
     main.remove();
   });
 
+  it('turns the microphone of one field off when «стоп» drops its question', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Скільки <input type="number"></label><button>Видалити фото</button>';
+    await voice.dictate(main.querySelector('input')!);
+    input.heard.next('натисни видалити');
+    expect(output.said.at(-1)).toContain('«Видалити фото»');
+    output.speaking = true;
+    input.heard.next('стоп');
+    expect(voice.active()).toBe(false);
+    expect(input.listening).toBe(0);
+    main.remove();
+  });
+
   it('asks about the microphone before the first dictation too', async () => {
     localStorage.removeItem('sensepath.voiceNotice');
     const main = pageWith('');
