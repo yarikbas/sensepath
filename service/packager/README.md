@@ -68,6 +68,11 @@ close. ORBIT is small: 115 foreign pictures. Weakest are glasses (33 % of the fo
 many of them really look the same. The photos of CO3D (CC BY-NC) were only used to measure and are not in the
 repository. Another file needs its own limits; they stand next to it in `specialists.py`.
 
+**Cutting the thing out of its background** was tried and left out (step 3 of the order agreed for own things). On CO3D, at 5 % of the foreign pictures passing, own
+ones are recognised in 74.7 % now, where patches that look like the middle weigh more, and in 76.7 % with the true outline instead (95 % interval of the gain: -1.3 to
++3.4 points, whole things drawn anew). Without any weights it is 52.4 %. So a model that cuts things out could win about two points at best, and would cost time and memory on the device.
+A sharper cut made from the same patches gains 2.7 points there and nothing on ORBIT-India (69.9 against 69.2 %).
+
 ## Signing key
 
 The private key comes from `Signing__PrivateKey` (PEM). Locally Helm makes one Ed25519 key per cluster
