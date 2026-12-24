@@ -143,13 +143,12 @@ export class NextStep {
         : advice('update', 'items', '/device/model/items');
     }
     const newest = newestPackage(models, packages);
-    const late = lateDevices(newest, active, deliveries);
-    if (late.some((l) => l.refused)) {
-      return advice('refused', 'items', '/device/model/items');
-    }
     // With several devices one may lie unused in a drawer.
-    if (late.length === active.length) {
-      return newest?.status === 'Requested'
+    if (newest && !active.some((d) => d.installedPackageId === newest.id)) {
+      if (lateDevices(newest, active, deliveries).some((l) => l.refused)) {
+        return advice('refused', 'items', '/device/model/items');
+      }
+      return newest.status === 'Requested'
         ? advice('building', 'packages', '/packages')
         : advice('install', 'devices', '/devices');
     }

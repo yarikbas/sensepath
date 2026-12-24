@@ -19,10 +19,11 @@ class FakeApi:
         self.keys = {KEY.key_id: KEY.pem}
         self.token: str | None = None
         self.lost: set[str] = set()
+        self.device_id = "dev1"
 
     def pair(self, code: str, name: str) -> Pairing:
         assert code == "123456"
-        return Pairing("dev1", OWNER, f"token-for-{name}")
+        return Pairing(self.device_id, OWNER, f"token-for-{name}")
 
     def with_token(self, token: str) -> "FakeApi":
         self.token = token
@@ -251,6 +252,24 @@ def test_tells_the_website_that_a_package_did_not_start(agent, api):
     again = Agent(agent.store, api)
     assert isinstance(again.sync(), NothingNew)
     assert api.reports == []
+
+
+def test_tells_it_again_after_pairing_anew(agent, api):
+    offer(api, "p1", package(KEY, "p1"))
+    agent.sync()
+    offer(api, "p2", package(KEY, "p2"))
+    agent.sync()
+    runtime_says(agent, packageId="p1", refused="p2")
+    agent.sync()
+    api.reports.clear()
+    # The website makes a new record of the device, which knows nothing of what the old one told.
+    api.device_id = "dev2"
+    api.latest_package = replace(api.latest_package, already_installed=False)
+    agent.pair("123456", "Glasses")
+
+    agent.sync()
+
+    assert [r[:2] for r in api.reports] == [("p2", "failed"), ("p1", "installed")]
 
 
 def test_says_it_later_when_the_connection_was_lost(agent, api):

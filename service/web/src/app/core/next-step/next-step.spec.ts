@@ -151,6 +151,16 @@ describe('NextStep', () => {
       { deviceId: 'dev1', packageId: 'p2', kind: 'Failed', detail: null, at: '' },
     ]);
     expect(await find()).toEqual({ step: 'refused', page: 'items', path: '/device/model/items' });
+
+    // One device that works with the newest package is enough here, too.
+    const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p2' };
+    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, second]);
+    expect((await find()).step).toBe('done');
+    // A device that never had a package does not count as one that has the newest.
+    const empty = { ...DEVICE, id: 'dev3', installedPackageId: null };
+    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, empty]);
+    devices.deliveries.mockResolvedValue([]);
+    expect((await find()).step).toBe('install');
   });
 
   it('does not say that everything is done when it could not compare', async () => {

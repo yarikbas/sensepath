@@ -199,11 +199,15 @@ class AgentStore:
         return note["refused"], note["packageId"]
 
     def refusal_told(self) -> str | None:
-        note = self._read_json("refusal.json")
-        return note.get("packageId") if isinstance(note, dict) else None
+        """Only what this pairing told: after a new one the website has a new record that knows nothing."""
+        note, pairing = self._read_json("refusal.json"), self.pairing()
+        if not isinstance(note, dict) or pairing is None or note.get("deviceId") != pairing.device_id:
+            return None
+        return note.get("packageId")
 
     def save_refusal_told(self, package_id: str) -> None:
-        self._write_json("refusal.json", {"packageId": package_id})
+        pairing = self.pairing()
+        self._write_json("refusal.json", {"packageId": package_id, "deviceId": pairing.device_id if pairing else None})
 
     def _read_json(self, name: str) -> dict | list | None:
         """None when the file is missing or damaged (a full disk, a power cut): the next sync writes it again."""
