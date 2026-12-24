@@ -193,17 +193,33 @@ public sealed partial class AuthService(
         }
 
         var now = clock.GetUtcNow();
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         if (!await users.SetBlockedAsync(userId, now, cancellationToken))
         {
             return AuthError.AccountNotFound;
         }
 
         await refreshTokens.RevokeAllAsync(userId, now, cancellationToken);
+        // Tell services that hold the person's long-lived credentials (devices, training computers) to stop.
+        events.UserBlocked(userId);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return AuthError.None;
     }
 
-    public async Task<AuthError> UnblockAsync(Guid userId, CancellationToken cancellationToken) =>
-        await users.SetBlockedAsync(userId, null, cancellationToken) ? AuthError.None : AuthError.AccountNotFound;
+    public async Task<AuthError> UnblockAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        if (!await users.SetBlockedAsync(userId, null, cancellationToken))
+        {
+            return AuthError.AccountNotFound;
+        }
+
+        events.UserUnblocked(userId);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return AuthError.None;
+    }
 
     private async Task<Guid> SendCodeAsync(UserAccount? account, CancellationToken cancellationToken)
     {

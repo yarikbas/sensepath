@@ -26,6 +26,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<Delivery> Deliveries => Set<Delivery>();
 
+    public DbSet<BlockedOwner> BlockedOwners => Set<BlockedOwner>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ConfigVersion>(c =>
@@ -106,6 +108,13 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
                     n => JsonSerializer.Deserialize<Dictionary<string, string>>(n, Json)!,
                     new ValueComparer<IReadOnlyDictionary<string, string>>((a, b) => ReferenceEquals(a, b), n => n.GetHashCode(), n => n));
             c.HasIndex(x => x.OwnerId);
+        });
+
+        modelBuilder.Entity<BlockedOwner>(b =>
+        {
+            b.ToTable("blocked_owners");
+            b.HasKey(x => x.UserId);
+            b.Property(x => x.UserId).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<DevicePackage>(p =>

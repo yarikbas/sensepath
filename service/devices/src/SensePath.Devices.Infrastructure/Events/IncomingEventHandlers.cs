@@ -107,3 +107,23 @@ internal sealed class DeletionHandler(PackageResults results) : IHandleEvent<Dat
         return Guid.TryParse(message.UserId, out var id) ? results.UserDeletedAsync(id, cancellationToken) : Task.CompletedTask;
     }
 }
+
+/// <summary>An account was blocked or unblocked (identity's <c>UserBlocked</c>/<c>UserUnblocked</c>, topic <c>identity.user-events</c>): refuse or restore the owner's devices.</summary>
+internal sealed class BlockHandler(IDevicesStore store) : IHandleEvent<UserBlocked>, IHandleEvent<UserUnblocked>
+{
+    public Task HandleAsync(UserBlocked message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.UserId, out var id)
+            ? store.BlockOwnerAsync(id, message.BlockedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(UserUnblocked message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.UserId, out var id)
+            ? store.UnblockOwnerAsync(id, cancellationToken)
+            : Task.CompletedTask;
+    }
+}

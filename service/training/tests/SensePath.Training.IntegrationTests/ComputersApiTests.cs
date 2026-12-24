@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Messaging;
 using SensePath.Training.Api.Endpoints;
 using SensePath.Training.Infrastructure.Persistence;
@@ -56,6 +58,21 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         await ChooseAsync(owner, "OwnComputer");
         await Scenario.StartAsync(owner, dataset, epochs: 2);
         return (owner, program, computer, dataset, (await NextAsync(program))!);
+    }
+
+    [Fact]
+    public async Task A_blocked_owners_computer_is_refused_until_the_block_is_lifted()
+    {
+        var ownerId = Guid.NewGuid();
+        var (program, _) = await ConnectAsync(_api.CreateClientFor(ownerId));
+        var now = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        (await _scenario.DeliverAsync(new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Fact]

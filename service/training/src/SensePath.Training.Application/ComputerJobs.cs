@@ -19,6 +19,12 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
             return null;
         }
 
+        // A blocked account is kept out everywhere, including on its connected training computers.
+        if (await store.IsOwnerBlockedAsync(computer.OwnerId, ct))
+        {
+            return null;
+        }
+
         if (computer.Seen(clock.GetUtcNow()))
         {
             await store.SaveChangesAsync(ct);

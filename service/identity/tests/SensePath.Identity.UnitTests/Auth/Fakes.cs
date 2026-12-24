@@ -105,9 +105,17 @@ internal sealed class RecordingIdentityEvents : IIdentityEvents
 
     public List<Guid> Deleted { get; } = [];
 
+    public List<Guid> Blocked { get; } = [];
+
+    public List<Guid> Unblocked { get; } = [];
+
     public void UserRegistered(UserAccount account) => Registered.Add(account);
 
     public void UserDeleted(Guid userId) => Deleted.Add(userId);
+
+    public void UserBlocked(Guid userId) => Blocked.Add(userId);
+
+    public void UserUnblocked(Guid userId) => Unblocked.Add(userId);
 }
 
 /// <summary>Keeps codes as they are; every code works once.</summary>

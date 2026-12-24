@@ -129,6 +129,19 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("SensePath.Training.Domain.BlockedOwner", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("BlockedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("blocked_owners", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Training.Domain.ModelVersion", b =>
                 {
                     b.Property<Guid>("Id")

@@ -41,6 +41,8 @@ public static class DependencyInjection
             .Handle<DatasetReady, DatasetReadyHandler>()
             .Handle<DatasetDeleted, DeletionHandler>()
             .Handle<UserDeleted, DeletionHandler>()
+            .Handle<UserBlocked, BlockHandler>()
+            .Handle<UserUnblocked, BlockHandler>()
             .Handle<TrainingStarted, WorkerEventsHandler>()
             .Handle<TrainingProgress, WorkerEventsHandler>()
             .Handle<TrainingSucceeded, WorkerEventsHandler>()

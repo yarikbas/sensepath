@@ -411,11 +411,14 @@ public class AuthServiceTests
 
         await _users.Received(1).SetBlockedAsync(Alice.Id, _clock.GetUtcNow(), Arg.Any<CancellationToken>());
         _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
+        // Services holding the person's long-lived credentials (devices, computers) are told to stop.
+        _events.Blocked.ShouldHaveSingleItem().ShouldBe(Alice.Id);
 
         (await _sut.UnblockAsync(Alice.Id, CancellationToken.None)).ShouldBe(AuthError.None);
 
         await _users.Received(1).SetBlockedAsync(Alice.Id, null, Arg.Any<CancellationToken>());
         _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
+        _events.Unblocked.ShouldHaveSingleItem().ShouldBe(Alice.Id);
     }
 
     [Fact]

@@ -17,6 +17,8 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
 
     public DbSet<TrainingPreference> Preferences => Set<TrainingPreference>();
 
+    public DbSet<BlockedOwner> BlockedOwners => Set<BlockedOwner>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<TrainableDataset>(d =>
@@ -99,6 +101,13 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             m.Ignore(x => x.IsShared);
             m.HasIndex(x => new { x.DatasetId, x.Version }).IsUnique();
             m.HasIndex(x => new { x.OwnerId, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<BlockedOwner>(b =>
+        {
+            b.ToTable("blocked_owners");
+            b.HasKey(x => x.UserId);
+            b.Property(x => x.UserId).ValueGeneratedNever();
         });
 
         modelBuilder.AddOutbox();

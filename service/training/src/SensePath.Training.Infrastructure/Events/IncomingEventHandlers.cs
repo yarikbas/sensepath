@@ -40,6 +40,26 @@ internal sealed class DeletionHandler(Deletion deletion) : IHandleEvent<DatasetD
     }
 }
 
+/// <summary>An account was blocked or unblocked (identity's <c>UserBlocked</c>/<c>UserUnblocked</c>, topic <c>identity.user-events</c>): refuse or restore the owner's computers.</summary>
+internal sealed class BlockHandler(ITrainingStore store) : IHandleEvent<UserBlocked>, IHandleEvent<UserUnblocked>
+{
+    public Task HandleAsync(UserBlocked message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.UserId, out var id)
+            ? store.BlockOwnerAsync(id, message.BlockedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(UserUnblocked message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.UserId, out var id)
+            ? store.UnblockOwnerAsync(id, cancellationToken)
+            : Task.CompletedTask;
+    }
+}
+
 /// <summary>ml-worker's reports (topic <c>training.worker-events</c>).</summary>
 internal sealed class WorkerEventsHandler(WorkerReports reports)
     : IHandleEvent<TrainingStarted>, IHandleEvent<TrainingProgress>, IHandleEvent<TrainingSucceeded>, IHandleEvent<TrainingFailed>

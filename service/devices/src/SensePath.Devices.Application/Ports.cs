@@ -81,6 +81,15 @@ public interface IDevicesStore
     /// <summary>Deletes every row that belongs to the user.</summary>
     Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Whether an admin has blocked the owner; then their devices are refused.</summary>
+    Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>Records that the owner is blocked, so their devices are refused until unblocked. Idempotent.</summary>
+    Task BlockOwnerAsync(Guid ownerId, DateTimeOffset blockedAt, CancellationToken cancellationToken);
+
+    /// <summary>Removes the block, so the owner's devices work again. Idempotent.</summary>
+    Task UnblockOwnerAsync(Guid ownerId, CancellationToken cancellationToken);
+
     Task SaveAsync(CancellationToken cancellationToken);
 
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>

@@ -60,6 +60,20 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public Task<TrainingComputer?> FindComputerByKeyAsync(string keyHash, CancellationToken cancellationToken) =>
         db.Computers.SingleOrDefaultAsync(c => c.KeyHash == keyHash, cancellationToken);
 
+    public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.AnyAsync(b => b.UserId == ownerId, cancellationToken);
+
+    public async Task BlockOwnerAsync(Guid ownerId, DateTimeOffset blockedAt, CancellationToken cancellationToken)
+    {
+        if (!await db.BlockedOwners.AnyAsync(b => b.UserId == ownerId, cancellationToken))
+        {
+            db.BlockedOwners.Add(BlockedOwner.Since(ownerId, blockedAt));
+        }
+    }
+
+    public Task UnblockOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
+
     public Task<bool> HasServerComputerAsync(CancellationToken cancellationToken) =>
         db.Computers.AnyAsync(c => c.Place == TrainingPlace.RemoteServer && c.DisconnectedAt == null, cancellationToken);
 

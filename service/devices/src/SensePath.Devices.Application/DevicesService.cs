@@ -85,6 +85,12 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
             return null;
         }
 
+        // A blocked account is kept out everywhere, including on its paired devices.
+        if (await store.IsOwnerBlockedAsync(device.OwnerId, ct))
+        {
+            return null;
+        }
+
         device.Seen(clock.GetUtcNow());
         await store.SaveAsync(ct);
         return new DeviceCaller(device.Id, device.OwnerId);

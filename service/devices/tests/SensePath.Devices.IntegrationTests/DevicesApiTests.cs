@@ -109,6 +109,24 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task A_blocked_owners_device_is_refused_until_the_block_is_lifted()
+    {
+        var ownerId = Guid.NewGuid();
+        var (device, _) = await PairAsync(factory.CreateClientFor(ownerId));
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var blocked = new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        (await DeliverAsync(blocked, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var unblocked = new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        (await DeliverAsync(unblocked, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task A_paired_device_gets_the_keys_that_sign_packages()
     {
         const string Pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n";

@@ -50,6 +50,15 @@ public interface ITrainingStore
 
     Task<TrainingComputer?> FindComputerByKeyAsync(string keyHash, CancellationToken cancellationToken);
 
+    /// <summary>Whether an admin has blocked the owner; then their computers are refused.</summary>
+    Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>Records that the owner is blocked, so their computers are refused until unblocked. Idempotent.</summary>
+    Task BlockOwnerAsync(Guid ownerId, DateTimeOffset blockedAt, CancellationToken cancellationToken);
+
+    /// <summary>Removes the block, so the owner's computers work again. Idempotent.</summary>
+    Task UnblockOwnerAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>Is a shared server computer connected (it may be switched off now)?</summary>
     Task<bool> HasServerComputerAsync(CancellationToken cancellationToken);
 

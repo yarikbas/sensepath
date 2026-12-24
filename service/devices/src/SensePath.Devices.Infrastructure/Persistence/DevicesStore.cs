@@ -131,7 +131,22 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
         await db.PersonalItems.Where(i => i.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.ClassNames.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Models.Where(m => m.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.BlockedOwners.Where(b => b.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
+
+    public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.AnyAsync(b => b.UserId == ownerId, cancellationToken);
+
+    public async Task BlockOwnerAsync(Guid ownerId, DateTimeOffset blockedAt, CancellationToken cancellationToken)
+    {
+        if (!await db.BlockedOwners.AnyAsync(b => b.UserId == ownerId, cancellationToken))
+        {
+            db.BlockedOwners.Add(BlockedOwner.Since(ownerId, blockedAt));
+        }
+    }
+
+    public Task UnblockOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
