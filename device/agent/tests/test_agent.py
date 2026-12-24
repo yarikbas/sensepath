@@ -279,3 +279,8 @@ def test_a_package_that_starts_after_all_is_reported_as_installed(agent, api):
     agent.sync()
 
     assert api.reports == [("p1", "installed", None)]
+
+    # And once more the other way round: the website must not go on believing the first news.
+    runtime_says(agent, packageId="p0", refused="p1")
+    agent.sync()
+    assert [r[:2] for r in api.reports[1:]] == [("p1", "failed"), ("p0", "installed")]
