@@ -23,6 +23,12 @@ def test_a_package_without_blob_verifies():
     assert not verify_package(package(KEY, blob=False), TRUSTED).has_blob
 
 
+def test_a_format_from_the_future_is_refused_and_both_present_ones_are_not():
+    assert verify_package(package(KEY, package_format=2), TRUSTED).package_id == "p1"
+    with pytest.raises(InvalidPackageError, match="format 3"):
+        verify_package(package(KEY, package_format=3), TRUSTED)
+
+
 def test_a_changed_file_is_refused():
     with pytest.raises(InvalidPackageError, match="config.json"):
         verify_package(package(KEY, tamper={"config.json": b'{"volume": 100}'}), TRUSTED)

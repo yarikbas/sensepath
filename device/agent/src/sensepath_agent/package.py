@@ -26,7 +26,8 @@ log = logging.getLogger(__name__)
 
 MANIFEST = "manifest.json"
 SIGNATURE = "manifest.sig"
-SUPPORTED_FORMAT = 1
+#: 2 is the same package with a detector that describes itself; the runtime beside this agent reads it.
+SUPPORTED_FORMATS = (1, 2)
 
 
 class InvalidPackageError(Exception):
@@ -96,7 +97,7 @@ def verify_package(data: bytes, trusted: Mapping[str, Ed25519PublicKey]) -> Veri
     except InvalidSignature as error:
         raise InvalidPackageError("the manifest signature does not match") from error
 
-    if manifest.get("format") != SUPPORTED_FORMAT:
+    if manifest.get("format") not in SUPPORTED_FORMATS:
         raise InvalidPackageError(f"package format {manifest.get('format')!r} is not supported by this agent")
 
     listed = {entry["path"]: entry for entry in manifest.get("files", [])}

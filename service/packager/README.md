@@ -25,7 +25,8 @@ devices ──PackageRequested──▶ devices.package-requested ──▶ pack
 | `config.json` | the user's device settings, copied from devices |
 
 The device checks the signature with a public key it trusts, then every file's hash, before it
-switches to the new package. The same request always gives byte-for-byte the same zip, so a retry is harmless:
+switches to the new package. `format` in the manifest is 1, or 2 when the detector describes itself (`sensepath.detector` in the metadata of
+`detector.onnx`, see `ready_boxes.py` of the runtime): a device with an older program refuses it and goes on with the package it has. The same request always gives byte-for-byte the same zip, so a retry is harmless:
 `createdAt` in the manifest is the time of the request. The device uses it to refuse an older package.
 
 ## The model for own things
