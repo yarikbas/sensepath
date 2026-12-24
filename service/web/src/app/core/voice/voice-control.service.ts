@@ -7,7 +7,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { NavigationStart, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subject, Subscription } from 'rxjs';
@@ -123,6 +124,21 @@ export class VoiceControlService {
   readonly notice = this.isNotice.asReadonly();
   /** A long text is being read aloud and can be stopped with {@link silence}. */
   readonly reading = this.isReading.asReadonly();
+
+  constructor() {
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart && pathOf(event.url) !== pathOf(this.router.url)) {
+        this.dropQuestion();
+      }
+    });
+  }
+
+  /** The person has gone on to another page: a question about the old one would only confuse. */
+  private dropQuestion(): void {
+    this.turn++;
+    this.pageVoice()?.forget();
+    this.finishField();
+  }
 
   /** Called by a page when it opens; call the returned function when it closes. */
   setPageHandler(handler: PageVoiceHandler): () => void {
@@ -525,7 +541,7 @@ export class VoiceControlService {
   }
 
   private open(path: string, title: string): void {
-    if (this.router.url.split(/[?#]/)[0] === path) {
+    if (pathOf(this.router.url) === path) {
       this.tell(this.t('voice.alreadyHere', { page: title }));
       return;
     }
@@ -631,6 +647,10 @@ export class VoiceControlService {
   private lang(): string {
     return speechLang(this.i18n.getActiveLang());
   }
+}
+
+function pathOf(url: string): string {
+  return url.split(/[?#]/)[0];
 }
 
 function wholeCommand(phrases: Partial<Phrases>, said: string): VoiceCommandId | null {

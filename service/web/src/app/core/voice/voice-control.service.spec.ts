@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { NavigationStart, Router, provideRouter } from '@angular/router';
+import { Subject } from 'rxjs';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/core';
 import { VoiceControlService } from './voice-control.service';
@@ -658,6 +659,26 @@ describe('VoiceControlService', () => {
       voice.stop();
       await new Promise((r) => setTimeout(r));
       expect(output.said).toHaveLength(length);
+    });
+
+    it('is forgotten when another page opens, before and after the question', async () => {
+      const goesTo = (url: string) =>
+        (router.events as Subject<unknown>).next(new NavigationStart(1, url));
+      vectors.same('внести гривні', 'заплатити гроші');
+      await startWithModel();
+      const { length } = output.said;
+      input.heard.next('внести гривні');
+      goesTo('/new');
+      await new Promise((r) => setTimeout(r));
+      expect(output.said).toHaveLength(length);
+      await answerTo('внести гривні');
+      goesTo('/new');
+      input.heard.next('так');
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+      await answerTo('внести гривні');
+      goesTo(`${router.url}?part=2`);
+      input.heard.next('так');
+      expect(router.navigateByUrl).toHaveBeenLastCalledWith('/billing');
     });
 
     it('is not compared by meaning while one field is dictated', async () => {
