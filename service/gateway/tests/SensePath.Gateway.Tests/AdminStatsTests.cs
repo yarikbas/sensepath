@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace SensePath.Gateway.Tests;
@@ -37,6 +38,21 @@ public class AdminStatsTests(GatewayFactory factory) : IClassFixture<GatewayFact
         unavailable.ShouldBe(["catalog"], ignoreOrder: true);
         factory.Identity.Requests.ShouldContain(r => r.Path == "/admin/stats" && r.Authorization!.StartsWith("Bearer ", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task Every_service_is_asked_for_the_period_the_admin_chose_and_for_nothing_else()
+    {
+        var stats = await ClientWith("admin").GetFromJsonAsync<JsonElement>("/api/admin/stats?from=2026-12-01&to=2026-12-03&secret=1", Ct);
+
+        foreach (var name in new[] { "identity", "devices", "training", "billing", "support" })
+        {
+            stats.GetProperty("services").GetProperty(name).GetProperty("query").GetString().ShouldBe("?from=2026-12-01&to=2026-12-03");
+        }
+    }
+
+    [Fact]
+    public async Task A_period_the_services_refuse_is_the_admin_s_mistake_and_not_an_outage() =>
+        (await ClientWith("admin").GetAsync("/api/admin/stats?from=tomorrow", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
     [Fact]
     public async Task Only_admins_get_stats()

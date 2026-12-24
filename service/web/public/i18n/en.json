@@ -1146,8 +1146,27 @@
     "usersLink": "Users and roles",
     "unavailable": "Did not answer: {{names}}. Their numbers appear when the services are back.",
     "loadFailed": "Could not load the data.",
-    "chartLabel": "{{name}}: {{total}} in 30 days, most on {{day}}: {{best}}",
-    "chartEmpty": "{{name}}: nothing in 30 days",
+    "chartLabel": "{{name}}: {{total}} in the period, most on {{day}}: {{best}}",
+    "chartEmpty": "{{name}}: nothing in the period",
+    "report": {
+      "period": "Period",
+      "choices": {
+        "week": "Last 7 days",
+        "days30": "Last 30 days",
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "year": "Last year",
+        "own": "Custom dates"
+      },
+      "from": "From",
+      "to": "To",
+      "show": "Show",
+      "download": "Download the table (CSV)",
+      "shown": "The numbers above the charts are as of now, the charts show the days from {{from}} to {{to}}",
+      "periodError": "Choose both dates: the first not later than the second, the second not later than {{today}}, {{max}} days at most.",
+      "day": "Day",
+      "total": "Total"
+    },
     "services": {
       "identity": "Users",
       "catalog": "Datasets",

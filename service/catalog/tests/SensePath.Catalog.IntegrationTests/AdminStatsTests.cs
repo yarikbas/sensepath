@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using SensePath.Catalog.Api.Endpoints;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.IntegrationTests;
 
@@ -20,7 +21,7 @@ public sealed class AdminStatsTests(CatalogApiFactory factory)
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
         counters.Keys.ShouldBe(["datasets", "readyDatasets", "images", "annotations", "classes"], ignoreOrder: true);
-        stats.Daily["uploads"].Count.ShouldBe(StatsResponse.Days);
+        stats.Daily["uploads"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["uploads"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
         counters["datasets"].ShouldBeGreaterThanOrEqualTo(1);
     }

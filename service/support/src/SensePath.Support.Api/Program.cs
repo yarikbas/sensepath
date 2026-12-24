@@ -1,6 +1,7 @@
 using SensePath.ServiceDefaults;
 using SensePath.Support.Api;
 using SensePath.Support.Api.Endpoints;
+using SensePath.Support.Application;
 using SensePath.Support.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,7 +22,11 @@ app.UseAuthorization();
 
 app.MapOpenApi();
 app.MapSupportEndpoints();
-app.MapStatsEndpoints();
+app.MapAdminStats<ISupportStore>(async (store, since, ct) =>
+{
+    var stats = await store.StatsAsync(since, ct);
+    return (stats.Counters, stats.Events);
+});
 app.MapHealthEndpoints();
 
 await app.RunAsync();

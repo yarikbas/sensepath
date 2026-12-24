@@ -1,6 +1,7 @@
 using SensePath.ServiceDefaults;
 using SensePath.Training.Api;
 using SensePath.Training.Api.Endpoints;
+using SensePath.Training.Application;
 using SensePath.Training.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,7 +23,11 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapTrainingEndpoints();
 app.MapComputerEndpoints();
-app.MapStatsEndpoints();
+app.MapAdminStats<ITrainingStore>(async (store, since, ct) =>
+{
+    var stats = await store.StatsAsync(since, ct);
+    return (stats.Counters, stats.Events);
+});
 app.MapHealthEndpoints();
 
 await app.RunAsync();

@@ -1,5 +1,6 @@
 using SensePath.Catalog.Api;
 using SensePath.Catalog.Api.Endpoints;
+using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure;
 using SensePath.ServiceDefaults;
 
@@ -25,7 +26,11 @@ app.MapDatasetEndpoints();
 app.MapImageEndpoints();
 app.MapLabelingEndpoints();
 app.MapStarterEndpoints();
-app.MapStatsEndpoints();
+app.MapAdminStats<ICatalogStore>(async (store, since, ct) =>
+{
+    var stats = await store.StatsAsync(since, ct);
+    return (stats.Counters, stats.Events);
+});
 app.MapHealthEndpoints();
 
 await app.RunAsync();
