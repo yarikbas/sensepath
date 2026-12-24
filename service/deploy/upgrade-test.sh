@@ -13,7 +13,7 @@ MAILPIT=${MAILPIT:-http://localhost:8025}
 NAMESPACE=${NAMESPACE:-sensepath}
 PASSWORD="Upgrade-test1"
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-# `prepare` takes the device program of the older version, because the device is not updated together with the service.
+# The agent of the older version, when there is one: devices are not updated together with the service.
 agent_project=${AGENT_PROJECT:-$repo/device/agent}
 keys_photos=("$repo"/service/catalog/starter/photos/{oi-055d6d9576c7fcf4,oi-0e3893511f460611,oi-163941f23842464c}.jpg)
 
