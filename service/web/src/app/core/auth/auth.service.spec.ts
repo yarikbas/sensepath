@@ -254,6 +254,41 @@ describe('AuthService', () => {
     expect(storage.getRefreshToken()).toBe('refresh-from-another-tab');
   });
 
+  it('signs this tab out instead of adopting an account another tab signed in', async () => {
+    await signInAs('user');
+    expect(storage.getAccountId()).toBe('1');
+
+    // Another tab signs a different account into the browser (shared refresh token + account marker).
+    storage.setRefreshToken('refresh-from-account-2');
+    storage.rememberAccount('2');
+
+    const refreshing = auth.refresh();
+    http.expectNone('/api/identity/auth/refresh');
+
+    expect(await refreshing).toBe(false);
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.user()).toBeNull();
+    // The other account's stored session is left untouched for the tab that owns it.
+    expect(storage.getRefreshToken()).toBe('refresh-from-account-2');
+    expect(storage.getAccountId()).toBe('2');
+  });
+
+  it('refreshes when the stored session still belongs to the same account', async () => {
+    await signInAs('user');
+
+    // Another tab of the same account rotated the shared refresh token.
+    storage.setRefreshToken('refresh-rotated');
+
+    const refreshing = auth.refresh();
+    const req = await nextRequest(http, '/api/identity/auth/refresh');
+    expect(req.request.body).toEqual({ refreshToken: 'refresh-rotated' });
+    req.flush(tokens(9));
+
+    expect(await refreshing).toBe(true);
+    expect(auth.accessToken()).toBe('access-9');
+    expect(storage.getRefreshToken()).toBe('refresh-9');
+  });
+
   it('waits for another tab and then uses the token that tab has received', async () => {
     let otherTabIsDone!: () => void;
     const otherTab = new Promise<void>((resolve) => (otherTabIsDone = resolve));

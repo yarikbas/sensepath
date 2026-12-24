@@ -169,6 +169,15 @@ export class AuthService {
     if (!refreshToken) {
       return false;
     }
+    // The refresh token is shared across tabs of the browser. If another tab has signed a
+    // different account into this browser, do not silently adopt its session: sign this tab
+    // out instead, and leave the other account's stored session untouched.
+    const current = this.profile()?.id;
+    const owner = this.storage.getAccountId();
+    if (current && owner && owner !== current) {
+      this.forget(false);
+      return false;
+    }
     try {
       const tokens = await firstValueFrom(
         this.http.post<TokenResponse>(`${IDENTITY_API}/auth/refresh`, { refreshToken }),
@@ -188,6 +197,7 @@ export class AuthService {
     const profile = await firstValueFrom(this.http.get<UserProfile>(`${IDENTITY_API}/users/me`));
     this.chosenMode.set(loadMode(profile.id));
     this.profile.set(profile);
+    this.storage.rememberAccount(profile.id);
   }
 
   private accept(tokens: TokenResponse): void {
