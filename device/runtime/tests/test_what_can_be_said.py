@@ -21,6 +21,11 @@ def test_every_command_can_be_said_as_it_is():
     [
         ("Ключі", "знайди ключі"),
         ("Ключі", "де мої ключі"),
+        ("Двері", "де двері"),
+        ("Сумка", "де моя сумка"),
+        ("Ключі від машини", "знайди мої ключі від машини"),
+        ("Сумка для ноутбука", "знайди сумку для ноутбука"),
+        ("Пальто", "де моє пальто"),
         ("Сумка", "де сумка"),
         ("Сумка", "шукай сумку"),
         ("Сумка", "знайди мою сумку"),
@@ -34,6 +39,20 @@ def test_every_command_can_be_said_as_it_is():
 )
 def test_a_thing_is_asked_for_with_every_verb_and_the_endings_people_use(name, phrase):
     assert phrase in said(name)
+
+
+@pytest.mark.parametrize(
+    ("name", "phrase"),
+    [
+        ("Сумка", "де сумку"),
+        ("Сумка", "шукай сумка"),
+        ("Сумка", "шукай мої сумка"),
+        ("Окуляри", "де моя окуляри"),
+        ("500 гривень", "знайди мої п'ятсот гривень"),
+    ],
+)
+def test_what_nobody_says_is_left_out_because_noise_is_heard_as_it(name, phrase):
+    assert phrase not in said(name)
 
 
 def test_a_name_with_a_number_nobody_can_say_is_left_out():

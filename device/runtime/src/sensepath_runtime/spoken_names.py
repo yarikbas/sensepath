@@ -48,6 +48,10 @@ def spoken_number(language: str, number: int) -> str | None:
     return f"{words[hundreds]} {words[100]}" if hundreds in words and not rest and 100 in words else None
 
 
+def is_number(language: str, word: str) -> bool:
+    return word.replace("'", "") in _NUMBERS.get(language, {})
+
+
 class SpokenNames[T: Hashable]:
     def __init__(self, language: str, names: Mapping[T, str]) -> None:
         """``names``: what can be looked for -> the name the device says."""

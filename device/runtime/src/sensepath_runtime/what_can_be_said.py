@@ -9,11 +9,12 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 
-from .spoken_names import MINE, spoken_number
+from .spoken_names import MINE, is_number, spoken_number
 
-#: «Моя сумка» and «мою сумку» are asked for alike. The wrong ones do no harm, nobody says them.
-_MY = {"uk": ("мої", "мій", "моя", "моє"), "en": ("my",)}
-_MY_WHEN_ASKED_FOR = "мою"
+#: After this one a Ukrainian name keeps its form: «де сумка», but «знайди сумку».
+_WHERE = "де"
+#: Those that end like a noun; what follows them does not change either.
+_PREPOSITIONS = ("для", "на", "біля", "за")
 
 
 def what_can_be_said(language: str, commands: Mapping[str, Sequence[str]], names: Iterable[str]) -> tuple[str, ...]:
@@ -21,9 +22,8 @@ def what_can_be_said(language: str, commands: Mapping[str, Sequence[str]], names
     phrases = [phrase for action, said in commands.items() if action != "find" for phrase in said]
     for name in names:
         words = _words(language, name)
-        if words is None:
-            continue
-        phrases += [f"{verb} {thing}" for thing in _forms(language, words) for verb in commands["find"]]
+        if words is not None:
+            phrases += [f"{verb} {thing}" for verb in commands["find"] for thing in _forms(language, words, verb)]
     return tuple(dict.fromkeys(phrases))
 
 
@@ -38,15 +38,36 @@ def _words(language: str, name: str) -> list[str] | None:
     return said or None
 
 
-def _forms(language: str, words: list[str]) -> list[str]:
-    name = " ".join(words)
-    asked_for = " ".join(_accusative(word) for word in words) if language == "uk" else name
-    if any(word in MINE for word in words):
-        return [name, asked_for]
-    forms = [name, asked_for, *(f"{my} {name}" for my in _MY.get(language, ()))]
-    return [*forms, f"{_MY_WHEN_ASKED_FOR} {asked_for}"] if asked_for != name else forms
+def _forms(language: str, words: list[str], verb: str) -> list[str]:
+    """Only what agrees in gender and case: noise sounds like «де моя окуляри» as often as like a command."""
+    asked_for = words if language != "uk" or verb == _WHERE else _accusative(words)
+    name = " ".join(asked_for)
+    if any(word in MINE for word in words) or is_number(language, words[0]):
+        return [name]
+    return [name, *(f"{my} {name}" for my in _my(language, words[0], verb))]
 
 
-def _accusative(word: str) -> str:
-    """«Сумка», «синя» → «сумку», «синю». Other things keep their form when they are asked for."""
-    return {"а": f"{word[:-1]}у", "я": f"{word[:-1]}ю"}.get(word[-1], word)
+def _my(language: str, noun: str, verb: str) -> tuple[str, ...]:
+    if language != "uk":
+        return ("my",)
+    hers = "моя" if verb == _WHERE else "мою"
+    match noun[-1]:
+        case "і" | "и" | "ї":
+            return ("мої",)
+        case "а" | "я":
+            return (hers,)
+        case "о" | "е" | "є":
+            return ("моє",)
+        case "ь":  # «гаманець» or «сіль»
+            return ("мій", hers)
+    return ("мій",)
+
+
+def _accusative(words: list[str]) -> list[str]:
+    """«Синя сумка для ноутбука» → «синю сумку для ноутбука». Other things keep their form when they are asked for."""
+    changed = list(words)
+    for place, word in enumerate(words):
+        if word[-1] not in "ая" or word in _PREPOSITIONS:
+            break
+        changed[place] = word[:-1] + ("у" if word[-1] == "а" else "ю")
+    return changed
