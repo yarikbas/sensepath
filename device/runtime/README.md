@@ -217,8 +217,8 @@ somebody asks, not for every frame. Without the specialist, or when it does not 
 
 A detector that gives finished boxes, such as a small transformer, says so in the metadata of its `detector.onnx`; the contract is in
 `ready_boxes.py`. It works with a photo and a webcam, on the processor of the computer. The chip of the OAK-D S2 cannot run it, and reading
-the OAK's frames for it is not built yet. A device with an older program would take it for YOLOX, so the site must not send such a package
-before the format of packages gets a new number.
+the OAK's frames for it is not built yet. The package has format 2 then, which an older device refuses
+([ADR-0011](../../docs/adr/0011-detectors-on-the-computer.md)).
 
 ## Personal items ("мої ключі" vs "ключі")
 
