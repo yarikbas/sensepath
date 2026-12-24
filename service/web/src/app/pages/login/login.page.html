@@ -3,6 +3,8 @@
 
   @if (error(); as key) {
     <p class="form-error" role="alert">{{ key | transloco }}</p>
+  } @else if (sessionEnded) {
+    <p class="form-notice" role="alert">{{ 'auth.sessionEnded' | transloco }}</p>
   }
   @if (!withPassword()) {
     <p>{{ 'auth.loginIntro' | transloco }}</p>
