@@ -101,6 +101,31 @@ def test_the_thing_that_the_device_leads_to_now_is_the_one_refused(tmp_path):
     assert device.hears("де мої ключі").startswith("Мої ключі не бачу.")
 
 
+def test_a_thing_that_has_left_the_view_can_still_be_refused(tmp_path):
+    """The person has picked it up to look at it."""
+    device = Device(tmp_path)
+    device.hears("де мої ключі", thing(ALIKE, 0.9, 0.1))
+    device.camera.seen = []
+    device.now += 5
+    device.runtime.tick()
+    assert "не бачу" in device.speaker.said[-1]
+
+    assert device.hears("це не мої").startswith("Запам'ятав")
+
+    device.hears("де мої ключі")
+    assert device.hears("це не мої").startswith("Спершу")  # nothing was named since
+
+
+def test_of_two_own_things_with_one_name_the_right_one_learns_it(tmp_path):
+    blue = replace(own("Мої ключі", (0.0, 0.0, 1.0)), item_id="blue")
+    items = PersonalItems([blue, MINE], ByColour(), not_mine=NotMine(tmp_path))
+
+    items.refuse(items.identify([thing(ALIKE, 0.9, 0.1)])[0])
+
+    assert items.identify([thing(ALIKE, 0.9, 0.1)])[0].name is None
+    assert items.identify([thing((0.0, 0.0, 1.0), 0.9, 0.1)])[0].name == "Мої ключі"
+
+
 def test_a_refusal_is_about_one_own_thing_only(tmp_path):
     office = own("Ключі від роботи", like(0.9))
     device = Device(tmp_path, MINE, office)

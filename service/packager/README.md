@@ -40,6 +40,8 @@ file, the size of the picture and the limits. A device passes over a task it doe
 `models/own-things.onnx` is [DINOv2](https://github.com/facebookresearch/dinov2) ViT-S/14 by Meta AI (code and weights:
 Apache-2.0), unchanged but for the output (patches as unit vectors) and int8 weights: 22 MB, about 70 ms a picture on two
 busy cores of a cloud computer. `tools/export_own_things.py` makes it. It was not trained on anybody's photos here.
+Processors without VNNI instructions round int8 a little differently: on one picture (an emulated Haswell) the patches had a cosine of 0.989 to those of the
+cloud computer, and both were equally close to the full model (0.991 and 0.992).
 
 Measured with the runtime's `PatchMatcher`, up to 6 reference photos for a thing, compared only within one kind:
 

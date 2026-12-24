@@ -476,8 +476,9 @@ class Runtime:
         self._look(lambda seen: self.phrases.text("notMine") + " " + self._answer(search, seen), closely=search)
 
     def _remember_named(self, guide: Guide) -> None:
-        thing = guide.told
-        self._named = (thing, guide.search, self._clock()) if thing and thing.name else None
+        """That it is out of view now changes nothing: the person may have picked it up to look at it."""
+        if guide.told and guide.told.name:
+            self._named = guide.told, guide.search, self._clock()
 
     def _things_to_find(self) -> tuple[Target, ...]:
         """The person's own things come first: they are asked for most."""
@@ -567,6 +568,7 @@ class Runtime:
         now = self._clock()
         thing = choose(search.label, seen, self.settings.threshold, search.own)
         self._guide = Guide(search, thing, self.phrases, self.settings, now)
+        self._named = None
         self._remember_named(self._guide)
         answer = self.phrases.find(search.label, seen, self.settings, search.own, search.asked_for_own)
         if thing:

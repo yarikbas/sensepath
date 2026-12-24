@@ -190,11 +190,11 @@ class PersonalItems:
 
     def refuse(self, thing: Detection) -> bool:
         """The person says that ``thing``, named by ``identify``, is not theirs."""
-        item = next((i for i in self.items if (i.class_key, i.name) == (thing.label, thing.name)), None)
-        if item is None or thing.crop is None or self._not_mine is None or self._matcher is None:
+        item_id = thing.own_id
+        if item_id is None or thing.crop is None or self._not_mine is None or self._matcher is None:
             return False
-        self._last_refusal = item.item_id, self._not_mine.add(item.item_id, thing.crop)
-        self._refused[item.item_id] = [*self._refused.get(item.item_id, []), self._matcher.look(thing.crop)][-KEPT:]
+        self._last_refusal = item_id, self._not_mine.add(item_id, thing.crop)
+        self._refused[item_id] = [*self._refused.get(item_id, []), self._matcher.look(thing.crop)][-KEPT:]
         self._tracks = Tracks(self._matcher)  # its pictures before were judged without knowing that
         return True
 
@@ -243,7 +243,7 @@ class PersonalItems:
                 continue
             lead = score - max((other for key, other in scores[i].items() if key != item_id), default=-1.0)
             sure = score >= judges[i].sure_threshold and lead >= _LEAD
-            named[i] = replace(found[i], name=names.pop(item_id), surely_own=sure)
+            named[i] = replace(found[i], name=names.pop(item_id), own_id=item_id, surely_own=sure)
         return [named.get(i, detection) for i, detection in enumerate(found)]
 
     def _likeness(self, matcher: Matcher, look: Any, item: PersonalItem) -> float:
