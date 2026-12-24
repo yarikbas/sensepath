@@ -14,6 +14,7 @@ import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
 import { libraryNamesInterceptor } from './core/i18n/library-names.interceptor';
 import { LANGUAGES, SiteLanguage, chosenLanguage } from './core/i18n/site-language';
+import { NavigationFocus } from './core/narrator/navigation-focus';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { TranslatedTitleStrategy } from './core/i18n/translated-title.strategy';
 import { CanvasPhotoCheck } from './core/photos/canvas-photo-check';
@@ -54,6 +55,8 @@ export const appConfig: ApplicationConfig = {
     { provide: PHRASE_VECTORS, useFactory: () => browserPhraseVectors(window) },
     provideAppInitializer(() => inject(SiteLanguage).announce()),
     provideAppInitializer(() => inject(AuthService).restoreSession()),
+    // Own-reader users: move the focus to the page content on an in-app navigation (the site stays silent).
+    provideAppInitializer(() => void inject(NavigationFocus)),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',
