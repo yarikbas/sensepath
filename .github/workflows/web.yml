@@ -24,3 +24,5 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npx ng build
+      # Without them the site quietly understands fewer voice commands.
+      - run: cd dist/web/browser/voice && test -s meaning.onnx && test -s meaning-pieces.json && test -s ort-wasm-simd-threaded.wasm
