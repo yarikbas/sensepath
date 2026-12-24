@@ -11,7 +11,7 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 - `identity`: register, login, refresh, roles, JWKS; full tests.
 - `gateway`: YARP routing, JWT validation, rate limit.
 - `web`: Angular 22 + Material shell, responsive + PWA, i18n (uk), login/register pages, role-based navigation, voice-control foundation (`ISpeechInput`/`ISpeechOutput`, command router), accessibility baseline (NVDA, TalkBack).
-- `deploy`: kind cluster, Helm umbrella chart, PostgreSQL, Redis, Kafka (Strimzi), MinIO, OTel Collector + Grafana/Prometheus/Loki/Tempo, Tilt.
+- `deploy`: kind cluster, Helm umbrella chart, PostgreSQL, Kafka, SeaweedFS (S3), OTel Collector + Grafana/Prometheus/Loki/Tempo, Tilt.
 - CI: GitHub Actions per service with path filters, GHCR images.
 
 **Done when:** a user registers and logs in through the web UI on the local cluster; traces visible in Grafana.
@@ -29,7 +29,7 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 ## M3 — Training (14.12 – 20.12)
 
 - `training`: job queue, statuses, metrics, model registry, publish/unpublish; `IComputeProvider` with local-worker adapter.
-- `ml-worker`: download dataset, train YOLOX-nano on GTX 1050, evaluate (mAP), export ONNX → `.blob`, embeddings for personal items, upload artifacts, report progress via Kafka.
+- `ml-worker`: download dataset, train YOLOX-Tiny on GTX 1050, evaluate (mAP), export ONNX → `.blob`, embeddings for personal items, upload artifacts, report progress via Kafka.
 - `web`: start training, live progress, metrics charts, model list.
 
 **Done when:** a dataset trains on the GTX 1050 PC and the model appears in the registry with metrics.
@@ -45,9 +45,9 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 
 ## M5 — Admin, cloud, report (28.12 – 03.01)
 
-- `billing`: plans, one-time device purchase, monthly subscription with free trial, sponsored subscriptions, contributor discounts (1 cent per labelled upload / verified annotation), LiqPay/WayForPay sandbox, payment history, entitlements via gRPC.
+- `billing`: plans, one-time device purchase, monthly subscription with free trial, sponsored subscriptions, contributor discounts (1 cent per labelled upload / verified annotation), LiqPay and Stripe in test mode, payment history, entitlements via gRPC.
 - `support`: tickets.
-- Admin dashboard: users/roles, statistics with charts (users, datasets, labels, trainings, devices, revenue, contributions), reports.
+- Admin dashboard: users/roles, statistics with charts (users, datasets, labels, trainings, devices, revenue, contributions), reports for a chosen period with a CSV file.
 - Playwright end-to-end tests for the main flows; load sanity check.
 - AKS deployment (Azure for Students), managed services where free.
 - Explanatory note (Ukrainian, per university guidelines): analysis, analogues, tool choice, ER diagrams, algorithms, UI structure, install guide, user guide, testing, ≥15 sources.

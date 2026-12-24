@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using SensePath.Devices.Api.Endpoints;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Devices.IntegrationTests;
 
@@ -19,7 +19,7 @@ public sealed class AdminStatsTests(DevicesApiFactory factory)
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
         counters.Keys.ShouldBe(["devices", "packages", "failedPackages", "configs", "personalItems"], ignoreOrder: true);
-        stats.Daily["packages"].Count.ShouldBe(StatsResponse.Days);
+        stats.Daily["packages"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["packages"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
 
     }

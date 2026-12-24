@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using SensePath.Devices.Api;
 using SensePath.Devices.Api.Endpoints;
+using SensePath.Devices.Application;
 using SensePath.Devices.Infrastructure;
 using SensePath.ServiceDefaults;
 
@@ -35,7 +36,11 @@ app.UseRateLimiter();
 
 app.MapOpenApi();
 app.MapDevicesEndpoints();
-app.MapStatsEndpoints();
+app.MapAdminStats<IDevicesStore>(async (store, since, ct) =>
+{
+    var stats = await store.StatsAsync(since, ct);
+    return (stats.Counters, stats.Events);
+});
 app.MapHealthEndpoints();
 
 await app.RunAsync();

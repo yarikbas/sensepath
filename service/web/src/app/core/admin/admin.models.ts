@@ -13,7 +13,7 @@ export interface DayValue {
 
 export interface ServiceStats {
   counters: Record<string, number>;
-  /** 30 days, oldest first. */
+  /** Every day of the period, oldest first. */
   daily: Record<string, DayValue[]>;
 }
 

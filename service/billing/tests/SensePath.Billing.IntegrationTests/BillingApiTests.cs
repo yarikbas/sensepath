@@ -13,6 +13,7 @@ using SensePath.Contracts.Billing.V1;
 using SensePath.Contracts.Common.V1;
 using SensePath.Contracts.Identity.V1;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.IntegrationTests;
 

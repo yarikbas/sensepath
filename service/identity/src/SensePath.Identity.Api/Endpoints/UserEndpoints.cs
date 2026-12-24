@@ -3,6 +3,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Application.Auth;
 using SensePath.Identity.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Identity.Api.Endpoints;
 
@@ -98,24 +99,21 @@ internal static class UserEndpoints
                 ToResult(await auth.UnblockAsync(id, ct)))
             .RequireAuthorization(Policies.Admin);
 
-        app.MapGet("/admin/stats", async (IUserDirectory directory, TimeProvider clock, CancellationToken ct) =>
+        app.MapAdminStats<IUserDirectory>(async (directory, since, ct) =>
+        {
+            var stats = await directory.StatsAsync(since, ct);
+            var counters = new Dictionary<string, long>(StringComparer.Ordinal)
             {
-                var now = clock.GetUtcNow();
-                var stats = await directory.StatsAsync(now.AddDays(-StatsResponse.Days), ct);
-                var counters = new Dictionary<string, long>(StringComparer.Ordinal)
-                {
-                    ["users"] = stats.Users,
-                    ["confirmed"] = stats.Confirmed,
-                    ["admins"] = stats.ByRole.GetValueOrDefault(Roles.Admin),
-                    ["support"] = stats.ByRole.GetValueOrDefault(Roles.Support),
-                };
-                return new StatsResponse(counters, new Dictionary<string, IReadOnlyList<DayValue>>
-                {
-                    ["registrations"] = StatsResponse.PerDay(stats.RegisteredSince, now),
-                });
-            })
-            .RequireAuthorization(Policies.Admin)
-            .WithTags("Admin");
+                ["users"] = stats.Users,
+                ["confirmed"] = stats.Confirmed,
+                ["admins"] = stats.ByRole.GetValueOrDefault(Roles.Admin),
+                ["support"] = stats.ByRole.GetValueOrDefault(Roles.Support),
+            };
+            return (counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset, long)>>
+            {
+                ["registrations"] = [.. stats.RegisteredSince.Select(at => (at, 1L))],
+            });
+        });
     }
 
     private static IResult ToResult(AuthError error) => error switch

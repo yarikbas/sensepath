@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using SensePath.Training.Api.Endpoints;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Training.IntegrationTests;
 
@@ -19,7 +19,7 @@ public sealed class AdminStatsTests(TrainingApiFactory factory)
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
         counters.Keys.ShouldBe(["jobs", "succeededJobs", "failedJobs", "models", "publishedModels"], ignoreOrder: true);
-        stats.Daily["jobs"].Count.ShouldBe(StatsResponse.Days);
+        stats.Daily["jobs"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["jobs"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
 
     }

@@ -9,14 +9,15 @@ import {
   USERS_PAGE_SIZE,
   UserPage,
 } from './admin.models';
+import { Period } from './report';
 
 /** Admin calls: combined statistics (gateway) and users with their roles (identity). */
 @Injectable({ providedIn: 'root' })
 export class AdminApi {
   private readonly http = inject(HttpClient);
 
-  stats(): Promise<AdminStats> {
-    return firstValueFrom(this.http.get<AdminStats>(ADMIN_STATS_API));
+  stats({ from, to }: Period): Promise<AdminStats> {
+    return firstValueFrom(this.http.get<AdminStats>(ADMIN_STATS_API, { params: { from, to } }));
   }
 
   users(search: string, page: number): Promise<UserPage> {

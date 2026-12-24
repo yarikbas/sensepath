@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using SensePath.Billing.Api;
 using SensePath.Billing.Api.Endpoints;
 using SensePath.Billing.Api.Grpc;
+using SensePath.Billing.Application;
 using SensePath.Billing.Infrastructure;
 using SensePath.ServiceDefaults;
 
@@ -35,7 +36,11 @@ app.UseRateLimiter();
 app.MapOpenApi();
 app.MapBillingEndpoints();
 app.MapGrpcService<EntitlementsGrpcService>();
-app.MapStatsEndpoints();
+app.MapAdminStats<IBillingStore>(async (store, since, ct) =>
+{
+    var stats = await store.StatsAsync(since, ct);
+    return (stats.Counters, stats.Events);
+});
 app.MapHealthEndpoints();
 
 await app.RunAsync();
