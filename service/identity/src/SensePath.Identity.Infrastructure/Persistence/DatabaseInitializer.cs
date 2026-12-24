@@ -61,6 +61,9 @@ internal sealed partial class DatabaseInitializer(IServiceScopeFactory scopes, M
 
         // Reads the keys or makes the first one, so the first letter does not wait for it.
         scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("start").Protect([]);
+
+        // Tell devices and training about accounts already blocked before they began enforcing it. Idempotent.
+        await scope.ServiceProvider.GetRequiredService<BlockBackfill>().RunAsync(cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Preparing the database failed (attempt {Attempt}); retrying in {Delay}")]

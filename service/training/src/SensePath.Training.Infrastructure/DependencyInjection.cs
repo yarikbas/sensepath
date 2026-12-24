@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<TrainingService>();
         services.AddScoped<WorkerReports>();
         services.AddScoped<Deletion>();
+        services.AddScoped<Blocking>();
         services.AddScoped<ComputersService>();
         services.AddScoped<ComputerJobs>();
         services.Configure<ComputeOptions>(configuration.GetSection(ComputeOptions.SectionName));
@@ -41,6 +42,8 @@ public static class DependencyInjection
             .Handle<DatasetReady, DatasetReadyHandler>()
             .Handle<DatasetDeleted, DeletionHandler>()
             .Handle<UserDeleted, DeletionHandler>()
+            .Handle<UserBlocked, BlockHandler>()
+            .Handle<UserUnblocked, BlockHandler>()
             .Handle<TrainingStarted, WorkerEventsHandler>()
             .Handle<TrainingProgress, WorkerEventsHandler>()
             .Handle<TrainingSucceeded, WorkerEventsHandler>()

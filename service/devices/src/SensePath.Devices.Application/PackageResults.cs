@@ -104,6 +104,8 @@ public sealed class PackageResults(IDevicesStore store, IPackageFiles files, Tim
         }
 
         await store.DeleteUserAsync(userId, ct);
+        // Drop the block row too, so the deleted account leaves nothing behind.
+        await store.MarkOwnerDeletedAsync(userId, ct);
     }
 
     public async Task BuiltAsync(Guid packageId, string bucket, string key, long size, string sha256, CancellationToken ct)

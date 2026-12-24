@@ -38,3 +38,19 @@ class UserDeleted(_message.Message):
     user_id: str
     deleted_at: _timestamp_pb2.Timestamp
     def __init__(self, user_id: _Optional[str] = ..., deleted_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
+class UserBlocked(_message.Message):
+    __slots__ = ("user_id", "blocked_at")
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    BLOCKED_AT_FIELD_NUMBER: _ClassVar[int]
+    user_id: str
+    blocked_at: _timestamp_pb2.Timestamp
+    def __init__(self, user_id: _Optional[str] = ..., blocked_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
+class UserUnblocked(_message.Message):
+    __slots__ = ("user_id", "unblocked_at")
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    UNBLOCKED_AT_FIELD_NUMBER: _ClassVar[int]
+    user_id: str
+    unblocked_at: _timestamp_pb2.Timestamp
+    def __init__(self, user_id: _Optional[str] = ..., unblocked_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...

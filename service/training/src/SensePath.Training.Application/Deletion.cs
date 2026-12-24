@@ -56,5 +56,7 @@ public sealed class Deletion(ITrainingStore store, ITrainingFiles files, IComput
         }
 
         await store.DeleteComputersAndPreferenceAsync(userId, ct);
+        // Drop the block row too, so the deleted account leaves nothing behind.
+        await store.MarkOwnerDeletedAsync(userId, ct);
     }
 }

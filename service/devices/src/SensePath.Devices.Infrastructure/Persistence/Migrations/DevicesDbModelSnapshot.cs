@@ -22,6 +22,22 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SensePath.Devices.Domain.BlockedOwner", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Blocked")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("blocked_owners", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Devices.Domain.ConfigVersion", b =>
                 {
                     b.Property<Guid>("Id")
