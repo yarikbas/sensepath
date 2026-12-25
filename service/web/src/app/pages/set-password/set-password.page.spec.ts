@@ -6,6 +6,7 @@ import { SetPasswordPage } from './set-password.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter, SentLetter } from '../../core/auth/letter';
 import { translocoTesting } from '../../../testing/i18n';
+import { sendForm } from '../../../testing/steps';
 
 describe('SetPasswordPage', () => {
   const auth = { setPassword: vi.fn(), askForCode: vi.fn(), user: signal<unknown>(null) };
@@ -30,11 +31,7 @@ describe('SetPasswordPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const send = async () => {
-      el.querySelector('form')!.dispatchEvent(new Event('submit'));
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
+    const send = () => sendForm(fixture);
     const submit = async (password: string, code = 'яблуко море літак') => {
       const [words, secret] = el.querySelectorAll('input');
       words.value = code;

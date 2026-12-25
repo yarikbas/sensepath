@@ -9,8 +9,8 @@ import { Choices } from '../choices/choices';
   imports: [Choices, TranslocoPipe],
   template: `
     <h1>{{ 'pages.' + page | transloco }}</h1>
-    <p>{{ 'assistant.hints.' + page | transloco }}</p>
-    <app-choices [page]="page" />
+    <p class="intro">{{ 'assistant.hints.' + page | transloco }}</p>
+    <app-choices [page]="page" leading />
   `,
 })
 export class HubPage {

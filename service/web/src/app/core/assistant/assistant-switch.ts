@@ -4,7 +4,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
 import { Narrator } from '../narrator/narrator';
-import type { TextField } from '../dictation/fields';
+import { TextField, nameOf } from '../dictation/fields';
 import { Screen, isTextField } from '../screens/screen';
 import { OpenPage, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
@@ -111,7 +111,12 @@ export class AssistantSwitch {
     }
   }
 
-  /** Escape: the greeting stops, but the question stays on the page. */
+  /** The whole screen once more, with the keys of its buttons. */
+  readAgain(): void {
+    void this.narrator.say(this.screen.read(true));
+  }
+
+  /** Control or Escape: the greeting stops, but the question stays on the page. */
   hush(): void {
     if (this.question() !== null) {
       this.turn++;
@@ -276,10 +281,18 @@ export class AssistantSwitch {
       this.narrator.handle(start);
       start.focus();
     }
-    const asks = start && isTextField(start) ? await this.voice.ask(start as TextField) : null;
+    const asks = start && isTextField(start) ? await this.ask(start as TextField) : null;
     const isNew = !this.known.has(path);
     this.known.add(path);
     return this.screen.read(isNew, asks === null ? undefined : () => asks);
+  }
+
+  /** Starts writing down what the person says; null when nobody listens. */
+  private async ask(field: TextField): Promise<string | null> {
+    // Some fields listen by themselves.
+    return field.matches('[data-own-voice]') && this.voice.listening()
+      ? this.i18n.translate('keys.say', { name: nameOf(field) })
+      : this.voice.ask(field);
   }
 
   /** Every navigation puts the title into the live region; it is not to be said once more. */

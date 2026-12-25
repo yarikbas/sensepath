@@ -29,7 +29,8 @@
     "answersCount": "new answers: {{count}}",
     "returnedCount": "sent back for changes: {{count}}",
     "home": "{{name}}, home page",
-    "up": "Back: {{page}}"
+    "up": "Back: {{page}}",
+    "back": "Back"
   },
   "pages": {
     "home": "Home page",
@@ -83,7 +84,7 @@
     "answers": "Support has answered: {{subject}}",
     "returned": "A dataset was sent back for changes: {{name}}",
     "newsTitle": "Waiting for you",
-    "voiceHint": "The voice assistant is the first button at the top left, or Alt+V. Say “help” to hear what it can do.",
+    "voiceHint": "The voice assistant is turned on by the first button at the top left or with Alt+V.",
     "closed": "This page is in another mode of the site: {{modes}}.",
     "notYours": "This page is only for people who got the role from an admin."
   },
@@ -103,7 +104,6 @@
     "invalidEmail": "Enter a valid email address",
     "passwordRules": "At least 8 characters with upper- and lower-case Latin letters and a digit",
     "disclaimer": "I understand that SensePath is not a medical device and does not guarantee safety while moving around",
-    "disclaimerRequired": "You must confirm to continue",
     "newPassword": "New password",
     "submitPassword": "Save and sign in",
     "passwordNeeds": "Needed: {{rules}}",
@@ -113,7 +113,9 @@
     "askForCode": "Send the spoken password",
     "withPassword": "Log in with an ordinary password",
     "withCode": "Log in with a spoken password",
-    "setPasswordIntro": "Not everybody needs an ordinary password: the spoken one from a letter is enough to log in. To set or change it, get a letter with three words first."
+    "setPasswordIntro": "Not everybody needs an ordinary password: the spoken one from a letter is enough to log in. To set or change it, get a letter with three words first.",
+    "agree": "I agree, sign me up",
+    "disclaimerTitle": "Important to know"
   },
   "passwordRules": {
     "PasswordTooShort": "at least 8 characters",
@@ -479,7 +481,8 @@
     "save": "Save",
     "cancel": "Cancel",
     "cannotUndo": "This cannot be undone.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "next": "Next"
   },
   "paginator": {
     "itemsPerPage": "Items per page:",
@@ -2158,6 +2161,8 @@
     "rest": "There are more buttons: {{count}}. The down arrow leads to them.",
     "type": "{{name}}. Type it and press Enter.",
     "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
-    "help": "Enter: the main thing. Digits: other buttons. Down and up arrows: next and previous. Space: repeat. Escape: back. Control: silence."
+    "help": "Enter: the main thing. Digits: other buttons. Down and up arrows: next and previous. Space: repeat. Escape: back. Control: silence.",
+    "repeat": "Read the screen again",
+    "say": "{{name}}. Say it or type it and press Enter."
   }
 }

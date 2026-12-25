@@ -126,15 +126,15 @@ describe('PageKeys', () => {
     expect([list.selectedIndex, changed.mock.calls.length]).toEqual([1, 1]);
   });
 
-  it('repeats with Space, is silent with Control and goes back with Escape', async () => {
+  it('repeats with Space and goes back with Escape', async () => {
     await show(three);
     page.querySelector<HTMLElement>('#b')!.focus();
     expect(press(' ')).toBe(true);
     expect(narrator.repeat).toHaveBeenCalledTimes(1);
-    press('Control', { ctrlKey: true });
-    expect(narrator.stop).toHaveBeenCalledTimes(1);
+    expect(narrator.stop).not.toHaveBeenCalled();
     press('Escape');
     expect(back.go).toHaveBeenCalledTimes(1);
+    expect(narrator.stop).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the keyboard alone when the site does not read itself, and with other keys held', async () => {

@@ -3,9 +3,12 @@ import {
   DestroyRef,
   Directive,
   ElementRef,
+  Injector,
+  afterNextRender,
   booleanAttribute,
   computed,
   contentChildren,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -13,8 +16,11 @@ import {
 import { AbstractControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { Narrator } from '../narrator/narrator';
 import { OpenPage, PART } from '../site-map/site-map';
 import { Back } from './back';
+
+const FIELDS = 'input, textarea, select';
 
 /**
  * A page with one thing on the screen at a time. Its sections are marked with `appPart`: first there
@@ -27,7 +33,7 @@ import { Back } from './back';
   host: { '[class.open]': 'now() !== null' },
   imports: [RouterLink, TranslocoPipe],
   template: `
-    @if (steps()) {
+    @if (steps() && parts().length > 1) {
       <p class="step">
         {{ 'parts.step' | transloco: { number: index() + 1, count: parts().length } }}
       </p>
@@ -52,6 +58,8 @@ import { Back } from './back';
 export class Parts {
   private readonly page = inject(OpenPage);
   private readonly router = inject(Router);
+  private readonly narrator = inject(Narrator);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly steps = input(false, { transform: booleanAttribute });
   readonly parts = contentChildren(Part, { descendants: true });
@@ -75,6 +83,17 @@ export class Parts {
 
   constructor() {
     inject(DestroyRef).onDestroy(inject(Back).opened(this));
+    const injector = inject(Injector);
+    let before: Part | null | undefined;
+    effect(() => {
+      const now = this.now();
+      const left = before;
+      before = this.parts().length > 0 ? now : undefined;
+      // What was pressed is hidden now. Where the site reads itself, the reader moves the focus.
+      if (left !== undefined && left !== now && !this.narrator.on()) {
+        afterNextRender(() => this.focus(now, left), { injector });
+      }
+    });
   }
 
   earlier(): string | null | undefined {
@@ -103,6 +122,19 @@ export class Parts {
     return !wrong;
   }
 
+  /** To the field of the question, the name of the part or, back in the list, to the part it was. */
+  private focus(now: Part | null, left: Part | null): void {
+    const heading = now?.element.querySelector<HTMLElement>('h2');
+    const target = this.steps()
+      ? now?.element.querySelector<HTMLElement>(FIELDS)
+      : (heading ??
+        this.element.querySelector<HTMLElement>(`.choices a[href*="${PART}=${left?.id()}"]`));
+    if (target && target === heading) {
+      heading.tabIndex = -1;
+    }
+    target?.focus();
+  }
+
   open(id: string | null): void {
     this.chosen.set(id);
     void this.router.navigate([], { queryParams: { [PART]: id }, queryParamsHandling: 'merge' });
@@ -116,7 +148,7 @@ export class Parts {
 })
 export class Part {
   protected readonly parts = inject(Parts);
-  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly id = input.required<string>({ alias: 'appPart' });
   /** Translation key of its name. */
@@ -131,6 +163,6 @@ export class Part {
   /** The error is shown and the cursor is in the field again. */
   showWrong(): void {
     this.control()?.markAllAsTouched();
-    this.element.querySelector<HTMLElement>('input, textarea, select')?.focus();
+    this.element.querySelector<HTMLElement>(FIELDS)?.focus();
   }
 }

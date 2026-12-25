@@ -43,7 +43,13 @@ const SILENT: readonly Step[] = [
           <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
           <a mat-flat-button [routerLink]="s.path">{{ 'nextStep.' + s.step | transloco: s }}</a>
         </section>
+      } @else if (step() === null && auth.mode() === 'user') {
+        <!-- With nothing left to do the other keys still stay where they were. -->
+        <a mat-flat-button class="usual" routerLink="/device/model/items">{{
+          'pages.items' | transloco
+        }}</a>
       }
+      <app-choices page="home" />
       @if (news.answers().length + news.returned().length > 0) {
         <section class="news" aria-labelledby="news-title">
           <h2 id="news-title">{{ 'home.newsTitle' | transloco }}</h2>
@@ -66,10 +72,10 @@ const SILENT: readonly Step[] = [
         </section>
       }
     } @else {
-      <p>{{ 'home.guest' | transloco }}</p>
+      <p class="intro">{{ 'home.guest' | transloco }}</p>
+      <app-choices page="home" leading />
     }
-    <app-choices page="home" />
-    <p>{{ 'home.voiceHint' | transloco }}</p>
+    <p class="intro">{{ 'home.voiceHint' | transloco }}</p>
   `,
 })
 export class HomePage {
@@ -91,11 +97,12 @@ export class HomePage {
   });
   protected readonly news = inject(News);
   private readonly nextStep = inject(NextStep);
-  protected readonly step = signal<Advice | null>(null);
+  /** Null when there is nothing left to do, undefined until it is known. */
+  protected readonly step = signal<Advice | null | undefined>(undefined);
 
   constructor() {
     effect(() => {
-      this.step.set(null);
+      this.step.set(undefined);
       if (this.auth.user()) {
         void this.nextStep
           .find()

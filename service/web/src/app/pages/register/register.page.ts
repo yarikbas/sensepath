@@ -1,15 +1,15 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
-import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
+import { serviceErrorKey } from '../form-utils';
 import { Dictate } from '../../core/dictation/dictate';
+import { Part, Parts } from '../../core/screens/parts';
 
 interface ProblemDetails {
   errors?: Record<string, string[]>;
@@ -22,9 +22,10 @@ interface ProblemDetails {
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
-    MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
+    Part,
+    Parts,
     TranslocoPipe,
   ],
   templateUrl: './register.page.html',
@@ -34,12 +35,11 @@ export class RegisterPage {
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
   private readonly router = inject(Router);
-  private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
+  protected readonly parts = viewChild.required(Parts);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     displayName: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
-    disclaimer: [false, Validators.requiredTrue],
   });
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -50,9 +50,7 @@ export class RegisterPage {
       return;
     }
     this.error.set(null);
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      focusFirstInvalid(this.formRef().nativeElement);
+    if (!this.parts().next()) {
       return;
     }
     this.busy.set(true);

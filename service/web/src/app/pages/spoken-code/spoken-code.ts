@@ -53,6 +53,7 @@ type CodeCommand = 'again' | 'clear';
         [formControl]="control()"
         autocomplete="off"
         autocapitalize="none"
+        data-own-voice
         required
       />
       <app-dictate matSuffix [for]="field" />

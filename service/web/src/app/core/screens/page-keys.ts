@@ -72,9 +72,7 @@ export class PageKeys {
     if (event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey) {
       return;
     }
-    if (event.key === 'Control') {
-      this.narrator.stop();
-    } else if (!event.ctrlKey && this.act(event.key)) {
+    if (!event.ctrlKey && this.act(event.key)) {
       event.preventDefault();
     }
   }
@@ -88,6 +86,7 @@ export class PageKeys {
     }
     switch (key) {
       case 'Escape':
+        this.narrator.stop();
         this.back.go();
         return this.back.way() !== null;
       case ' ':
@@ -110,6 +109,8 @@ export class PageKeys {
   }
 
   private enter(focused: Element): boolean {
+    // The person has decided: what comes of it must not wait for the end of the old words.
+    this.narrator.stop();
     if (focused.matches(BOXES)) {
       (focused as HTMLElement).click();
       return true;
@@ -125,6 +126,7 @@ export class PageKeys {
   }
 
   private press(control: Control): void {
+    this.narrator.stop();
     control.focus();
     if (!control.matches('select, [type=range]')) {
       control.click();

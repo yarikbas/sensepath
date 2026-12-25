@@ -31,7 +31,9 @@ import { safeReturnUrl, serviceErrorKey } from '../form-utils';
       } @else {
         <p>{{ 'code.noLetter' | transloco }}</p>
       }
-      <a routerLink="/login">{{ 'code.otherEmail' | transloco }}</a>
+      <div class="choices">
+        <a routerLink="/login">{{ 'code.otherEmail' | transloco }}</a>
+      </div>
     </section>
   `,
   styleUrl: '../auth-form.scss',

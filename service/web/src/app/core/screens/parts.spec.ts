@@ -4,6 +4,8 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { translocoTesting } from '../../../testing/i18n';
+import { FakeSpeech } from '../../../testing/speech';
+import { SPEECH_OUTPUT } from '../voice/speech';
 import { Part, Parts } from './parts';
 
 @Component({
@@ -11,7 +13,7 @@ import { Part, Parts } from './parts';
   template: `
     <app-parts>
       <section appPart="pair" partTitle="devices.pairTitle">new</section>
-      <section appPart="list" partTitle="devices.listTitle">mine</section>
+      <section appPart="list" partTitle="devices.listTitle"><h2>mine</h2></section>
     </app-parts>
   `,
 })
@@ -41,6 +43,7 @@ describe('Parts', () => {
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
       providers: [
+        { provide: SPEECH_OUTPUT, useValue: new FakeSpeech() },
         provideRouter([
           { path: 'devices', component: Sections },
           { path: 'register', component: Questions },
@@ -49,6 +52,7 @@ describe('Parts', () => {
     });
     const harness = await RouterTestingHarness.create(url);
     const el = harness.routeNativeElement!;
+    document.body.append(harness.fixture.nativeElement);
     const shown = () =>
       [...el.querySelectorAll<HTMLElement>('[appPart]')]
         .filter((part) => !part.hidden)
@@ -69,6 +73,11 @@ describe('Parts', () => {
     expect(TestBed.inject(Router).url).toBe('/devices?part=list');
     expect(shown()).toEqual(['list']);
     expect(links()).toEqual([]);
+    expect(document.activeElement).toBe(el.querySelector('h2'));
+
+    await TestBed.inject(Router).navigateByUrl('/devices');
+    await harness.fixture.whenStable();
+    expect(document.activeElement).toBe(links()[1]);
   });
 
   it('shows the list for a part that is not on the page', async () => {
@@ -93,6 +102,7 @@ describe('Parts', () => {
     expect(page.parts().next()).toBe(false);
     await harness.fixture.whenStable();
     expect([step(), shown()]).toEqual(['Крок 2 із 2', ['email']]);
+    expect(document.activeElement).toBe(el.querySelector('#email'));
     expect(TestBed.inject(Router).url).toBe('/register?part=email');
     expect(page.parts().last()).toBe(true);
 
