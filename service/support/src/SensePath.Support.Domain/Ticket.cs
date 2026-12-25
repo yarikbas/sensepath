@@ -135,6 +135,9 @@ public sealed class Ticket
         AssignedAt = now;
     }
 
+    /// <summary>Who answers, as this person of the team sees it: nobody when they may take the ticket over.</summary>
+    public Guid? HolderFor(Guid staffId, DateTimeOffset now) => AssigneeId == staffId || IsHeldFrom(staffId, now) ? AssigneeId : null;
+
     /// <summary>To a colleague, or with <c>null</c> back to everybody.</summary>
     public void HandOver(Guid staffId, Guid? to, DateTimeOffset now)
     {

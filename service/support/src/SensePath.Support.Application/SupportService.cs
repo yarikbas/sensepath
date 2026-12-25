@@ -176,6 +176,8 @@ public sealed class SupportService(ISupportStore store, ISupportEvents events, T
             cancellationToken);
     }
 
+    public Guid? HolderFor(Caller caller, Ticket ticket) => ticket.HolderFor(caller.UserId, time.GetUtcNow());
+
     public Task<IReadOnlyList<Colleague>> ColleaguesAsync(Caller caller, CancellationToken cancellationToken)
     {
         RequireStaff(caller);
