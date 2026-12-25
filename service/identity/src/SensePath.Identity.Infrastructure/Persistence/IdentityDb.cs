@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Domain;
 using SensePath.Identity.Infrastructure.Users;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Identity.Infrastructure.Persistence;
 
@@ -30,10 +31,12 @@ public sealed class IdentityDb(DbContextOptions<IdentityDb> options)
         {
             user.Property(u => u.DisplayName).HasMaxLength(100).IsRequired();
             user.Property(u => u.PreferredLanguage).HasMaxLength(16).IsRequired();
+            user.Property(u => u.AnnotatorRequest).HasConversion<string>().HasMaxLength(20);
         });
 
         builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
         builder.AddOutbox();
+        builder.AddAdminJournal();
 
         builder.Entity<SignInCode>(code =>
         {

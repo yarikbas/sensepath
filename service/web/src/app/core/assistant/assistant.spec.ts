@@ -63,7 +63,7 @@ describe('Assistant', () => {
       providers: [
         provideRouter([
           { path: 'devices', title: 'pages.devices', component: Blank },
-          { path: 'review', title: 'pages.review', component: Blank },
+          { path: 'statistics', title: 'pages.adminStats', component: Blank },
           { path: 'device', title: 'pages.device', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
@@ -160,8 +160,8 @@ describe('Assistant', () => {
   it('gives the hint of the open page with its questions', async () => {
     expect(assistant.hintAloud()).toContain('Отримайте тут код');
     expect(assistant.hintAloud()).toContain('Як прив’язати пристрій?');
-    await TestBed.inject(Router).navigateByUrl('/review');
-    expect(assistant.hint()).toContain('Перевірте рамки');
+    await TestBed.inject(Router).navigateByUrl('/statistics');
+    expect(assistant.hint()).toContain('графіки за днями');
     expect(assistant.pageQuestions()).toEqual([]);
     expect(assistant.hintAloud()).toBe(assistant.hint());
   });

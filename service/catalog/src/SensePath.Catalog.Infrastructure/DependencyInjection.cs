@@ -25,7 +25,8 @@ public static class DependencyInjection
         services.AddScoped<ICatalogStore, CatalogStore>();
         services.AddScoped<CatalogService>();
         services.AddScoped<ImageService>();
-        services.AddScoped<LabelingService>();
+        services.AddScoped<CheckingService>();
+        services.AddScoped<AnnotatorService>();
         services.AddScoped<ReadyDatasets>();
         services.AddScoped<StarterService>();
         services.AddScoped<StarterImport>();

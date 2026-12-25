@@ -1,131 +1,109 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { AdminPage } from './admin.page';
 import { AdminApi } from '../../core/admin/admin-api';
-import { formatMoney } from '../../core/billing/billing.models';
-import { SAVE_FILE } from '../../core/ui/save-file';
-import { STATS } from '../../../testing/admin';
+import { AdminAction, AdminStats } from '../../core/admin/admin.models';
+import { STATS, USERS } from '../../../testing/admin';
 import { translocoTesting } from '../../../testing/i18n';
+import { AdminPage } from './admin.page';
+
+const act = (kind: AdminAction['kind'], subject: string, details: string | null = null) => ({
+  at: '2026-12-10T10:00:00Z',
+  adminId: 'u2',
+  kind,
+  subject,
+  details,
+});
 
 describe('AdminPage', () => {
-  const api = { stats: vi.fn() };
-  const save = vi.fn();
+  const api = { stats: vi.fn(), journal: vi.fn(), users: vi.fn() };
 
-  async function setup() {
-    vi.useFakeTimers({ now: new Date('2026-12-10T12:00:00Z'), toFake: ['Date'] });
-    api.stats.mockReset();
-    save.mockReset();
-    api.stats.mockResolvedValue(STATS);
-    await TestBed.configureTestingModule({
+  async function setup(
+    stats: AdminStats | HttpErrorResponse = STATS,
+    journal: AdminAction[] | HttpErrorResponse = [],
+  ) {
+    api.stats.mockReset().mockImplementation(async () => {
+      if (stats instanceof HttpErrorResponse) throw stats;
+      return stats;
+    });
+    api.journal.mockReset().mockImplementation(async () => {
+      if (journal instanceof HttpErrorResponse) throw journal;
+      return journal;
+    });
+    api.users.mockReset().mockResolvedValue({ ...USERS, items: [USERS.items[1]] });
+    TestBed.configureTestingModule({
       imports: [AdminPage, translocoTesting()],
-      providers: [
-        provideRouter([]),
-        { provide: AdminApi, useValue: api },
-        { provide: SAVE_FILE, useValue: save },
-      ],
-    }).compileComponents();
+      providers: [provideRouter([]), { provide: AdminApi, useValue: api }],
+    });
     const fixture = TestBed.createComponent(AdminPage);
     await fixture.whenStable();
     fixture.detectChanges();
-    show = async () => {
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
-    return fixture.nativeElement as HTMLElement;
+    return { fixture, el: fixture.nativeElement as HTMLElement };
   }
 
-  let show: () => Promise<void>;
-  afterEach(() => vi.useRealTimers());
-
-  async function choose(el: HTMLElement, choice: string, dates: Record<string, string> = {}) {
-    const select = el.querySelector<HTMLSelectElement>('select[name=period]')!;
-    select.value = choice;
-    select.dispatchEvent(new Event('change'));
-    await show();
-    for (const [name, value] of Object.entries(dates)) {
-      const input = el.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-    }
-    el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    await show();
-  }
-
-  it('begins with the last thirty days and says so', async () => {
-    const el = await setup();
-    expect(api.stats).toHaveBeenCalledExactlyOnceWith({ from: '2026-11-11', to: '2026-12-10' });
-    const shown = el.querySelector('.shown')?.textContent;
-    expect(shown).toContain('11 листопада 2026');
-    expect(shown).toContain('10 грудня 2026');
+  it('says that nothing waits, and shows the main numbers with the last 30 days', async () => {
+    const { el } = await setup();
+    expect(el.querySelector('.calm')!.textContent).toContain('Нічого не чекає');
+    const people = el.querySelector('[data-number=people]')!.textContent!;
+    expect(people).toContain('12');
+    expect(people).toContain('+4 за 30 днів');
+    expect(el.querySelector('[data-number=paying]')!.textContent).toContain('15,00');
+    // A service that does not answer is named, not shown as zero.
+    expect(el.querySelector('[data-number=photos]')).toBeNull();
+    expect(el.querySelector('.unavailable')!.textContent).toContain('Датасети');
   });
 
-  it('shows another period, ready-made or with own dates', async () => {
-    const el = await setup();
-    await choose(el, 'lastMonth');
-    expect(api.stats).toHaveBeenLastCalledWith({ from: '2026-11-01', to: '2026-11-30' });
-    await choose(el, 'own', { from: '2026-12-01', to: '2026-12-05' });
-    expect(api.stats).toHaveBeenLastCalledWith({ from: '2026-12-01', to: '2026-12-05' });
-    expect(el.querySelector('.shown')?.textContent).toContain('5 грудня 2026');
+  it('leads to what waits for the admin', async () => {
+    const { identity } = STATS.services;
+    const { el } = await setup({
+      ...STATS,
+      services: {
+        ...STATS.services,
+        identity: { ...identity!, counters: { ...identity!.counters, annotatorRequests: 2 } },
+        support: { counters: { open: 5 }, daily: {} },
+      },
+    });
+    const waiting = [...el.querySelectorAll('.waiting a')];
+    expect(waiting.map((a) => a.getAttribute('href'))).toEqual([
+      '/admin/users?requests=true',
+      '/support-queue',
+    ]);
+    expect(waiting[0].textContent).toContain('2');
+    expect(waiting[1].textContent).toContain('5');
   });
 
-  it('explains dates that make no period and keeps what was shown', async () => {
-    const el = await setup();
-    await choose(el, 'own', { from: '2026-12-05', to: '2026-12-01' });
-    expect(api.stats).toHaveBeenCalledTimes(1);
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('366');
-    expect(el.querySelector('.shown')?.textContent).toContain('10 грудня 2026');
+  it('tells in words who changed what', async () => {
+    const { el } = await setup(STATS, [
+      act('rolesChanged', 'olena@example.com', '+annotator -user'),
+      act('modelTakenDown', 'Дім', 'Плутає речі'),
+      act('pricesChanged', 'USD', '500 30 750 14'),
+      { ...act('blocked', 'x@example.com'), adminId: 'gone' },
+    ]);
+    const rows = [...el.querySelectorAll('.journal li')].map((r) => r.textContent!);
+    expect(rows[0]).toContain('Адмін');
+    expect(rows[0]).toContain('додано «Розмітник», забрано «Користувач пристрою»');
+    expect(rows[1]).toContain('Причина: Плутає речі');
+    expect(rows[2]).toContain('7,50');
+    expect(rows[2]).toContain('30 → 14');
+    expect(rows[3]).toContain('Адміністратор · заблоковано x@example.com');
   });
 
-  it('saves what is shown as a table', async () => {
-    const el = await setup();
-    el.querySelector<HTMLButtonElement>('button.download')!.click();
-    const [file, name] = save.mock.calls[0] as [Blob, string];
-    expect(name).toBe('sensepath-2026-11-11-2026-12-10.csv');
-    const rows = (await file.text()).split('\r\n');
-    expect(rows[0]).toContain('День;Реєстрації;"Дохід, USD"');
-    expect(rows).toHaveLength(33);
-    expect(rows[30]).toBe('2026-12-10;3;10,00');
-    expect(rows[31]).toBe('Разом;4;15,00');
-  });
-
-  it('keeps the numbers when the next period cannot be loaded', async () => {
-    const el = await setup();
-    api.stats.mockRejectedValueOnce(new Error('500'));
-    await choose(el, 'year');
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('Не вдалося');
-    expect(el.querySelector('.shown')?.textContent).toContain('11 листопада 2026');
-  });
-
-  it('shows each service with its named counters, money as money', async () => {
-    const el = await setup();
-    const identity = el.querySelector('section.identity')!;
-    expect(identity.querySelector('h2')?.textContent).toContain('Користувачі');
-    expect(identity.querySelector('dl')?.textContent).toContain('Усього користувачів');
-    expect(identity.querySelector('dl')?.textContent).toContain('12');
-    expect(el.querySelector('section.billing dl')?.textContent).toContain(
-      formatMoney(1500, 'USD', 'uk'),
+  it('shows a few actions, and more on request', async () => {
+    const { fixture, el } = await setup(
+      STATS,
+      Array.from({ length: 12 }, (_, i) => act('blocked', `${i}@example.com`)),
     );
+    expect(el.querySelectorAll('.journal li').length).toBe(8);
+    el.querySelector<HTMLButtonElement>('button.more')!.click();
+    await fixture.whenStable();
+    expect(el.querySelectorAll('.journal li').length).toBe(12);
+    expect(el.querySelector('button.more')).toBeNull();
   });
 
-  it('names the services that did not answer', async () => {
-    const el = await setup();
-    expect(el.querySelector('.unavailable')?.textContent).toContain('Датасети');
-    expect(el.querySelector('section.catalog')).toBeNull();
-  });
-
-  it('draws a bar per day with a spoken summary', async () => {
-    const el = await setup();
-    const chart = el.querySelector('section.identity svg')!;
-    expect(chart.querySelectorAll('rect.bar').length).toBe(30);
-    const label = chart.getAttribute('aria-label')!;
-    expect(label).toContain('Реєстрації');
-    expect(label).toContain('4');
-    expect(label).toContain('3');
-  });
-
-  it('links to the users and to the prices', async () => {
-    const el = await setup();
-    expect(el.querySelector('a.users')?.getAttribute('href')).toBe('/admin/users');
-    expect(el.querySelector('a.prices')?.getAttribute('href')).toBe('/admin/prices');
+  it('shows one half when the other does not answer', async () => {
+    const down = new HttpErrorResponse({ status: 400 });
+    const { el } = await setup(STATS, down);
+    expect(el.querySelector('[data-number=people]')).not.toBeNull();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('дії адміністраторів');
   });
 });

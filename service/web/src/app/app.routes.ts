@@ -1,14 +1,10 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, ResolveFn, Router, Routes } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router, Routes } from '@angular/router';
 import { keepsOnlyItems } from './core/auth/access';
 import { areaGuard, authGuard, guestGuard } from './core/auth/auth.guards';
 import { AuthService } from './core/auth/auth.service';
+import { PAGES, START } from './core/site-map/site-map';
 import { unsavedGuard } from './core/ui/unsaved';
-
-const itemsTitle =
-  (items: string, datasets: string): ResolveFn<string> =>
-  () =>
-    keepsOnlyItems(inject(AuthService)) ? items : datasets;
 
 /** With a device a person has items, not datasets; old links and bookmarks still work. */
 const datasetsGuard: CanActivateFn = (route, state) =>
@@ -16,12 +12,27 @@ const datasetsGuard: CanActivateFn = (route, state) =>
     ? inject(Router).createUrlTree(['/device/model/items'])
     : areaGuard('datasets')(route, state);
 
+/** Annotators and admins have a start page of their own. */
+const startGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const start = auth.isAuthenticated() ? START[auth.mode()!] : undefined;
+  return start ? inject(Router).createUrlTree([PAGES[start].path]) : true;
+};
+
+/** Helpers work with datasets of many things; a person with a device has items, one thing each. */
+const forHelpers: CanMatchFn = () => !keepsOnlyItems(inject(AuthService));
+
+const setForm = () => import('./pages/set-form/set-form.page').then((m) => m.SetFormPage);
+
+const checkPhoto = () => import('./pages/check/check.page').then((m) => m.CheckPage);
+
 const hub = () => import('./pages/hub/hub.page').then((m) => m.HubPage);
 
 export const routes: Routes = [
   {
     path: '',
     title: 'pages.home',
+    canActivate: [startGuard],
     loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage),
   },
   {
@@ -113,7 +124,21 @@ export const routes: Routes = [
   },
   {
     path: 'datasets/new',
-    title: itemsTitle('pages.itemNew', 'pages.datasetNew'),
+    title: 'pages.datasetNew',
+    canMatch: [forHelpers],
+    canActivate: [areaGuard('starter')],
+    loadComponent: setForm,
+  },
+  {
+    path: 'datasets/:id/edit',
+    title: 'pages.datasetEdit',
+    canMatch: [forHelpers],
+    canActivate: [areaGuard('starter')],
+    loadComponent: setForm,
+  },
+  {
+    path: 'datasets/new',
+    title: 'pages.itemNew',
     canActivate: [areaGuard('datasets')],
     loadComponent: () =>
       import('./pages/dataset-form/dataset-form.page').then((m) => m.DatasetFormPage),
@@ -126,14 +151,21 @@ export const routes: Routes = [
   },
   {
     path: 'datasets/:id/edit',
-    title: itemsTitle('pages.itemEdit', 'pages.datasetEdit'),
+    title: 'pages.itemEdit',
     canActivate: [areaGuard('datasets')],
     loadComponent: () =>
       import('./pages/dataset-form/dataset-form.page').then((m) => m.DatasetFormPage),
   },
   {
     path: 'datasets/:id',
-    title: itemsTitle('pages.item', 'pages.dataset'),
+    title: 'pages.dataset',
+    canMatch: [forHelpers],
+    canActivate: [areaGuard('starter')],
+    loadComponent: () => import('./pages/set/set.page').then((m) => m.SetPage),
+  },
+  {
+    path: 'datasets/:id',
+    title: 'pages.item',
     canActivate: [areaGuard('datasets')],
     loadComponent: () => import('./pages/dataset/dataset.page').then((m) => m.DatasetPage),
   },
@@ -152,7 +184,7 @@ export const routes: Routes = [
   {
     path: 'models',
     title: 'pages.models',
-    canActivate: [areaGuard('models')],
+    canActivate: [areaGuard('training')],
     loadComponent: () => import('./pages/models/models.page').then((m) => m.ModelsPage),
   },
   {
@@ -177,7 +209,7 @@ export const routes: Routes = [
   {
     path: 'settings/training',
     title: 'pages.trainingPlace',
-    canActivate: [areaGuard('training')],
+    canActivate: [areaGuard('trainingPlace')],
     loadComponent: () =>
       import('./pages/training-place/training-place.page').then((m) => m.TrainingPlacePage),
   },
@@ -239,6 +271,19 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/prices/prices.page').then((m) => m.PricesPage),
   },
   {
+    path: 'admin/models',
+    title: 'pages.adminModels',
+    canActivate: [areaGuard('admin')],
+    loadComponent: () =>
+      import('./pages/admin-models/admin-models.page').then((m) => m.AdminModelsPage),
+  },
+  {
+    path: 'admin/statistics',
+    title: 'pages.adminStats',
+    canActivate: [areaGuard('admin')],
+    loadComponent: () => import('./pages/statistics/statistics.page').then((m) => m.StatisticsPage),
+  },
+  {
     path: 'admin/users',
     title: 'pages.adminUsers',
     canActivate: [areaGuard('users')],
@@ -252,17 +297,23 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/labeling/labeling.page').then((m) => m.LabelingPage),
   },
   {
-    path: 'review',
-    title: 'pages.reviewQueue',
-    canActivate: [areaGuard('review')],
-    loadComponent: () =>
-      import('./pages/review-list/review-list.page').then((m) => m.ReviewListPage),
+    path: 'labeling/photo',
+    title: 'pages.labelingPhoto',
+    canActivate: [areaGuard('labeling')],
+    loadComponent: checkPhoto,
   },
   {
-    path: 'review/:id',
-    title: 'pages.review',
-    canActivate: [areaGuard('review')],
-    loadComponent: () => import('./pages/review/review.page').then((m) => m.ReviewPage),
+    path: 'labeling/history',
+    title: 'pages.labelingHistory',
+    canActivate: [areaGuard('labeling')],
+    loadComponent: () =>
+      import('./pages/check-history/check-history.page').then((m) => m.CheckHistoryPage),
+  },
+  {
+    path: 'labeling/history/:id',
+    title: 'pages.labelingFix',
+    canActivate: [areaGuard('labeling')],
+    loadComponent: checkPhoto,
   },
   {
     path: '**',

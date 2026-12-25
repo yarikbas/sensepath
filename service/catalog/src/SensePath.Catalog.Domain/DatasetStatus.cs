@@ -1,10 +1,9 @@
 namespace SensePath.Catalog.Domain;
 
-/// <summary>Life cycle: Draft → Labeling (Label Studio) → InReview (admin) → Ready (can train) or back.</summary>
+/// <summary>Life cycle: Draft → Labeling (an annotator checks the photos and draws boxes) → Ready (can train), or back to Draft.</summary>
 public enum DatasetStatus
 {
     Draft = 0,
     Labeling = 1,
-    InReview = 2,
     Ready = 3,
 }

@@ -1,11 +1,15 @@
 namespace SensePath.Training.Domain;
 
 /// <summary>
-/// A trained detector in the model registry. Versions count up per dataset. Only a published model
-/// can go into device packages; an admin decides. Whether other people get it is up to the owner.
+/// A trained detector in the model registry. Versions count up per dataset. Only a published model can go into device
+/// packages. The owner releases a model that is good enough; an admin can take any model off the list or put it back.
 /// </summary>
 public sealed class ModelVersion
 {
+    public const double MinPrecision = 0.7;
+    public const double MinRecall = 0.5;
+    public const int MaxReasonLength = 300;
+
     private ModelVersion()
     {
     }
@@ -48,6 +52,9 @@ public sealed class ModelVersion
 
     public bool IsPublished => PublishedAt is not null;
 
+    /// <summary>Why an admin took the model off the list. Until an admin puts it back, the owner cannot release it.</summary>
+    public string? TakenDownReason { get; private set; }
+
     /// <summary>When the owner agreed that everyone may use the model; until then only the owner may.</summary>
     public DateTimeOffset? SharedAt { get; private set; }
 
@@ -55,6 +62,9 @@ public sealed class ModelVersion
 
     /// <summary>Trained on the ready-made dataset. It has no real owner to ask, so it is shared from the start.</summary>
     public bool IsStarter { get; private set; }
+
+    /// <summary>Other people have the model, or had it until an admin took it down.</summary>
+    public bool ConcernsAdmin => IsPublished || IsStarter || TakenDownReason is not null;
 
     internal static ModelVersion Create(TrainingJob job, int version, ModelMetrics metrics, ModelEvaluation? evaluation, string onnxKey, string? blobKey, string datasetName, DateTimeOffset now) => new()
     {
@@ -84,39 +94,58 @@ public sealed class ModelVersion
             return false;
         }
 
-        PublishedAt = now;
+        (PublishedAt, TakenDownReason) = (now, null);
         return true;
     }
 
     /// <summary>
-    /// Everyone may use the model from now on. Sharing is the moment a person's name becomes public, so they sign the
-    /// model here and not earlier; without <paramref name="author"/> the signature given before stays.
+    /// Enough to give the model to other people: it was checked on photos it had not learned from, at least 7 of 10
+    /// things it names are right, and it finds at least half of what is there.
+    /// </summary>
+    public bool IsGoodEnough => Evaluation is { Photos: > 0, Precision: >= MinPrecision, Recall: >= MinRecall };
+
+    /// <summary>
+    /// The owner gives the model to everyone; the measured quality decides, nobody has to approve it. This is the moment
+    /// a person's name becomes public, so they sign the model here and not earlier; without <paramref name="author"/> the
+    /// signature given before stays.
     /// </summary>
     /// <returns><c>false</c> when nothing changed.</returns>
-    public bool Share(string? author, DateTimeOffset now)
+    public bool Release(string? author, DateTimeOffset now)
     {
+        if (TakenDownReason is not null)
+        {
+            throw new DomainException("TakenDown", "An admin took the model off the list.");
+        }
+
+        if (!IsGoodEnough)
+        {
+            throw new DomainException("QualityTooLow", "The model is wrong or misses things too often to be given to other people.");
+        }
+
         var signed = author is null
-            ? Author ?? throw new DomainException("AuthorRequired", "Sign the model before sharing it.")
+            ? Author ?? throw new DomainException("AuthorRequired", "Sign the model before releasing it.")
             : ModelCard.Author(author);
-        if (IsShared && signed == Author)
+        if (IsShared && IsPublished && signed == Author)
         {
             return false;
         }
 
         Author = signed;
         SharedAt ??= now;
+        PublishedAt ??= now;
         return true;
     }
 
+    /// <summary>Nobody can choose the model any more, until it is released again.</summary>
     /// <returns><c>false</c> when nothing changed.</returns>
-    public bool Unshare()
+    public bool Withdraw()
     {
-        if (!IsShared)
+        if (!IsShared && !IsPublished)
         {
             return false;
         }
 
-        SharedAt = null;
+        (SharedAt, PublishedAt) = (null, null);
         return true;
     }
 
@@ -136,14 +165,22 @@ public sealed class ModelVersion
     /// <summary>The same model was measured in more detail.</summary>
     public void Measured(ModelMetrics metrics, ModelEvaluation evaluation) => (Metrics, Evaluation) = (metrics.With(evaluation), evaluation.Validate(Labels));
 
-    public bool Unpublish()
+    /// <summary>An admin takes the model away from everybody but its owner, who reads the reason.</summary>
+    /// <returns><c>false</c> when nobody else had it.</returns>
+    public bool TakeDown(string? reason)
     {
+        var words = reason?.Trim();
+        if (string.IsNullOrEmpty(words) || words.Length > MaxReasonLength)
+        {
+            throw new DomainException("InvalidReason", $"Say why, in at most {MaxReasonLength} characters.");
+        }
+
         if (!IsPublished)
         {
             return false;
         }
 
-        PublishedAt = null;
+        (PublishedAt, TakenDownReason) = (null, words);
         return true;
     }
 }

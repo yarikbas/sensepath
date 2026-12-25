@@ -20,7 +20,7 @@ message ImageUploaded {
 }
 
 // Topic: catalog.dataset-events (keyed by dataset id)
-// An admin approved the labels of a dataset; it can now be used for training.
+// Every photo of a dataset is checked; it can now be used for training. Sent again when the owner changed the dataset.
 message DatasetReady {
   string dataset_id = 1;
   string owner_id = 2;
@@ -34,12 +34,19 @@ message DatasetReady {
   // Key (in the catalog images bucket) of the JSON manifest a trainer reads: classes, photos, boxes.
   string manifest_key = 8;
   string bucket = 9;
-  // The admin who verified the labels (earns contributor credit per verified box).
+  // Until December 2026: the one person who checked the whole dataset. Now empty, see checked_by.
   string approved_by = 10;
   // Photos with at least one box that repeat no approved photo (the owner earns contributor credit for each).
   int32 labeled_image_count = 11;
   // The ready-made dataset that comes with the service. It has no real owner, and its models are for everyone.
   bool starter = 12;
+  // Who checked the photos of the owner; each earns contributor credit per box. Photos of the catalogue are not counted.
+  repeated CheckedBoxes checked_by = 13;
+}
+
+message CheckedBoxes {
+  string annotator_id = 1;
+  int32 box_count = 2;
 }
 
 message DatasetClass {

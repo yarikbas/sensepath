@@ -134,7 +134,7 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
         dataset.ReopenStarter(content.Name, content.Description, classes.Values, now);
         dataset.MarkStarterReady(now);
         await store.ReplaceAnnotationsAsync(dataset.Id, boxes, ct);
-        await ready.AnnounceAsync(dataset, images, boxes, newPhotos: 0, approvedBy: null, now, ct);
+        await ready.AnnounceAsync(dataset, images, boxes, newPhotos: 0, checkedBy: new Dictionary<Guid, int>(), now, ct);
         await store.SaveChangesAsync(ct);
         return true;
     }

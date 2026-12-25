@@ -55,11 +55,7 @@ describe('PricesPage', () => {
   it('shows what applies now', async () => {
     const { field, el } = await setup();
 
-    expect([field('device').value, field('month').value, field('trial').value]).toEqual([
-      '150',
-      '5',
-      '30',
-    ]);
+    expect([field('month').value, field('trial').value]).toEqual(['5', '30']);
     expect(el.textContent).toContain('Місяць підписки, USD');
   });
 
@@ -74,7 +70,6 @@ describe('PricesPage', () => {
     expect(params.month).toContain('7,50');
     expect(params.oldMonth).toContain('5,00');
     expect(api.changePrices).toHaveBeenCalledWith({
-      deviceCents: 15000,
       monthlyCents: 750,
       trialDays: 30,
     });
@@ -85,16 +80,16 @@ describe('PricesPage', () => {
   it('keeps what was typed when the admin changes their mind', async () => {
     const { type, save, field } = await setup();
     confirm.ask.mockResolvedValue(false);
-    type('device', '99');
+    type('month', '99');
 
     await save();
 
     expect(api.changePrices).not.toHaveBeenCalled();
-    expect(field('device').value).toBe('99');
+    expect(field('month').value).toBe('99');
   });
 
   it.each([
-    ['device', '0', 'Введіть суму'],
+    ['month', '0', 'Введіть суму'],
     ['month', 'п’ять', 'Введіть суму'],
     ['month', '10000,01', 'Введіть суму'],
     ['month', '0,30', 'не приймає менше'],
@@ -125,15 +120,15 @@ describe('PricesPage', () => {
     const { type, save, field } = await setup();
     let open: boolean[] = [];
     api.changePrices.mockImplementation(async (wanted) => {
-      open = ['device', 'month', 'trial'].map((name) => !field(name).disabled);
+      open = ['month', 'trial'].map((name) => !field(name).disabled);
       return { ...ACCOUNT.prices, ...wanted };
     });
     type('month', '6');
 
     await save();
 
-    expect(open).toEqual([false, false, false]);
-    expect(field('device').disabled).toBe(false);
+    expect(open).toEqual([false, false]);
+    expect(field('month').disabled).toBe(false);
     expect(field('month').value).toBe('6');
   });
 

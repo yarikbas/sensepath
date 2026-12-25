@@ -30,11 +30,11 @@ public interface ICatalogEvents
 {
     void ImageUploaded(Domain.DatasetImage image);
 
-    /// <summary>The admin approved the labels; training may use the dataset.</summary>
-    /// <param name="labeledImageCount">Photos with at least one box.</param>
-    /// <param name="approvedBy">The admin who verified the labels; nobody for the ready-made dataset and its copies.</param>
+    /// <summary>Every photo is checked; training may use the dataset.</summary>
+    /// <param name="labeledImageCount">New photos the owner earns a discount for.</param>
+    /// <param name="checkedBy">Boxes each annotator checked; empty when all photos came from the catalogue.</param>
     void DatasetReady(
-        Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int labeledImageCount, int annotationCount, string manifestKey, Guid? approvedBy, DateTimeOffset approvedAt);
+        Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int labeledImageCount, int annotationCount, string manifestKey, IReadOnlyDictionary<Guid, int> checkedBy, DateTimeOffset approvedAt);
 
     /// <summary>A personal item is ready; devices use its cleaned photos as references.</summary>
     void PersonalItemReady(Domain.Dataset item, Domain.ObjectClass itemClass, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt);

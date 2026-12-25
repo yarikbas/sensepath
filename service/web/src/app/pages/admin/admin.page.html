@@ -1,89 +1,91 @@
-<h1>{{ 'pages.admin' | transloco }}</h1>
-<p>
-  <a class="users" routerLink="/admin/users">{{ 'admin.usersLink' | transloco }}</a>
-</p>
-<p>
-  <a class="prices" routerLink="/admin/prices">{{ 'pages.prices' | transloco }}</a>
-</p>
-
-<form [formGroup]="form" (ngSubmit)="load()" novalidate>
-  <mat-form-field appearance="outline">
-    <mat-label>{{ 'admin.report.period' | transloco }}</mat-label>
-    <select matNativeControl formControlName="choice" name="period">
-      @for (c of choices; track c) {
-        <option [value]="c">{{ 'admin.report.choices.' + c | transloco }}</option>
-      }
-    </select>
-  </mat-form-field>
-  @if (form.controls.choice.value === 'own') {
-    <mat-form-field appearance="outline">
-      <mat-label>{{ 'admin.report.from' | transloco }}</mat-label>
-      <input matInput type="date" formControlName="from" name="from" [max]="today" required />
-    </mat-form-field>
-    <mat-form-field appearance="outline">
-      <mat-label>{{ 'admin.report.to' | transloco }}</mat-label>
-      <input matInput type="date" formControlName="to" name="to" [max]="today" required />
-    </mat-form-field>
-  }
-  <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
-    {{ 'admin.report.show' | transloco }}
-  </button>
-  <button
-    mat-stroked-button
-    type="button"
-    class="download"
-    [disabled]="busy() || !stats()"
-    disabledInteractive
-    (click)="download()"
-  >
-    {{ 'admin.report.download' | transloco }}
-  </button>
-</form>
-<p role="status" class="shown">{{ shownText() }}</p>
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.admin' | transloco }}</h1>
+    <p>{{ 'admin.intro' | transloco }}</p>
+  </div>
+  <div class="actions">
+    <a mat-stroked-button class="statistics" routerLink="/admin/statistics">
+      {{ 'admin.byDays' | transloco }}
+    </a>
+  </div>
+</header>
 
 @if (error(); as e) {
-  <p role="alert" class="error">{{ e }}</p>
+  <p role="alert" class="error">{{ e | transloco }}</p>
 }
 @if (unavailable(); as names) {
-  <p class="unavailable" role="status">{{ 'admin.unavailable' | transloco: { names } }}</p>
+  <p class="unavailable panel" role="status">
+    {{ 'admin.unavailable' | transloco: { names } }}
+  </p>
 }
 
-<div class="services">
-  @for (v of views(); track v.name) {
-    <section [class]="v.name" [attr.aria-labelledby]="'svc-' + v.name">
-      <h2 [id]="'svc-' + v.name">{{ 'admin.services.' + v.name | transloco }}</h2>
-      <dl>
-        @for (c of v.counters; track c.key) {
-          <div>
-            <dt>{{ c.label }}</dt>
-            <dd>{{ c.value }}</dd>
-          </div>
+@if (loaded()) {
+  <section aria-labelledby="waiting-title">
+    <h2 id="waiting-title">{{ 'admin.waiting.title' | transloco }}</h2>
+    @if (waiting().length > 0) {
+      <ul class="panels waiting">
+        @for (w of waiting(); track w.key) {
+          <li>
+            <a class="panel" [routerLink]="w.path" [queryParams]="w.query">
+              <span>{{ 'admin.waiting.' + w.key | transloco }}</span>
+              <strong>{{ w.count }}</strong>
+            </a>
+          </li>
         }
-      </dl>
-      @for (chart of v.charts; track chart.name) {
-        <figure>
-          <figcaption>{{ chart.name }}</figcaption>
-          <svg
-            role="img"
-            [attr.aria-label]="chart.label"
-            [attr.viewBox]="'0 0 ' + width + ' ' + height"
-            preserveAspectRatio="none"
-          >
-            @for (b of chart.bars; track $index) {
-              <rect
-                class="bar"
-                [attr.x]="b.x"
-                [attr.y]="b.y"
-                [attr.width]="b.width"
-                [attr.height]="b.height"
-              >
-                <title>{{ b.title }}</title>
-              </rect>
-            }
-          </svg>
-          <p class="summary">{{ chart.label }}</p>
-        </figure>
+      </ul>
+    } @else {
+      <p class="calm">✓ {{ 'admin.waiting.nothing' | transloco }}</p>
+    }
+  </section>
+
+  <section aria-labelledby="numbers-title">
+    <h2 id="numbers-title">{{ 'admin.now' | transloco }}</h2>
+    <dl class="numbers">
+      @for (n of numbers(); track n.key) {
+        <div class="panel" [attr.data-number]="n.key">
+          <dt>{{ 'admin.numbers.' + n.key | transloco }}</dt>
+          <dd>{{ n.value }}</dd>
+          @if (n.lately !== null) {
+            <dd class="lately">
+              {{ 'admin.numbers.' + n.key + 'Lately' | transloco: { count: n.lately } }}
+            </dd>
+          }
+        </div>
       }
-    </section>
+    </dl>
+  </section>
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}
+
+<section aria-labelledby="journal-title">
+  <h2 id="journal-title">{{ 'admin.journal.title' | transloco }}</h2>
+  @if (journalError(); as e) {
+    <p role="alert" class="error">{{ e | transloco }}</p>
+  } @else if (journal(); as actions) {
+    @if (actions.length > 0) {
+      <ul class="journal panel">
+        @for (a of actions; track $index) {
+          <li>
+            <span>
+              <strong>{{ a.who }}</strong> · {{ a.what }}
+              @if (a.reason) {
+                <span class="reason">{{
+                  'admin.journal.reason' | transloco: { text: a.reason }
+                }}</span>
+              }
+            </span>
+            <time [attr.datetime]="a.at">{{ a.at | localDate }}</time>
+          </li>
+        }
+      </ul>
+      @if (hasMore()) {
+        <button mat-button type="button" class="more" (click)="more()">
+          {{ 'admin.journal.more' | transloco }}
+        </button>
+      }
+    } @else {
+      <p class="hint">{{ 'admin.journal.empty' | transloco }}</p>
+    }
   }
-</div>
+</section>

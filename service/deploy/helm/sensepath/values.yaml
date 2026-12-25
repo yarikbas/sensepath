@@ -34,6 +34,9 @@ training:
   image:
     repository: sensepath-training
     tag: dev
+  env:
+    # A training "in the cloud" waits for a real computer; the pretend trainer below must not pass off a made-up model.
+    Compute__ClusterWorkers: "false"
 
 media:
   enabled: true

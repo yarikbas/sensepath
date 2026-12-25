@@ -21,7 +21,7 @@ const MAX_TRIAL_DAYS = 365;
 
 const toText = (cents: number): string => (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2);
 
-/** What the device and a month cost, and how long the trial is (`/admin/prices`). */
+/** What a month costs, and how long the trial is (`/admin/prices`). */
 @Component({
   selector: 'app-prices-page',
   imports: [
@@ -40,10 +40,6 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
   private readonly i18n = inject(TranslocoService);
   private readonly formRef = viewChild<ElementRef<HTMLFormElement>>('formEl');
 
-  protected readonly sums = [
-    { name: 'device', label: 'prices.device' },
-    { name: 'month', label: 'prices.month' },
-  ] as const;
   protected readonly maxPrice = MAX_PRICE_CENTS / 100;
   protected readonly maxTrial = MAX_TRIAL_DAYS;
 
@@ -67,7 +63,6 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
       : { days: true };
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    device: ['', this.sum],
     month: ['', this.sum],
     trial: ['', this.days],
   });
@@ -102,11 +97,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
       return;
     }
     const wanted = this.typed();
-    if (
-      wanted.deviceCents === now.deviceCents &&
-      wanted.monthlyCents === now.monthlyCents &&
-      wanted.trialDays === now.trialDays
-    ) {
+    if (wanted.monthlyCents === now.monthlyCents && wanted.trialDays === now.trialDays) {
       this.form.markAsPristine();
       this.message.set('prices.same');
       return;
@@ -134,8 +125,6 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
       text: 'prices.confirmText',
       action: 'prices.confirm',
       params: {
-        device: this.money(wanted.deviceCents, now),
-        oldDevice: this.money(now.deviceCents, now),
         month: this.money(wanted.monthlyCents, now),
         oldMonth: this.money(now.monthlyCents, now),
         trial: wanted.trialDays,
@@ -145,9 +134,8 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
   }
 
   private typed(): ChangePrices {
-    const { device, month, trial } = this.form.getRawValue();
+    const { month, trial } = this.form.getRawValue();
     return {
-      deviceCents: parseMoney(device)!,
       monthlyCents: parseMoney(month)!,
       trialDays: Number(trial),
     };
@@ -156,7 +144,6 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
   private show(prices: Prices): void {
     this.current.set(prices);
     this.form.reset({
-      device: toText(prices.deviceCents),
       month: toText(prices.monthlyCents),
       trial: String(prices.trialDays),
     });

@@ -1,10 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.Extensions.DependencyInjection;
 using SensePath.Catalog.Api.Endpoints;
-using SensePath.Catalog.Application;
-using SensePath.Catalog.Domain;
-using SensePath.Catalog.Infrastructure.Persistence;
 
 namespace SensePath.Catalog.IntegrationTests;
 
@@ -83,8 +79,6 @@ public sealed class RolesApiTests(CatalogApiFactory factory)
     [InlineData("user", "GET", "/starter")]
     [InlineData("user", "GET", "/labeling")]
     [InlineData("helper", "GET", "/labeling")]
-    [InlineData("helper", "GET", "/review")]
-    [InlineData("annotator", "GET", "/review")]
     [InlineData("annotator", "GET", "/datasets")]
     [InlineData("annotator", "POST", "/photo-consent")]
     [InlineData("support", "GET", "/datasets")]
@@ -95,52 +89,5 @@ public sealed class RolesApiTests(CatalogApiFactory factory)
         using var request = new HttpRequestMessage(HttpMethod.Parse(method), path);
 
         (await factory.CreateClientFor(null, role).SendAsync(request, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-    }
-
-    [Theory]
-    [InlineData("annotator")]
-    [InlineData("admin")]
-    public async Task Somebody_who_labels_for_others_finds_the_dataset_and_sends_it_for_review(string role)
-    {
-        var (owner, dataset, image, key) = await ReadyToLabelAsync();
-        var annotator = factory.CreateClientFor(null, role);
-        (await annotator.GetFromJsonAsync<LabelingTaskResponse[]>("/labeling", Ct))!.ShouldNotContain(t => t.Id == dataset);
-
-        var started = await (await owner.PostAsync($"/datasets/{dataset}/labeling", null, Ct)).Content.ReadFromJsonAsync<LabelingResponse>(Ct);
-
-        (await annotator.GetFromJsonAsync<LabelingTaskResponse[]>("/labeling", Ct))!.ShouldContain(t => t.Id == dataset && t.Note == null);
-        (await annotator.GetFromJsonAsync<LabelingResponse>($"/datasets/{dataset}/labeling", Ct))!.Total.ShouldBe(1);
-        factory.Labeling.Label(started!.Url.Segments[2].TrimEnd('/'), image, new LabelBox(key, 0.1, 0.2, 0.3, 0.4));
-        (await annotator.PostAsync($"/datasets/{dataset}/labeling/submit", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await owner.GetFromJsonAsync<DatasetResponse>($"/datasets/{dataset}", Ct))!.Status.ShouldBe("InReview");
-        (await annotator.GetFromJsonAsync<LabelingTaskResponse[]>("/labeling", Ct))!.ShouldNotContain(t => t.Id == dataset);
-    }
-
-    [Fact]
-    public async Task An_annotator_sees_nothing_of_a_dataset_that_is_not_being_labelled()
-    {
-        var (_, dataset, _, _) = await ReadyToLabelAsync();
-        var annotator = factory.CreateClientFor(null, "annotator");
-
-        (await annotator.GetAsync($"/datasets/{dataset}/labeling", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await annotator.PostAsync($"/datasets/{dataset}/labeling/submit", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await annotator.GetAsync($"/datasets/{dataset}/images", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-    }
-
-    /// <summary>A helper's draft with one class and one cleaned photo.</summary>
-    private async Task<(HttpClient Owner, Guid Dataset, Guid Image, string Key)> ReadyToLabelAsync()
-    {
-        var owner = factory.CreateClientFor(null, "helper");
-        var key = $"cup-{Guid.NewGuid():N}"[..20];
-        var cls = (await (await owner.PostAsJsonAsync("/classes", new CreateClassRequest(key, "Чашка"), Ct)).Content.ReadFromJsonAsync<ClassResponse>(Ct))!;
-        var dataset = (await (await owner.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Кухня", null, [cls.Id]), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!.Id;
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
-        var image = DatasetImage.Start((await db.Datasets.FindAsync([dataset], Ct))!, "image/jpeg", "cup.jpg", DateTimeOffset.UtcNow);
-        image.MarkUploaded(100, DateTimeOffset.UtcNow);
-        image.MarkProcessed(new ProcessedPhoto($"{image.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{image.ObjectKey}.thumb", (ulong)Random.Shared.NextInt64(), 0), DateTimeOffset.UtcNow);
-        db.Add(image);
-        await db.SaveChangesAsync(Ct);
-        return (owner, dataset, image.Id, key);
     }
 }

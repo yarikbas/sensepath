@@ -87,13 +87,118 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
         await db.Classes.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.PhotoConsents.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.RewardedPhotos.Where(p => p.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Set<DatasetImage>().Where(i => i.HeldById == userId)
+            .ExecuteUpdateAsync(i => i.SetProperty(x => x.HeldById, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTimeOffset?)null), cancellationToken);
+        await db.Set<DatasetImage>().Where(i => i.CheckedById == userId)
+            .ExecuteUpdateAsync(i => i.SetProperty(x => x.CheckedById, (Guid?)null), cancellationToken);
     }
 
     public Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken) =>
         db.Set<DatasetImage>().FirstOrDefaultAsync(i => i.Id == imageId && i.DatasetId == datasetId, cancellationToken);
 
+    public Task<DatasetImage?> FindImageAsync(Guid imageId, CancellationToken cancellationToken) =>
+        db.Set<DatasetImage>().FirstOrDefaultAsync(i => i.Id == imageId, cancellationToken);
+
+    /// <summary>One statement: two people who ask at the same moment never get the same photo.</summary>
+    public async Task<Guid?> TakeWaitingPhotoAsync(Guid annotatorId, Guid? insteadOf, DateTimeOffset now, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        var unwanted = insteadOf ?? Guid.Empty;
+        var taken = await db.Database.SqlQuery<Guid>(
+            $"""
+            UPDATE dataset_images SET "HeldById" = {annotatorId}, "HeldUntil" = {until}
+            WHERE "Id" = (
+                SELECT i."Id" FROM dataset_images i JOIN datasets d ON d."Id" = i."DatasetId"
+                WHERE i."Check" = 'Waiting' AND i."Status" = 'Processed' AND NOT i."SharesFiles"
+                    AND d."Status" = 'Labeling' AND d."Kind" = 'Training' AND d."OwnerId" <> {annotatorId}
+                    AND (i."HeldUntil" IS NULL OR i."HeldUntil" < {now} OR i."HeldById" = {annotatorId})
+                ORDER BY i."Id" = {unwanted}, i."HeldById" IS NOT DISTINCT FROM {annotatorId} DESC, random()
+                LIMIT 1 FOR UPDATE OF i SKIP LOCKED)
+            RETURNING "Id"
+            """).ToListAsync(cancellationToken);
+        if (taken.Count == 0)
+        {
+            return null;
+        }
+
+        // Only the photo on the screen is held.
+        await db.Set<DatasetImage>().Where(i => i.HeldById == annotatorId && i.Id != taken[0])
+            .ExecuteUpdateAsync(i => i.SetProperty(x => x.HeldById, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTimeOffset?)null), cancellationToken);
+        return taken[0];
+    }
+
+    public async Task LockDatasetOfAsync(Guid imageId, CancellationToken cancellationToken)
+    {
+        await db.Database.BeginTransactionAsync(cancellationToken); // ends with the request if nobody commits
+        await db.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM datasets WHERE "Id" = (SELECT "DatasetId" FROM dataset_images WHERE "Id" = {imageId}) FOR UPDATE""",
+            cancellationToken);
+    }
+
+    public Task CommitAsync(CancellationToken cancellationToken) => db.Database.CommitTransactionAsync(cancellationToken);
+
+    public async Task<CheckSummary> CheckSummaryAsync(Guid annotatorId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var waiting = from image in db.Set<DatasetImage>()
+                      join dataset in db.Datasets on image.DatasetId equals dataset.Id
+                      where dataset.Status == DatasetStatus.Labeling && dataset.Kind == DatasetKind.Training
+                          && image.Status == ImageStatus.Processed && image.Check == PhotoCheck.Waiting && !image.SharesFiles
+                      select new { dataset.OwnerId, Free = image.HeldUntil == null || image.HeldUntil < now || image.HeldById == annotatorId };
+        var mine = db.Set<DatasetImage>().Where(i => i.CheckedById == annotatorId);
+        return new CheckSummary(
+            await waiting.CountAsync(w => w.OwnerId != annotatorId && w.Free, cancellationToken),
+            await waiting.CountAsync(w => w.OwnerId == annotatorId, cancellationToken),
+            await mine.CountAsync(i => i.Check == PhotoCheck.Accepted, cancellationToken),
+            await mine.CountAsync(i => i.Check == PhotoCheck.Refused, cancellationToken));
+    }
+
+    public async Task<Page<(DatasetImage Image, DatasetStatus Status, IReadOnlyList<string> Classes)>> DecisionsOfAsync(Guid annotatorId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var mine = db.Set<DatasetImage>().Where(i => i.CheckedById == annotatorId);
+        var images = await mine.OrderByDescending(i => i.CheckedAt).ThenBy(i => i.Id)
+            .Skip((int)Math.Min((page - 1L) * pageSize, int.MaxValue)).Take(pageSize)
+            .Join(db.Datasets, i => i.DatasetId, d => d.Id, (i, d) => new { Image = i, d.Status })
+            .ToListAsync(cancellationToken);
+        var ids = images.Select(i => i.Image.Id).ToList();
+        var boxed = (await db.Set<Annotation>().Where(a => ids.Contains(a.ImageId))
+            .Join(db.Classes, a => a.ClassId, c => c.Id, (a, c) => new { a.ImageId, c.Name })
+            .Distinct().ToListAsync(cancellationToken)).ToLookup(b => b.ImageId, b => b.Name);
+        var named = images.Select(i => i.Image.ClassId).OfType<Guid>().ToList();
+        var names = await db.Classes.Where(c => named.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, cancellationToken);
+        return new([.. images.OrderByDescending(i => i.Image.CheckedAt).ThenBy(i => i.Image.Id).Select(i => (
+            i.Image,
+            i.Status,
+            (IReadOnlyList<string>)(boxed.Contains(i.Image.Id)
+                ? [.. boxed[i.Image.Id].Order(StringComparer.CurrentCulture)]
+                : i.Image.ClassId is { } c && names.TryGetValue(c, out var name) ? [name] : [])))],
+            await mine.CountAsync(cancellationToken));
+    }
+
+    public async Task<(IReadOnlyList<DatasetImage> Images, IReadOnlyList<Annotation> Boxes)> PublishedAsync(CancellationToken cancellationToken)
+    {
+        var published = db.Set<DatasetImage>().Where(i => i.PublishedAt != null && i.Check == PhotoCheck.Accepted);
+        return (
+            await published.OrderBy(i => i.PublishedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken),
+            await db.Set<Annotation>().Where(a => published.Any(i => i.Id == a.ImageId)).ToListAsync(cancellationToken));
+    }
+
+    public async Task RemoveCopiesAsync(IReadOnlyCollection<DatasetImage> originals, CancellationToken cancellationToken)
+    {
+        var keys = originals.Where(i => !i.SharesFiles).Select(i => i.ObjectKey).ToList();
+        if (keys.Count > 0)
+        {
+            db.RemoveRange(await db.Set<DatasetImage>().Where(i => i.SharesFiles && keys.Contains(i.ObjectKey)).ToListAsync(cancellationToken));
+        }
+    }
+
     public async Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken) =>
         await db.Set<DatasetImage>().Where(i => i.DatasetId == datasetId).OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, CheckProgress>> CheckProgressAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken) =>
+        await db.Set<DatasetImage>()
+            .Where(i => datasetIds.Contains(i.DatasetId) && i.Status == ImageStatus.Processed && !i.SharesFiles)
+            .GroupBy(i => i.DatasetId)
+            .Select(g => new { g.Key, Total = g.Count(), Done = g.Count(i => i.Check != PhotoCheck.Waiting) })
+            .ToDictionaryAsync(g => g.Key, g => new CheckProgress(g.Done, g.Total), cancellationToken);
 
     public async Task<IReadOnlyList<DatasetImage>> UncreditedImagesAsync(IReadOnlyCollection<string> objectKeys, CancellationToken cancellationToken) =>
         await db.Set<DatasetImage>().Where(i => i.SharesFiles && i.Credit == null && objectKeys.Contains(i.ObjectKey)).ToListAsync(cancellationToken);
@@ -130,6 +235,8 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
         db.Set<Annotation>().RemoveRange(await db.Set<Annotation>().Where(a => a.DatasetId == datasetId).ToListAsync(cancellationToken));
         db.Set<Annotation>().AddRange(annotations);
     }
+
+    public void AddRange(IEnumerable<Annotation> annotations) => db.Set<Annotation>().AddRange(annotations);
 
     public void Remove(IEnumerable<Annotation> annotations) => db.Set<Annotation>().RemoveRange(annotations);
 
@@ -173,11 +280,12 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
-    /// <summary>A library class that has left the ready-made dataset has no photos to offer: only datasets that use it still show it.</summary>
+    /// <summary>A library class without photos in the catalogue has nothing to offer: only datasets that use it still show it.</summary>
     private IQueryable<ObjectClass> VisibleTo(Guid userId) =>
         db.Classes.Where(c => c.OwnerId == userId
-            || (c.OwnerId == null && db.Datasets.Any(d =>
-                (d.OwnerId == StarterLibrary.OwnerId || d.OwnerId == userId) && d.Classes.Any(used => used.ClassId == c.Id))));
+            || (c.OwnerId == null && (
+                db.Datasets.Any(d => (d.OwnerId == StarterLibrary.OwnerId || d.OwnerId == userId) && d.Classes.Any(used => used.ClassId == c.Id))
+                || db.Set<Annotation>().Any(a => a.ClassId == c.Id && db.Set<DatasetImage>().Any(i => i.Id == a.ImageId && i.PublishedAt != null)))));
 
     private static string EscapeLike(string text) =>
         text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);

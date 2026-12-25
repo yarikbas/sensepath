@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using SensePath.Billing.Application;
 using SensePath.Billing.Domain;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.Infrastructure.Persistence;
 
@@ -10,6 +11,8 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
     private const int MaxRows = 200;
 
     private IDbContextTransaction? _ownTransaction;
+
+    public void Record(Guid adminId, string kind, string subject, string? details) => db.Add(AdminAction.Now(TimeProvider.System, adminId, kind, subject, details));
 
     public async Task<BillingSettings> SettingsAsync(CancellationToken cancellationToken)
     {

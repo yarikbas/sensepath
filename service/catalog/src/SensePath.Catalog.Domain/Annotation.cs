@@ -29,6 +29,8 @@ public sealed class Annotation
 
     public double Height { get; private set; }
 
+    public void ReplaceClass(Guid classId, Guid replacement) => ClassId = ClassId == classId ? replacement : ClassId;
+
     public static Annotation Create(Guid datasetId, Guid imageId, Guid classId, double x, double y, double width, double height)
     {
         var valid = x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1 + Tolerance && y + height <= 1 + Tolerance;

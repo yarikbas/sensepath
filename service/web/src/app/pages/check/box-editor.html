@@ -1,0 +1,65 @@
+<div
+  class="stage"
+  tabindex="-1"
+  [class.loaded]="loaded()"
+  [class.dragging]="dragging()"
+  [style.aspect-ratio]="width() + ' / ' + height()"
+  [style.--ratio]="width() / height()"
+  (pointerdown)="press($event)"
+  (pointermove)="drags($event)"
+  (pointerup)="release()"
+  (pointercancel)="cancel()"
+>
+  <img
+    [src]="src()"
+    [alt]="alt()"
+    draggable="false"
+    (load)="loaded.set(true)"
+    (error)="failed.emit()"
+  />
+  @for (b of boxes(); track $index) {
+    <div
+      role="group"
+      tabindex="0"
+      [class]="'box colour-' + colour(b.classId)"
+      [class.selected]="selected() === $index"
+      [attr.data-index]="$index"
+      [attr.aria-label]="'check.box' | transloco: { name: name(b), number: $index + 1 }"
+      aria-describedby="box-keys"
+      [style.left]="percent(b.x)"
+      [style.top]="percent(b.y)"
+      [style.width]="percent(b.width)"
+      [style.height]="percent(b.height)"
+      (focus)="selected.set($index)"
+      (keydown)="key($event, $index)"
+    >
+      <span class="name" [class.inside]="b.y < 0.08">
+        {{ name(b) }}
+        <button
+          type="button"
+          class="remove"
+          [attr.aria-label]="'check.removeBox' | transloco: { name: name(b), number: $index + 1 }"
+          (keydown)="$event.stopPropagation()"
+          (click)="remove($index)"
+        >
+          ×
+        </button>
+      </span>
+      @if (selected() === $index) {
+        @for (c of corners; track c) {
+          <span [class]="'corner ' + c" [attr.data-corner]="c"></span>
+        }
+      }
+    </div>
+  }
+  @if (drawn(); as d) {
+    <div
+      [class]="'box drawn colour-' + colour(classId())"
+      [style.left]="percent(d.x)"
+      [style.top]="percent(d.y)"
+      [style.width]="percent(d.width)"
+      [style.height]="percent(d.height)"
+    ></div>
+  }
+</div>
+<p id="box-keys" class="cdk-visually-hidden">{{ 'check.boxKeys' | transloco }}</p>

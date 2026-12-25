@@ -1,24 +1,223 @@
-@use '../billing/billing.page';
+.error {
+  color: var(--site-bad);
+  font-weight: 600;
+}
+
+.hint,
+.mail,
+small {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
 
 .search {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+  flex: 1 1 min(22rem, 100%);
+  width: 100%;
+  min-width: 0;
+  gap: 0.5rem;
+  max-width: 34rem;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
-.roles {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+input[type='search'],
+select {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 10px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
 }
 
-.pager {
+.group {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 12px;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+
+  select {
+    font-size: 1rem;
+  }
+}
+
+.chip {
+  height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--site-soft);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+    font-weight: 600;
+  }
+}
+
+.people {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+
+  &.with-card {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+}
+
+.list ul {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.list li + li {
+  border-top: 1px solid var(--site-line);
+}
+
+.list li button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  width: 100%;
+  padding: 0.75rem 1.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--site-soft);
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+
+  &[aria-current] {
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+  }
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+mat-paginator {
+  background: transparent;
+}
+
+.card {
+  position: sticky;
+  top: 1rem;
+  overflow-wrap: anywhere;
+
+  h2:focus {
+    outline: none;
+    box-shadow: none;
+  }
+
+  p {
+    margin: 0.25rem 0;
+  }
+}
+
+.request {
+  margin: 1rem 0;
+  padding: 0.875rem 1rem;
+  border-radius: 10px;
+  background: var(--site-warn-soft);
+
+  p {
+    margin: 0 0 0.75rem;
+  }
+}
+
+fieldset {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1.25rem 0 0.75rem;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 0.375rem;
+    padding: 0;
+    font-weight: 650;
+  }
+
+  label {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.375rem 0;
+    cursor: pointer;
+  }
+
+  small {
+    display: block;
+  }
+
+  input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0.125rem 0 0;
+    accent-color: var(--mat-sys-primary);
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.block {
+  --mat-button-text-label-text-color: var(--site-bad);
+}
+
+// No room for both: the card takes the place of the list.
+@media (width < 60rem) {
+  .people.with-card {
+    grid-template-columns: minmax(0, 1fr);
+
+    .list {
+      display: none;
+    }
+  }
+
+  .group {
+    margin-inline-start: 0;
+  }
 }

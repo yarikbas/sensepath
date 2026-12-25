@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using SensePath.Identity.Domain;
 
 namespace SensePath.Identity.Infrastructure.Users;
 
@@ -16,4 +17,7 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// comes from wrong passwords and which a new password lifts.
     /// </summary>
     public DateTimeOffset? BlockedAt { get; set; }
+
+    /// <summary><c>null</c>: never asked, or was given the role.</summary>
+    public AnnotatorRequest? AnnotatorRequest { get; set; }
 }

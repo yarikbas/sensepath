@@ -1,57 +1,73 @@
-<h1 tabindex="-1">{{ 'pages.labeling' | transloco }}</h1>
-<p>{{ 'labelingTasks.intro' | transloco }}</p>
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.labeling' | transloco }}</h1>
+    <p>{{ 'check.start.intro' | transloco }}</p>
+  </div>
+</header>
 
-<p role="status">
-  @if (sent(); as name) {
-    {{ 'labelingTasks.sent' | transloco: { name } }}
-  }
-</p>
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
-@if (tasks(); as items) {
-  @for (t of items; track t.id) {
-    <section class="task" [attr.aria-labelledby]="'task-' + t.id">
-      <h2 [id]="'task-' + t.id">{{ t.name }}</h2>
-      <p>{{ 'labelingTasks.since' | transloco: { date: t.updatedAt | localDate } }}</p>
-      @if (t.note) {
-        <p class="review-note">{{ 'labeling.note' | transloco: { note: t.note } }}</p>
-      }
-      @if (states()[t.id]; as s) {
-        <p class="progress">
-          {{ 'labeling.progress' | transloco: { done: s.done, total: s.total } }}
-        </p>
-        <p>
-          <a class="labeling-link" [href]="s.url" target="_blank" rel="noopener">
-            {{ 'labeling.open' | transloco }}
-            <span class="cdk-visually-hidden">«{{ t.name }}»</span>
-            {{ 'labeling.opensNewTab' | transloco }}
-          </a>
-        </p>
-        @if (teamOnly(s)) {
-          <p class="labeling-tunnel">{{ 'labeling.tunnel' | transloco }}</p>
+<ul class="ways">
+  <li>
+    <a class="panel begin" routerLink="/labeling/photo">
+      <mat-icon aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <path
+            d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M8 12.5l2.75 2.75L16 9.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </mat-icon>
+      <h2>{{ 'check.start.begin' | transloco }}</h2>
+      <p>
+        @if (summary(); as s) {
+          {{
+            (s.waiting ? 'check.start.waiting' : 'check.start.nothing')
+              | transloco: { count: s.waiting }
+          }}
+          @if (!s.waiting && s.ownWaiting) {
+            {{ 'check.start.own' | transloco }}
+          }
+        } @else {
+          {{ 'check.start.random' | transloco }}
         }
-      }
-      <button
-        mat-flat-button
-        type="button"
-        class="submit-labeling"
-        data-voice-confirm
-        [disabled]="busy() !== null"
-        disabledInteractive
-        [attr.aria-label]="'labelingTasks.submitNamed' | transloco: { name: t.name }"
-        (click)="submit(t)"
-      >
-        {{ 'labeling.submit' | transloco }}
-      </button>
-      @if (problems()[t.id]; as p) {
-        <p role="alert" class="error">{{ p.key | transloco: p.params }}</p>
-      }
-    </section>
-  } @empty {
-    <p class="empty">{{ 'labelingTasks.empty' | transloco }}</p>
-  }
-} @else if (!error()) {
-  <p>{{ 'common.loading' | transloco }}</p>
-}
+      </p>
+    </a>
+  </li>
+  <li>
+    <a class="panel history" routerLink="/labeling/history">
+      <mat-icon aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <path
+            d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8M12 7.5V12l3 2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </mat-icon>
+      <h2>{{ 'check.start.history' | transloco }}</h2>
+      <p>
+        @if (summary(); as s) {
+          {{
+            (s.accepted + s.refused ? 'check.start.checked' : 'check.start.never')
+              | transloco: { accepted: s.accepted, refused: s.refused }
+          }}
+        } @else {
+          {{ 'check.start.historyHint' | transloco }}
+        }
+      </p>
+    </a>
+  </li>
+</ul>
+
+<section class="how" aria-labelledby="how-title">
+  <h2 id="how-title">{{ 'check.start.how' | transloco }}</h2>
+  <ol>
+    <li>{{ 'check.start.how1' | transloco }}</li>
+    <li>{{ 'check.start.how2' | transloco }}</li>
+    <li>{{ 'check.start.how3' | transloco }}</li>
+  </ol>
+</section>

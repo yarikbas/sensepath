@@ -47,6 +47,16 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     public Task<Page<Dataset>> ListDatasetsAsync(Caller caller, DatasetQuery query, CancellationToken ct) =>
         store.ListDatasetsAsync(caller.UserId, [.. Enum.GetValues<DatasetKind>().Where(k => caller.Keeps(k) && (query.Kind is null || query.Kind == k))], query, ct);
 
+    /// <summary>What a list says about each dataset: the names of its classes and how far the check of its photos is.</summary>
+    public async Task<(IReadOnlyDictionary<Guid, IReadOnlyList<string>> Classes, IReadOnlyDictionary<Guid, CheckProgress> Progress)> OverviewAsync(IReadOnlyList<Dataset> datasets, CancellationToken ct)
+    {
+        var known = (await store.FindClassesAsync([.. datasets.SelectMany(d => d.ClassIds).Distinct()], ct)).ToDictionary(c => c.Id, c => c.Name);
+        var progress = await store.CheckProgressAsync([.. datasets.Select(d => d.Id)], ct);
+        return (
+            datasets.ToDictionary(d => d.Id, d => (IReadOnlyList<string>)[.. d.ClassIds.Select(id => known.GetValueOrDefault(id)).OfType<string>().Order(StringComparer.CurrentCulture)]),
+            datasets.ToDictionary(d => d.Id, d => progress.GetValueOrDefault(d.Id, new CheckProgress(0, 0))));
+    }
+
     public async Task<Dataset> GetDatasetAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var dataset = await store.FindDatasetAsync(id, ct);
@@ -74,8 +84,50 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
         var dataset = await OwnDatasetAsync(caller, id, ct);
         dataset.Update(name, description, await ClassesAsync(classIds, ct), clock.GetUtcNow());
         store.Remove((await store.AnnotationsOfAsync(id, ct)).Where(b => !dataset.ClassIds.Contains(b.ClassId)));
+        // Photos of a class go with it, or they would come back to life with nothing to show.
+        var now = clock.GetUtcNow();
+        await RemovePhotosAsync([.. (await store.ImagesOfAsync(id, ct)).Where(i => i.ClassId is { } shown && !dataset.ClassIds.Contains(shown))], now, ct);
+
         await store.SaveChangesAsync(ct);
         return dataset;
+    }
+
+    /// <summary>Another class instead of <paramref name="wrong"/>, only in this dataset: its photos and boxes follow. Saves at once.</summary>
+    internal async Task ReplaceClassAsync(Dataset dataset, ObjectClass wrong, ObjectClass right, CancellationToken ct)
+    {
+        dataset.ReplaceClass(wrong.Id, right, clock.GetUtcNow());
+        foreach (var image in await store.ImagesOfAsync(dataset.Id, ct))
+        {
+            image.ReplaceClass(wrong.Id, right.Id);
+        }
+
+        foreach (var box in await store.AnnotationsOfAsync(dataset.Id, ct))
+        {
+            box.ReplaceClass(wrong.Id, right.Id);
+        }
+
+        await store.SaveChangesAsync(ct);
+        if (!await store.ClassInUseAsync(wrong.Id, ct))
+        {
+            store.Remove(wrong);
+            await store.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>
+    /// Before the photos of a dataset are published: a class the catalogue already has under the same name or key is that
+    /// class, so that nobody finds two umbrellas there.
+    /// </summary>
+    internal async Task JoinPublishedClassesAsync(Dataset dataset, CancellationToken ct)
+    {
+        var library = await store.LibraryClassesAsync(ct);
+        foreach (var personal in (await ClassesOfAsync(dataset, ct)).Where(c => !c.IsLibrary))
+        {
+            if (library.FirstOrDefault(c => c.Key == personal.Key || string.Equals(c.Name, personal.Name, StringComparison.OrdinalIgnoreCase)) is { } same)
+            {
+                await ReplaceClassAsync(dataset, personal, same, ct);
+            }
+        }
     }
 
     /// <summary>The classes of a dataset, ordered by name.</summary>
@@ -142,7 +194,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     private async Task DeleteAsync(Dataset dataset, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        store.AddRange((await store.ImagesOfAsync(dataset.Id, ct)).SelectMany(i => i.Leftovers(now)));
+        await RemovePhotosAsync(await store.ImagesOfAsync(dataset.Id, ct), now, ct);
         store.AddRange([Leftover.File(DatasetManifest.KeyFor(dataset.Id), now)]);
         if (dataset.LabelingProjectId is { } project)
         {
@@ -151,6 +203,17 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
 
         store.Remove(dataset);
         events.DatasetDeleted(dataset, now);
+    }
+
+    /// <summary>The photos, their files, and what other people's datasets took of them from the catalogue.</summary>
+    internal async Task RemovePhotosAsync(IReadOnlyList<DatasetImage> photos, DateTimeOffset now, CancellationToken ct)
+    {
+        await store.RemoveCopiesAsync(photos, ct);
+        foreach (var photo in photos)
+        {
+            store.Remove(photo);
+            store.AddRange(photo.Leftovers(now));
+        }
     }
 
     internal async Task<Dataset> OwnDatasetAsync(Caller caller, Guid id, CancellationToken ct) =>

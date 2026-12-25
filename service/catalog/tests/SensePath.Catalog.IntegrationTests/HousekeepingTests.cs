@@ -105,8 +105,7 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
         await using (var scope = _api.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
-            (await db.Datasets.SingleAsync(d => d.Id == dataset, Ct)).StartLabeling(project, DateTimeOffset.UtcNow);
-            await db.SaveChangesAsync(Ct);
+            await db.Datasets.Where(d => d.Id == dataset).ExecuteUpdateAsync(s => s.SetProperty(d => d.LabelingProjectId, project), Ct);
         }
 
         var manifest = $"exports/{dataset}/manifest.json";

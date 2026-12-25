@@ -24,17 +24,6 @@ public sealed class StarterTests
     private static readonly PhotoCredit Credit = new("Open Images V7", "Ann", new("https://example.com/1"), "CC BY 2.0", new("https://example.com/by"));
 
     [Fact]
-    public void Copy_belongs_to_the_person_and_is_ready_at_once()
-    {
-        var owner = Guid.NewGuid();
-
-        var copy = Dataset.CopyStarter(Starter(), owner, "Мої чашки", [Cup], Now);
-
-        (copy.OwnerId, copy.Status, copy.IsStarter).ShouldBe((owner, DatasetStatus.Ready, false));
-        Should.Throw<DomainException>(() => Dataset.CopyStarter(Starter(ready: false), owner, "Рано", [Cup], Now)).Code.ShouldBe("StarterNotReady");
-    }
-
-    [Fact]
     public void Files_of_a_copied_photo_stay_when_the_copy_goes()
     {
         var starter = Starter(ready: false);
@@ -42,12 +31,13 @@ public sealed class StarterTests
         photo.MarkProcessed(new ProcessedPhoto($"{photo.ObjectKey}.clean", "image/jpeg", 90, 640, 480, $"{photo.ObjectKey}.thumb", 1, 0), Now);
         starter.MarkStarterReady(Now);
 
-        var copy = DatasetImage.CopyStarter(photo, Dataset.CopyStarter(starter, Guid.NewGuid(), "Чашки", [Cup], Now), Now);
+        var copy = DatasetImage.CopyFromCatalogue(photo, Dataset.Create(Guid.NewGuid(), "Чашки", null, [Cup], Now), Now);
 
         copy.Id.ShouldNotBe(photo.Id);
         copy.StoredKey.ShouldBe(photo.StoredKey);
         copy.Leftovers(Now).ShouldBeEmpty();
         copy.Credit.ShouldBe(Credit);
+        copy.Check.ShouldBe(PhotoCheck.Accepted, "the catalogue was checked before the release");
     }
 
     [Fact]

@@ -24,16 +24,13 @@ import {
   Dataset,
   IMAGE_TYPES,
   ImageItem,
-  LabelingState,
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
 import { More, Paged } from '../../core/screens/more';
 import { Overview, Part, Parts } from '../../core/screens/parts';
-import { SITE_HOST, isTeamOnly, submitProblem } from '../../core/catalog/labeling-tool';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { kindFit } from '../../core/devices/own-items';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
-import { News } from '../../core/news/news.service';
 import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
@@ -74,9 +71,7 @@ export class DatasetPage implements OnInit {
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
   private readonly pollMs = inject(IMAGE_POLL_MS);
-  private readonly siteHost = inject(SITE_HOST);
   private readonly confirm = inject(Confirm);
-  private readonly news = inject(News);
   private readonly exporter = inject(DatasetExport);
   private readonly saveFile = inject(SAVE_FILE);
   /** Signalled when the page is left: nobody waits for the archive any more. */
@@ -109,12 +104,10 @@ export class DatasetPage implements OnInit {
   protected readonly hasCleanPhotos = computed(() =>
     this.images().some((i) => i.status === 'Processed'),
   );
-  protected readonly labeling = signal<LabelingState | null>(null);
   protected readonly labelingBusy = signal(false);
   protected readonly labelingError = signal<Message | null>(null);
   protected readonly minPersonalPhotos = MIN_PERSONAL_PHOTOS;
   private readonly auth = inject(AuthService);
-  protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
   protected readonly itemsOnly = keepsOnlyItems(this.auth);
   protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
   /** The own item of a person with a device is shown one thing at a time. */
@@ -156,10 +149,6 @@ export class DatasetPage implements OnInit {
     });
   }
 
-  protected isTeamOnly(labelingUrl: string): boolean {
-    return isTeamOnly(labelingUrl, this.siteHost);
-  }
-
   async ngOnInit(): Promise<void> {
     try {
       const [dataset, images, consentAt] = await Promise.all([
@@ -173,9 +162,6 @@ export class DatasetPage implements OnInit {
       if (this.personal() && this.itemsOnly) {
         // The photos are useful without it, so a failure is not shown.
         this.chosen.set(await this.device.load().catch(() => null));
-      }
-      if (dataset.status === 'Labeling') {
-        await this.refreshLabeling();
       }
     } catch (e) {
       this.loadError.set(catalogErrorKey(e));
@@ -315,33 +301,6 @@ export class DatasetPage implements OnInit {
     }
   }
 
-  protected async startLabeling(): Promise<void> {
-    if (this.labelingBusy()) {
-      return;
-    }
-    const sure = await this.confirm.ask({
-      title: 'labeling.confirmTitle',
-      text: 'labeling.confirmText',
-      action: 'labeling.start',
-      params: { name: this.dataset()?.name },
-    });
-    if (!sure) {
-      return;
-    }
-    this.labelingError.set(null);
-    this.labelingBusy.set(true);
-    try {
-      this.labeling.set(await this.api.startLabeling(this.id()));
-      this.dataset.update((d) => (d ? { ...d, status: 'Labeling' } : d));
-      this.focus('#labeling-title');
-    } catch (e) {
-      this.labelingError.set({ key: catalogErrorKey(e) });
-    } finally {
-      this.labelingBusy.set(false);
-    }
-  }
-
-  /** Copies the labels to catalog; while photos are left, says how many are done. */
   protected async markPersonalReady(): Promise<void> {
     await this.changePersonal(() => this.api.markPersonalReady(this.id()));
   }
@@ -367,37 +326,6 @@ export class DatasetPage implements OnInit {
       this.labelingError.set({ key: catalogErrorKey(e) });
     } finally {
       this.labelingBusy.set(false);
-    }
-  }
-
-  protected async submitLabeling(): Promise<void> {
-    if (this.labelingBusy()) {
-      return;
-    }
-    this.labelingError.set(null);
-    this.labelingBusy.set(true);
-    try {
-      await this.api.submitLabeling(this.id());
-      this.dataset.update((d) => (d ? { ...d, status: 'InReview', reviewNote: null } : d));
-      this.focus('#labeling-title');
-      void this.news.refresh();
-    } catch (e) {
-      const { progress, ...message } = submitProblem(e);
-      this.labelingError.set(message);
-      if (progress) {
-        this.labeling.update((l) => (l ? { ...l, ...progress } : l));
-      }
-    } finally {
-      this.labelingBusy.set(false);
-    }
-  }
-
-  /** Progress is shown when available; the page works without it. */
-  private async refreshLabeling(): Promise<void> {
-    try {
-      this.labeling.set(await this.api.getLabeling(this.id()));
-    } catch {
-      this.labeling.set(null);
     }
   }
 

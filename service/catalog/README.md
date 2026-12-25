@@ -8,11 +8,10 @@ Object classes ("keys", "500 UAH") and datasets (a user's collection of photos f
 | `POST /classes` `{key, name}` | Personal class |
 | `GET /classes/wanted` | Annotators and admins: kinds of things people want recognised and the catalogue does not have (`name`, `people`, `since`), the most wanted first |
 | `DELETE /classes/{id}` | Only if no dataset uses it (`409 ClassInUse`) |
-| `GET /datasets?kind=&search=&status=&sort=&page=&pageSize=` | Caller's datasets. `kind`: `training` (a helper's), `personal` (photos of one own thing) or `wanted` (any thing of a kind; its photos are collected for the person, who adds none); `returned` marks one an admin sent back. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
+| `GET /datasets?kind=&search=&status=&sort=&page=&pageSize=` | Caller's datasets. `kind`: `training` (a helper's), `personal` (photos of one own thing) or `wanted` (any thing of a kind; its photos are collected for the person, who adds none); `returned` marks one an annotator sent back; `classes` are the names, `photos` and `checked` count the own photos. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
 | `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds, kind?}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
 | `GET /starter`, `GET /starter/photos` | The ready-made dataset: classes with photo counts and previews; every photo with its author and licence |
-| `POST /starter/copy` `{name, classIds}` | The caller's own `Ready` dataset with the ready photos and boxes of these classes |
-| `POST /datasets/{id}/images` `{contentType, fileName?}` | Starts a photo upload: returns a signed `uploadUrl` (15 min) |
+| `POST /datasets/{id}/images` `{contentType, fileName?, classId?}` | Starts a photo upload of one class (a dataset with one class needs no `classId`): returns a signed `uploadUrl` (15 min) |
 | `POST /datasets/{id}/images/{imageId}/complete` | Checks the file in storage, marks it uploaded, publishes `ImageUploaded` (`409 UploadMissing` if not uploaded) |
 | `GET /datasets/{id}/images`, `DELETE /datasets/{id}/images/{imageId}` | Photos with signed `downloadUrl` and `thumbnailUrl` (10 min), size, blurred faces, `duplicateOf`, `rejection`; delete removes every copy |
 
@@ -28,45 +27,55 @@ browser ──POST complete► catalog: HEAD object → size/type check → Uplo
 - JPEG, PNG and WebP up to 15 MB. A file that is too large is deleted on `complete`.
 - Storage sits behind `IBlobStorage`; the S3 adapter (`Storage:*` settings) works with SeaweedFS, AWS S3 and other S3-compatible stores.
 
-### Labeling and review
+### From a draft to a dataset a model can learn from
 
 ```
-owner ──POST /datasets/{id}/labeling──► catalog ──ILabelingTool──► Label Studio project (classes + cleaned photos)
-people draw boxes in Label Studio (http://localhost:8090)
-owner ──POST …/labeling/submit──► catalog copies the boxes (fractions 0..1) → InReview
-admin ──GET /review, GET /datasets/{id}/annotations, POST …/review/approve | reject {note}
-approve → Ready + DatasetReady (outbox → catalog.dataset-events) for training
+owner ──POST /datasets/{id}/send {publish}──► photos of the catalogue join their classes (files are shared, not copied)
+   no photo of the owner's own ───► Ready
+   own photos ────────────────────► Labeling: each photo waits for an annotator
+annotator ──POST /labeling/next──► a random photo of somebody else, held for 15 minutes
+   └── boxes around the things │ refuses the photo │ corrects the name of a class ──► next photo
+last photo decided ──► Ready (with publish: the photos and classes join the catalogue)
+                 └──► Draft when a class is left without a photo; the owner sees which one
+Ready ──DatasetReady (outbox → catalog.dataset-events)──► training
 ```
+
+One annotator's decision is final. The owner can take a dataset back (`reopen`), add things and send it again: photos
+that were accepted stay accepted, only new ones are checked. An annotator never gets their own photos and never sees
+whose a photo is. Decisions about one dataset come one after another (row lock), so of two last photos only one finishes it.
 
 | Endpoint | What |
 |---|---|
-| `GET /labeling` | Annotator or admin: all datasets that are being labelled, `{id, name, updatedAt, note}`, longest-waiting first |
-| `PUT /datasets/{id}/images/{imageId}/labels` | Owner, training draft only: `{boxes, credit}` of a photo labelled elsewhere, instead of those it had (`UnknownLabel`, `InvalidBox`, `TooManyBoxes`, `InvalidCredit`). Labeling then starts with these boxes as submitted; photos with a credit earn no discount |
-| `POST /datasets/{id}/labeling` | Owner: Draft → Labeling. Needs classes and cleaned photos, none still processing (`NoClasses`, `NoPhotos`, `PhotosProcessing`). Returns `{url, done, total}` |
-| `GET /datasets/{id}/labeling` | Owner, annotator or admin: link and progress |
-| `POST /datasets/{id}/labeling/submit` | Owner, annotator or admin: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left, `409 ClassWithoutPhotos` with `classes` when no box shows a class |
-| `GET /review` | Admin: datasets waiting for review |
-| `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes, and whom to credit for ready-made ones. The site makes the export from it (see below) |
-| `POST /datasets/{id}/review/approve`, `…/reject {note}` | Admin: Ready, or back to Labeling with the note (`reviewNote` on the dataset) |
+| `POST /datasets/{id}/send` `{publish?}` | Owner: Draft → Labeling or Ready. `publish`: the checked photos may be used by everybody through the catalogue. `NoClasses`, `PhotosProcessing`, `StarterNotReady` (409), `ClassWithoutPhotos` with `classes`: names of classes that have neither own photos nor ones in the catalogue |
+| `POST /datasets/{id}/reopen` | Owner: back to Draft from Labeling or Ready |
+| `GET /labeling` | Annotator: `{waiting, ownWaiting, accepted, refused}` |
+| `POST /labeling/next?insteadOf=` | The photo the annotator already holds, or a random one that waits; `insteadOf` asks for another. `204`: nothing waits |
+| `GET /labeling/history?page=` | Own decisions, newest first; `canChange` while the dataset is not finished |
+| `GET /labeling/photos/{id}` | A photo the annotator decided about, to decide again |
+| `PUT /labeling/photos/{id}` | `{boxes}` accepts the photo, `{refusal, note?}` refuses it: `NotThere`, `Unclear`, `TooSmall`, `Unsuitable`, `Other` (needs a note). `409 PhotoTaken`: somebody else was faster, or the owner took the dataset back |
+| `PUT /labeling/photos/{id}/classes/{classId}` `{key, name}` | "Мобілка" → "Телефон" in the whole dataset. A class of that name in the catalogue or among the owner's is taken instead; `LibraryClass` for a class of the catalogue |
+| `PUT /datasets/{id}/images/{imageId}/labels` | Owner, training draft only: `{boxes, credit}` of a photo labelled elsewhere, instead of those it had (`UnknownLabel`, `InvalidBox`, `TooManyBoxes`, `InvalidCredit`). The annotator starts with these boxes; photos with a credit earn no discount |
+| `GET /datasets/{id}/annotations` | Owner or admin: usable photos with their boxes, and whom to credit for ready-made ones. The site makes the export from it (see below) |
 
-If Label Studio fails, the answer is `502 LabelingUnavailable` and nothing changes (a half-made project is deleted).
-Deleting a dataset deletes its project too.
+The annotator earns the discount for the boxes they checked (`checked_annotation_count` of `DatasetReady`), not for
+boxes that came with the catalogue. Datasets labelled before this in Label Studio keep their project id, only so that
+the project goes with the dataset.
 
 ### Ready-made dataset
 
 ```
 release: starter/starter.json + starter/photos ──StarterImporter──► library classes, dataset, photos ──ImageUploaded──► media
 media: every photo cleaned ──► boxes saved, dataset Ready ──DatasetReady (starter = true)──► training, devices
-person ──POST /starter/copy──► own Ready dataset, its photos point at the same files ──DatasetReady──► training
+person ──dataset with a class of the catalogue, send──► its photos point at the same files ──DatasetReady──► training
 ```
 
-- A library class exists only together with photos: the classes come from `starter/starter.json`, nobody adds one by
-  hand. A class that leaves the release stays visible only to people whose datasets use it.
+- A library class exists only together with photos: it comes from `starter/starter.json`, or from a dataset whose owner
+  published the checked photos. A class that leaves the release stays visible only to people whose datasets use it.
 - The import runs after every start until nothing is left to do. A release with other photos, boxes or classes
   updates the dataset; the same release changes nothing. Without the folder (`Starter:Path`) it does nothing.
 - The dataset belongs to an id no account has (`StarterLibrary.OwnerId`): everyone reads it, nobody changes it.
-- Copies do not copy files, and deleting a copy leaves the files alone. Neither the ready-made dataset nor its
-  copies earn contributor credit.
+- A dataset with photos of the catalogue shares the files: deleting it leaves them alone. Neither the ready-made
+  dataset nor its photos in other datasets earn contributor credit.
 - Where the photos come from and how to add some: [starter/README.md](starter/README.md).
 
 ## Export and import
@@ -114,8 +123,8 @@ media ──ImageProcessed / ImageRejected──► Kafka media.image-events ─
 Errors are problem details with a stable `code` (e.g. `InvalidClassKey`, `ClassKeyTaken`, `ClassNotFound`) that the web app translates.
 
 Rules worth knowing:
-- No class without photos: a library class comes with the ready-made dataset, and a dataset goes to review only when
-  every class of it is marked on at least one photo.
+- No class without photos: a library class comes with the ready-made dataset, and a dataset becomes `Ready`
+  only when every class of it is marked on at least one photo.
 - A class key is a lowercase slug and becomes the model label, so it must be unique among the classes one user can pick (library + own).
 - Another user's dataset or personal class answers `404`, never `403`, so ids cannot be probed.
 - Names sort and search in Ukrainian order, ignoring case (PostgreSQL ICU collation `uk-x-icu`).

@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Application.Abstractions;
+using SensePath.Identity.Domain;
 using SensePath.Identity.Infrastructure.Persistence;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Identity.Infrastructure.Users;
 
@@ -117,10 +119,34 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
 
     public async Task DeleteAsync(Guid userId, CancellationToken cancellationToken)
     {
+        // The journal names people by their address, so it must forget them too.
+        await db.Set<AdminAction>().Where(a => db.Users.Any(u => u.Id == userId && u.Email == a.Subject)).ExecuteDeleteAsync(cancellationToken);
         if (await userManager.FindByIdAsync(userId.ToString()) is { } user && await userManager.DeleteAsync(user) is { Succeeded: false } result)
         {
             throw new InvalidOperationException($"User {userId} was not deleted: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
         }
+    }
+
+    public async Task<bool> RequestAnnotatorAsync(Guid userId, bool wanted, CancellationToken cancellationToken)
+    {
+        if (await FindByIdAsync(userId, cancellationToken) is not { } account)
+        {
+            return false;
+        }
+
+        if (!account.Roles.Contains(Roles.Annotator))
+        {
+            await userManager.Users.Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(update => update.SetProperty(u => u.AnnotatorRequest, wanted ? AnnotatorRequest.Waiting : null), cancellationToken);
+        }
+
+        return true;
+    }
+
+    public async Task RecordAsync(Guid adminId, string kind, Guid userId, CancellationToken cancellationToken)
+    {
+        var email = await userManager.Users.Where(u => u.Id == userId).Select(u => u.Email!).SingleAsync(cancellationToken);
+        db.Add(AdminAction.Now(clock, adminId, kind, email));
     }
 
     private async Task<UserAccount> ToAccountAsync(ApplicationUser user) =>
@@ -131,5 +157,7 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
             user.PreferredLanguage,
             [.. await userManager.GetRolesAsync(user)],
             user.EmailConfirmed,
-            user.BlockedAt is not null);
+            user.BlockedAt is not null,
+            user.RegisteredAt,
+            user.AnnotatorRequest);
 }

@@ -1,6 +1,8 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { BillingApi } from '../../core/billing/billing-api';
+import { formatMoney } from '../../core/billing/billing.models';
 import { Choices } from '../choices/choices';
 
 @Component({
@@ -18,6 +20,13 @@ import { Choices } from '../choices/choices';
         <dd>{{ 'settings.languages.' + user.preferredLanguage | transloco }}</dd>
         <dt>{{ 'profile.roles' | transloco }}</dt>
         <dd>{{ roles() }}</dd>
+        @if (discount(); as sum) {
+          <dt>{{ 'profile.discount' | transloco }}</dt>
+          <dd class="discount">
+            {{ sum }}<br />
+            <small>{{ 'profile.discountHint' | transloco }}</small>
+          </dd>
+        }
       </dl>
     }
     <app-choices page="profile" />
@@ -32,10 +41,26 @@ import { Choices } from '../choices/choices';
     }
   `,
 })
-export class ProfilePage {
+export class ProfilePage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
+  private readonly billing = inject(BillingApi);
+  /** What an annotator has earned; helpers see it on the page of the subscription. */
+  protected readonly discount = signal<string | null>(null);
+
   protected readonly roles = computed(() =>
     (this.auth.user()?.roles ?? []).map((r) => this.i18n.translate(`roles.${r}`)).join(', '),
   );
+
+  async ngOnInit(): Promise<void> {
+    if (this.auth.mode() !== 'annotator') {
+      return;
+    }
+    try {
+      const { creditCents, prices } = await this.billing.account();
+      this.discount.set(formatMoney(creditCents, prices.currency, this.i18n.getActiveLang()));
+    } catch {
+      // The rest of the profile is of use without it.
+    }
+  }
 }

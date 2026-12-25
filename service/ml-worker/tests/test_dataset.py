@@ -52,6 +52,30 @@ def test_coco_files_have_pixel_boxes_and_classes_in_label_order(tmp_path):
     assert ann["category_id"] in (0, 1)
 
 
+def test_photo_that_was_taken_out_of_the_dataset_meanwhile_is_left_out(tmp_path):
+    m = parse_manifest(manifest_bytes())
+    photos = {img.key: jpeg() for img in m.images[:2]}
+
+    def fetch(key):
+        if key not in photos:
+            raise FileNotFoundError(key)
+        return photos[key]
+
+    prepared = prepare_coco(m, fetch, tmp_path)
+
+    assert (prepared.train_count, prepared.val_count) == (1, 1)
+    train = json.loads((tmp_path / "annotations" / "train.json").read_text())
+    assert {a["image_id"] for a in train["annotations"]} == {i["id"] for i in train["images"]}
+
+
+def test_dataset_without_a_single_photo_left_is_refused(tmp_path):
+    def fetch(key):
+        raise FileNotFoundError(key)
+
+    with pytest.raises(ValueError, match="photos"):
+        prepare_coco(parse_manifest(manifest_bytes()), fetch, tmp_path)
+
+
 def test_box_with_a_label_outside_the_classes_is_refused(tmp_path):
     data = json.loads(manifest_bytes())
     data["images"][0]["boxes"][0]["label"] = "keys"

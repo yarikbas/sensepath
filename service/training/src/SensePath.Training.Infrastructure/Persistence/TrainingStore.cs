@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SensePath.ServiceDefaults;
 using SensePath.Training.Application;
 using SensePath.Training.Domain;
 
@@ -7,6 +8,8 @@ namespace SensePath.Training.Infrastructure.Persistence;
 
 internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
 {
+    public void Record(Guid adminId, string kind, string subject, string? details) => db.Add(AdminAction.Now(TimeProvider.System, adminId, kind, subject, details));
+
     public const string OneActiveJobIndex = "IX_training_jobs_one_active";
 
     public Task<TrainableDataset?> FindDatasetAsync(Guid datasetId, CancellationToken cancellationToken) =>
@@ -39,11 +42,8 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public Task<ModelVersion?> FindModelAsync(Guid id, CancellationToken cancellationToken) =>
         db.Models.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid? ownerId, CancellationToken cancellationToken) =>
-        await db.Models.Where(m => ownerId == null || m.OwnerId == ownerId).OrderByDescending(m => m.CreatedAt).Take(200).ToListAsync(cancellationToken);
-
-    public Task<int> WaitingModelsAsync(CancellationToken cancellationToken) =>
-        db.Models.CountAsync(m => m.PublishedAt == null && !db.Models.Any(n => n.DatasetId == m.DatasetId && n.Version > m.Version), cancellationToken);
+    public async Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid userId, bool admin, CancellationToken cancellationToken) =>
+        await db.Models.Where(m => m.OwnerId == userId || (admin && (m.PublishedAt != null || m.IsStarter || m.TakenDownReason != null))).OrderByDescending(m => m.CreatedAt).Take(200).ToListAsync(cancellationToken);
 
     public async Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken) =>
         (await db.Models.Where(m => m.DatasetId == datasetId).MaxAsync(m => (int?)m.Version, cancellationToken) ?? 0) + 1;

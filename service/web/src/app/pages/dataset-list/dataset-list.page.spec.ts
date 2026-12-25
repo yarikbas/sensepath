@@ -57,20 +57,20 @@ describe('DatasetsPage', () => {
       page: 1,
       pageSize: 20,
     });
-    const rows = el.querySelectorAll('tr.dataset-row');
+    const rows = el.querySelectorAll('a.set');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('Кухня');
-    expect(rows[0].textContent).toContain('Чернетка');
+    expect(rows[0].textContent).toContain('Збираєте фото');
     expect(rows[1].textContent).toContain('Готовий');
-    expect(rows[0].querySelector('a')?.getAttribute('href')).toBe('/datasets/d1');
+    expect(rows[0].getAttribute('href')).toBe('/datasets/d1');
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Знайдено датасетів: 2');
   });
 
-  it('says which dataset an admin sent back', async () => {
+  it('says which dataset came back from the check', async () => {
     const [first] = twoDatasets.items;
-    const page = { ...twoDatasets, items: [{ ...first, status: 'Labeling', returned: true }] };
+    const page = { ...twoDatasets, items: [{ ...first, returned: true }] };
     const { el } = await setup({}, Promise.resolve(page as DatasetPage));
-    expect(el.querySelector('tr.dataset-row')!.textContent).toContain('Повернуто на доопрацювання');
+    expect(el.querySelector('a.set')!.textContent).toContain('Треба виправити');
   });
 
   it('restores search, filter, sorting and page from the address bar', async () => {
@@ -126,18 +126,18 @@ describe('DatasetsPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(el.querySelector('tr.dataset-row')!.textContent).toContain('Гроші');
+    expect(el.querySelector('a.set')!.textContent).toContain('Гроші');
   });
 
   it('filters by status as soon as it is chosen', async () => {
     const { fixture, el } = await setup();
     const select = el.querySelector<HTMLSelectElement>('select')!;
-    select.value = 'InReview';
+    select.value = 'Labeling';
     select.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     expect(api.listDatasets).toHaveBeenLastCalledWith({
       kind: 'training',
-      status: 'InReview',
+      status: 'Labeling',
       sort: '-updatedAt',
       page: 1,
       pageSize: 20,
@@ -146,8 +146,9 @@ describe('DatasetsPage', () => {
 
   it('explains when there is nothing yet', async () => {
     const { el } = await setup({}, Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }));
-    expect(el.textContent).toContain('Датасетів ще немає');
-    expect(el.querySelector('table')).toBeNull();
+    expect(el.textContent).toContain('Тут будуть ваші датасети');
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('.empty a')!.getAttribute('href')).toBe('/datasets/new');
   });
 
   it('reports a failure as an alert', async () => {

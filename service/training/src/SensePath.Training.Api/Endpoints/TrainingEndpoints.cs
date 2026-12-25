@@ -55,14 +55,16 @@ public sealed record ModelResponse(
     DateTimeOffset? PublishedAt,
     bool Mine,
     DateTimeOffset? SharedAt,
-    bool Starter);
+    bool Starter,
+    bool GoodEnough,
+    string? TakenDownReason);
+
+/// <summary>The owner reads the reason.</summary>
+public sealed record TakeDownRequest(string? Reason);
 
 /// <summary>A model with everything measured on it; the list of models leaves that out.</summary>
 /// <param name="Evaluation"><c>null</c> for models trained before the counts were kept.</param>
 public sealed record ModelDetailsResponse(ModelResponse Model, ModelEvaluation? Evaluation);
-
-/// <summary>How many models an admin has not published yet; only the newest one of each dataset counts.</summary>
-public sealed record WaitingModelsResponse(int Count);
 
 internal static class TrainingEndpoints
 {
@@ -93,9 +95,6 @@ internal static class TrainingEndpoints
         api.MapGet("/models", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
             (await training.ModelsAsync(user.ToCaller(), ct)).Select(m => ToResponse(m, user)).ToList());
 
-        api.MapGet("/models/waiting", async (ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            new WaitingModelsResponse(await training.WaitingModelsAsync(user.ToCaller(), ct)));
-
         api.MapGet("/models/{id:guid}", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
         {
             var model = await training.ModelAsync(user.ToCaller(), id, ct);
@@ -108,14 +107,14 @@ internal static class TrainingEndpoints
         api.MapPost("/models/{id:guid}/publish", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
             ToResponse(await training.PublishAsync(user.ToCaller(), id, ct), user));
 
-        api.MapPost("/models/{id:guid}/unpublish", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            ToResponse(await training.UnpublishAsync(user.ToCaller(), id, ct), user));
+        api.MapPost("/models/{id:guid}/unpublish", async (Guid id, TakeDownRequest request, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
+            ToResponse(await training.TakeDownAsync(user.ToCaller(), id, request.Reason, ct), user));
 
         api.MapPost("/models/{id:guid}/share", async (Guid id, ShareModelRequest? request, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            ToResponse(await training.ShareAsync(user.ToCaller(), id, request?.Author, ct), user));
+            ToResponse(await training.ReleaseAsync(user.ToCaller(), id, request?.Author, ct), user));
 
         api.MapPost("/models/{id:guid}/unshare", async (Guid id, ClaimsPrincipal user, TrainingService training, CancellationToken ct) =>
-            ToResponse(await training.UnshareAsync(user.ToCaller(), id, ct), user));
+            ToResponse(await training.WithdrawAsync(user.ToCaller(), id, ct), user));
     }
 
     private static MetricsResponse ToResponse(ModelMetrics m) => new(m.Map50, m.Map50To95, m.Precision, m.Recall, m.F1);
@@ -165,5 +164,7 @@ internal static class TrainingEndpoints
         m.PublishedAt,
         m.OwnerId == user.ToCaller().UserId,
         m.SharedAt,
-        m.IsStarter);
+        m.IsStarter,
+        m.IsGoodEnough,
+        m.OwnerId == user.ToCaller().UserId || user.IsInRole("admin") ? m.TakenDownReason : null);
 }

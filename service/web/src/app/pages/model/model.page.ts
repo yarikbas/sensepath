@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -13,6 +14,8 @@ import { trainingErrorKey } from '../../core/training/training-errors';
 import {
   MAX_AUTHOR,
   MAX_MODEL_NAME,
+  MIN_PRECISION,
+  MIN_RECALL,
   ModelEvaluation,
   ModelPurpose,
   PURPOSES,
@@ -20,11 +23,12 @@ import {
 } from '../../core/training/training.models';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
+import { ModelBadge } from '../models/model-badge';
 import { QualityWords } from '../quality/quality-words';
 
 /**
  * One trained model (`/models/:id`): how good it is, first in words and then in every number, and what its
- * owner and an admin decide about it.
+ * owner decides about it.
  */
 @Component({
   selector: 'app-model-page',
@@ -36,6 +40,8 @@ import { QualityWords } from '../quality/quality-words';
     TranslocoPipe,
     LocalDatePipe,
     QualityWords,
+    ModelBadge,
+    RouterLink,
   ],
   templateUrl: './model.page.html',
   styleUrl: './model.page.scss',
@@ -52,7 +58,8 @@ export class ModelPage implements OnInit {
   protected readonly purposes = PURPOSES;
   protected readonly maxName = MAX_MODEL_NAME;
   protected readonly maxAuthor = MAX_AUTHOR;
-  protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
+  protected readonly minPrecision = MIN_PRECISION;
+  protected readonly minRecall = MIN_RECALL;
   protected readonly model = signal<TrainedModel | null>(null);
   protected readonly evaluation = signal<ModelEvaluation | null>(null);
   protected readonly names = signal(new ClassNameList());
@@ -63,6 +70,20 @@ export class ModelPage implements OnInit {
   protected name = '';
   protected purpose: ModelPurpose = 'General';
   protected author = '';
+
+  /** In the hands of other people now. */
+  protected readonly released = computed(() => !!this.model()?.sharedAt && this.model()!.published);
+
+  /** The two numbers that decide whether the model may be released. */
+  protected readonly scores = computed(() => {
+    const metrics = this.model()?.metrics;
+    return metrics
+      ? [
+          { key: 'precision', value: metrics.precision, min: MIN_PRECISION },
+          { key: 'recall', value: metrics.recall, min: MIN_RECALL },
+        ]
+      : [];
+  });
 
   /** The weakest first: that is what the maker can work on. Things that were on no photo go last. */
   protected readonly items = computed(() =>
@@ -137,29 +158,24 @@ export class ModelPage implements OnInit {
     );
   }
 
-  /** Also changes the signature of a model that is shared already. */
+  /** Also changes the signature of a model that is released already. */
   protected share(): Promise<void> {
     return this.change('model.sharedNow', () => this.api.share(this.id(), this.author.trim()));
   }
 
-  protected unshare(): Promise<void> {
-    return this.change('model.unsharedNow', () => this.api.unshare(this.id()));
+  protected async unshare(model: TrainedModel): Promise<void> {
+    if (await this.sure(model)) {
+      await this.change('model.unsharedNow', () => this.api.unshare(this.id()));
+    }
   }
 
-  protected publish(): Promise<void> {
-    return this.change('model.publishedNow', () => this.api.publish(this.id()));
-  }
-
-  protected async unpublish(model: TrainedModel): Promise<void> {
-    const sure = await this.confirm.ask({
+  private sure(model: TrainedModel): Promise<boolean> {
+    return this.confirm.ask({
       title: 'models.confirmUnpublish',
       text: 'models.confirmUnpublishText',
       action: 'models.unpublish',
       params: { name: model.name, version: model.version },
     });
-    if (sure) {
-      await this.change('model.unpublishedNow', () => this.api.unpublish(model.id));
-    }
   }
 
   private async change(done: string, call: () => Promise<TrainedModel>): Promise<void> {

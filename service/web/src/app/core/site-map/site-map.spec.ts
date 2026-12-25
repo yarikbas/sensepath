@@ -44,8 +44,10 @@ describe('site map', () => {
   it.each(VISITORS)('knows the pages of the site by their right names (%s)', (mode) => {
     const auth = fakeAuth(mode);
     for (const page of PAGE_IDS.filter((p) => canSee(auth, p))) {
-      const route = routes.find((r) => `/${r.path}` === PAGES[page].path);
-      expect(route && titleIn(route, mode)).toBe(`pages.${page}`);
+      const titles = routes
+        .filter((r) => `/${r.path}` === PAGES[page].path)
+        .map((r) => titleIn(r, mode));
+      expect(titles).toContain(`pages.${page}`);
     }
   });
 
@@ -90,7 +92,13 @@ describe('site map', () => {
       choicesOf(auth, page).forEach((c) => seen.add(c));
     }
     // Opened from the pages where they are needed.
-    const inner: PageId[] = ['setPassword', 'datasetNew', 'starter', 'trainingPlace'];
+    const inner: PageId[] = [
+      'setPassword',
+      'datasetNew',
+      'starter',
+      'trainingPlace',
+      'supportQueue',
+    ];
     const missing = PAGE_IDS.filter((p) => canSee(auth, p) && !seen.has(p) && !inner.includes(p));
     expect(missing).toEqual([]);
   });

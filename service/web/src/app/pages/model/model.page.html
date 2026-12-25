@@ -1,38 +1,126 @@
 @if (model(); as m) {
-  <h1 tabindex="-1">{{ 'community.named' | transloco: { name: m.name, version: m.version } }}</h1>
-  <p>
-    {{ 'purposes.for' | transloco: { purpose: 'purposes.' + m.purpose | transloco } }}
-    {{ 'model.madeOf' | transloco: { dataset: m.datasetName, date: m.createdAt | localDate } }}
-    @if (m.author) {
-      {{ 'model.author' | transloco: { author: m.author } }}
+  <header class="page-head">
+    <div>
+      <h1 tabindex="-1">
+        {{ 'community.named' | transloco: { name: m.name, version: m.version } }}
+      </h1>
+      <p>
+        {{ 'purposes.for' | transloco: { purpose: 'purposes.' + m.purpose | transloco } }}
+        {{ 'model.madeOf' | transloco: { dataset: m.datasetName, date: m.createdAt | localDate } }}
+        @if (m.author) {
+          {{ 'model.author' | transloco: { author: m.author } }}
+        }
+      </p>
+    </div>
+    <app-model-badge [model]="m" />
+  </header>
+
+  <section class="release panel" aria-labelledby="release-heading">
+    <h2 id="release-heading">
+      {{
+        (m.takenDownReason
+          ? 'model.release.takenDownTitle'
+          : released()
+            ? 'model.release.doneTitle'
+            : m.goodEnough
+              ? 'model.release.title'
+              : 'model.release.weakTitle'
+        ) | transloco
+      }}
+    </h2>
+    @if (m.takenDownReason) {
+      <p class="taken-down">{{ m.takenDownReason }}</p>
+      <p>{{ 'model.release.takenDown' | transloco }}</p>
+    } @else if (released()) {
+      <p>{{ 'model.isShared' | transloco: { date: m.sharedAt! | localDate } }}</p>
+    } @else if (m.goodEnough) {
+      <p>{{ (m.mine ? 'model.release.text' : 'model.release.notMine') | transloco }}</p>
+    } @else {
+      <p>
+        {{
+          'model.release.weak'
+            | transloco: { precision: percent(minPrecision), recall: percent(minRecall) }
+        }}
+        @if (advice()) {
+          {{ 'model.advice' | transloco: { names: advice() } }}
+        }
+      </p>
+      @if (m.mine) {
+        <a mat-stroked-button [routerLink]="['/datasets', m.datasetId]">
+          {{ 'model.release.toDataset' | transloco }}
+        </a>
+      }
     }
-  </p>
+    @if (m.mine && m.goodEnough && !m.takenDownReason) {
+      <form class="share" (ngSubmit)="share()">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'model.signature' | transloco }}</mat-label>
+          <input
+            matInput
+            name="author"
+            required
+            autocomplete="off"
+            [maxlength]="maxAuthor"
+            [(ngModel)]="author"
+          />
+          <mat-hint>{{ 'model.signatureHint' | transloco }}</mat-hint>
+        </mat-form-field>
+        <div class="buttons">
+          <button
+            [matButton]="released() ? 'outlined' : 'filled'"
+            type="submit"
+            [disabled]="busy()"
+            disabledInteractive
+          >
+            {{ (released() ? 'model.changeSignature' : 'model.release.action') | transloco }}
+          </button>
+          @if (released()) {
+            <button
+              mat-button
+              type="button"
+              class="unshare"
+              [disabled]="busy()"
+              disabledInteractive
+              (click)="unshare(m)"
+            >
+              {{ 'model.release.takeBack' | transloco }}
+            </button>
+          }
+        </div>
+      </form>
+    }
+    <p role="status">
+      @if (done(); as d) {
+        {{ d | transloco }}
+      }
+    </p>
+    @if (error(); as e) {
+      <p role="alert" class="error">{{ e | transloco }}</p>
+    }
+  </section>
 
   <section aria-labelledby="quality-heading">
     <h2 id="quality-heading">{{ 'model.quality' | transloco }}</h2>
+    <div class="scores">
+      @for (s of scores(); track s.key) {
+        <div class="panel score">
+          <h3>{{ 'model.scores.' + s.key | transloco }}</h3>
+          <p class="big" [class.low]="s.value < s.min">{{ percent(s.value) }}%</p>
+          <div class="meter" aria-hidden="true">
+            <span
+              class="value"
+              [class.low]="s.value < s.min"
+              [style.width.%]="percent(s.value)"
+            ></span>
+            <span class="least" [style.left.%]="percent(s.min)"></span>
+          </div>
+          <p class="hint">{{ 'model.least' | transloco: { min: percent(s.min) } }}</p>
+        </div>
+      }
+    </div>
     @if (evaluation(); as e) {
       <app-quality-words [items]="e.classes" [names]="names()" />
-      <p>{{ 'model.photos' | transloco: { photos: e.photos } }}</p>
-    }
-    <dl class="numbers">
-      <div>
-        <dt>F1</dt>
-        <dd>{{ percent(m.metrics.f1) }}%</dd>
-        <dd class="hint">{{ 'model.f1Hint' | transloco }}</dd>
-      </div>
-      <div>
-        <dt>{{ 'models.precision' | transloco }}</dt>
-        <dd>{{ percent(m.metrics.precision) }}%</dd>
-        <dd class="hint">{{ 'model.precisionHint' | transloco }}</dd>
-      </div>
-      <div>
-        <dt>{{ 'models.recall' | transloco }}</dt>
-        <dd>{{ percent(m.metrics.recall) }}%</dd>
-        <dd class="hint">{{ 'model.recallHint' | transloco }}</dd>
-      </div>
-    </dl>
-    @if (advice()) {
-      <p class="advice">{{ 'model.advice' | transloco: { names: advice() } }}</p>
+      <p class="hint">{{ 'model.photos' | transloco: { photos: e.photos } }}</p>
     }
     @if (unchecked()) {
       <p class="unchecked">{{ 'model.unchecked' | transloco: { names: unchecked() } }}</p>
@@ -103,6 +191,7 @@
     <details class="expert">
       <summary>{{ 'model.expert' | transloco }}</summary>
       <ul>
+        <li>{{ 'model.f1' | transloco: { value: percent(m.metrics.f1) } }}</li>
         <li>{{ 'metrics.map50' | transloco: { value: percent(m.metrics.map50) } }}</li>
         <li>{{ 'metrics.map75' | transloco: { value: percent(e.map75) } }}</li>
         <li>{{ 'metrics.map50To95' | transloco: { value: percent(m.metrics.map50To95) } }}</li>
@@ -154,121 +243,38 @@
     <p class="old">{{ 'model.old' | transloco }}</p>
   }
 
-  <section aria-labelledby="access-heading">
-    <h2 id="access-heading">{{ 'models.access' | transloco }}</h2>
-    <p class="state">
-      {{ (m.published ? 'model.isPublished' : 'model.isNotPublished') | transloco }}
-      @if (m.sharedAt) {
-        {{ 'model.isShared' | transloco: { date: m.sharedAt | localDate } }}
-      } @else {
-        {{ (m.mine ? 'model.isMine' : 'model.isOwners') | transloco }}
-      }
-      {{ (m.hasBlob ? 'model.blob' : 'model.onnxOnly') | transloco }}
-    </p>
-    <p role="status">
-      @if (done(); as d) {
-        {{ d | transloco }}
-      }
-    </p>
-    @if (isAdmin) {
-      @if (m.published) {
-        <button
-          mat-stroked-button
-          type="button"
-          class="unpublish"
-          [disabled]="busy()"
-          disabledInteractive
-          (click)="unpublish(m)"
-        >
-          {{ 'models.unpublish' | transloco }}
-        </button>
-      } @else {
-        <button
-          mat-flat-button
-          type="button"
-          class="publish"
-          data-voice-confirm
-          [disabled]="busy()"
-          disabledInteractive
-          (click)="publish()"
-        >
-          {{ 'models.publish' | transloco }}
-        </button>
-      }
-    }
-    @if (m.mine) {
-      <form class="share" (ngSubmit)="share()">
-        <p id="share-hint">{{ 'model.shareHint' | transloco }}</p>
+  <p class="hint works">{{ (m.hasBlob ? 'model.blob' : 'model.onnxOnly') | transloco }}</p>
+  @if (m.mine) {
+    <details class="rename">
+      <summary>{{ 'model.rename' | transloco }}</summary>
+      <form (ngSubmit)="rename()">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ 'model.signature' | transloco }}</mat-label>
+          <mat-label>{{ 'model.name' | transloco }}</mat-label>
           <input
             matInput
-            name="author"
+            name="name"
             required
             autocomplete="off"
-            [maxlength]="maxAuthor"
-            [(ngModel)]="author"
+            [maxlength]="maxName"
+            [(ngModel)]="name"
           />
-          <mat-hint>{{ 'model.signatureHint' | transloco }}</mat-hint>
         </mat-form-field>
-        <div class="buttons">
-          <button
-            mat-stroked-button
-            type="submit"
-            data-voice-confirm
-            [disabled]="busy()"
-            disabledInteractive
-            aria-describedby="share-hint"
-          >
-            {{ (m.sharedAt ? 'model.changeSignature' : 'models.share') | transloco }}
-          </button>
-          @if (m.sharedAt) {
-            <button
-              mat-stroked-button
-              type="button"
-              class="unshare"
-              [disabled]="busy()"
-              disabledInteractive
-              (click)="unshare()"
-            >
-              {{ 'models.unshare' | transloco }}
-            </button>
-          }
-        </div>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'purposes.label' | transloco }}</mat-label>
+          <select matNativeControl name="purpose" [(ngModel)]="purpose">
+            @for (p of purposes; track p) {
+              <option [value]="p">{{ 'purposes.' + p | transloco }}</option>
+            }
+          </select>
+        </mat-form-field>
+        <button mat-stroked-button type="submit" [disabled]="busy()" disabledInteractive>
+          {{ 'common.save' | transloco }}
+        </button>
       </form>
-      <details class="rename">
-        <summary>{{ 'model.rename' | transloco }}</summary>
-        <form (ngSubmit)="rename()">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ 'model.name' | transloco }}</mat-label>
-            <input
-              matInput
-              name="name"
-              required
-              autocomplete="off"
-              [maxlength]="maxName"
-              [(ngModel)]="name"
-            />
-          </mat-form-field>
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ 'purposes.label' | transloco }}</mat-label>
-            <select matNativeControl name="purpose" [(ngModel)]="purpose">
-              @for (p of purposes; track p) {
-                <option [value]="p">{{ 'purposes.' + p | transloco }}</option>
-              }
-            </select>
-          </mat-form-field>
-          <button mat-stroked-button type="submit" [disabled]="busy()" disabledInteractive>
-            {{ 'common.save' | transloco }}
-          </button>
-        </form>
-      </details>
-    }
-  </section>
-} @else if (!error()) {
-  <p>{{ 'common.loading' | transloco }}</p>
-}
-
-@if (error(); as e) {
+    </details>
+  }
+} @else if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
+} @else {
+  <p>{{ 'common.loading' | transloco }}</p>
 }

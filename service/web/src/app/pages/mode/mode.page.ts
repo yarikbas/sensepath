@@ -1,4 +1,5 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { offeredModes } from '../../core/auth/access';
 import { Role } from '../../core/auth/auth.models';
@@ -6,56 +7,17 @@ import { AuthService } from '../../core/auth/auth.service';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { serviceErrorKey } from '../form-utils';
 
-/** Which part of the site to work with (`/settings/mode`). Staff modes are offered only to people who have the role. */
+/**
+ * Who a person is on the site (`/settings/mode`): what each role does and for whom it is. Staff roles are offered only
+ * to people who have them.
+ */
 @Component({
   selector: 'app-mode-page',
-  imports: [TranslocoPipe],
-  template: `
-    <h1>{{ 'pages.mode' | transloco }}</h1>
-    <p class="intro">{{ 'mode.intro' | transloco }}</p>
-    <p role="status" tabindex="-1">
-      @if (switched(); as mode) {
-        {{ 'mode.switched' | transloco: { mode: 'roles.' + mode | transloco } }}
-      }
-    </p>
-    @if (error(); as e) {
-      <p role="alert" class="error">{{ e | transloco }}</p>
-    }
-    <ul class="choices">
-      @for (mode of modes(); track mode) {
-        <li [class.current]="mode === auth.mode()">
-          @if (mode === auth.mode()) {
-            <strong>{{ 'roles.' + mode | transloco }}</strong>
-            <p>{{ 'mode.current' | transloco }}. {{ 'mode.' + mode | transloco }}</p>
-          } @else {
-            <button
-              type="button"
-              [attr.data-mode]="mode"
-              [attr.aria-label]="
-                'mode.switchNamed' | transloco: { mode: 'roles.' + mode | transloco }
-              "
-              [attr.aria-describedby]="'mode-' + mode"
-              [attr.aria-disabled]="busy()"
-              (click)="switchTo(mode)"
-            >
-              {{ 'roles.' + mode | transloco }}
-            </button>
-            <p [id]="'mode-' + mode">{{ 'mode.' + mode | transloco }}</p>
-          }
-        </li>
-      }
-    </ul>
-  `,
-  styles: `
-    .current {
-      border-style: dashed;
-    }
-    .error {
-      color: var(--mat-sys-error);
-    }
-  `,
+  imports: [MatButtonModule, TranslocoPipe],
+  templateUrl: './mode.page.html',
+  styleUrl: './mode.page.scss',
 })
-export class ModePage {
+export class ModePage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly focus = injectFocusAfterRender();
 
@@ -63,6 +25,39 @@ export class ModePage {
   protected readonly busy = signal(false);
   protected readonly switched = signal<Role | null>(null);
   protected readonly error = signal<string | null>(null);
+
+  /** Annotators are chosen by an admin, everybody else can ask to become one. */
+  protected readonly request = computed(() =>
+    this.auth.roles().includes('annotator')
+      ? null
+      : { state: this.auth.user()?.annotatorRequest ?? null },
+  );
+
+  /** An admin may have answered since the person signed in. */
+  async ngOnInit(): Promise<void> {
+    try {
+      await this.auth.checkRoles();
+    } catch {
+      // The modes known until now can still be chosen.
+    }
+  }
+
+  protected async ask(wanted: boolean): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.switched.set(null);
+    this.error.set(null);
+    try {
+      await this.auth.requestAnnotator(wanted);
+      this.focus('.ask-title');
+    } catch (e) {
+      this.error.set(serviceErrorKey(e) ?? 'modes.askFailed');
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   protected async switchTo(mode: Role): Promise<void> {
     if (this.busy()) {
@@ -77,7 +72,7 @@ export class ModePage {
       // The pressed button is gone.
       this.focus('[role="status"]');
     } catch (e) {
-      this.error.set(serviceErrorKey(e) ?? 'mode.failed');
+      this.error.set(serviceErrorKey(e) ?? 'modes.failed');
     } finally {
       this.busy.set(false);
     }

@@ -12,9 +12,9 @@ queues training jobs for workers, follows their progress and keeps every trained
 | `GET /models` | Own model versions (admin: all) with metrics |
 | `GET /models/{id}` | The same with the counts behind the metrics: per class, by certainty, what was taken for what |
 | `PUT /models/{id}` `{name, purpose}` | Owner: rename |
-| `POST /models/{id}/share` `{author?}`, `…/unshare` | Owner: let everyone use the model. It has to be signed (`400 AuthorRequired`); the name is up to the owner, need not be the one of the account, and leaves this service only while the model is shared |
-| `POST /models/{id}/publish`, `…/unpublish` | Admin: make a model available for device packages (`ModelPublished` / `ModelUnpublished`) |
-| `GET /preferences`, `PUT /preferences` `{place}` | Where the caller's models are trained: `RemoteServer` (default) or `OwnComputer` |
+| `POST /models/{id}/share` `{author?}`, `…/unshare` | Owner: release the model for everyone, or take it back (`ModelPublished` / `ModelUnpublished`). No admin approves it, the measured quality does: on photos the model did not learn from it has to be right in at least 70 % of what it names and find at least 50 % of what is there (`goodEnough`, else `400 QualityTooLow`). It has to be signed (`400 AuthorRequired`); the name is up to the owner, need not be the one of the account, and leaves this service only while the model is released |
+| `POST /models/{id}/unpublish` `{reason}`, `…/publish` | Admin: take any model down or put it back; also how a newly trained ready-made model is released. The owner sees the reason (`takenDownReason`) and cannot release the model again (`TakenDown`) |
+| `GET /admin/journal` | Admin: what admins did with models, newest first |
 | `GET /computers`, `POST /computers` `{name, place}`, `DELETE /computers/{id}` | Connected computers. The key is returned once, on creation. Only an admin connects a `RemoteServer` |
 | `/computer/jobs/...` | For the program on a connected computer (`Authorization: Computer <key>`): next job, its state, manifest and photos, progress, model files, result |
 
@@ -24,7 +24,7 @@ queues training jobs for workers, follows their progress and keeps every trained
 catalog ──DatasetReady (catalog.dataset-events)──► training: trainable dataset
 user ──POST /jobs──► training: job Queued ──IComputeProvider──► TrainingRequested (training.job-requests) ──► ml-worker
 ml-worker ──TrainingStarted / TrainingProgress / TrainingSucceeded | TrainingFailed (training.worker-events)──► training
-TrainingSucceeded ──► model version N+1 (unpublished) ──admin publishes──► ModelPublished (training.model-events) ──► packager
+TrainingSucceeded ──► model version N+1 ──owner releases a good one──► ModelPublished (training.model-events) ──► packager
 catalog ──DatasetDeleted──► its trainings stop, their files and models go (ModelUnpublished)
 identity ──UserDeleted (identity.user-events)──► the same for everything of that person, and their connected computers
 ```

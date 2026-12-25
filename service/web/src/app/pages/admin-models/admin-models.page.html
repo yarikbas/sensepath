@@ -1,0 +1,129 @@
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.adminModels' | transloco }}</h1>
+    <p>{{ 'adminModels.intro' | transloco: threshold }}</p>
+  </div>
+  <div class="actions">
+    <a mat-stroked-button routerLink="/settings/training">
+      {{ 'adminModels.computers' | transloco }}
+    </a>
+  </div>
+</header>
+
+<p role="status" tabindex="-1">
+  @if (status(); as s) {
+    {{ s.key | transloco: { name: s.name } }}
+  }
+</p>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (loaded()) {
+  @if (takenDown().length > 0) {
+    <section aria-labelledby="down-title">
+      <h2 id="down-title">{{ 'adminModels.downTitle' | transloco }}</h2>
+      <ul>
+        @for (m of takenDown(); track m.id) {
+          <li class="panel" [attr.data-model]="m.id">
+            <div class="about">
+              <h3>{{ 'community.named' | transloco: { name: m.name, version: m.version } }}</h3>
+              @if (m.author) {
+                <p class="hint">{{ 'model.author' | transloco: { author: m.author } }}</p>
+              }
+              <p class="reason">
+                {{ 'admin.journal.reason' | transloco: { text: m.takenDownReason } }}
+              </p>
+            </div>
+            <button
+              mat-stroked-button
+              type="button"
+              class="give-back"
+              [disabled]="busy()"
+              disabledInteractive
+              (click)="giveBack(m)"
+            >
+              {{ 'adminModels.giveBack' | transloco }}
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <section aria-labelledby="released-title">
+    <h2 id="released-title">{{ 'adminModels.releasedTitle' | transloco }}</h2>
+    @if (released().length > 0) {
+      <ul>
+        @for (m of released(); track m.id) {
+          <li class="panel" [attr.data-model]="m.id">
+            <div class="about">
+              <h3>
+                <a [routerLink]="['/models', m.id]">{{
+                  'community.named' | transloco: { name: m.name, version: m.version }
+                }}</a>
+              </h3>
+              <p class="hint">
+                {{
+                  m.author
+                    ? ('model.author' | transloco: { author: m.author })
+                    : ('adminModels.ours' | transloco)
+                }}
+                @if (m.publishedAt) {
+                  {{ 'adminModels.since' | transloco: { date: m.publishedAt | localDate } }}
+                }
+              </p>
+            </div>
+            <dl class="facts">
+              <div>
+                <dt>{{ 'models.right' | transloco }}</dt>
+                <dd>{{ percent(m.metrics.precision) }}%</dd>
+              </div>
+              <div>
+                <dt>{{ 'models.found' | transloco }}</dt>
+                <dd>{{ percent(m.metrics.recall) }}%</dd>
+              </div>
+            </dl>
+            @if (asking() === m.id) {
+              <form class="why" novalidate (submit)="$event.preventDefault(); takeDown(m)">
+                <label>
+                  {{ 'adminModels.why' | transloco }}
+                  <textarea
+                    #why
+                    rows="2"
+                    required
+                    [maxLength]="maxReason"
+                    [value]="reason()"
+                    (input)="reason.set(why.value)"
+                  ></textarea>
+                </label>
+                <div class="buttons">
+                  <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+                    {{ 'adminModels.takeDown' | transloco }}
+                  </button>
+                  <button mat-button type="button" (click)="cancel()">
+                    {{ 'common.cancel' | transloco }}
+                  </button>
+                </div>
+              </form>
+            } @else {
+              <button
+                mat-button
+                type="button"
+                class="take-down"
+                [attr.aria-label]="'adminModels.takeDownNamed' | transloco: { name: m.name }"
+                (click)="ask(m)"
+              >
+                {{ 'adminModels.takeDownShort' | transloco }}
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="empty">{{ 'adminModels.none' | transloco }}</p>
+    }
+  </section>
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

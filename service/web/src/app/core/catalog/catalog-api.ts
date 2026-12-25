@@ -5,15 +5,15 @@ import {
   AnnotatedImage,
   Box,
   CATALOG_API,
-  CopyStarter,
+  CheckDecision,
+  CheckHistory,
+  CheckPhoto,
+  CheckSummary,
   CreateClass,
   Dataset,
   DatasetPage,
   DatasetQuery,
-  DatasetSummary,
   ImageItem,
-  LabelingState,
-  LabelingTask,
   ObjectClass,
   PhotoConsent,
   PhotoCredit,
@@ -22,6 +22,8 @@ import {
   StarterPhoto,
   UploadTicket,
 } from './catalog.models';
+
+const CHECKING = `${CATALOG_API}/labeling`;
 
 /** Typed client of the catalog service (through the gateway). */
 @Injectable({ providedIn: 'root' })
@@ -71,11 +73,6 @@ export class CatalogApi {
     return firstValueFrom(this.http.get<StarterPhoto[]>(`${CATALOG_API}/starter/photos`));
   }
 
-  /** The person's own dataset with the ready-made photos of these classes; it can be trained at once. */
-  copyStarter(body: CopyStarter): Promise<Dataset> {
-    return firstValueFrom(this.http.post<Dataset>(`${CATALOG_API}/starter/copy`, body));
-  }
-
   listImages(datasetId: string): Promise<ImageItem[]> {
     return firstValueFrom(
       this.http.get<ImageItem[]>(`${CATALOG_API}/datasets/${datasetId}/images`),
@@ -102,10 +99,14 @@ export class CatalogApi {
    * storage (the file never passes through our services), then catalog checks it and records it.
    * The link is absolute, so the auth interceptor does not attach our token to it.
    */
-  async uploadImage(datasetId: string, file: File): Promise<ImageItem> {
+  async uploadImage(datasetId: string, file: File, classId?: string): Promise<ImageItem> {
     const images = `${CATALOG_API}/datasets/${datasetId}/images`;
     const ticket = await firstValueFrom(
-      this.http.post<UploadTicket>(images, { contentType: file.type, fileName: file.name }),
+      this.http.post<UploadTicket>(images, {
+        contentType: file.type,
+        fileName: file.name,
+        ...(classId ? { classId } : {}),
+      }),
     );
     await firstValueFrom(
       this.http.put(ticket.uploadUrl, file, { headers: { 'Content-Type': ticket.contentType } }),
@@ -153,51 +154,62 @@ export class CatalogApi {
     );
   }
 
-  /** Creates the labeling project; the dataset moves from Draft to Labeling. */
-  startLabeling(datasetId: string): Promise<LabelingState> {
+  /**
+   * The owner has finished: to an annotator, or `Ready` at once when every photo is from the catalogue.
+   * `publish`: accepted photos may go into the common catalogue, where everybody sees them.
+   */
+  send(datasetId: string, publish: boolean): Promise<Dataset> {
     return firstValueFrom(
-      this.http.post<LabelingState>(`${CATALOG_API}/datasets/${datasetId}/labeling`, null),
+      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/send`, { publish }),
     );
   }
 
-  getLabeling(datasetId: string): Promise<LabelingState> {
+  /** Back to a draft, to change it. Accepted photos stay accepted. */
+  reopen(datasetId: string): Promise<Dataset> {
     return firstValueFrom(
-      this.http.get<LabelingState>(`${CATALOG_API}/datasets/${datasetId}/labeling`),
+      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/reopen`, null),
     );
   }
 
-  /** Copies the labels and hands the dataset to an admin (409 LabelingIncomplete while photos are left). */
-  async submitLabeling(datasetId: string): Promise<void> {
-    await firstValueFrom(
-      this.http.post(`${CATALOG_API}/datasets/${datasetId}/labeling/submit`, null),
+  checkSummary(): Promise<CheckSummary> {
+    return firstValueFrom(this.http.get<CheckSummary>(CHECKING));
+  }
+
+  /**
+   * Annotators: a photo picked at random, or null when none waits. It stays theirs for a quarter of an hour, so a
+   * reload shows it again; `insteadOf` gives it back for another one.
+   */
+  nextPhoto(insteadOf?: string): Promise<CheckPhoto | null> {
+    return firstValueFrom(
+      this.http.post<CheckPhoto | null>(`${CHECKING}/next`, null, {
+        params: insteadOf ? { insteadOf } : {},
+      }),
     );
   }
 
-  /** Annotators and admins: everybody's datasets that wait for boxes. */
-  labelingTasks(): Promise<LabelingTask[]> {
-    return firstValueFrom(this.http.get<LabelingTask[]>(`${CATALOG_API}/labeling`));
+  checkHistory(page: number): Promise<CheckHistory> {
+    return firstValueFrom(this.http.get<CheckHistory>(`${CHECKING}/history`, { params: { page } }));
   }
 
-  /** Admin: datasets waiting for review. */
-  reviewQueue(): Promise<DatasetSummary[]> {
-    return firstValueFrom(this.http.get<DatasetSummary[]>(`${CATALOG_API}/review`));
+  /** An own decision, to correct it while the rest of the dataset is still being checked. */
+  checkedPhoto(photoId: string): Promise<CheckPhoto> {
+    return firstValueFrom(this.http.get<CheckPhoto>(`${CHECKING}/photos/${photoId}`));
+  }
+
+  async decide(photoId: string, decision: CheckDecision): Promise<void> {
+    await firstValueFrom(this.http.put(`${CHECKING}/photos/${photoId}`, decision));
+  }
+
+  /** Gives a thing its proper name in the whole dataset; the answer is the class that is used now. */
+  correctClass(photoId: string, classId: string, body: CreateClass): Promise<ObjectClass> {
+    return firstValueFrom(
+      this.http.put<ObjectClass>(`${CHECKING}/photos/${photoId}/classes/${classId}`, body),
+    );
   }
 
   annotations(datasetId: string): Promise<AnnotatedImage[]> {
     return firstValueFrom(
       this.http.get<AnnotatedImage[]>(`${CATALOG_API}/datasets/${datasetId}/annotations`),
-    );
-  }
-
-  approve(datasetId: string): Promise<Dataset> {
-    return firstValueFrom(
-      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/review/approve`, null),
-    );
-  }
-
-  reject(datasetId: string, note: string): Promise<Dataset> {
-    return firstValueFrom(
-      this.http.post<Dataset>(`${CATALOG_API}/datasets/${datasetId}/review/reject`, { note }),
     );
   }
 }

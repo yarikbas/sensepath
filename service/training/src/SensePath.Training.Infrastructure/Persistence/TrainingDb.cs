@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 using SensePath.Training.Domain;
 
 namespace SensePath.Training.Infrastructure.Persistence;
@@ -86,6 +87,7 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             m.Property(x => x.Name).HasMaxLength(ModelCard.MaxNameLength);
             m.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(20).HasDefaultValue(ModelPurpose.General);
             m.Property(x => x.Author).HasMaxLength(ModelCard.MaxAuthorLength);
+            m.Property(x => x.TakenDownReason).HasMaxLength(ModelVersion.MaxReasonLength);
             m.Property(x => x.OnnxKey).HasMaxLength(200);
             m.Property(x => x.BlobKey).HasMaxLength(200);
             m.PrimitiveCollection(x => x.Labels);
@@ -99,6 +101,8 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             m.Property<uint>("xmin").IsRowVersion();
             m.Ignore(x => x.IsPublished);
             m.Ignore(x => x.IsShared);
+            m.Ignore(x => x.IsGoodEnough);
+            m.Ignore(x => x.ConcernsAdmin);
             m.HasIndex(x => new { x.DatasetId, x.Version }).IsUnique();
             m.HasIndex(x => new { x.OwnerId, x.CreatedAt });
         });
@@ -111,6 +115,7 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
         });
 
         modelBuilder.AddOutbox();
+        modelBuilder.AddAdminJournal();
         modelBuilder.AddInbox();
     }
 }

@@ -1,3 +1,5 @@
+using SensePath.Identity.Domain;
+
 namespace SensePath.Identity.Application.Abstractions;
 
 public sealed record UserAccount(
@@ -7,7 +9,9 @@ public sealed record UserAccount(
     string PreferredLanguage,
     IReadOnlyList<string> Roles,
     bool EmailConfirmed,
-    bool Blocked = false);
+    bool Blocked = false,
+    DateTimeOffset RegisteredAt = default,
+    AnnotatorRequest? AnnotatorRequest = null);
 
 public sealed record NewUser(string Email, string DisplayName, string PreferredLanguage);
 
@@ -52,6 +56,15 @@ public interface IUserAccounts
 
     /// <summary>Blocks the account from <paramref name="since"/>, or unblocks it when null. False when there is no such account.</summary>
     Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The person asks to become an annotator, or takes the request back when <paramref name="wanted"/> is false.
+    /// Changes nothing for somebody who is one already.
+    /// </summary>
+    Task<bool> RequestAnnotatorAsync(Guid userId, bool wanted, CancellationToken cancellationToken);
+
+    /// <summary>Remembers in the admin journal what happened to the account. The caller saves.</summary>
+    Task RecordAsync(Guid adminId, string kind, Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Deletes the account with its roles and sessions.</summary>
     Task DeleteAsync(Guid userId, CancellationToken cancellationToken);

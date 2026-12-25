@@ -1,0 +1,154 @@
+<header class="page-head">
+  <div>
+    <h1>{{ (id() ? 'sets.form.titleEdit' : 'sets.form.titleNew') | transloco }}</h1>
+    <p>{{ 'sets.form.intro' | transloco }}</p>
+  </div>
+</header>
+
+@if (loadError(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+} @else if (!loaded()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+} @else {
+  <form #formEl [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <mat-form-field appearance="outline" class="name">
+      <mat-label>{{ 'sets.form.name' | transloco }}</mat-label>
+      <input
+        matInput
+        formControlName="name"
+        required
+        autocomplete="off"
+        [maxlength]="maxName"
+        [placeholder]="'sets.form.namePlaceholder' | transloco"
+      />
+      @if (form.controls.name.hasError('required')) {
+        <mat-error>{{ 'sets.form.nameRequired' | transloco }}</mat-error>
+      }
+    </mat-form-field>
+
+    <section aria-labelledby="catalogue-title">
+      <div class="section-head">
+        <div>
+          <h2 id="catalogue-title">{{ 'sets.form.catalogue' | transloco }}</h2>
+          <p>{{ 'sets.form.catalogueHint' | transloco }}</p>
+        </div>
+        @if (catalogue().length > 0) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'sets.form.search' | transloco }}</mat-label>
+            <input
+              matInput
+              type="search"
+              #searchField
+              autocomplete="off"
+              (input)="search.set(searchField.value)"
+              (keydown.enter)="$event.preventDefault()"
+            />
+          </mat-form-field>
+        }
+      </div>
+      @if (found().length > 0) {
+        <ul class="things">
+          @for (c of found(); track c.id) {
+            <li>
+              <label class="thing">
+                <input
+                  type="checkbox"
+                  [checked]="selected().has(c.id)"
+                  (change)="toggle(c.id)"
+                  [attr.data-class]="c.key"
+                />
+                @if (c.previewUrl; as url) {
+                  <img [src]="url" alt="" loading="lazy" />
+                } @else {
+                  <span class="no-picture" aria-hidden="true">{{ c.name.charAt(0) }}</span>
+                }
+                <span class="thing-name">{{ c.name }}</span>
+                @if (c.photos) {
+                  <span class="count">{{ 'sets.photos' | transloco: { count: c.photos } }}</span>
+                }
+              </label>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="nothing">
+          {{
+            (catalogue().length ? 'sets.form.notFound' : 'sets.form.noCatalogue')
+              | transloco: { name: search().trim() }
+          }}
+        </p>
+      }
+    </section>
+
+    <section aria-labelledby="own-title">
+      <h2 id="own-title">{{ 'sets.form.own' | transloco }}</h2>
+      <p>{{ 'sets.form.ownHint' | transloco }}</p>
+      <div class="add">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'sets.form.thing' | transloco }}</mat-label>
+          <input
+            matInput
+            #thingField
+            class="thing-field"
+            maxlength="50"
+            autocomplete="off"
+            [placeholder]="'sets.form.thingPlaceholder' | transloco"
+            (keydown.enter)="$event.preventDefault(); add(thingField)"
+          />
+        </mat-form-field>
+        <button mat-stroked-button type="button" class="add-thing" (click)="add(thingField)">
+          {{ 'sets.form.add' | transloco }}
+        </button>
+      </div>
+      <p role="status" class="added">
+        @if (added(); as a) {
+          {{ a.key | transloco: a.params }}
+        }
+      </p>
+      @if (addError(); as e) {
+        <p role="alert" class="error">{{ e | transloco }}</p>
+      }
+      @if (own().length > 0) {
+        <ul class="chips">
+          @for (c of own(); track c.id) {
+            <li>
+              <label class="chip">
+                <input type="checkbox" [checked]="selected().has(c.id)" (change)="toggle(c.id)" />
+                {{ c.name }}
+              </label>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <div class="save-bar">
+      <p>
+        @if (chosen().length > 0) {
+          <strong>{{ 'sets.form.chosen' | transloco: { count: chosen().length } }}</strong>
+          {{ chosenNames() }}
+        } @else {
+          {{ 'sets.form.nothingChosen' | transloco }}
+        }
+      </p>
+      @if (error(); as e) {
+        <p role="alert" class="error">{{ e | transloco }}</p>
+      }
+      <div class="buttons">
+        <a mat-button [routerLink]="id() ? ['/datasets', id()] : ['/datasets']">
+          {{ 'common.cancel' | transloco }}
+        </a>
+        <button mat-flat-button type="submit" class="save" [disabled]="busy()" disabledInteractive>
+          {{ (id() ? 'common.save' : 'sets.form.create') | transloco }}
+        </button>
+      </div>
+    </div>
+  </form>
+
+  @if (!id()) {
+    <details class="archive">
+      <summary>{{ 'sets.form.archive' | transloco }}</summary>
+      <app-dataset-import [itemsOnly]="false" />
+    </details>
+  }
+}

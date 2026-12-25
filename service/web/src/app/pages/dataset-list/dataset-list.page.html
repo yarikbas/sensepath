@@ -1,88 +1,99 @@
-<div class="header">
-  <h1>{{ 'datasets.title' | transloco }}</h1>
+<header class="page-head">
+  <div>
+    <h1>{{ 'sets.list.title' | transloco }}</h1>
+    <p>{{ 'sets.list.intro' | transloco }}</p>
+  </div>
   <div class="actions">
     <a mat-stroked-button class="starter" routerLink="/datasets/starter">
-      {{ 'datasets.starter' | transloco }}
+      {{ 'sets.list.catalogue' | transloco }}
     </a>
-    <a mat-flat-button routerLink="/datasets/new">{{ 'datasets.create' | transloco }}</a>
+    <a mat-flat-button class="create" routerLink="/datasets/new">
+      {{ 'sets.list.create' | transloco }}
+    </a>
   </div>
-</div>
+</header>
 
-<form
-  class="filters"
-  role="search"
-  [attr.aria-label]="'datasets.filters' | transloco"
-  [formGroup]="filters"
-  (ngSubmit)="search()"
->
-  <mat-form-field appearance="outline">
-    <mat-label>{{ 'datasets.search' | transloco }}</mat-label>
-    <input matInput #searchField type="search" formControlName="search" autocomplete="off" />
-    <app-dictate matSuffix [for]="searchField" />
-  </mat-form-field>
-  <mat-form-field appearance="outline">
-    <mat-label>{{ 'datasets.status' | transloco }}</mat-label>
-    <select matNativeControl formControlName="status" (change)="search()">
-      <option value="">{{ 'datasets.allStatuses' | transloco }}</option>
-      @for (s of statuses; track s) {
-        <option [value]="s">{{ 'datasetStatus.' + s | transloco }}</option>
-      }
-    </select>
-  </mat-form-field>
-  <button mat-stroked-button type="submit">{{ 'datasets.find' | transloco }}</button>
-</form>
-
-<p role="status" class="summary">
-  @if (loaded() && !failed()) {
-    {{ 'datasets.found' | transloco: { count: total() } }}
-  }
-</p>
+@if (total() > 0 || filtered()) {
+  <form
+    class="toolbar"
+    role="search"
+    [attr.aria-label]="'datasets.filters' | transloco"
+    [formGroup]="filters"
+    (ngSubmit)="search()"
+  >
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'datasets.search' | transloco }}</mat-label>
+      <input matInput type="search" formControlName="search" autocomplete="off" />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'datasets.status' | transloco }}</mat-label>
+      <select matNativeControl formControlName="status" (change)="search()">
+        <option value="">{{ 'datasets.allStatuses' | transloco }}</option>
+        @for (s of statuses; track s) {
+          <option [value]="s">{{ 'sets.status.' + s | transloco }}</option>
+        }
+      </select>
+    </mat-form-field>
+    <button mat-stroked-button type="submit">{{ 'datasets.find' | transloco }}</button>
+  </form>
+}
 
 @if (failed()) {
   <p role="alert" class="error">{{ 'common.networkError' | transloco }}</p>
-} @else if (loaded() && total() === 0) {
-  <p class="empty">{{ 'datasets.empty' | transloco }}</p>
-} @else if (loaded()) {
-  <table
-    mat-table
-    [dataSource]="items()"
-    matSort
-    [matSortActive]="sortField()"
-    [matSortDirection]="sortDirection()"
-    (matSortChange)="sortBy($event)"
-  >
-    <ng-container matColumnDef="name">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header>{{ 'datasets.name' | transloco }}</th>
-      <td mat-cell *matCellDef="let d">
-        <a [routerLink]="['/datasets', d.id]">{{ d.name }}</a>
-      </td>
-    </ng-container>
-    <ng-container matColumnDef="status">
-      <th mat-header-cell *matHeaderCellDef>{{ 'datasets.status' | transloco }}</th>
-      <td mat-cell *matCellDef="let d">
-        {{ 'datasetStatus.' + (d.returned ? 'Returned' : d.status) | transloco }}
-      </td>
-    </ng-container>
-    <ng-container matColumnDef="classCount">
-      <th mat-header-cell *matHeaderCellDef>{{ 'datasets.classes' | transloco }}</th>
-      <td mat-cell *matCellDef="let d">{{ d.classCount }}</td>
-    </ng-container>
-    <ng-container matColumnDef="updatedAt">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header>
-        {{ 'datasets.updated' | transloco }}
-      </th>
-      <td mat-cell *matCellDef="let d">{{ d.updatedAt | localDate }}</td>
-    </ng-container>
-
-    <tr mat-header-row *matHeaderRowDef="columns"></tr>
-    <tr mat-row class="dataset-row" *matRowDef="let row; columns: columns"></tr>
-  </table>
-
-  <mat-paginator
-    [length]="total()"
-    [pageIndex]="query().page - 1"
-    [pageSize]="query().pageSize"
-    [pageSizeOptions]="pageSizes"
-    (page)="changePage($event)"
-  />
+} @else if (!loaded()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+} @else if (items().length > 0) {
+  <p class="cdk-visually-hidden" role="status">
+    {{ 'datasets.found' | transloco: { count: total() } }}
+  </p>
+  <ul class="panels">
+    @for (d of items(); track d.id) {
+      <li>
+        <a class="panel set" [routerLink]="['/datasets', d.id]">
+          <span class="top">
+            <strong class="set-name">{{ d.name }}</strong>
+            <span
+              class="badge"
+              [class.ok]="d.status === 'Ready'"
+              [class.accent]="d.status === 'Labeling'"
+              [class.warn]="d.returned"
+            >
+              {{ 'sets.status.' + (d.returned ? 'Returned' : d.status) | transloco }}
+            </span>
+          </span>
+          <span class="names">
+            {{ d.classes?.join(', ') || ('sets.list.noThings' | transloco) }}
+          </span>
+          @if (d.status === 'Labeling' && d.photos) {
+            <span class="progress">
+              {{ 'sets.checked' | transloco: { done: d.checked ?? 0, total: d.photos } }}
+              <span class="bar" aria-hidden="true">
+                <span [style.width.%]="((d.checked ?? 0) / d.photos) * 100"></span>
+              </span>
+            </span>
+          }
+          <span class="date">
+            {{ 'sets.page.updated' | transloco: { date: d.updatedAt | localDate } }}
+          </span>
+        </a>
+      </li>
+    }
+  </ul>
+  @if (total() > items().length || query().page > 1) {
+    <mat-paginator
+      [length]="total()"
+      [pageIndex]="query().page - 1"
+      [pageSize]="query().pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+    />
+  }
+} @else if (filtered()) {
+  <p class="empty" role="status">{{ 'sets.list.notFound' | transloco }}</p>
+} @else {
+  <div class="empty">
+    <h2>{{ 'sets.list.emptyTitle' | transloco }}</h2>
+    <p>{{ 'sets.list.empty' | transloco }}</p>
+    <a mat-flat-button routerLink="/datasets/new">{{ 'sets.list.create' | transloco }}</a>
+  </div>
 }

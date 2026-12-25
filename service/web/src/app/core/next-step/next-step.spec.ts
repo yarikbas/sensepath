@@ -10,7 +10,7 @@ import { NextStep } from './next-step';
 
 describe('NextStep', () => {
   let auth: ReturnType<typeof fakeAuth>;
-  const training = { jobs: vi.fn(), waitingModels: vi.fn() };
+  const training = { jobs: vi.fn() };
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
   const devices = {
@@ -28,7 +28,7 @@ describe('NextStep', () => {
     photos: 3,
     readyAt: '2026-12-10T09:00:00Z',
   };
-  const catalog = { listDatasets: vi.fn(), listImages: vi.fn(), reviewQueue: vi.fn() };
+  const catalog = { listDatasets: vi.fn(), listImages: vi.fn() };
 
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
@@ -190,8 +190,8 @@ describe('NextStep', () => {
       having();
       expect(await find()).toEqual({
         step: 'dataset',
-        page: 'starter',
-        path: '/datasets/starter',
+        page: 'datasetNew',
+        path: '/datasets/new',
       });
       expect(catalog.listDatasets).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'training' }),
@@ -215,7 +215,7 @@ describe('NextStep', () => {
       expect(await find()).toMatchObject({ step: 'train', path: '/training' });
       training.jobs.mockResolvedValue([{ id: 'j1' }]);
       expect(await find()).toMatchObject({ step: 'fill', path: '/datasets/d1' });
-      having(set('Draft'), set('Labeling', { id: 'd2' }));
+      having(set('Ready'), set('Labeling', { id: 'd2' }));
       expect(await find()).toMatchObject({ step: 'label', path: '/datasets/d2' });
       having(set('InReview'));
       expect((await find()).step).toBe('helped');
@@ -229,36 +229,6 @@ describe('NextStep', () => {
     });
   });
 
-  describe('for an admin', () => {
-    beforeEach(() => {
-      auth.mode.set('admin');
-      catalog.reviewQueue.mockResolvedValue([]);
-      training.waitingModels.mockResolvedValue(0);
-    });
-
-    it('is the review first, because people wait for it', async () => {
-      catalog.reviewQueue.mockResolvedValue([{ id: 'd1' }, { id: 'd2' }]);
-      training.waitingModels.mockResolvedValue(1);
-      expect(await find()).toEqual({
-        step: 'check',
-        count: 2,
-        page: 'reviewQueue',
-        path: '/review',
-      });
-    });
-
-    it('then the models that no device can get before they are published', async () => {
-      training.waitingModels.mockResolvedValue(3);
-      expect(await find()).toEqual({ step: 'publish', count: 3, page: 'models', path: '/models' });
-    });
-
-    it('says when nobody waits, and does not guess', async () => {
-      expect(await find()).toEqual({ step: 'quiet', page: null, path: null });
-      training.waitingModels.mockRejectedValue(new Error('down'));
-      expect((await find()).step).toBe('unknown');
-    });
-  });
-
   it('sends staff to their work', async () => {
     for (const [mode, path] of [
       ['annotator', '/labeling'],
@@ -267,5 +237,7 @@ describe('NextStep', () => {
       auth.mode.set(mode);
       expect((await find()).path).toBe(path);
     }
+    auth.mode.set('admin');
+    expect((await find()).step).toBe('quiet');
   });
 });

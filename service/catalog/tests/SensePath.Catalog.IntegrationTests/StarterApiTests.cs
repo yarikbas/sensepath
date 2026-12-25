@@ -95,15 +95,13 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
     }
 
     [Fact]
-    public async Task Copy_with_one_class_is_ready_for_training_and_has_only_its_photos()
+    public async Task A_dataset_of_catalogue_things_needs_no_check_and_has_only_their_photos()
     {
         var user = _api.CreateClientFor();
         var cup = (await StarterAsync(user)).Classes.Single(c => c.Key == "cup");
 
-        var response = await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("Мої чашки", [cup.Id]), Ct);
+        var copy = await SentAsync(user, "Мої чашки", [cup.Id]);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Created);
-        var copy = (await response.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
         (copy.Name, copy.Status).ShouldBe(("Мої чашки", "Ready"));
         copy.Classes.ShouldHaveSingleItem().Key.ShouldBe("cup");
         var photos = (await user.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{copy.Id}/annotations", Ct))!;
@@ -116,19 +114,18 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
         (await _api.CreateClientFor().GetAsync($"/datasets/{copy.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
-    [Fact]
-    public async Task Copy_needs_classes_of_the_ready_dataset()
+    /// <summary>A helper's dataset of catalogue things.</summary>
+    private static async Task<DatasetResponse> SentAsync(HttpClient user, string name, IReadOnlyCollection<Guid> classes)
     {
-        var user = _api.CreateClientFor();
-        var own = await user.CreateClassAsync($"own-{Guid.NewGuid():N}"[..20]);
+        var response = await SendAsync(user, name, classes);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+    }
 
-        foreach (var (classes, code) in new[] { (Array.Empty<Guid>(), "NoClasses"), ([own.Id], "ClassNotFound"), ([Guid.NewGuid()], "ClassNotFound") })
-        {
-            var response = await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("Набір", classes), Ct);
-
-            ((int)response.StatusCode).ShouldBeInRange(400, 409);
-            (await response.Content.ReadAsStringAsync(Ct)).ShouldContain(code);
-        }
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient user, string name, IReadOnlyCollection<Guid> classes)
+    {
+        var created = (await (await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest(name, null, classes), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        return await user.PostAsync($"/datasets/{created.Id}/send", null, Ct);
     }
 
     [Fact]
@@ -136,7 +133,7 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
     {
         var user = _api.CreateClientFor();
         var classes = (await StarterAsync(user)).Classes.Select(c => c.Id).ToList();
-        var copy = (await (await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("Старий набір", classes), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        var copy = await SentAsync(user, "Старий набір", classes);
         await using (var scope = _api.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<CatalogDb>().Set<DatasetImage>()
@@ -149,11 +146,11 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
     }
 
     [Fact]
-    public async Task Deleting_a_copy_leaves_the_photos_to_everyone_else()
+    public async Task Deleting_a_dataset_leaves_the_photos_to_everyone_else()
     {
         var user = _api.CreateClientFor();
         var classes = (await StarterAsync(user)).Classes.Select(c => c.Id).ToList();
-        var copy = (await (await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("Набір", classes), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        var copy = await SentAsync(user, "Набір", classes);
 
         (await user.DeleteAsync($"/datasets/{copy.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await _api.CleanLeftoversAsync();
@@ -169,7 +166,7 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
     {
         var user = _api.CreateClientFor();
         var classes = (await StarterAsync(user)).Classes.Select(c => c.Id).ToList();
-        var copy = (await (await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("До випуску", classes), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        var copy = await SentAsync(user, "До випуску", classes);
         var before = (await AnnouncedAsync(StarterId)).Count;
 
         (await _api.RunStarterImportAsync()).ShouldBeTrue();
@@ -183,7 +180,7 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
             var import = ActivatorUtilities.CreateInstance<StarterImport>(scope.ServiceProvider, new Release(release));
             (await import.RunAsync(Ct)).ShouldBeFalse("the new photo has to be cleaned first");
             (await StarterAsync(user)).Ready.ShouldBeFalse();
-            (await (await user.PostAsJsonAsync("/starter/copy", new CopyStarterRequest("Набір", [(await StarterAsync(user)).Classes[0].Id]), Ct)).Content.ReadAsStringAsync(Ct))
+            (await (await SendAsync(user, "Набір", [(await StarterAsync(user)).Classes[0].Id])).Content.ReadAsStringAsync(Ct))
                 .ShouldContain("StarterNotReady");
             await _api.CleanStarterPhotosAsync();
         }

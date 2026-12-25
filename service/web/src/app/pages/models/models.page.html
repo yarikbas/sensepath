@@ -1,54 +1,54 @@
-<h1>{{ 'pages.models' | transloco }}</h1>
-<p>{{ 'models.intro' | transloco }}</p>
+<header class="page-head">
+  <div>
+    <h1>{{ 'models.title' | transloco }}</h1>
+    <p>{{ 'models.intro' | transloco }}</p>
+  </div>
+</header>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
-}
-
-@if (models()) {
-  <ul>
-    @for (m of shown(); track m.id) {
-      <li>
-        <h2>
-          <a [routerLink]="['/models', m.id]">{{
-            'community.named' | transloco: { name: m.name, version: m.version }
-          }}</a>
-        </h2>
-        <p>
-          {{ 'purposes.for' | transloco: { purpose: 'purposes.' + m.purpose | transloco } }}
-          @if (m.author) {
-            {{ 'model.author' | transloco: { author: m.author } }}
-          }
-          {{ 'models.trained' | transloco: { date: m.createdAt | localDate } }}
-        </p>
-        <p>
-          {{
-            'models.numbers'
-              | transloco
-                : {
-                    f1: percent(m.metrics.f1),
-                    precision: percent(m.metrics.precision),
-                    recall: percent(m.metrics.recall),
-                  }
-          }}
-        </p>
-        <p class="state">
-          {{ (m.published ? 'models.published' : 'models.notPublished') | transloco }} ·
-          {{
-            (m.sharedAt ? 'models.forAll' : m.mine ? 'models.onlyYou' : 'models.onlyOwner')
-              | transloco
-          }}
-        </p>
-      </li>
-    } @empty {
-      <li>{{ 'models.none' | transloco }}</li>
-    }
-  </ul>
-  @if (hidden() > 0) {
-    <button mat-stroked-button type="button" class="more" (click)="more()">
-      {{ 'models.more' | transloco: { count: hidden() } }}
-    </button>
+} @else if (models(); as all) {
+  @if (all.length > 0) {
+    <ul class="panels">
+      @for (m of all; track m.id) {
+        <li>
+          <a class="panel model" [routerLink]="['/models', m.id]">
+            <span class="top">
+              <strong>{{
+                'community.named' | transloco: { name: m.name, version: m.version }
+              }}</strong>
+              <app-model-badge [model]="m" />
+            </span>
+            <span class="hint">
+              {{ 'purposes.' + m.purpose | transloco }}
+              @if (m.author && !m.mine) {
+                · {{ m.author }}
+              }
+            </span>
+            <span class="numbers">
+              <span>
+                <strong>{{ percent(m.metrics.precision) }}%</strong>
+                {{ 'models.right' | transloco }}
+              </span>
+              <span>
+                <strong>{{ percent(m.metrics.recall) }}%</strong>
+                {{ 'models.found' | transloco }}
+              </span>
+            </span>
+            <span class="hint">{{
+              'models.trained' | transloco: { date: m.createdAt | localDate }
+            }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  } @else {
+    <div class="empty">
+      <h2>{{ 'models.noneTitle' | transloco }}</h2>
+      <p>{{ 'models.none' | transloco }}</p>
+      <a mat-flat-button routerLink="/training">{{ 'training.title' | transloco }}</a>
+    </div>
   }
-} @else if (!error()) {
+} @else {
   <p>{{ 'common.loading' | transloco }}</p>
 }

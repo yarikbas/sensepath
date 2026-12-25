@@ -1,0 +1,88 @@
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.adminStats' | transloco }}</h1>
+    <p>{{ 'adminStats.intro' | transloco }}</p>
+  </div>
+</header>
+
+<form [formGroup]="form" (ngSubmit)="load()" novalidate>
+  <mat-form-field appearance="outline">
+    <mat-label>{{ 'admin.report.period' | transloco }}</mat-label>
+    <select matNativeControl formControlName="choice" name="period">
+      @for (c of choices; track c) {
+        <option [value]="c">{{ 'admin.report.choices.' + c | transloco }}</option>
+      }
+    </select>
+  </mat-form-field>
+  @if (form.controls.choice.value === 'own') {
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'admin.report.from' | transloco }}</mat-label>
+      <input matInput type="date" formControlName="from" name="from" [max]="today" required />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'admin.report.to' | transloco }}</mat-label>
+      <input matInput type="date" formControlName="to" name="to" [max]="today" required />
+    </mat-form-field>
+  }
+  <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+    {{ 'admin.report.show' | transloco }}
+  </button>
+  <button
+    mat-stroked-button
+    type="button"
+    class="download"
+    [disabled]="busy() || !stats()"
+    disabledInteractive
+    (click)="download()"
+  >
+    {{ 'admin.report.download' | transloco }}
+  </button>
+</form>
+<p role="status" class="shown">{{ shownText() }}</p>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e }}</p>
+}
+@if (unavailable(); as names) {
+  <p class="unavailable" role="status">{{ 'admin.unavailable' | transloco: { names } }}</p>
+}
+
+<div class="services">
+  @for (v of views(); track v.name) {
+    <section [class]="'panel ' + v.name" [attr.aria-labelledby]="'svc-' + v.name">
+      <h2 [id]="'svc-' + v.name">{{ 'admin.services.' + v.name | transloco }}</h2>
+      <dl>
+        @for (c of v.counters; track c.key) {
+          <div>
+            <dt>{{ c.label }}</dt>
+            <dd>{{ c.value }}</dd>
+          </div>
+        }
+      </dl>
+      @for (chart of v.charts; track chart.name) {
+        <figure>
+          <figcaption>{{ chart.name }}</figcaption>
+          <svg
+            role="img"
+            [attr.aria-label]="chart.label"
+            [attr.viewBox]="'0 0 ' + width + ' ' + height"
+            preserveAspectRatio="none"
+          >
+            @for (b of chart.bars; track $index) {
+              <rect
+                class="day"
+                [attr.x]="b.x"
+                [attr.y]="b.y"
+                [attr.width]="b.width"
+                [attr.height]="b.height"
+              >
+                <title>{{ b.title }}</title>
+              </rect>
+            }
+          </svg>
+          <p class="summary">{{ chart.label }}</p>
+        </figure>
+      }
+    </section>
+  }
+</div>

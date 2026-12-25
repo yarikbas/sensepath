@@ -148,6 +148,22 @@ export class AuthService {
     await this.loadProfile();
   }
 
+  /** An admin may have given or taken a role; it works only with new tokens. */
+  async checkRoles(): Promise<void> {
+    const before = [...this.roles()].sort().join();
+    await this.loadProfile();
+    if ([...this.roles()].sort().join() !== before) {
+      await this.refresh();
+    }
+  }
+
+  /** Asks an admin for the role of an annotator, or takes the request back. */
+  async requestAnnotator(wanted: boolean): Promise<void> {
+    const url = `${IDENTITY_API}/users/me/annotator-request`;
+    await firstValueFrom(wanted ? this.http.put(url, null) : this.http.delete(url));
+    await this.loadProfile();
+  }
+
   /** Deletes the account and tells every service to delete its data; the session ends here. */
   async deleteAccount(code: string): Promise<void> {
     const codeId = this.letter.sent()?.codeId;

@@ -60,10 +60,6 @@
 
     <ng-container [ngTemplateOutlet]="details" />
 
-    @if (!editable() && !personal()) {
-      <p class="locked">{{ 'dataset.locked' | transloco }}</p>
-    }
-
     <h2 class="photos-title" tabindex="-1">
       {{ 'dataset.photos' | transloco: { count: images().length } }}
     </h2>
@@ -79,73 +75,6 @@
         </h2>
         <ng-container [ngTemplateOutlet]="kindNote" />
         <ng-container [ngTemplateOutlet]="state" />
-      </section>
-    } @else {
-      <section class="labeling" aria-labelledby="labeling-title">
-        <h2 id="labeling-title" tabindex="-1">{{ 'labeling.title' | transloco }}</h2>
-        @switch (d.status) {
-          @case ('Draft') {
-            <p>{{ 'labeling.intro' | transloco }}</p>
-            <button
-              mat-flat-button
-              type="button"
-              class="start-labeling"
-              [disabled]="labelingBusy()"
-              disabledInteractive
-              (click)="startLabeling()"
-            >
-              {{ (labelingBusy() ? 'labeling.starting' : 'labeling.start') | transloco }}
-            </button>
-          }
-          @case ('Labeling') {
-            @if (d.reviewNote) {
-              <p class="review-note">{{ 'labeling.note' | transloco: { note: d.reviewNote } }}</p>
-            }
-            @if (labeling(); as l) {
-              @let teamOnly = isTeamOnly(l.url);
-              @if (teamOnly) {
-                <p class="labeling-team">{{ 'labeling.byTeam' | transloco }}</p>
-              }
-              @if (!teamOnly || isAdmin) {
-                <p>
-                  <a class="labeling-link" [href]="l.url" target="_blank" rel="noopener">
-                    {{ 'labeling.open' | transloco }}
-                    <span class="hint">{{ 'labeling.opensNewTab' | transloco }}</span>
-                  </a>
-                </p>
-              }
-              @if (teamOnly && isAdmin) {
-                <p class="labeling-tunnel hint">{{ 'labeling.tunnel' | transloco }}</p>
-              }
-              <p class="labeling-progress">
-                {{ 'labeling.progress' | transloco: { done: l.done, total: l.total } }}
-              </p>
-            }
-            <button
-              mat-flat-button
-              type="button"
-              class="submit-labeling"
-              data-voice-confirm
-              [disabled]="labelingBusy()"
-              disabledInteractive
-              (click)="submitLabeling()"
-            >
-              {{ 'labeling.submit' | transloco }}
-            </button>
-          }
-          @case ('InReview') {
-            <p>{{ 'labeling.inReview' | transloco }}</p>
-          }
-          @case ('Ready') {
-            <p>{{ 'labeling.ready' | transloco }}</p>
-            <a mat-flat-button class="to-training" routerLink="/training">
-              {{ 'labeling.toTraining' | transloco }}
-            </a>
-          }
-        }
-        @if (labelingError(); as e) {
-          <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
-        }
       </section>
     }
 

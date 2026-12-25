@@ -6,9 +6,9 @@ namespace SensePath.Catalog.Application;
 public sealed class ReadyDatasets(IBlobStorage blobs, ICatalogEvents events, CatalogService catalog)
 {
     /// <param name="newPhotos">Photos the owner earns a discount for.</param>
-    /// <param name="approvedBy">The admin who earns a discount for checking; nobody for ready-made photos.</param>
+    /// <param name="checkedBy">Annotators and how many boxes each drew or checked: they earn a discount too.</param>
     public async Task AnnounceAsync(
-        Dataset dataset, IReadOnlyList<DatasetImage> images, IReadOnlyList<Annotation> annotations, int newPhotos, Guid? approvedBy, DateTimeOffset now, CancellationToken ct)
+        Dataset dataset, IReadOnlyList<DatasetImage> images, IReadOnlyList<Annotation> annotations, int newPhotos, IReadOnlyDictionary<Guid, int> checkedBy, DateTimeOffset now, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(dataset);
         ArgumentNullException.ThrowIfNull(images);
@@ -18,6 +18,6 @@ public sealed class ReadyDatasets(IBlobStorage blobs, ICatalogEvents events, Cat
         // The manifest goes first: if the commit then fails, a stale file is simply overwritten next time.
         var manifestKey = DatasetManifest.KeyFor(dataset.Id);
         await blobs.PutAsync(manifestKey, DatasetManifest.Build(dataset, classes, images, annotations).ToJson(), "application/json", ct);
-        events.DatasetReady(dataset, classes, images.Count, newPhotos, annotations.Count, manifestKey, approvedBy, now);
+        events.DatasetReady(dataset, classes, images.Count, newPhotos, annotations.Count, manifestKey, checkedBy, now);
     }
 }

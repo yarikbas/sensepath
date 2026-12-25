@@ -48,7 +48,8 @@ public sealed record ContributionResponse(Guid DatasetId, string Kind, int Count
 /// <param name="Reference">The checkout as the provider calls it: Stripe adds it to the address it sends the payer back to.</param>
 public sealed record ConfirmPaymentRequest(string Reference);
 
-public sealed record ChangePricesRequest(long DeviceCents, long MonthlyCents, int TrialDays);
+/// <param name="DeviceCents">Left out: stays as it is. The site does not sell devices any more.</param>
+public sealed record ChangePricesRequest(long? DeviceCents, long MonthlyCents, int TrialDays);
 
 internal static class BillingEndpoints
 {
@@ -61,12 +62,14 @@ internal static class BillingEndpoints
 
         var api = app.MapGroup(string.Empty).RequireAnyRole(SiteRoles.User, SiteRoles.Helper);
 
-        api.MapGet("/account", async (ClaimsPrincipal user, BillingService billing, IPaymentProvider provider, CancellationToken ct) =>
+        // Annotators earn a discount too and see it here.
+        var earning = app.MapGroup(string.Empty);
+        earning.MapGet("/account", async (ClaimsPrincipal user, BillingService billing, IPaymentProvider provider, CancellationToken ct) =>
         {
             var view = await billing.AccountAsync(user.ToCaller(), ct);
             var a = view.Account;
             return new AccountResponse(Name(view.Status), a.TrialEndsAt, a.PaidUntil, a.ActiveUntil, a.CreditCents, a.OwnsDevice, ToResponse(view.Prices, provider));
-        });
+        }).RequireAnyRole(SiteRoles.User, SiteRoles.Helper, SiteRoles.Annotator);
 
         api.MapPost("/subscription", async (SubscribeRequest request, ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
         {
@@ -92,10 +95,10 @@ internal static class BillingEndpoints
             return (await billing.PaymentsAsync(caller, ct)).Select(p => ToResponse(caller, p)).ToList();
         });
 
-        api.MapGet("/contributions", async (ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
+        earning.MapGet("/contributions", async (ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
             (await billing.ContributionsAsync(user.ToCaller(), ct))
                 .Select(c => new ContributionResponse(c.DatasetId, JsonNamingPolicy.CamelCase.ConvertName(c.Kind.ToString()), c.Count, c.CreditCents, c.EarnedAt)).ToList())
-            .RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin); // admins earn by reviewing
+            .RequireAnyRole(SiteRoles.Helper, SiteRoles.Annotator);
 
         app.MapPut("/admin/prices", async (ChangePricesRequest request, ClaimsPrincipal user, BillingService billing, IPaymentProvider provider, CancellationToken ct) =>
             ToResponse(await billing.ChangeSettingsAsync(user.ToCaller(), request.DeviceCents, request.MonthlyCents, request.TrialDays, ct), provider))

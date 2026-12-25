@@ -1,0 +1,60 @@
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.labelingHistory' | transloco }}</h1>
+    <p>{{ 'check.history.intro' | transloco }}</p>
+  </div>
+</header>
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (history(); as h) {
+  @if (h.items.length > 0) {
+    <ul class="checked">
+      @for (p of h.items; track p.id) {
+        <li class="panel">
+          @if (p.thumbnailUrl; as url) {
+            <img [src]="url" alt="" loading="lazy" />
+          } @else {
+            <span class="hidden-photo">{{ 'check.history.hidden' | transloco }}</span>
+          }
+          <div class="about">
+            <strong>{{ p.classes.join(', ') || ('check.history.noThing' | transloco) }}</strong>
+            <span class="badge" [class.ok]="p.check === 'Accepted'" [class.bad]="p.refusal">
+              {{ (p.refusal ? 'check.history.refused' : 'check.history.accepted') | transloco }}
+            </span>
+            @if (p.refusal) {
+              <span class="why">
+                {{ p.refusalNote ?? ('check.refusals.' + p.refusal | transloco) }}
+              </span>
+            }
+            <span class="when">{{ p.checkedAt | localDate }}</span>
+            @if (p.canChange) {
+              <a [routerLink]="['/labeling/history', p.id]">{{
+                'check.history.change' | transloco
+              }}</a>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+    @if (h.total > h.pageSize) {
+      <mat-paginator
+        [length]="h.total"
+        [pageIndex]="h.page - 1"
+        [pageSize]="h.pageSize"
+        [hidePageSize]="true"
+        (page)="turn($event)"
+      />
+    }
+  } @else {
+    <div class="empty">
+      <h2>{{ 'check.history.emptyTitle' | transloco }}</h2>
+      <p>{{ 'check.history.empty' | transloco }}</p>
+      <a mat-flat-button routerLink="/labeling/photo">{{ 'check.start.begin' | transloco }}</a>
+    </div>
+  }
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

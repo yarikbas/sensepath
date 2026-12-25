@@ -1,13 +1,17 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Role } from '../auth/auth.models';
+import { IDENTITY_API, Role } from '../auth/auth.models';
+import { BILLING_API } from '../billing/billing.models';
+import { TRAINING_API } from '../training/training.models';
 import {
   ADMIN_STATS_API,
   ADMIN_USERS_API,
+  AdminAction,
   AdminStats,
   USERS_PAGE_SIZE,
   UserPage,
+  UserQuery,
 } from './admin.models';
 import { Period } from './report';
 
@@ -20,17 +24,44 @@ export class AdminApi {
     return firstValueFrom(this.http.get<AdminStats>(ADMIN_STATS_API, { params: { from, to } }));
   }
 
-  users(search: string, page: number): Promise<UserPage> {
-    let params = new HttpParams();
-    if (search.trim()) {
+  users({ search, role, annotatorRequests, page = 1 }: UserQuery): Promise<UserPage> {
+    let params = new HttpParams().set('page', page).set('pageSize', USERS_PAGE_SIZE);
+    if (search?.trim()) {
       params = params.set('search', search.trim());
     }
-    params = params.set('page', page).set('pageSize', USERS_PAGE_SIZE);
+    if (role) {
+      params = params.set('role', role);
+    }
+    if (annotatorRequests) {
+      params = params.set('annotatorRequests', true);
+    }
     return firstValueFrom(this.http.get<UserPage>(ADMIN_USERS_API, { params }));
   }
 
   async setRoles(id: string, roles: Role[]): Promise<void> {
     await firstValueFrom(this.http.put(`${ADMIN_USERS_API}/${id}/roles`, { roles }));
+  }
+
+  /** The person asked to become an annotator and hears "no"; saying "yes" is giving the role. */
+  async declineAnnotator(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${ADMIN_USERS_API}/${id}/annotator-request`));
+  }
+
+  /**
+   * What admins have done, the newest first. Every service keeps its own part; one that does not answer is
+   * left out, the others are still shown.
+   */
+  async journal(): Promise<AdminAction[]> {
+    const parts = await Promise.allSettled(
+      [IDENTITY_API, TRAINING_API, BILLING_API].map((service) =>
+        firstValueFrom(this.http.get<AdminAction[]>(`${service}/admin/journal`)),
+      ),
+    );
+    const answered = parts.filter((p) => p.status === 'fulfilled');
+    if (answered.length === 0) {
+      throw (parts[0] as PromiseRejectedResult).reason;
+    }
+    return answered.flatMap((p) => p.value).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   }
 
   async setBlocked(id: string, blocked: boolean): Promise<void> {

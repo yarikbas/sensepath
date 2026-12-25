@@ -8,7 +8,6 @@ import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
 import { later } from '../../../testing/later';
 import { IMAGE_POLL_MS } from './dataset.page';
-import { SITE_HOST } from '../../core/catalog/labeling-tool';
 import { PHOTO_CHECK } from '../../core/photos/photo-check';
 import { News } from '../../core/news/news.service';
 import { Confirm } from '../../core/ui/confirm';
@@ -50,8 +49,6 @@ const photo = (id: string, fileName: string, extra: Partial<ImageItem> = {}): Im
   ...extra,
 });
 
-const labeling = { url: 'http://localhost:8090/projects/3/data', done: 1, total: 2 };
-
 const waiting = (id: string, fileName: string): ImageItem =>
   photo(id, fileName, {
     status: 'Uploaded',
@@ -69,9 +66,6 @@ describe('DatasetPage', () => {
     uploadImage: vi.fn(),
     deleteImage: vi.fn(),
     deleteDataset: vi.fn(),
-    startLabeling: vi.fn(),
-    getLabeling: vi.fn(),
-    submitLabeling: vi.fn(),
     markPersonalReady: vi.fn(),
     reopenPersonal: vi.fn(),
     photoConsent: vi.fn(),
@@ -89,7 +83,7 @@ describe('DatasetPage', () => {
     dataset: Dataset | HttpErrorResponse = draft,
     images: ImageItem[] = [photo('i1', 'чашка.jpg')],
     consentAt: string | null = '2026-12-01T10:00:00Z',
-    { site = 'localhost', mode = 'helper' as Role } = {},
+    { mode = 'helper' as Role } = {},
   ) {
     Object.values(api).forEach((f) => f.mockReset());
     confirm.ask.mockReset().mockResolvedValue(true);
@@ -104,7 +98,6 @@ describe('DatasetPage', () => {
     }
     api.listImages.mockResolvedValue(images);
     api.photoConsent.mockResolvedValue(consentAt);
-    api.getLabeling.mockResolvedValue(labeling);
     await TestBed.configureTestingModule({
       imports: [DatasetPage, translocoTesting()],
       providers: [
@@ -114,7 +107,6 @@ describe('DatasetPage', () => {
         { provide: Confirm, useValue: confirm },
         { provide: PHOTO_CHECK, useValue: photoCheck },
         { provide: News, useValue: news },
-        { provide: SITE_HOST, useValue: site },
         { provide: DatasetExport, useValue: exporter },
         { provide: SAVE_FILE, useValue: saveFile },
         { provide: AuthService, useValue: fakeAuth(mode) },
@@ -172,7 +164,7 @@ describe('DatasetPage', () => {
     expect(el.querySelector('input[type="file"]')).toBeNull();
     const consent = el.querySelector('.consent')!.textContent!;
     expect(consent).toContain('розмиваємо знайдені обличчя');
-    expect(consent).toContain('адміністратор');
+    expect(consent).toContain('розмітник');
 
     el.querySelector<HTMLButtonElement>('button.give-consent')!.click();
     await settle(fixture);
@@ -295,13 +287,12 @@ describe('DatasetPage', () => {
   it('changes nothing when the person says no', async () => {
     const { fixture, el } = await setup();
     confirm.ask.mockResolvedValue(false);
-    for (const button of ['delete-photo', 'start-labeling', 'delete']) {
+    for (const button of ['delete-photo', 'delete']) {
       el.querySelector<HTMLButtonElement>(`button.${button}`)!.click();
       await settle(fixture);
     }
-    expect(confirm.ask).toHaveBeenCalledTimes(3);
+    expect(confirm.ask).toHaveBeenCalledTimes(2);
     expect(api.deleteImage).not.toHaveBeenCalled();
-    expect(api.startLabeling).not.toHaveBeenCalled();
     expect(api.deleteDataset).not.toHaveBeenCalled();
   });
 
@@ -319,7 +310,6 @@ describe('DatasetPage', () => {
 
   it('offers no changes while the dataset is being labeled', async () => {
     const { el } = await setup({ ...draft, status: 'Labeling' });
-    expect(el.textContent).toContain('змінювати його зараз не можна');
     expect(el.querySelector('input[type="file"]')).toBeNull();
     expect(el.querySelector('a.edit')).toBeNull();
     expect(el.querySelector('button.delete-photo')).toBeNull();
@@ -420,115 +410,6 @@ describe('DatasetPage', () => {
     expect(api.listImages.mock.calls.length).toBe(calls);
   });
 
-  it('starts labeling and shows where to label', async () => {
-    const { fixture, el } = await setup();
-    api.startLabeling.mockResolvedValue({ ...labeling, done: 0 });
-
-    el.querySelector<HTMLButtonElement>('button.start-labeling')!.click();
-    await settle(fixture);
-
-    expect(api.startLabeling).toHaveBeenCalledWith('d1');
-    expect(el.textContent).toContain('Розмічається');
-    const link = el.querySelector<HTMLAnchorElement>('a.labeling-link')!;
-    expect(link.href).toBe(labeling.url);
-    expect(link.target).toBe('_blank');
-    expect(el.querySelector('.labeling-progress')?.textContent).toContain('Розмічено 0 з 2');
-    // Photos are fixed from now on.
-    expect(el.querySelector('input[type="file"]')).toBeNull();
-  });
-
-  it.each([false, true])(
-    'on a public site only the team reaches Label Studio (admin: %s)',
-    async (admin) => {
-      const { el } = await setup({ ...draft, status: 'Labeling' }, undefined, undefined, {
-        site: 'sensepath.example',
-        mode: admin ? 'admin' : 'helper',
-      });
-
-      expect(el.querySelector('.labeling-team')?.textContent).toContain('команда SensePath');
-      expect(el.querySelector('.labeling-progress')).not.toBeNull();
-      expect(el.querySelector('a.labeling-link') !== null).toBe(admin);
-      expect(el.querySelector('.labeling-tunnel') !== null).toBe(admin);
-    },
-  );
-
-  it('explains why labeling cannot start yet', async () => {
-    const { fixture, el } = await setup();
-    api.startLabeling.mockRejectedValue(
-      new HttpErrorResponse({ status: 400, error: { code: 'PhotosProcessing' } }),
-    );
-
-    el.querySelector<HTMLButtonElement>('button.start-labeling')!.click();
-    await settle(fixture);
-
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('ще обробляються');
-  });
-
-  it('shows progress and the admin note while labeling', async () => {
-    const { el } = await setup({ ...draft, status: 'Labeling', reviewNote: 'Рамки завеликі' });
-
-    expect(el.querySelector('.labeling-progress')?.textContent).toContain('Розмічено 1 з 2');
-    expect(el.querySelector('.review-note')?.textContent).toContain('Рамки завеликі');
-  });
-
-  it('sends the labels for review', async () => {
-    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
-    document.body.append(el);
-    api.submitLabeling.mockResolvedValue(undefined);
-
-    el.querySelector<HTMLButtonElement>('button.submit-labeling[data-voice-confirm]')!.click();
-    await settle(fixture);
-
-    expect(api.submitLabeling).toHaveBeenCalledWith('d1');
-    expect(el.textContent).toContain('На перевірці');
-    expect(el.querySelector('button.submit-labeling')).toBeNull();
-    expect(document.activeElement).toBe(el.querySelector('#labeling-title'));
-    expect(news.refresh).toHaveBeenCalled();
-    el.remove();
-  });
-
-  it('says how many photos are left when labeling is not finished', async () => {
-    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
-    api.submitLabeling.mockRejectedValue(
-      new HttpErrorResponse({
-        status: 409,
-        error: { code: 'LabelingIncomplete', done: 1, total: 2 },
-      }),
-    );
-
-    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
-    await settle(fixture);
-
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Розмічено лише 1 з 2');
-  });
-
-  it('names the classes no photo shows', async () => {
-    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
-    api.submitLabeling.mockRejectedValue(
-      new HttpErrorResponse({
-        status: 409,
-        error: { code: 'ClassWithoutPhotos', classes: ['Гаманець', 'Ключі'] },
-      }),
-    );
-
-    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
-    await settle(fixture);
-
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Гаманець, Ключі');
-  });
-
-  it('says so when nobody has drawn a single box', async () => {
-    const { fixture, el } = await setup({ ...draft, status: 'Labeling' });
-    api.submitLabeling.mockRejectedValue(
-      new HttpErrorResponse({ status: 409, error: { code: 'NoBoxes' } }),
-    );
-
-    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
-    await settle(fixture);
-
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('немає жодної рамки');
-  });
-
   it('says so when the dataset does not exist or is not yours', async () => {
     const { el } = await setup(new HttpErrorResponse({ status: 404, error: { code: 'NotFound' } }));
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Не знайдено');
@@ -551,7 +432,6 @@ describe('DatasetPage', () => {
 
     it('is marked ready instead of labeled', async () => {
       const { fixture, el } = await setup(keys);
-      expect(el.querySelector('button.start-labeling')).toBeNull();
       api.markPersonalReady.mockResolvedValue({ ...keys, status: 'Ready' });
 
       el.querySelector<HTMLButtonElement>('button.personal-ready')!.click();

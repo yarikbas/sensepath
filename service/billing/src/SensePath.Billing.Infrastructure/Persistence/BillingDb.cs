@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SensePath.Billing.Domain;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.Infrastructure.Persistence;
 
@@ -18,6 +19,7 @@ public sealed class BillingDb(DbContextOptions<BillingDb> options) : DbContext(o
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.AddInbox();
+        modelBuilder.AddAdminJournal();
 
         modelBuilder.Entity<BillingSettings>(s =>
         {

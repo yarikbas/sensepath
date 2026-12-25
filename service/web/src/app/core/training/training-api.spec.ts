@@ -69,14 +69,10 @@ describe('TrainingApi', () => {
     expect((await cancelled).status).toBe('Cancelled');
   });
 
-  it('lists, publishes and unpublishes models', async () => {
+  it('lists models, takes one down with a reason and gives it back', async () => {
     const list = api.models();
     http.expectOne('/api/training/models').flush([MODEL]);
     expect(await list).toEqual([MODEL]);
-
-    const waiting = api.waitingModels();
-    http.expectOne('/api/training/models/waiting').flush({ count: 3 });
-    expect(await waiting).toBe(3);
 
     const published = api.publish('m1');
     const pub = http.expectOne('/api/training/models/m1/publish');
@@ -84,9 +80,11 @@ describe('TrainingApi', () => {
     pub.flush({ ...MODEL, published: true });
     expect((await published).published).toBe(true);
 
-    const unpublished = api.unpublish('m1');
-    http.expectOne('/api/training/models/m1/unpublish').flush(MODEL);
-    expect((await unpublished).published).toBe(false);
+    const down = api.takeDown('m1', 'Плутає речі');
+    const reason = http.expectOne('/api/training/models/m1/unpublish');
+    expect(reason.request.body).toEqual({ reason: 'Плутає речі' });
+    reason.flush({ ...MODEL, takenDownReason: 'Плутає речі' });
+    expect((await down).takenDownReason).toBe('Плутає речі');
   });
 
   it('shares a model with everyone and takes it back', async () => {

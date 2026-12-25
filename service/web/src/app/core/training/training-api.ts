@@ -47,14 +47,6 @@ export class TrainingApi {
     return firstValueFrom(this.http.get<TrainedModel[]>(`${TRAINING_API}/models`));
   }
 
-  /** Admin: how many models are not published yet; the list of models has only the last ones. */
-  async waitingModels(): Promise<number> {
-    const { count } = await firstValueFrom(
-      this.http.get<{ count: number }>(`${TRAINING_API}/models/waiting`),
-    );
-    return count;
-  }
-
   model(id: string): Promise<ModelDetails> {
     return firstValueFrom(this.http.get<ModelDetails>(`${TRAINING_API}/models/${id}`));
   }
@@ -65,25 +57,27 @@ export class TrainingApi {
     );
   }
 
+  /** Admin: gives back a model that was taken down. */
   publish(id: string): Promise<TrainedModel> {
     return firstValueFrom(this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/publish`, {}));
   }
 
-  /** The owner lets everyone use the model and see who made it. */
+  /** The owner releases the model: everyone may use it and sees who made it. */
   share(id: string, author: string): Promise<TrainedModel> {
     return firstValueFrom(
       this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/share`, { author }),
     );
   }
 
-  /** Only the owner may use the model again. */
+  /** Takes the model back: nobody can choose it any more. */
   unshare(id: string): Promise<TrainedModel> {
     return firstValueFrom(this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/unshare`, {}));
   }
 
-  unpublish(id: string): Promise<TrainedModel> {
+  /** Admin: nobody can choose it any more, and its owner reads why. */
+  takeDown(id: string, reason: string): Promise<TrainedModel> {
     return firstValueFrom(
-      this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/unpublish`, {}),
+      this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/unpublish`, { reason }),
     );
   }
 
