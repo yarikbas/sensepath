@@ -5,6 +5,17 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 const { nvda } = require('@guidepup/guidepup');
+// Guidepup keeps only what is said within a second after a key. News of the device comes later, so
+// everything that NVDA sends to the speech is written down here.
+const { dirname, join } = require('node:path');
+const { NVDAClient } = require(join(dirname(require.resolve('@guidepup/guidepup')), 'windows/NVDA/NVDAClient.js'));
+const heard = [];
+const { emit } = NVDAClient.prototype;
+NVDAClient.prototype.emit = function (type, ...rest) {
+  if (type === 'speak' && rest[0]) heard.push(rest[0]);
+  return emit.call(this, type, ...rest);
+};
+
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };
 const folder = new URL('./mockup', import.meta.url);
 const server = createServer((request, response) => {
@@ -29,22 +40,23 @@ async function walk(name, state, keys, query = '') {
   if (walks++ % parts !== part) return;
   const browser = await chromium.launch({ headless: false, args: ['--force-renderer-accessibility'] });
   const page = await browser.newPage();
+  heard.length = 0;
   await nvda.start();
   try {
     await page.goto(url + query);
     await page.bringToFront();
     if (state) await page.evaluate((s) => window.proto.reset(s, 'home'), state);
     await pause(2500);
-    note({ walk: name, start: await nvda.spokenPhraseLog() });
+    note({ walk: name, start: [...heard] });
     for (const key of keys) {
-      const before = (await nvda.spokenPhraseLog()).length;
+      const before = heard.length;
       if (key === 'answered') await page.evaluate(() => window.proto.answered());
       else if (key.startsWith('wait:')) await pause(Number(key.slice(5)));
       else if (nvda.keyboardCommands[key]) await nvda.perform(nvda.keyboardCommands[key]);
       else if (key.startsWith('type:')) await nvda.type(key.slice(5));
       else await nvda.press(key);
       await pause(1100);
-      note({ key, said: (await nvda.spokenPhraseLog()).slice(before), ...(await page.evaluate(() => ({ screen: window.proto.screen(), voice: window.proto.state().voice, focus: document.activeElement.id || document.activeElement.innerText?.slice(0, 40) }))) });
+      note({ key, said: heard.slice(before), ...(await page.evaluate(() => ({ screen: window.proto.screen(), voice: window.proto.state().voice, focus: document.activeElement.id || document.activeElement.innerText?.slice(0, 40) }))) });
     }
   } catch (e) { note({ walk: name, error: String(e) }); }
   finally { await nvda.stop(); await browser.close(); }

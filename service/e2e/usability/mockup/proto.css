@@ -20,8 +20,10 @@
 .app .code{margin-top:14px;font-size:54px;font-weight:700;line-height:1;letter-spacing:.04em}
 .app .do{display:grid;gap:10px;align-content:start}
 .app .note{padding:10px 14px;border:2px dashed var(--line);border-radius:8px;font-size:17px;color:var(--quiet)}
-.app #error{color:var(--bad);font-weight:700}.app #error:empty,.app #news:empty{display:none}
-.app #news{margin:0 20px 16px;padding:14px 18px;border-radius:8px;background:var(--mark);color:#0e1621;font-weight:700}
+.app #error{color:var(--bad);font-weight:700}
+/* The empty line stays on the page: a screen reader says nothing about a line that has only just appeared. */
+.app #news{min-height:1px}
+.app #news:not(:empty){margin:0 20px 16px;padding:14px 18px;border-radius:8px;background:var(--mark);color:#0e1621;font-weight:700}
 .app #field{width:100%;min-height:60px;padding:8px 14px;border:2px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:24px}
 .app ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .app main button{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:8px 16px;border:2px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-weight:700;text-align:start}
@@ -44,6 +46,6 @@
   .app form.has-status,.app form:has(.next){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;align-items:start}
   .app form:not(.has-status){max-width:680px}
   .app .picture{height:190px}.app nav{justify-content:center}.app nav button{flex:0 1 200px}
-  .app #news{align-self:center;max-width:680px}
+  .app #news:not(:empty){align-self:center;max-width:680px}
   .app main ul button{min-height:66px}
 }

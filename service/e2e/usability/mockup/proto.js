@@ -137,7 +137,8 @@ function createProto(root, options = {}) {
     home: () => {
       const next = nextStep(), menu = MENU.map((x, i) => ({ ...x, key: i + 1 }));
       return { title: 'Головна', status: true, items: [...(next ? [{ ...next, next: true }] : []), ...menu], root: true,
-        say: [...status(), ...(next ? [s.phone ? `${next.t}: торкніться двічі.` : `${next.t}: Enter.`] : []), ...menuSaid()] };
+        focus: next ? 'item' : 'title', how: [s.phone ? 'Щоб вибрати, проведіть праворуч.' : s.keys ? 'Натисніть цифру або стрілку вниз.' : 'Щоб вибрати, натисніть стрілку вниз.'],
+        say: [...status(), ...(next ? [s.phone ? `${next.t}: торкніться двічі.` : `${next.t}: Enter.`] : []), ...menuSaid(), ...(s.phone ? ['Щоб вибрати, проведіть праворуч.'] : s.keys ? [] : ['Щоб вибрати, натисніть стрілку вниз.'])] };
     },
     things: () => ({
       title: 'Мої речі', text: 'Пристрій називає лише ввімкнені речі. Натисніть на річ, щоб вимкнути її або ввімкнути.',
@@ -146,7 +147,8 @@ function createProto(root, options = {}) {
         ...s.own.map((o) => thing(o.name, () => o.on, (on) => { o.on = on; })),
         ...(s.own.length ? [{ t: 'Видалити свою річ', go: 'remove' }] : []),
       ],
-      say: ['Мої речі.', s.phone ? 'Подвійний дотик вимикає річ або вмикає.' : 'Enter вимикає річ або вмикає.', ...[...Object.entries(s.ready), ...s.own.map((o) => [o.name, o.on])].map(([name, on]) => `${named(name)}: ${on ? 'увімкнено' : 'вимкнено'}.`), ...(s.own.length ? ['Видалити свою річ.'] : []), s.phone ? 'Інші: проведіть праворуч.' : 'Інші: стрілка вниз.'],
+focus: 'title', how: howToSwitch(),
+      say: ['Мої речі.', ...[...Object.entries(s.ready), ...s.own.map((o) => [o.name, o.on])].map(([name, on]) => `${named(name)}: ${on ? 'увімкнено' : 'вимкнено'}.`), ...(s.own.length ? ['Видалити свою річ.'] : []), ...howToSwitch()],
     }),
     remove: () => ({
       title: `Видалити назавжди: ${s.own.at(-1)?.name}?`, text: 'Фото зникнуть із сайту. Повернути їх не можна.',
@@ -298,10 +300,12 @@ function createProto(root, options = {}) {
   // ---- speech -------------------------------------------------------------------------------------
   /** Names first, then how to choose: the keys are the same on every page. */
   const choice = (names) => (s.phone ? names.map((t, i) => (i ? `${t}.` : `${t}: торкніться двічі.`)) : names.map((t, i) => (i ? `${t}.` : `${t}: Enter.`))).concat(names.length > 1 ? [s.phone ? 'Інші: проведіть праворуч.' : 'Інші: стрілка вниз.'] : []);
+  /** On a page where nothing is chosen yet, Enter does not press the first thing by surprise. */
+  const howToSwitch = () => (s.phone ? ['Вибрати річ: проведіть праворуч.', 'Подвійний дотик вимикає її або вмикає.'] : ['Вибрати річ: стрілка вниз.', 'Enter вимикає її або вмикає.']);
   const menuSaid = () => (s.keys && !s.phone ? MENU.map((x, i) => `${x.t}: ${NUMBERS[i]}.`) : MENU.map((x) => `${x.t}.`));
   const commandsSaid = () => (s.phone
-    ? ['Провести праворуч: далі.', 'Провести ліворуч: назад у списку.', 'Торкнутися двічі: вибрати.', 'Двома пальцями: замовкнути.']
-    : ['Цифри від одного до п\'яти відкривають головне меню.', 'Стрілки вгору і вниз: вибір.', 'Enter: виконати.', 'Escape: назад.', 'Нуль: на головну.', "Дев'ять: повторити.", 'Control: замовкнути.', 'Плюс і мінус: швидкість голосу сайту.', 'Знак питання: ці команди.']);
+    ? ['Провести праворуч: далі.', 'Провести ліворуч: назад у списку.', 'Торкнутися двічі: вибрати.', 'Двома пальцями: замовкнути.', 'Профіль, оплата і голосове керування: праворуч після всіх пунктів.']
+    : ['Цифри від одного до п\'яти відкривають головне меню.', 'Стрілки вгору і вниз: вибір.', 'Enter: виконати.', 'Escape: назад.', 'Нуль: на головну.', "Дев'ять: повторити.", 'Control: замовкнути.', 'Плюс і мінус: швидкість голосу сайту.', 'Знак питання: ці команди.', 'Профіль, оплата і голосове керування: стрілкою вниз після всіх пунктів.']);
   function say(texts, after = false) {
     if (!s.voice) return;
     said = after ? [...said, ...texts] : texts;
@@ -319,7 +323,8 @@ function createProto(root, options = {}) {
   // ---- drawing ------------------------------------------------------------------------------------
   const view = () => screens[now]();
   const el = (selector) => root.querySelector(selector);
-  const actions = () => [...root.querySelectorAll('main button, nav button:not([hidden])')];
+  /** The page first, then the way around, then the profile and the voice: arrows and swipes reach everything. */
+  const actions = () => ['main button', 'nav button:not([hidden])', '.profile:not([hidden])', '.voice'].flatMap((x) => [...root.querySelectorAll(x)]);
   const tone = () => (!s.paired ? 'none' : ['failed', 'refused'].includes(s.update) || ['offline', 'pay'].includes(s.trouble) ? 'bad' : pending() ? 'wait' : 'good');
   const mark = '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M5 27C5 17 27 21 27 11" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 7"/><circle cx="27" cy="6" r="4" fill="var(--mark)"/></svg>';
   /** The camera on its strap; its light shows what the words beside it say. */
@@ -387,7 +392,7 @@ function createProto(root, options = {}) {
     root.scrollTop = 0;
     if (options.document) scrollTo(0, 0);
     if (v.field) { el('#field').focus(quietly); if (v.field.value) el('#field').select(); }
-    else if (s.voice || v.focus === 'item') el('[data-i="0"]').focus(quietly);
+    else if (s.voice ? v.focus !== 'title' : now === 'start') el('[data-i="0"]').focus(quietly);
     else el('#title').focus(quietly);
     moving = false;
   }
@@ -477,7 +482,8 @@ function createProto(root, options = {}) {
     const act = (what) => { event.preventDefault(); what(); };
     if (s.signedIn && s.keys && !field && /^[0-5]$/.test(k)) { act(() => (k === '0' ? home() : go(MENU[k - 1].go))); return; }
     if (!s.voice) return; // the browser and the screen reader do the rest
-    if (k === 'ArrowDown') act(() => step(1));
+    if (k === 'Enter' && event.target.id === 'title') act(() => say(view().how ?? said));
+    else if (k === 'ArrowDown') act(() => step(1));
     else if (k === 'ArrowUp') act(() => (event.target.dataset?.i === '0' || (el('#field') && actions().indexOf(event.target) === 0) ? (el('#field') ?? event.target).focus() : step(-1)));
     else if (field || !s.keys) return;
     else if (k === '9') act(nav.again);
@@ -510,7 +516,7 @@ function createProto(root, options = {}) {
   // Only for a phone without a screen reader. With TalkBack or VoiceOver the page is an ordinary one.
   const gesture = {
     next: () => step(1), previous: () => step(-1), any: () => now === 'start' && begin(true),
-    double: () => { if (now === 'start') { begin(true); return; } if (document.activeElement.id === 'field') press(0); else document.activeElement.click(); },
+    double: () => { if (now === 'start') { begin(true); return; } const e = document.activeElement; if (e.id === 'field') press(0); else if (e.id === 'title') say(view().how ?? said); else e.click(); },
   };
   if (options.touch) {
     let from, last = 0;

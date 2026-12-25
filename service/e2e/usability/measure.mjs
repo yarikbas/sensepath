@@ -202,7 +202,7 @@ async function onMockup(browser, url, task, phone, voice, seconds) {
     } else if (phone) {
       if (now === 'start') await page.evaluate(() => proto.gesture.any());
       else {
-        const moves = field ? 0 : at - Number(here);
+        const moves = field ? 0 : at - (here === undefined ? -1 : Number(here));
         for (let j = 0; j < moves; j++) await page.evaluate(() => proto.gesture.next());
         count += moves;
         await page.evaluate(() => proto.gesture.double());

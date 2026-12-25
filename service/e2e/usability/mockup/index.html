@@ -31,7 +31,7 @@ select{max-width:100%;border:2px solid #fff;background:var(--mark);color:#0e1621
 .run{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .run button,.touch button{border:2px solid var(--bar);background:var(--bg);color:var(--ink)}.run #play{background:var(--bar);border-color:var(--bar);color:var(--on)}
 .hears{padding:16px 20px;border-radius:8px;background:var(--soft);min-height:270px}
-.hears h3{margin:0 0 6px;font-size:17px}.hears p{margin:0 0 4px;color:var(--quiet)}.hears p.on{color:var(--ink);font-weight:700}
+.hears h2{margin:0 0 6px;font-size:17px;line-height:1.4}.hears p{margin:0 0 4px;color:var(--quiet)}.hears p.on{color:var(--ink);font-weight:700}
 .app .cover{min-height:58px;margin:16px 20px 0;padding:8px 18px;border:0;border-radius:8px;background:var(--mark);color:#0e1621;font-weight:700}
 .touch{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.touch[hidden]{display:none}
 :focus-visible{outline:4px solid var(--ink);outline-offset:3px;box-shadow:0 0 0 3px var(--mark)}.top :focus-visible{outline-color:#fff}
@@ -47,8 +47,8 @@ a{color:var(--bar)}.soft{background:var(--soft)}
 ul.plain{margin:0;padding-left:22px}ul.plain li{margin-bottom:8px;max-width:75ch}
 @media(max-width:860px){.stage>div,.two{grid-template-columns:minmax(0,1fr)}.side{padding-top:0}.count b{font-size:72px}.bar{grid-template-columns:minmax(0,1fr);gap:0;margin:6px 0}.frame .app{height:640px}.top .pick{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:4px 16px}.top .pick button{flex:none}}
 </style></head><body>
-<section class="band top"><div>
-<h1 class="big">Одна клавіша на дію</h1>
+<section class="band top" aria-labelledby="t1"><div>
+<h1 class="big" id="t1">Одна клавіша на дію</h1>
 <p class="lead">Макет нового SensePath, друга версія. П'ять пунктів завжди під тими самими цифрами, дорога назад є на кожному екрані, а про зміни сайт каже «готово» лише тоді, коли їх підтвердив пристрій.</p>
 <div class="pick" id="ways" role="group" aria-label="Як людина користується сайтом"></div>
 <div class="pick" id="tasks" role="group" aria-label="Що вона робить"></div>
@@ -56,26 +56,26 @@ ul.plain{margin:0;padding-left:22px}ul.plain li{margin-bottom:8px;max-width:75ch
 </div></section>
 <section class="band stage"><div>
 <div><div class="frame" id="frame"></div><div class="touch" id="touch" hidden></div></div>
-<div class="side">
+<section class="side" aria-label="Показ сценарію">
 <p class="count"><b id="n">0</b><span id="was"></span></p>
-<div class="keys" id="keys" aria-label="Натиснуті клавіші"></div>
+<div class="keys" id="keys" role="group" aria-label="Натиснуті клавіші"></div>
 <div class="run"><button type="button" id="play">Показати сценарій</button><button type="button" id="again">Спочатку</button><button type="button" id="mute" aria-pressed="false">Вимкнути звук</button></div>
-<div class="hears"><h3 id="who">Що чує людина</h3><div id="heard"></div></div>
+<div class="hears"><h2 id="who">Що чує людина</h2><div id="heard"></div></div>
 <p>Або натисніть усередині екрана й спробуйте клавіатурою. <a href="proto.html">Відкрити макет на весь екран</a>, щоб перевірити його зі своєю програмою читання.</p>
-</div></div></section>
-<section class="band soft"><div>
-<h2>Скільки треба натиснути</h2>
+</section></div></section>
+<section class="band soft" aria-labelledby="t2"><div>
+<h2 id="t2">Скільки треба натиснути</h2>
 <p class="lead">Менше натискань ще не означає, що людині легше, тому поряд указано, скільки секунд триває мовлення, якщо дослухати все. Літери, які людина пише, і системне вікно вибору фото не враховано.</p>
 <div class="pick" id="kinds" role="group" aria-label="Чим користується людина"></div>
 <div class="rows" id="rows"></div>
 <p id="how"></p>
 </div></section>
-<section class="band"><div>
-<h2>Чому саме так</h2>
+<section class="band" aria-labelledby="t3"><div>
+<h2 id="t3">Чому саме так</h2>
 <div class="two" id="why"></div>
 </div></section>
-<section class="band soft"><div>
-<h2>Чого ми ще не знаємо</h2>
+<section class="band soft" aria-labelledby="t4"><div>
+<h2 id="t4">Чого ми ще не знаємо</h2>
 <ul class="plain">
 <li>Макета не торкалася жодна незряча людина. Чи він добрий, покаже лише перевірка: скільки людей упоралися самі, за який час, скільки помилилися, чи виправили помилку без допомоги і чи впораються знову за тиждень.</li>
 <li>Макет перевірено справжньою програмою NVDA у Windows. JAWS, TalkBack і VoiceOver не перевірено.</li>
@@ -141,12 +141,12 @@ function setUp() {
   if (from) {
     // The page to start from is shown, but it speaks and listens only after a press: so the browser wants it.
     proto.reset({ ...from, trouble, phone }, 'home'); run++;
-    const main = app.querySelector('main'), cover = document.createElement('button');
-    main.inert = app.querySelector('nav').inert = true; main.style.opacity = '.4';
+    const main = app.querySelector('main'), form = app.querySelector('form'), cover = document.createElement('button');
+    form.inert = app.querySelector('nav').inert = true; main.style.opacity = '.4';
     cover.type = 'button'; cover.className = 'cover'; cover.textContent = 'Почати звідси';
     cover.addEventListener('click', (e) => { e.stopPropagation(); start(); });
     main.before(cover);
-    const old = start; start = () => { main.inert = app.querySelector('nav').inert = false; main.style.opacity = ''; old(); };
+    const old = start; start = () => { form.inert = app.querySelector('nav').inert = false; main.style.opacity = ''; old(); };
   }
 }
 function key(k, more = {}) {
@@ -203,7 +203,7 @@ const compare = () => {
   if (!counts) return;
   const c = counts[kind], max = Math.max(...Object.values(c).flat());
   $('rows').innerHTML = Object.entries(c).map(([k, v]) => `<div class="row"><h3>${TASKS[k].t}</h3>${KINDS[kind].names.map((t, i) => `<div class="bar"><span>${t}</span><i style="--w:${v[i] / max * 72}%;--c:var(--${i ? 'bar' : 'old'})">${v[i]}${i === 2 ? `, мовлення ${counts.seconds[kind][k]} с` : ''}</i></div>`).join('')}</div>`).join('');
-  $('how').textContent = counts.how;
+  $('how').textContent = counts.how + ' '; $('how').insertAdjacentHTML('beforeend', '<a href="https://github.com/yarikbas/sensepath/blob/claude/project-thread-vfm3dg/service/e2e/usability/measure.mjs">Програма рахунку</a>');
 };
 choice('kinds', KINDS, () => kind, (k) => { kind = k; compare(); });
 fetch('measurements.json').then((r) => r.json()).then((x) => { counts = x; compare(); if (!n) setUp(); }).catch(() => { $('how').textContent = 'Не вдалося завантажити вимірювання.'; });
@@ -219,7 +219,7 @@ const WHY = [
   ['«Готово» каже пристрій', 'Спершу «збережено на сайті, пристрій ще не отримав», і лише потім «пристрій підтвердив». Виберіть угорі, що піде не так, і послухайте.', 'Так працює і справжній сайт'],
   ['Дорога назад на кожному екрані', 'Кнопки «Назад» і «На головну», Escape, кнопка «Назад» телефона й браузера. Глухих кутів програма не знайшла на жодному екрані.', 'Виміряно'],
   ['Меню пласке, дія покрокова', 'Девʼятнадцять незрячих людей знаходили потрібне найшвидше в широкому меню з двох рівнів, а найповільніше в меню з трьох. Для самих дій лишаються кроки: одне питання на екрані.', 'Дослідження', 'Hochheiser і Lazar, 2010', 'https://www.sciencedirect.com/science/article/abs/pii/S0953543810000123'],
-  ['Озвучується те, що під курсором', 'Tab, стрілка чи помах пальцем одразу називають кнопку. Enter робить саме те, що людина почула останнім.', 'Зауваження рецензії, підтвердилося'],
+  ['Озвучується те, що під курсором', 'Tab, стрілка чи помах пальцем одразу називають кнопку, і Enter натискає саме її. Доки людина нічого не вибрала, Enter нічого не відкриє й не вимкне, а лише підкаже, як вибрати.', 'Зауваження рецензії, підтвердилося'],
   ['Голосове керування за бажанням', 'Воно вимкнене, доки людина сама не ввімкне його в профілі, і нічого, крім нього, не потребує мікрофона. 39 із 53 незрячих назвали помилки розпізнавання великою проблемою.', 'Дослідження', 'VERSE, ASSETS 2019'],
   ['Телефон слухається своєї програми', 'З TalkBack і VoiceOver це звичайна сторінка без власних жестів. Помахи самого сайту працюють лише тоді, коли такої програми немає.', 'Рекомендація рецензії'],
 ];
