@@ -408,7 +408,7 @@ focus: 'title', how: howToSwitch(),
     if (!returning && !replace && now !== name && now !== 'start' && now !== 'speak') {
       if (now === 'words' || view().root) trail = now === 'words' ? [] : ['home'];
       else trail.push(now);
-      if (options.history) try { history.pushState({ n: trail.length }, ''); } catch { /* a frame without history */ }
+      if (options.history) try { history.pushState({ n: trail.length }, ''); pushed++; } catch { /* a frame without history */ }
     }
     if (name === 'home') trail = [];
     now = name;
@@ -490,7 +490,13 @@ focus: 'title', how: howToSwitch(),
     else if (k === '?') act(() => say(commandsSaid()));
     else if (k === '+' || k === '-') act(() => { s.site = Math.max(1, Math.min(2, s.site + (k === '+' ? 0.25 : -0.25))); say(said); });
   }
-  const goBack = () => (options.history && trail.length && now !== 'home' ? history.back() : back());
+  /** Through the history of the browser, so that both ways back agree; a frame that ignores it still goes back. */
+  let pushed = 0, leaving = null;
+  function goBack() {
+    if (!pushed || !trail.length || now === 'home') { back(); return; }
+    leaving = setTimeout(() => { leaving = null; back(); }, 300);
+    history.back();
+  }
   root.addEventListener('keydown', key);
   root.addEventListener('submit', (e) => { e.preventDefault(); press(0); });
   root.addEventListener('click', (e) => {
@@ -511,7 +517,7 @@ focus: 'title', how: howToSwitch(),
     const i = b.dataset.i, x = i === undefined ? null : view().items[i];
     say([x?.on ? `${named(x.t)}: ${x.on() ? 'увімкнено' : 'вимкнено'}.` : x?.key && s.keys && !s.phone ? `${x.t}: ${NUMBERS[x.key - 1]}.` : b.matches('.voice') ? 'Голос сайту: увімкнено.' : b.matches('.logo') ? 'На головну.' : `${x?.t ?? b.textContent}.`]);
   });
-  if (options.history) addEventListener('popstate', () => { if (now !== 'start') back(true); });
+  if (options.history) addEventListener('popstate', () => { clearTimeout(leaving); leaving = null; pushed = Math.max(0, pushed - 1); if (now !== 'start') back(true); });
 
   // Only for a phone without a screen reader. With TalkBack or VoiceOver the page is an ordinary one.
   const gesture = {
