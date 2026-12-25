@@ -8,6 +8,7 @@ import { ACCESS, Area, canOpen, modesWith } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
+import { LinkPipe } from '../../core/site-map/link.pipe';
 import { Choices } from '../choices/choices';
 
 /** Nothing to press; and a returned dataset is already among the news. */
@@ -25,7 +26,7 @@ const SILENT: readonly Step[] = [
 
 @Component({
   selector: 'app-home-page',
-  imports: [Choices, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [Choices, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'home.title' | transloco }}</h1>
     @if (closed(); as c) {
@@ -41,7 +42,7 @@ const SILENT: readonly Step[] = [
       @if (step(); as s) {
         <section class="next-step" aria-labelledby="step-title">
           <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
-          <a mat-flat-button [routerLink]="s.path">{{ 'nextStep.' + s.step | transloco: s }}</a>
+          <a mat-flat-button [routerLink]="s.path | link">{{ 'nextStep.' + s.step | transloco: s }}</a>
         </section>
       } @else if (step() === null && auth.mode() === 'user') {
         <!-- With nothing left to do the other keys still stay where they were. -->

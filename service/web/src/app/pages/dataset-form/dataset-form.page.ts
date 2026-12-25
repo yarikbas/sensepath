@@ -15,6 +15,8 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { More, Paged } from '../../core/screens/more';
+import { Part, Parts } from '../../core/screens/parts';
 import { keepsOnlyItems } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
@@ -46,6 +48,9 @@ interface ClassGroup {
     MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
+    More,
+    Part,
+    Parts,
     TranslocoPipe,
   ],
   templateUrl: './dataset-form.page.html',
@@ -56,6 +61,9 @@ export class DatasetFormPage implements OnInit {
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
   private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
+  protected readonly parts = viewChild.required(Parts);
+  /** The next press saves the form. */
+  protected readonly isLast = computed(() => !this.itemsOnly || this.parts().last());
 
   /** Route parameter; empty for a new dataset. */
   readonly id = input<string>();
@@ -93,6 +101,17 @@ export class DatasetFormPage implements OnInit {
       .filter((g) => g.classes.length > 0);
   });
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
+  /** Kinds one after another, those the device knows first. */
+  protected readonly kinds = new Paged(computed(() => this.groups().flatMap((g) => g.classes)));
+  protected readonly shownGroups = computed(() => {
+    if (!this.itemsOnly) {
+      return this.groups();
+    }
+    const shown = this.kinds.shown();
+    return this.groups()
+      .map((g) => ({ ...g, classes: g.classes.filter((c) => shown.includes(c)) }))
+      .filter((g) => g.classes.length > 0);
+  });
 
   protected readonly loaded = signal(false);
   protected readonly busy = signal(false);
@@ -168,6 +187,9 @@ export class DatasetFormPage implements OnInit {
 
   protected async submit(): Promise<void> {
     this.error.set(null);
+    if (this.itemsOnly && !this.parts().next()) {
+      return;
+    }
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       focusFirstInvalid(this.formRef().nativeElement);
@@ -186,7 +208,9 @@ export class DatasetFormPage implements OnInit {
       const saved = id
         ? await this.api.updateDataset(id, body)
         : await this.api.createDataset({ ...body, kind: this.itemsOnly ? 'personal' : 'training' });
-      await this.router.navigate(['/datasets', saved.id]);
+      // A new item needs photos next.
+      const queryParams = this.itemsOnly && !this.id() ? { part: 'photos' } : {};
+      await this.router.navigate(['/datasets', saved.id], { queryParams });
     } catch (e) {
       this.error.set(catalogErrorKey(e));
     } finally {

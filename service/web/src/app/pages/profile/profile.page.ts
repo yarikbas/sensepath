@@ -9,7 +9,7 @@ import { Choices } from '../choices/choices';
   template: `
     <h1>{{ 'profile.title' | transloco }}</h1>
     @if (auth.user(); as user) {
-      <dl class="profile">
+      <dl class="profile intro">
         <dt>{{ 'profile.displayName' | transloco }}</dt>
         <dd>{{ user.displayName }}</dd>
         <dt>{{ 'profile.email' | transloco }}</dt>

@@ -174,12 +174,11 @@ describe('CommunityPage', () => {
       purpose: n === 7 ? ('Yard' as const) : ('Kitchen' as const),
     }));
     const { el, settle } = await setup(many);
-    const count = () => el.querySelectorAll('section').length;
+    const count = () => el.querySelectorAll('.choices a').length;
     expect(count()).toBe(5);
     el.querySelector<HTMLButtonElement>('button.more')!.click();
     await settle();
-    expect(count()).toBe(7);
-    expect(el.querySelector('button.more')).toBeNull();
+    expect(count()).toBe(2);
 
     const filter = el.querySelector('select')!;
     expect([...filter.options].map((o) => o.text.trim())).toEqual([

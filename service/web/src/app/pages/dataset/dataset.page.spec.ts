@@ -18,6 +18,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { DeviceModel } from '../../core/devices/device-model';
 import { PUBLISHED } from '../../../testing/devices';
 import { fakeAuth } from '../../../testing/auth';
+import { openPart } from '../../../testing/steps';
 
 const draft: Dataset = {
   id: 'd1',
@@ -617,6 +618,39 @@ describe('DatasetPage', () => {
       if (advises) {
         expect(el.querySelector('.more-photos')!.textContent).toContain(`Різних фото: ${count}`);
       }
+    });
+
+    it('shows one thing at a time to its owner, and what to do next first', async () => {
+      const photos = Array.from({ length: 5 }, (_, i) => photo(`i${i}`, `${i}.jpg`));
+      const { fixture, el } = await setup(keys, photos, undefined, { mode: 'user' });
+      const shown = (selector: string) =>
+        [...el.querySelectorAll<HTMLElement>(selector)].filter((e) => !e.closest('[hidden]'));
+      expect(shown('.choices a').map((a) => a.textContent?.trim())).toEqual([
+        'Фото предмета',
+        'Переглянути фото',
+        'Про предмет',
+        'Копія на ваш комп’ютер',
+      ]);
+      expect(shown('button')).toEqual([]);
+
+      await openPart(fixture, 'photos');
+      // There are enough photos, so Enter finishes the item and does not ask for more.
+      expect(shown('.mat-mdc-unelevated-button').map((b) => b.textContent?.trim())).toEqual([
+        'Предмет готовий',
+      ]);
+      await openPart(fixture, 'list');
+      expect(shown('.photos li').length).toBe(4);
+      expect(shown('button.more').length).toBe(1);
+    });
+
+    it('asks for photos first while there are few of them', async () => {
+      const { fixture, el } = await setup(keys, [photo('i1', '1.jpg')], undefined, {
+        mode: 'user',
+      });
+      await openPart(fixture, 'photos');
+      expect(el.querySelector('.personal .mat-mdc-unelevated-button')?.className).toContain(
+        'add-photos',
+      );
     });
 
     it('can be opened again to change the photos', async () => {

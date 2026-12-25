@@ -2,22 +2,23 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { TicketPage } from './ticket.page';
+import { Role } from '../../core/auth/auth.models';
 import { News } from '../../core/news/news.service';
 import { SupportApi } from '../../core/support/support-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { TICKET } from '../../../testing/support';
 import { SupportTicket } from '../../core/support/support.models';
+import { fakeAuth } from '../../../testing/auth';
+import { openPart, sendForm } from '../../../testing/steps';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('TicketPage', () => {
   const api = { get: vi.fn(), reply: vi.fn(), close: vi.fn() };
   const news = { read: vi.fn() };
-  const auth = { hasAnyRole: vi.fn() };
 
-  async function setup(ticket: SupportTicket | HttpErrorResponse = TICKET, staff = false) {
+  async function setup(ticket: SupportTicket | HttpErrorResponse = TICKET, mode: Role = 'helper') {
     Object.values(api).forEach((f) => f.mockReset());
     news.read.mockReset();
-    auth.hasAnyRole.mockReturnValue(staff);
     if (ticket instanceof HttpErrorResponse) {
       api.get.mockRejectedValue(ticket);
     } else {
@@ -28,7 +29,7 @@ describe('TicketPage', () => {
       providers: [
         provideRouter([]),
         { provide: SupportApi, useValue: api },
-        { provide: AuthService, useValue: auth },
+        { provide: AuthService, useValue: fakeAuth(mode) },
         { provide: News, useValue: news },
       ],
     }).compileComponents();
@@ -72,6 +73,26 @@ describe('TicketPage', () => {
     expect(el.querySelector<HTMLTextAreaElement>('#reply')!.value).toBe('');
   });
 
+  it('lets a person with a device hear the conversation first and answer on its own screen', async () => {
+    const { fixture, el } = await setup(TICKET, 'user');
+    const isShown = (selector: string) => !el.querySelector(selector)?.closest('[hidden]');
+    expect([isShown('.messages'), isShown('#reply'), isShown('button.close')]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    await openPart(fixture, 'reply');
+    expect([isShown('.messages'), isShown('#reply')]).toEqual([false, true]);
+    expect(el.querySelector('button.close')).toBeNull();
+
+    api.reply.mockResolvedValue(TICKET);
+    const text = el.querySelector<HTMLTextAreaElement>('#reply')!;
+    text.value = 'Не допомогло.';
+    text.dispatchEvent(new Event('input'));
+    await sendForm(fixture);
+    expect(isShown('.messages')).toBe(true);
+  });
+
   it('closes the ticket', async () => {
     const { fixture, el } = await setup();
     api.close.mockResolvedValue({ ...TICKET, status: 'closed', closedAt: '2026-12-10T12:00:00Z' });
@@ -94,7 +115,7 @@ describe('TicketPage', () => {
     TestBed.resetTestingModule();
     ({ el } = await setup(
       { ...closed, messages: closed.messages.map((m) => ({ ...m, mine: false })) },
-      true,
+      'support',
     ));
     expect(el.querySelector('#reply')).toBeNull();
   });
@@ -105,7 +126,7 @@ describe('TicketPage', () => {
 
     TestBed.resetTestingModule();
     const [first, ...rest] = TICKET.messages;
-    await setup({ ...TICKET, messages: [{ ...first, mine: false }, ...rest] }, true);
+    await setup({ ...TICKET, messages: [{ ...first, mine: false }, ...rest] }, 'support');
     expect(news.read).not.toHaveBeenCalled();
   });
 

@@ -124,6 +124,9 @@ describe('PageKeys', () => {
     press('ArrowRight');
     press('ArrowRight');
     expect([list.selectedIndex, changed.mock.calls.length]).toEqual([1, 1]);
+    clicked = [];
+    expect(press('Enter')).toBe(true);
+    expect(clicked).toEqual(['a']);
   });
 
   it('repeats with Space and goes back with Escape', async () => {

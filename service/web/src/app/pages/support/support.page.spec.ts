@@ -1,17 +1,21 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
+import { Role } from '../../core/auth/auth.models';
+import { AuthService } from '../../core/auth/auth.service';
 import { SupportPage } from './support.page';
 import { Assistant } from '../../core/assistant/assistant';
 import { SupportApi } from '../../core/support/support-api';
 import { SUMMARY, TICKET } from '../../../testing/support';
+import { fakeAuth } from '../../../testing/auth';
+import { openPart, sendForm } from '../../../testing/steps';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('SupportPage', () => {
   const api = { mine: vi.fn(), open: vi.fn() };
   const assistant = { open: vi.fn() };
 
-  async function setup(mine = [SUMMARY]) {
+  async function setup(mine = [SUMMARY], mode: Role = 'helper') {
     Object.values(api).forEach((f) => f.mockReset());
     api.mine.mockResolvedValue(mine);
     await TestBed.configureTestingModule({
@@ -20,6 +24,7 @@ describe('SupportPage', () => {
         provideRouter([]),
         { provide: SupportApi, useValue: api },
         { provide: Assistant, useValue: assistant },
+        { provide: AuthService, useValue: fakeAuth(mode) },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(SupportPage);
@@ -68,6 +73,27 @@ describe('SupportPage', () => {
       text: 'Після оновлення не говорить.',
     });
     expect(navigate).toHaveBeenCalledWith(['/support', 't1']);
+  });
+
+  it('asks a person with a device for the subject and then for what happened', async () => {
+    const { fixture, el } = await setup([], 'user');
+    expect([...el.querySelectorAll('.choices a')].map((a) => a.textContent)).toEqual([
+      'Нове звернення',
+      'Мої звернення',
+    ]);
+    expect(el.querySelector('button[type=submit]')).toBeNull();
+    api.open.mockResolvedValue(TICKET);
+    await openPart(fixture, 'new');
+    await sendForm(fixture);
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Напишіть тему');
+
+    type(el, '#subject', 'Пристрій мовчить');
+    await sendForm(fixture);
+    expect(api.open).not.toHaveBeenCalled();
+    expect(el.querySelector('h2.question')?.textContent).toBe('Що сталося');
+    type(el, '#text', 'Не чує мене');
+    await sendForm(fixture);
+    expect(api.open).toHaveBeenCalledWith({ subject: 'Пристрій мовчить', text: 'Не чує мене' });
   });
 
   it('does not send an empty form and says what is missing', async () => {

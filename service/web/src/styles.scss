@@ -12,6 +12,11 @@
 // Hides the aria-live announcer visually while keeping it for screen readers.
 @include cdk.a11y-visually-hidden();
 
+// Also for what a page lays out with flex or grid.
+[hidden] {
+  display: none !important;
+}
+
 html {
   height: 100%;
   @include mat.theme(

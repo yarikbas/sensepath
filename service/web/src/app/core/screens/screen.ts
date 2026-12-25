@@ -10,6 +10,8 @@ const CONTROLS = 'a[href], button, [role=button], input:not([type=hidden]), sele
 const ASIDE = 'app-dictate *, [tabindex="-1"]';
 const TEXT =
   'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit])';
+/** Left and right arrows change them, so Enter is free for the main button. */
+const DIALS = 'select, input[type=range]';
 const LIVE = '[role=alert], [role=status]';
 
 const OPEN_PART = 'app-parts.open';
@@ -56,7 +58,13 @@ export class Screen {
 
   /** Where the person starts: the field that is asked about or the main thing to press. */
   beginning(): Control | null {
-    return this.controls().find(isTextField) ?? this.keyed()[0] ?? null;
+    return this.asked() ?? this.keyed()[0] ?? null;
+  }
+
+  /** A list or a slider when the page begins with it, otherwise a field to write in. */
+  private asked(): Control | undefined {
+    const all = this.controls();
+    return all[0] && isDial(all[0]) ? all[0] : all.find(isTextField);
   }
 
   /**
@@ -66,7 +74,7 @@ export class Screen {
   read(explain: boolean, prompt = (field: Control) => this.prompt(field)): string {
     const area = workingArea(this.document);
     const keyed = this.keyed();
-    const asked = this.controls().find(isTextField);
+    const asked = this.asked();
     const said: string[] = [];
     let last: Element | null = null;
     for (const { element, control } of piecesOf(area, this.words)) {
@@ -75,16 +83,17 @@ export class Screen {
       }
       last = element;
       const key = keyed.indexOf(element);
-      // Enter in the field sends the form, and the words about the field say so.
-      const isSubmit = key === 0 && asked && element.closest('form')?.contains(asked);
-      if (isSubmit) {
+      // Enter in the field is the main button, and the words about the field say so.
+      const isSubmit =
+        key === 0 && asked && (isDial(asked) || element.closest('form')?.contains(asked));
+      if (isSubmit || element === asked) {
         continue;
       }
       if (!control) {
         said.push(this.text(element));
       } else if (key >= 0) {
         said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
-      } else if (isTextField(element) && element !== asked) {
+      } else if (isTextField(element)) {
         said.push(`${nameOf(element)}: ${valueOf(element, this.words)}`);
       }
     }
@@ -97,6 +106,13 @@ export class Screen {
 
   /** The name of the field and what to do with it. */
   prompt(field: Control): string {
+    if (isDial(field)) {
+      const name = nameOf(field);
+      const value = valueOf(field, this.words);
+      const [main] = this.keyed();
+      const key = name.includes(value) ? 'keys.changeNamed' : 'keys.change';
+      return this.i18n.translate(key, { name, value, main: nameOf(main) });
+    }
     const value = (field as HTMLInputElement).value;
     return value && (field as HTMLInputElement).type !== 'password'
       ? this.i18n.translate('keys.filled', { name: nameOf(field), value })
@@ -158,6 +174,10 @@ export function isTextField(el: Element): boolean {
   return el.matches(TEXT);
 }
 
+export function isDial(el: Element): boolean {
+  return el.matches(DIALS);
+}
+
 /** "Enter", "2", "3"… */
 export function keyName(index: number): string {
   return index === 0 ? 'Enter' : `${index + 1}`;
@@ -167,6 +187,6 @@ export function keyName(index: number): string {
 function isLeftOut(element: Element, explain: boolean): boolean {
   return (
     (!explain && element.closest('.intro') !== null) ||
-    (element.tagName === 'H1' && element.parentElement?.querySelector(OPEN_PART) != null)
+    (element.tagName === 'H1' && element.closest('main')?.querySelector(OPEN_PART) != null)
   );
 }

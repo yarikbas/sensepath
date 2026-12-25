@@ -78,8 +78,8 @@ describe('BillingPage', () => {
 
     expect(el.querySelector('.status')?.textContent).toContain('Пробний період до');
     expect(el.querySelector('.credits')?.textContent).toContain(usd(120));
-    expect(el.querySelector('table.payments tbody tr')?.textContent).toContain('3 міс.');
-    expect(el.querySelector('table.payments tbody tr')?.textContent).toContain(usd(1380));
+    expect(el.querySelector('ul.payments li')?.textContent).toContain('3 міс.');
+    expect(el.querySelector('ul.payments li')?.textContent).toContain(usd(1380));
   });
 
   it('shows a helper what the discount is made of', async () => {
@@ -101,7 +101,7 @@ describe('BillingPage', () => {
   it('says that the money was returned', async () => {
     const { el } = await setup(ACCOUNT, {}, { ...PAYMENT, status: 'refunded' });
 
-    expect(el.querySelector('table.payments tbody tr')?.textContent).toContain('Гроші повернено');
+    expect(el.querySelector('ul.payments li')?.textContent).toContain('Гроші повернено');
   });
 
   it('explains what stops working when the subscription has ended', async () => {

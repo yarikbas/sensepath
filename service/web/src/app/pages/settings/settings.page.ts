@@ -1,6 +1,8 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { More, Paged } from '../../core/screens/more';
+import { Part, Parts } from '../../core/screens/parts';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import {
@@ -33,7 +35,7 @@ interface Message {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [MatButtonModule, TranslocoPipe],
+  imports: [More, Part, Parts, MatButtonModule, TranslocoPipe],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
   host: { '(window:beforeunload)': 'onClosing($event)' },
@@ -43,7 +45,7 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   private readonly i18n = inject(TranslocoService);
 
   protected readonly limits = LIMITS;
-  protected readonly actions = JOYSTICK_ACTIONS;
+  protected readonly actions = new Paged(signal(JOYSTICK_ACTIONS));
   protected readonly gestures = GESTURES;
   protected readonly settings = signal<DeviceSettings | null>(null);
   private readonly saved = signal<DeviceSettings | null>(null);

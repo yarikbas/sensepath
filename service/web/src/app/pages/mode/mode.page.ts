@@ -1,5 +1,4 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { offeredModes } from '../../core/auth/access';
 import { Role } from '../../core/auth/auth.models';
@@ -10,10 +9,10 @@ import { serviceErrorKey } from '../form-utils';
 /** Which part of the site to work with (`/settings/mode`). Staff modes are offered only to people who have the role. */
 @Component({
   selector: 'app-mode-page',
-  imports: [MatButtonModule, TranslocoPipe],
+  imports: [TranslocoPipe],
   template: `
     <h1>{{ 'pages.mode' | transloco }}</h1>
-    <p>{{ 'mode.intro' | transloco }}</p>
+    <p class="intro">{{ 'mode.intro' | transloco }}</p>
     <p role="status" tabindex="-1">
       @if (switched(); as mode) {
         {{ 'mode.switched' | transloco: { mode: 'roles.' + mode | transloco } }}
@@ -22,33 +21,34 @@ import { serviceErrorKey } from '../form-utils';
     @if (error(); as e) {
       <p role="alert" class="error">{{ e | transloco }}</p>
     }
-    @for (mode of modes(); track mode) {
-      <section [attr.aria-labelledby]="'mode-' + mode">
-        <h2 [id]="'mode-' + mode">{{ 'roles.' + mode | transloco }}</h2>
-        <p>{{ 'mode.' + mode | transloco }}</p>
-        @if (mode === auth.mode()) {
-          <p class="current">{{ 'mode.current' | transloco }}</p>
-        } @else {
-          <button
-            mat-stroked-button
-            type="button"
-            [attr.data-mode]="mode"
-            [attr.aria-label]="
-              'mode.switchNamed' | transloco: { mode: 'roles.' + mode | transloco }
-            "
-            [disabled]="busy()"
-            disabledInteractive
-            (click)="switchTo(mode)"
-          >
-            {{ 'mode.switch' | transloco }}
-          </button>
-        }
-      </section>
-    }
+    <ul class="choices">
+      @for (mode of modes(); track mode) {
+        <li [class.current]="mode === auth.mode()">
+          @if (mode === auth.mode()) {
+            <strong>{{ 'roles.' + mode | transloco }}</strong>
+            <p>{{ 'mode.current' | transloco }}. {{ 'mode.' + mode | transloco }}</p>
+          } @else {
+            <button
+              type="button"
+              [attr.data-mode]="mode"
+              [attr.aria-label]="
+                'mode.switchNamed' | transloco: { mode: 'roles.' + mode | transloco }
+              "
+              [attr.aria-describedby]="'mode-' + mode"
+              [attr.aria-disabled]="busy()"
+              (click)="switchTo(mode)"
+            >
+              {{ 'roles.' + mode | transloco }}
+            </button>
+            <p [id]="'mode-' + mode">{{ 'mode.' + mode | transloco }}</p>
+          }
+        </li>
+      }
+    </ul>
   `,
   styles: `
     .current {
-      font-weight: 600;
+      border-style: dashed;
     }
     .error {
       color: var(--mat-sys-error);

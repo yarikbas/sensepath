@@ -1,4 +1,4 @@
-import { Component, viewChild } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
@@ -6,7 +6,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { translocoTesting } from '../../../testing/i18n';
 import { FakeSpeech } from '../../../testing/speech';
 import { SPEECH_OUTPUT } from '../voice/speech';
-import { Part, Parts } from './parts';
+import { Back } from './back';
+import { Overview, Part, Parts } from './parts';
 
 @Component({
   imports: [Parts, Part],
@@ -18,6 +19,35 @@ import { Part, Parts } from './parts';
   `,
 })
 class Sections {}
+
+@Component({
+  imports: [Parts, Part, Overview],
+  template: `
+    <app-parts [whole]="whole()">
+      <p appOverview>two</p>
+      <section appPart="pair" partTitle="devices.pairTitle">new</section>
+      <section appPart="list" partTitle="devices.listTitle">mine</section>
+    </app-parts>
+  `,
+})
+class Summary {
+  readonly whole = signal(false);
+}
+
+@Component({
+  imports: [Parts, Part],
+  template: `
+    <app-parts>
+      @for (name of names; track name) {
+        <section [appPart]="name" [partName]="'Model ' + name" partHint="money"></section>
+      }
+      <section appPart="text" partTitle="support.text" partAfter="a"><input /></section>
+    </app-parts>
+  `,
+})
+class Many {
+  readonly names = ['a', 'b', 'c', 'd', 'e', 'f'];
+}
 
 @Component({
   imports: [Parts, Part, ReactiveFormsModule],
@@ -47,6 +77,8 @@ describe('Parts', () => {
         provideRouter([
           { path: 'devices', component: Sections },
           { path: 'register', component: Questions },
+          { path: 'item', component: Summary },
+          { path: 'many', component: Many },
         ]),
       ],
     });
@@ -113,5 +145,34 @@ describe('Parts', () => {
   it('goes back to the question that has lost its answer', async () => {
     const { shown } = await open('/register?part=email');
     expect(shown()).toEqual(['name']);
+  });
+
+  it('hides what is above the list with the list, and can show everything at once', async () => {
+    const { harness, el, shown } = await open('/item?part=pair');
+    const page = harness.routeDebugElement!.componentInstance as Summary;
+    expect([el.querySelector('p')!.hidden, shown()]).toEqual([true, ['pair']]);
+    await TestBed.inject(Router).navigateByUrl('/item');
+    await harness.fixture.whenStable();
+    expect([el.querySelector('p')!.hidden, shown()]).toEqual([false, []]);
+    page.whole.set(true);
+    await harness.fixture.whenStable();
+    expect([el.querySelector('p')!.hidden, shown()]).toEqual([false, ['pair', 'list']]);
+    expect(el.querySelector('.choices')).toBeNull();
+  });
+
+  it('lists five at once, with a sentence about each, and leaves out what follows another', async () => {
+    const { harness, el } = await open('/many');
+    const names = () => [...el.querySelectorAll('.choices a')].map((a) => a.textContent);
+    expect(names()).toEqual(['Model a', 'Model b', 'Model c', 'Model d', 'Model e']);
+    expect(el.querySelector('.choices p')?.textContent).toBe('money');
+    el.querySelector<HTMLButtonElement>('button.more')!.click();
+    await harness.fixture.whenStable();
+    expect(names()).toEqual(['Model f']);
+  });
+
+  it('asks what follows a part as a question and leads back to that part', async () => {
+    const { el } = await open('/many?part=text');
+    expect(el.querySelector('h2.question')?.textContent).toBe('Що сталося');
+    expect(TestBed.inject(Back).way()?.part).toBe('a');
   });
 });

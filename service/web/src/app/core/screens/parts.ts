@@ -19,7 +19,10 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { Narrator } from '../narrator/narrator';
 import { OpenPage, PART } from '../site-map/site-map';
 import { Back } from './back';
+import { More, Paged } from './more';
 
+/** More ways to go are not remembered by ear. */
+const MOST_PARTS = 5;
 const FIELDS = 'input, textarea, select';
 
 /**
@@ -30,28 +33,34 @@ const FIELDS = 'input, textarea, select';
  */
 @Component({
   selector: 'app-parts',
-  host: { '[class.open]': 'now() !== null' },
-  imports: [RouterLink, TranslocoPipe],
+  host: { '[class.open]': 'isOpen()', '[class.first]': 'first()' },
+  imports: [More, RouterLink, TranslocoPipe],
   template: `
-    @if (steps() && parts().length > 1) {
-      <p class="step">
-        {{ 'parts.step' | transloco: { number: index() + 1, count: parts().length } }}
-      </p>
-      @if (now(); as part) {
+    @if (now(); as part) {
+      @if (steps() && isOpen()) {
+        <p class="step">
+          {{ 'parts.step' | transloco: { number: index() + 1, count: parts().length } }}
+        </p>
+      }
+      @if (isQuestion()) {
         <h2 class="question" tabindex="-1">{{ part.title() | transloco }}</h2>
       }
     }
     <ng-content />
-    @if (!steps() && now() === null) {
+    @if (!steps() && !whole() && now() === null) {
       <ul class="choices">
-        @for (part of parts(); track part.id()) {
+        @for (part of listed.shown(); track part.id()) {
           <li>
-            <a [routerLink]="[]" [queryParams]="{ part: part.id() }">{{
-              part.title() | transloco
+            <a [routerLink]="[]" [queryParams]="{ part: part.id() }" queryParamsHandling="merge">{{
+              part.name() ?? (part.title() | transloco)
             }}</a>
+            @if (part.hint(); as hint) {
+              <p>{{ hint }}</p>
+            }
           </li>
         }
       </ul>
+      <app-more [list]="listed" />
     }
   `,
 })
@@ -62,7 +71,13 @@ export class Parts {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly steps = input(false, { transform: booleanAttribute });
+  /** All the parts at once, for those who see the whole page. */
+  readonly whole = input(false, { transform: booleanAttribute });
   readonly parts = contentChildren(Part, { descendants: true });
+  protected readonly listed = new Paged(
+    computed(() => this.parts().filter((part) => !part.after())),
+    MOST_PARTS,
+  );
 
   /** The address is changed a moment later than the person has answered. */
   private readonly chosen = linkedSignal(() => this.page.part());
@@ -78,6 +93,15 @@ export class Parts {
     return missed ?? parts[Math.max(0, found)] ?? null;
   });
   protected readonly index = computed(() => this.parts().indexOf(this.now()!));
+  /** One of several is on the screen, so its name is the title. */
+  protected readonly isOpen = computed(
+    () => !this.whole() && this.now() !== null && (!this.steps() || this.parts().length > 1),
+  );
+  /** Its name is asked above the field. */
+  protected readonly isQuestion = computed(
+    () => this.isOpen() && (this.steps() || !!this.now()?.after()),
+  );
+  readonly first = computed(() => this.steps() && this.index() === 0);
   /** The next press sends the form. */
   readonly last = computed(() => this.index() === this.parts().length - 1);
 
@@ -97,14 +121,20 @@ export class Parts {
   }
 
   earlier(): string | null | undefined {
+    if (this.whole()) {
+      return undefined;
+    }
     if (this.steps()) {
       return this.parts()[this.index() - 1]?.id();
     }
-    return this.now() ? null : undefined;
+    return this.now() ? (this.now()?.after() ?? null) : undefined;
   }
 
   /** Goes on to the next question; true when there are no more and every answer fits. */
   next(): boolean {
+    if (this.whole()) {
+      return true;
+    }
     const now = this.now();
     if (now?.isWrong()) {
       now.showWrong();
@@ -125,7 +155,7 @@ export class Parts {
   /** To the field of the question, the name of the part or, back in the list, to the part it was. */
   private focus(now: Part | null, left: Part | null): void {
     const heading = now?.element.querySelector<HTMLElement>('h2');
-    const target = this.steps()
+    const target = this.isQuestion()
       ? now?.element.querySelector<HTMLElement>(FIELDS)
       : (heading ??
         this.element.querySelector<HTMLElement>(`.choices a[href*="${PART}=${left?.id()}"]`));
@@ -144,15 +174,21 @@ export class Parts {
 /** One thing on a page: a section or a question of a form. */
 @Directive({
   selector: '[appPart]',
-  host: { '[hidden]': 'parts.now() !== this' },
+  host: { '[hidden]': '!parts.whole() && parts.now() !== this' },
 })
 export class Part {
   protected readonly parts = inject(Parts);
   readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
-  readonly id = input.required<string>({ alias: 'appPart' });
+  readonly id = input('', { alias: 'appPart' });
   /** Translation key of its name. */
-  readonly title = input.required<string>({ alias: 'partTitle' });
+  readonly title = input('', { alias: 'partTitle' });
+  /** Its name when that is not a text of the site. */
+  readonly name = input<string | null>(null, { alias: 'partName' });
+  /** A sentence about it in the list. */
+  readonly hint = input<string | null>(null, { alias: 'partHint' });
+  /** The part it continues: such a one is not in the list, and "back" leads to that part. */
+  readonly after = input<string | null>(null, { alias: 'partAfter' });
   /** The answer to the question, checked before the next one. */
   readonly control = input<AbstractControl | null>(null, { alias: 'partControl' });
 
@@ -165,4 +201,13 @@ export class Part {
     this.control()?.markAllAsTouched();
     this.element.querySelector<HTMLElement>(FIELDS)?.focus();
   }
+}
+
+/** What stands above the list of parts and goes away with it when one of them is open. */
+@Directive({
+  selector: '[appOverview]',
+  host: { '[hidden]': '!parts.whole() && parts.now() !== null' },
+})
+export class Overview {
+  protected readonly parts = inject(Parts);
 }

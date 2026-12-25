@@ -16,7 +16,7 @@ import { PhotoConsentPanel } from '../photo-consent/photo-consent';
   template: `
     <section aria-labelledby="import-title">
       <h2 id="import-title">{{ 'import.title' | transloco }}</h2>
-      <p id="import-hint">
+      <p id="import-hint" class="intro">
         {{ (itemsOnly() ? 'import.hintPersonal' : 'import.hint') | transloco }}
       </p>
       @if (consented()) {

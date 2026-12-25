@@ -25,6 +25,8 @@ import {
   formatMoney,
   subscriptionCost,
 } from '../../core/billing/billing.models';
+import { More, Paged } from '../../core/screens/more';
+import { Overview, Part, Parts } from '../../core/screens/parts';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { Dictate } from '../../core/dictation/dictate';
 
@@ -77,7 +79,7 @@ export const OPEN_CHECKOUT = new InjectionToken<(form: CheckoutForm) => void>('O
 /** Trial and subscription state, paying (also for someone else), the device, history and discounts (`/billing`). */
 @Component({
   selector: 'app-billing-page',
-  imports: [Dictate, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [Dictate, MatButtonModule, More, Overview, Part, Parts, TranslocoPipe, LocalDatePipe],
   templateUrl: './billing.page.html',
   styleUrl: './billing.page.scss',
 })
@@ -98,6 +100,7 @@ export class BillingPage implements OnInit {
   protected readonly monthChoices = MONTH_CHOICES;
   protected readonly account = signal<BillingAccount | null>(null);
   protected readonly payments = signal<Payment[]>([]);
+  protected readonly paid = new Paged(this.payments);
   protected readonly contributions = signal<Contribution[]>([]);
   protected readonly months = signal(1);
   protected readonly useCredits = signal(true);

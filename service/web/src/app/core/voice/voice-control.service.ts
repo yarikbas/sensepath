@@ -18,15 +18,7 @@ import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
-import {
-  OpenPage,
-  PAGES,
-  PageId,
-  canSee,
-  modesOf,
-  pageFor,
-  screenOf,
-} from '../site-map/site-map';
+import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { closestCommand } from './closest-command';
 import { CommandMeaning } from './meaning/command-meaning';

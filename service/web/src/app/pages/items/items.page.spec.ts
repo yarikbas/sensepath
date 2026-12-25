@@ -67,7 +67,10 @@ describe('ItemsPage', () => {
       fixture.detectChanges();
     };
     await settle();
-    const known = () => [...el.querySelectorAll('.known li > span')].map((s) => s.textContent);
+    const known = () =>
+      [...el.querySelectorAll<HTMLElement>('.known button')].map((b) =>
+        b.getAttribute('aria-label')!.replace('Прибрати: ', ''),
+      );
     return { fixture, el, router, settle, known };
   }
 
@@ -77,9 +80,10 @@ describe('ItemsPage', () => {
     expect(el.textContent).toContain('Модель на пристрої: Гроші, версія 3.');
     expect(catalog.listDatasets).toHaveBeenCalledWith({ kind: 'personal', pageSize: 100 });
     const own = [...el.querySelectorAll('.own li')].map((li) => li.textContent!.trim());
-    expect(own[0]).toMatch(/^Мої ключі,\s+готовий$/);
+    expect(own[0]).toMatch(/^Мої ключі\s+готовий$/);
     expect(own[1]).toContain('додайте фото');
-    expect(el.querySelector('.own a')!.getAttribute('href')).toBe('/datasets/k');
+    const links = [...el.querySelectorAll('.own a')].map((a) => a.getAttribute('href'));
+    expect(links.slice(0, 2)).toEqual(['/datasets/k', '/datasets/c?part=photos']);
     fixture.destroy();
   });
 

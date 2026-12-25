@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -26,6 +27,8 @@ import {
   LabelingState,
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
+import { More, Paged } from '../../core/screens/more';
+import { Overview, Part, Parts } from '../../core/screens/parts';
 import { SITE_HOST, isTeamOnly, submitProblem } from '../../core/catalog/labeling-tool';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { kindFit } from '../../core/devices/own-items';
@@ -51,12 +54,17 @@ interface Message {
 @Component({
   selector: 'app-dataset-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     MatButtonModule,
     MatIconModule,
     TranslocoPipe,
     LocalDatePipe,
     PhotoConsentPanel,
+    More,
+    Overview,
+    Part,
+    Parts,
   ],
   templateUrl: './dataset.page.html',
   styleUrl: './dataset.page.scss',
@@ -109,9 +117,22 @@ export class DatasetPage implements OnInit {
   protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
   protected readonly itemsOnly = keepsOnlyItems(this.auth);
   protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
+  /** The own item of a person with a device is shown one thing at a time. */
+  protected readonly simple = computed(() => this.personal() && this.itemsOnly);
+  protected readonly photos = new Paged(this.images);
+  protected readonly shownImages = computed(() =>
+    this.simple() ? this.photos.shown() : this.images(),
+  );
+  private readonly different = computed(
+    () => this.images().filter((i) => i.status === 'Processed' && !i.duplicateOf).length,
+  );
+  /** The item can be ready, so for its owner that is the next step and not more photos. */
+  protected readonly enough = computed(
+    () => this.simple() && this.different() >= MIN_PERSONAL_PHOTOS,
+  );
   /** How many different photos the item has, if it can be ready but more would help; otherwise null. */
   protected readonly fewPhotos = computed(() => {
-    const count = this.images().filter((i) => i.status === 'Processed' && !i.duplicateOf).length;
+    const count = this.different();
     return count >= MIN_PERSONAL_PHOTOS && count < ENOUGH_PERSONAL_PHOTOS ? count : null;
   });
   private readonly device = inject(DeviceModel);

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { LinkPipe } from '../site-map/link.pipe';
 import { Dictate } from '../dictation/dictate';
 import { Answer, Assistant, Question } from './assistant';
 import { TOPICS } from './questions';
@@ -13,7 +14,15 @@ const HINT_ID = 'assistant-hint';
 
 @Component({
   selector: 'app-assistant-dialog',
-  imports: [Dictate, MatButtonModule, MatDialogModule, NgTemplateOutlet, RouterLink, TranslocoPipe],
+  imports: [
+    LinkPipe,
+    Dictate,
+    MatButtonModule,
+    MatDialogModule,
+    NgTemplateOutlet,
+    RouterLink,
+    TranslocoPipe,
+  ],
   templateUrl: './assistant-panel.html',
   styleUrl: './assistant-panel.scss',
 })

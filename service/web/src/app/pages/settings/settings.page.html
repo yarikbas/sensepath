@@ -1,136 +1,143 @@
 <h1>{{ 'pages.settings' | transloco }}</h1>
-<p>{{ 'settings.intro' | transloco }}</p>
-<p>{{ 'settings.voiceHint' | transloco }}</p>
+<p class="intro">{{ 'settings.intro' | transloco }}</p>
 
 @if (loadError(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
 @if (settings(); as s) {
-  <p class="version">{{ 'settings.version' | transloco: { version: version() } }}</p>
-
   <form (submit)="$event.preventDefault(); save()">
-    <fieldset>
-      <legend>{{ 'settings.speech' | transloco }}</legend>
-
-      <label class="field">
-        <span>{{ 'settings.language' | transloco }}</span>
-        <select
-          name="language"
-          [value]="s.language"
-          (change)="setLanguage($any($event.target).value)"
-        >
-          <option value="uk" [selected]="s.language === 'uk'">
-            {{ 'settings.languages.uk' | transloco }}
-          </option>
-          <option value="en" [selected]="s.language === 'en'">
-            {{ 'settings.languages.en' | transloco }}
-          </option>
-        </select>
-      </label>
-
-      <label class="field">
-        <span>{{ 'settings.speechRate' | transloco }}: {{ s.speechRate }}×</span>
-        <input
-          type="range"
-          name="speechRate"
-          [min]="limits.speechRate.min"
-          [max]="limits.speechRate.max"
-          [step]="limits.speechRate.step"
-          [value]="s.speechRate"
-          [attr.aria-valuetext]="s.speechRate + '×'"
-          (change)="setNumber('speechRate', $any($event.target).value)"
-        />
-      </label>
-
-      <label class="field">
-        <span>{{ 'settings.volume' | transloco }}: {{ s.volume }}%</span>
-        <input
-          type="range"
-          name="volume"
-          [min]="limits.volume.min"
-          [max]="limits.volume.max"
-          [step]="limits.volume.step"
-          [value]="s.volume"
-          [attr.aria-valuetext]="s.volume + '%'"
-          (change)="setNumber('volume', $any($event.target).value)"
-        />
-      </label>
-    </fieldset>
-
-    <fieldset>
-      <legend>{{ 'settings.uncertainty' | transloco }}</legend>
-      @for (f of ['words', 'percent']; track f) {
-        <label class="choice">
+    <app-parts #parts>
+      <section appPart="volume" partTitle="settings.volume">
+        <h2>{{ 'settings.volume' | transloco }}</h2>
+        <label class="field">
+          <span>{{ 'settings.volume' | transloco }}: {{ s.volume }}%</span>
           <input
-            type="radio"
-            name="uncertainty"
-            [value]="f"
-            [checked]="s.uncertainty === f"
-            (change)="setUncertainty($any(f))"
+            type="range"
+            name="volume"
+            [min]="limits.volume.min"
+            [max]="limits.volume.max"
+            [step]="limits.volume.step"
+            [value]="s.volume"
+            [attr.aria-valuetext]="s.volume + '%'"
+            (change)="setNumber('volume', $any($event.target).value)"
           />
-          {{ 'settings.uncertaintyFormats.' + f | transloco }}
         </label>
-      }
-      <label class="field">
-        <span>{{ 'settings.threshold' | transloco }}: {{ percent(s.confidenceThreshold) }}%</span>
-        <input
-          type="range"
-          name="confidenceThreshold"
-          [min]="limits.confidenceThreshold.min"
-          [max]="limits.confidenceThreshold.max"
-          [step]="limits.confidenceThreshold.step"
-          [value]="s.confidenceThreshold"
-          [attr.aria-valuetext]="percent(s.confidenceThreshold) + '%'"
-          (change)="setNumber('confidenceThreshold', $any($event.target).value)"
-        />
-      </label>
-      <p class="hint">{{ 'settings.thresholdHint' | transloco }}</p>
-    </fieldset>
+      </section>
 
-    <fieldset>
-      <legend>{{ 'settings.direction' | transloco }}</legend>
-      @for (f of ['sides', 'clock']; track f) {
-        <label class="choice">
+      <section appPart="speed" partTitle="settings.speechRate">
+        <h2>{{ 'settings.speechRate' | transloco }}</h2>
+        <label class="field">
+          <span>{{ 'settings.speechRate' | transloco }}: {{ s.speechRate }}×</span>
           <input
-            type="radio"
-            name="direction"
-            [value]="f"
-            [checked]="s.direction === f"
-            (change)="setDirection($any(f))"
+            type="range"
+            name="speechRate"
+            [min]="limits.speechRate.min"
+            [max]="limits.speechRate.max"
+            [step]="limits.speechRate.step"
+            [value]="s.speechRate"
+            [attr.aria-valuetext]="s.speechRate + '×'"
+            (change)="setNumber('speechRate', $any($event.target).value)"
           />
-          {{ 'settings.directionFormats.' + f | transloco }}
         </label>
-      }
-    </fieldset>
+      </section>
 
-    <fieldset>
-      <legend>{{ 'settings.joystick' | transloco }}</legend>
-      <p class="hint">{{ 'settings.joystickHint' | transloco }}</p>
-      <div class="joystick">
-        @for (a of actions; track a) {
-          <label class="field">
-            <span>{{ 'joystick.actions.' + a | transloco }}</span>
-            <select
-              [name]="'joystick-' + a"
-              [value]="s.joystick[a]"
-              [attr.aria-invalid]="clashes().has(a)"
-              [class.clash]="clashes().has(a)"
-              (change)="setGesture(a, $any($event.target).value)"
-            >
-              @for (g of gestures; track g) {
-                <option [value]="g" [selected]="s.joystick[a] === g">
-                  {{ 'joystick.gestures.' + g | transloco }}
-                </option>
-              }
-            </select>
-          </label>
-        }
-      </div>
-    </fieldset>
+      <section appPart="language" partTitle="settings.language">
+        <h2>{{ 'settings.language' | transloco }}</h2>
+        <label class="field">
+          <span>{{ 'settings.language' | transloco }}</span>
+          <select
+            name="language"
+            [value]="s.language"
+            (change)="setLanguage($any($event.target).value)"
+          >
+            <option value="uk" [selected]="s.language === 'uk'">
+              {{ 'settings.languages.uk' | transloco }}
+            </option>
+            <option value="en" [selected]="s.language === 'en'">
+              {{ 'settings.languages.en' | transloco }}
+            </option>
+          </select>
+        </label>
+      </section>
 
-    <!-- Next to the button: at the top of this long page nobody would see the answer. -->
-    <div class="save-row">
+      <section appPart="certainty" partTitle="settings.certainty">
+        <h2>{{ 'settings.certainty' | transloco }}</h2>
+        <label class="field">
+          <span>{{ 'settings.threshold' | transloco }}: {{ percent(s.confidenceThreshold) }}%</span>
+          <input
+            type="range"
+            name="confidenceThreshold"
+            [min]="limits.confidenceThreshold.min"
+            [max]="limits.confidenceThreshold.max"
+            [step]="limits.confidenceThreshold.step"
+            [value]="s.confidenceThreshold"
+            [attr.aria-valuetext]="percent(s.confidenceThreshold) + '%'"
+            (change)="setNumber('confidenceThreshold', $any($event.target).value)"
+          />
+        </label>
+        <p class="intro">{{ 'settings.thresholdHint' | transloco }}</p>
+        <fieldset>
+          <legend>{{ 'settings.uncertainty' | transloco }}</legend>
+          @for (f of ['words', 'percent']; track f) {
+            <label class="choice">
+              <input
+                type="radio"
+                name="uncertainty"
+                [value]="f"
+                [checked]="s.uncertainty === f"
+                (change)="setUncertainty($any(f))"
+              />
+              {{ 'settings.uncertaintyFormats.' + f | transloco }}
+            </label>
+          }
+        </fieldset>
+        <fieldset>
+          <legend>{{ 'settings.direction' | transloco }}</legend>
+          @for (f of ['sides', 'clock']; track f) {
+            <label class="choice">
+              <input
+                type="radio"
+                name="direction"
+                [value]="f"
+                [checked]="s.direction === f"
+                (change)="setDirection($any(f))"
+              />
+              {{ 'settings.directionFormats.' + f | transloco }}
+            </label>
+          }
+        </fieldset>
+      </section>
+
+      <section appPart="joystick" partTitle="settings.joystick">
+        <h2>{{ 'settings.joystick' | transloco }}</h2>
+        <p class="intro">{{ 'settings.joystickHint' | transloco }}</p>
+        <div class="joystick">
+          @for (a of actions.shown(); track a) {
+            <label class="field">
+              <span>{{ 'joystick.actions.' + a | transloco }}</span>
+              <select
+                [name]="'joystick-' + a"
+                [value]="s.joystick[a]"
+                [attr.aria-invalid]="clashes().has(a)"
+                [class.clash]="clashes().has(a)"
+                (change)="setGesture(a, $any($event.target).value)"
+              >
+                @for (g of gestures; track g) {
+                  <option [value]="g" [selected]="s.joystick[a] === g">
+                    {{ 'joystick.gestures.' + g | transloco }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
+        </div>
+        <app-more [list]="actions" />
+      </section>
+    </app-parts>
+
+    <!-- What was changed in one part is saved together with the rest. -->
+    <div class="save-row" [hidden]="parts.now() === null && !hasUnsaved() && !status() && !error()">
       <button mat-flat-button type="submit" class="save" [disabled]="busy()" disabledInteractive>
         {{ 'common.save' | transloco }}
       </button>
@@ -144,6 +151,8 @@
       }
     </div>
   </form>
+  <p class="intro">{{ 'settings.voiceHint' | transloco }}</p>
+  <p class="intro version">{{ 'settings.version' | transloco: { version: version() } }}</p>
 } @else if (!loadError()) {
   <p>{{ 'common.loading' | transloco }}</p>
 }

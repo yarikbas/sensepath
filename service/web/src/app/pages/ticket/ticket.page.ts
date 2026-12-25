@@ -1,9 +1,10 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
+import { Part, Parts } from '../../core/screens/parts';
 import { MAX_TEXT, SupportTicket } from '../../core/support/support.models';
 import { News } from '../../core/news/news.service';
 import { injectFocusAfterRender } from '../../core/ui/focus';
@@ -13,7 +14,7 @@ import { Dictate } from '../../core/dictation/dictate';
 /** One support conversation: messages, a reply and closing (`/support/:id`). */
 @Component({
   selector: 'app-ticket-page',
-  imports: [Dictate, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [Dictate, MatButtonModule, Part, Parts, TranslocoPipe, LocalDatePipe],
   templateUrl: './ticket.page.html',
   styleUrl: './ticket.page.scss',
 })
@@ -25,7 +26,11 @@ export class TicketPage implements OnInit {
   readonly id = input.required<string>();
 
   protected readonly maxText = MAX_TEXT;
-  protected readonly staff = inject(AuthService).hasAnyRole(['support', 'admin']);
+  private readonly auth = inject(AuthService);
+  protected readonly staff = this.auth.hasAnyRole(['support', 'admin']);
+  /** A person with a device first hears the conversation and answers on a screen of its own. */
+  protected readonly simple = this.auth.hasAnyRole(['user']);
+  protected readonly parts = viewChild(Parts);
   protected readonly ticket = signal<SupportTicket | null>(null);
   protected readonly reply = signal('');
   protected readonly busy = signal(false);
@@ -56,6 +61,7 @@ export class TicketPage implements OnInit {
     }
     if (await this.run(() => this.api.reply(this.id(), text))) {
       this.reply.set('');
+      this.parts()?.open(null);
     }
   }
 

@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { More, Paged } from '../../core/screens/more';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { injectFocusAfterRender } from '../../core/ui/focus';
@@ -12,7 +13,7 @@ const MOST_NAMES = 10;
 /** Items that need no photos (`/device/model/add/provided`): the model knows them already. */
 @Component({
   selector: 'app-provided-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [RouterLink, MatButtonModule, More, TranslocoPipe],
   template: `
     <h1>{{ 'pages.provided' | transloco }}</h1>
     @if (error(); as e) {
@@ -31,12 +32,12 @@ const MOST_NAMES = 10;
 
     @if (chosen(); as c) {
       @if (c.silent.length > 0) {
-        <p>{{ 'provided.intro' | transloco }}</p>
+        <p class="intro">{{ 'provided.intro' | transloco }}</p>
         <form (submit)="$event.preventDefault(); add()">
           <fieldset>
             <legend>{{ 'provided.choose' | transloco }}</legend>
-            @for (key of c.silent; track key) {
-              <label>
+            @for (key of silent.shown(); track key) {
+              <label class="choice">
                 <input
                   type="checkbox"
                   [checked]="marked().has(key)"
@@ -46,6 +47,7 @@ const MOST_NAMES = 10;
               </label>
             }
           </fieldset>
+          <app-more [list]="silent" />
           <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
             {{ 'provided.add' | transloco }}
           </button>
@@ -55,29 +57,15 @@ const MOST_NAMES = 10;
       }
       @if (others(); as names) {
         <p class="others">{{ 'provided.others' | transloco: { names } }}</p>
-        <p>
+        <div class="choices">
           <a routerLink="/device/community">{{ 'pages.community' | transloco }}</a>
-        </p>
+        </div>
       }
     } @else if (!error()) {
       <p>{{ 'common.loading' | transloco }}</p>
     }
   `,
   styles: `
-    fieldset {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-      gap: 0.25rem 1.5rem;
-      margin-bottom: 1rem;
-      border: 1px solid var(--mat-sys-outline);
-      border-radius: 8px;
-    }
-    label {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      min-height: 2rem;
-    }
     .error {
       color: var(--mat-sys-error);
     }
@@ -88,6 +76,7 @@ export class ProvidedPage implements OnInit {
   private readonly focus = injectFocusAfterRender();
 
   protected readonly chosen = signal<ChosenModel | null>(null);
+  protected readonly silent = new Paged(computed(() => this.chosen()?.silent ?? []));
   protected readonly marked = signal<ReadonlySet<string>>(new Set());
   protected readonly added = signal<string | null>(null);
   protected readonly busy = signal(false);

@@ -85,4 +85,22 @@ describe('Screen', () => {
     expect(isSettled).toBe(false);
     await settled;
   });
+
+  it('starts with a slider or a list and says how to change it and what Enter does', () => {
+    show(`<h2>Гучність</h2><form><label>Гучність: 80% <input type="range" value="80" aria-valuetext="80%" id="r"></label>
+      <label>Мова <select id="s"><option>українська</option></select></label>
+      <button class="mat-mdc-unelevated-button" id="b">Зберегти</button></form>`);
+    expect(screen.beginning()!.id).toBe('r');
+    expect(texts(screen.keyed())).toEqual(['b', 'r', 's']);
+    expect(screen.read(true)).toBe(
+      'Гучність. Мова, українська: 3. Гучність: 80%. Стрілки вправо і вліво змінюють. Зберегти: Enter.',
+    );
+  });
+
+  it('does not ask for a field that comes after a list', () => {
+    show(`<label>Місяців <select id="s"><option>1</option></select></label>
+      <label>Оплатити за іншу людину <input id="f"></label>
+      <button class="mat-mdc-unelevated-button">Оплатити</button>`);
+    expect(screen.beginning()!.id).toBe('s');
+  });
 });

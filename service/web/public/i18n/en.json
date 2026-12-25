@@ -534,7 +534,8 @@
     "tooLong": "At most {{max}} characters",
     "kindPersonalHint": "Mark what it is, for example \"Keys\", and add at least 3 photos from different sides on the next page. The device will say \"my keys\", not just \"keys\", or \"looks like my keys\" when it is not sure.",
     "libraryHint": "Only classes SensePath has ready photos of are here.",
-    "libraryLink": "See and take the ready photos"
+    "libraryLink": "See and take the ready photos",
+    "kind": "What kind of thing it is"
   },
   "catalogErrors": {
     "ClassKeyTaken": "A class with this key already exists",
@@ -629,7 +630,9 @@
       "NotProcessed": "The photo could not be processed within a day, so it was deleted. Upload it again",
       "TooLarge": "The image is too large (over 50 megapixels)"
     },
-    "checkFaces": "Look through the processed photos: small faces may still be visible. Delete such photos."
+    "checkFaces": "Look through the processed photos: small faces may still be visible. Delete such photos.",
+    "photosList": "See the photos",
+    "details": "About the item"
   },
   "consent": {
     "title": "Consent to photo processing",
@@ -894,7 +897,8 @@
     },
     "joystick": "Joystick",
     "joystickHint": "Every action has its own joystick move.",
-    "joystickClash": "Two actions have the same joystick move. Choose a different one for each."
+    "joystickClash": "Two actions have the same joystick move. Choose a different one for each.",
+    "certainty": "Certainty and direction"
   },
   "settingsVoice": {
     "saving": "Saving…",
@@ -980,7 +984,8 @@
     "none": "No devices yet. Get a code above to pair the first one.",
     "logTitle": "What devices downloaded",
     "when": "When",
-    "event": "Event"
+    "event": "Event",
+    "pairAgain": "Get a new code"
   },
   "deliveryKind": {
     "Downloaded": "Downloaded",
@@ -1046,7 +1051,8 @@
       "elsewhere": "The model of your device does not know the kind “{{kind}}” yet, so this item will not get into the package. Install a model that knows it.",
       "nowhere": "No model knows the kind “{{kind}}” yet, so this item will not get into the package. For the device to name it, edit the item and choose a similar kind that the model already knows.",
       "muted": "The kind “{{kind}}” is off, so the device will be silent about this item. Turn this kind on."
-    }
+    },
+    "photos": "Photos of the item"
   },
   "billingErrors": {
     "TooManyAttempts": "Too many attempts. Try again in an hour.",
@@ -1145,7 +1151,8 @@
     "state": "State",
     "updated": "Updated",
     "askAssistant": "Ask the assistant first: it answers common questions at once.",
-    "openQuestions": "Open the prepared answers"
+    "openQuestions": "Open the prepared answers",
+    "answer": "Reply"
   },
   "supportErrors": {
     "InvalidSubject": "The subject must be 1–150 characters.",
@@ -2155,7 +2162,9 @@
     "listening": "I am listening."
   },
   "parts": {
-    "step": "Step {{number}} of {{count}}"
+    "step": "Step {{number}} of {{count}}",
+    "more": "Show more, left: {{count}}",
+    "again": "Show from the beginning"
   },
   "keys": {
     "rest": "There are more buttons: {{count}}. The down arrow leads to them.",
@@ -2163,6 +2172,8 @@
     "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
     "help": "Enter: the main thing. Digits: other buttons. Down and up arrows: next and previous. Space: repeat. Escape: back. Control: silence.",
     "repeat": "Read the screen again",
-    "say": "{{name}}. Say it or type it and press Enter."
+    "say": "{{name}}. Say it or type it and press Enter.",
+    "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: Enter.",
+    "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: Enter."
   }
 }

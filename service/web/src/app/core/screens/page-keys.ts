@@ -1,7 +1,7 @@
 import { DOCUMENT, Injectable, effect, inject } from '@angular/core';
 import { Narrator } from '../narrator/narrator';
 import { Back } from './back';
-import { Control, Screen, isTextField, keyName } from './screen';
+import { Control, Screen, isDial, isTextField, keyName } from './screen';
 
 const BOXES = 'input[type=checkbox], input[type=radio]';
 /** The place where the key is written: a box itself is too small for it. */
@@ -99,7 +99,9 @@ export class PageKeys {
         return this.enter(focused);
       case 'ArrowLeft':
       case 'ArrowRight':
-        return focused instanceof HTMLSelectElement && choose(focused, key === 'ArrowLeft' ? -1 : 1);
+        return (
+          focused instanceof HTMLSelectElement && choose(focused, key === 'ArrowLeft' ? -1 : 1)
+        );
     }
     const control = /^[1-9]$/.test(key) && !isTyping ? this.screen.keyed()[+key - 1] : undefined;
     if (control) {
@@ -115,7 +117,9 @@ export class PageKeys {
       (focused as HTMLElement).click();
       return true;
     }
-    if (this.screen.controls().includes(focused as Control) || focused.closest('button, a[href]')) {
+    const hasOwnEnter =
+      this.screen.controls().includes(focused as Control) || focused.closest('button, a[href]');
+    if (hasOwnEnter && !isDial(focused)) {
       return false;
     }
     const [main] = this.screen.keyed();
@@ -128,7 +132,7 @@ export class PageKeys {
   private press(control: Control): void {
     this.narrator.stop();
     control.focus();
-    if (!control.matches('select, [type=range]')) {
+    if (!isDial(control)) {
       control.click();
     }
   }

@@ -9,11 +9,11 @@ import { Narrator } from '../../core/narrator/narrator';
   imports: [TranslocoPipe],
   template: `
     <h1>{{ 'pages.siteVoice' | transloco }}</h1>
-    <p>{{ 'siteVoice.intro' | transloco }}</p>
+    <p class="intro">{{ 'siteVoice.intro' | transloco }}</p>
     <fieldset>
       <legend>{{ 'siteVoice.choose' | transloco }}</legend>
       @for (who of ['self', 'own']; track who) {
-        <label>
+        <label class="choice">
           <input
             type="radio"
             name="reader"
@@ -29,10 +29,6 @@ import { Narrator } from '../../core/narrator/narrator';
     </fieldset>
   `,
   styles: `
-    fieldset {
-      border: 1px solid var(--mat-sys-outline);
-      border-radius: 8px;
-    }
     label {
       display: flex;
       align-items: center;
@@ -40,8 +36,8 @@ import { Narrator } from '../../core/narrator/narrator';
       min-height: 2rem;
       font-weight: 600;
     }
-    p {
-      margin: 0 0 0.75rem;
+    fieldset p {
+      margin-top: 0.375rem;
     }
   `,
 })
