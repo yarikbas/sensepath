@@ -4,9 +4,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { Subscription, filter } from 'rxjs';
 import { Words, describe, describeGroup, groupsOf, sentence, signNames, valueOf } from './describe';
 import { NarrationMode, Narrator } from './narrator';
-import { Piece, piecesOf, textOf } from './reading-order';
-import { TOUCH_SCREEN } from '../ui/touch-screen';
-import { readByTouch } from './touch-reading';
+import { piecesOf, textOf } from './reading-order';
 
 /** Lets the page redraw itself and joins what happens at once: the new focus goes first, then messages. */
 const SETTLE_MS = 60;
@@ -26,7 +24,6 @@ export class PageNarrator {
   private readonly i18n = inject(TranslocoService);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
-  private readonly byTouch = inject(TOUCH_SCREEN);
 
   private readonly observer = new MutationObserver((changes) => this.onMutations(changes));
   private listeners: AbortController | null = null;
@@ -70,14 +67,6 @@ export class PageNarrator {
     if (mode === 'all') {
       listen('input', (e) => this.onInput(e as InputEvent));
       listen('keydown', (e) => this.onKey(e));
-      if (this.byTouch) {
-        const handler = {
-          move: (step: number) => this.move(step),
-          read: (element: Element) => this.readAt(element),
-          press: () => this.press(),
-        };
-        readByTouch(this.document, handler, signal);
-      }
     }
     this.observer.observe(this.document.body, {
       subtree: true,
@@ -258,35 +247,12 @@ export class PageNarrator {
       void this.narrator.say(this.words(step > 0 ? 'end' : 'start'));
       return;
     }
-    this.goTo(pieces, piece);
-  }
-
-  private goTo(pieces: Piece[], piece: Piece): void {
     const entered = this.enter(piece.element);
     // Links split a paragraph into pieces, and two of them may read the same.
-    const nth = pieces.slice(0, pieces.indexOf(piece)).filter((p) => isSamePiece(p, piece)).length;
+    const nth = pieces.slice(0, index).filter((p) => isSamePiece(p, piece)).length;
     this.place = { element: piece.element, text: piece.text, nth };
     this.focusQuietly(piece.element);
     void this.narrator.say(sentence(entered, piece.text));
-  }
-
-  /** The text or the control the element belongs to; between them nothing is said. */
-  private readAt(element: Element): void {
-    const pieces = piecesOf(this.document.body, this.words);
-    const piece = pieces.findLast((p) => p.element.contains(element));
-    if (piece) {
-      this.goTo(pieces, piece);
-    }
-  }
-
-  private press(): void {
-    const element = this.place?.element as HTMLElement | undefined;
-    if (!element?.isConnected) {
-      return;
-    }
-    // A text field only needs the keyboard of the phone, which comes with the focus.
-    element.focus();
-    element.click();
   }
 
   private nextIndex(pieces: { element: Element; text: string }[], step: number): number {

@@ -14,72 +14,21 @@
   padding: 2rem 1rem;
   font-size: 1.25rem;
 
+  &:focus {
+    outline: none;
+  }
+
   p {
     margin: 0;
   }
 
   button {
-    height: auto;
-    min-height: 96px;
-    padding-block: 1rem;
+    min-height: 64px;
     font-size: 1.25rem;
 
     &:focus-visible {
       outline: 4px solid var(--mat-sys-on-surface);
       outline-offset: 3px;
-    }
-  }
-
-  small {
-    display: block;
-    font-size: 1rem;
-    font-weight: 400;
-  }
-}
-
-/* The voice says "the upper half" and "the lower half", so on a phone nothing else can be touched. */
-@media (pointer: coarse) {
-  .welcome {
-    position: fixed;
-    inset: 0;
-    max-width: none;
-    padding: 0;
-    gap: 0;
-
-    h1,
-    p {
-      position: absolute;
-      z-index: 1;
-      left: 1rem;
-      right: 1rem;
-      pointer-events: none;
-    }
-
-    h1 {
-      top: 1rem;
-      margin: 0;
-      color: var(--mat-sys-on-primary);
-      font-size: 1.5rem;
-    }
-
-    p {
-      top: 5rem;
-      color: var(--mat-sys-on-primary);
-      font-size: 1rem;
-    }
-
-    .keys {
-      top: auto;
-      bottom: 1rem;
-      color: inherit;
-    }
-
-    button {
-      flex: 1;
-      width: 100%;
-      min-height: 0;
-      border: 0;
-      border-radius: 0;
     }
   }
 }
@@ -203,10 +152,6 @@ nav [aria-current] {
   right: 1rem;
   bottom: 1rem;
   z-index: 10;
-}
-
-main :focus:is(h1) {
-  outline: none;
 }
 
 main {

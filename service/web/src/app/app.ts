@@ -20,7 +20,6 @@ import { AssistantSwitch } from './core/assistant/assistant-switch';
 import { AuthService } from './core/auth/auth.service';
 import { SiteLanguage } from './core/i18n/site-language';
 import { Narrator } from './core/narrator/narrator';
-import { NavigationFocus } from './core/narrator/navigation-focus';
 import { News } from './core/news/news.service';
 import { OpenPage, PAGES, PageId, choicesOf, parentOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
@@ -44,7 +43,6 @@ import { VoiceControlService } from './core/voice/voice-control.service';
     '(document:keydown.code.alt.keyq)': 'openAnswers($event)',
     '(document:keydown.code.alt.keyo)': 'toggleNarration($event)',
     '(document:keydown.enter)': 'goOn($event)',
-    '(document:keydown.space)': 'goOn($event)',
     '(document:keydown.escape)': 'silence()',
   },
 })
@@ -60,6 +58,9 @@ export class App {
   private readonly document = inject(DOCUMENT);
   /** The very first screen: nothing but the choice between going on with the assistant and without it. */
   protected readonly welcoming = computed(() => this.assistant.asking() === 'welcome');
+  private readonly welcome = viewChild<string, ElementRef<HTMLElement>>('welcome', {
+    read: ElementRef,
+  });
   private readonly assistantButton = viewChild.required<string, ElementRef<HTMLElement>>(
     'assistantButton',
     { read: ElementRef },
@@ -86,18 +87,13 @@ export class App {
         );
       }
     });
-    const focus = inject(NavigationFocus);
-    let wasWelcoming = false;
     effect(() => {
-      const welcoming = this.welcoming();
-      if (wasWelcoming && !welcoming) {
-        // The next Tab, or the next line of a screen reader, is the page itself and not its menu.
-        focus.toHeading();
-      } else if (!welcoming && !this.assistant.asking() && this.isIn('.assistant-panel')) {
+      if (this.welcoming()) {
+        afterNextRender(() => this.welcome()?.nativeElement.focus(), { injector });
+      } else if (!this.assistant.asking() && this.isIn('.assistant-panel')) {
         // The browser may answer for the person while the focus is still in the question.
         afterNextRender(() => this.assistantButton().nativeElement.focus(), { injector });
       }
-      wasWelcoming = welcoming;
     });
   }
 
@@ -145,21 +141,12 @@ export class App {
     }
   }
 
-  /** Enter or Space anywhere on the first screen, unless a button is pressed with it. */
+  /** Enter anywhere on the first screen, unless a button is pressed with it. */
   protected goOn(event: Event): void {
-    // A key still held from the page before is not an answer.
-    if (this.welcoming() && !this.isIn('button') && !(event as KeyboardEvent).repeat) {
+    if (this.welcoming() && !this.isIn('button')) {
       event.preventDefault();
       this.assistant.readWith(false);
     }
-  }
-
-  /**
-   * Who pressed the button by ear is told how to bring the voice back. A mouse means that the person
-   * sees the screen or that a screen reader pressed for them, and neither needs that.
-   */
-  protected goWithout(event: Event): void {
-    this.assistant.refuse((event as PointerEvent).pointerType !== 'mouse');
   }
 
   protected silence(): void {

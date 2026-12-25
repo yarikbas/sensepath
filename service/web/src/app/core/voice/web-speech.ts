@@ -163,7 +163,6 @@ type UtteranceCtor = new (text: string) => Utterance;
 export class WebSpeechOutput implements SpeechOutput {
   private readonly synth: Synth | undefined;
   private readonly utterance: UtteranceCtor | undefined;
-  speed = 1;
   private hasStarted = false;
   /** Chrome may drop a phrase nobody points to, and then never says that it has ended. */
   private current: Utterance[] = [];
@@ -182,10 +181,6 @@ export class WebSpeechOutput implements SpeechOutput {
     return this.hasStarted;
   }
 
-  wake(): void {
-    // This engine needs nothing before its first phrase.
-  }
-
   speak(text: string, lang: string): Promise<void> {
     const { synth, utterance } = this;
     if (!synth || !utterance) {
@@ -196,7 +191,6 @@ export class WebSpeechOutput implements SpeechOutput {
       this.current = inPieces(text).map((piece) => {
         const u = new utterance(piece);
         u.lang = lang;
-        u.rate = this.speed;
         u.onstart = () => (this.hasStarted = true);
         u.onerror = () => resolve();
         return u;

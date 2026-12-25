@@ -40,8 +40,6 @@ type Action =
   | 'hint'
   | 'nextStep'
   | 'go'
-  | 'siteFaster'
-  | 'siteSlower'
   | 'language';
 
 type VoiceCommandId = PageId | Action;
@@ -494,16 +492,6 @@ export class VoiceControlService {
         break;
       case 'language':
         this.siteLanguage.change();
-        break;
-      case 'siteFaster':
-      case 'siteSlower':
-        this.tell(
-          this.t(
-            this.narrator.changeSpeed(command === 'siteFaster' ? 1 : -1)
-              ? `siteVoice.${command}`
-              : 'siteVoice.speedLimit',
-          ),
-        );
         break;
       case 'go':
         this.goToOffered();

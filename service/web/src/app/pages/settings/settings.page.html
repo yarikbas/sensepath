@@ -104,10 +104,8 @@
       }
     </fieldset>
 
-    <!-- Twelve lists between the volume and "save" would be twelve presses of Tab for everybody. By voice
-         they are found by name, so then they are open. -->
-    <details [open]="voice.listening() || clashes().size > 0">
-      <summary>{{ 'settings.joystick' | transloco }}</summary>
+    <fieldset>
+      <legend>{{ 'settings.joystick' | transloco }}</legend>
       <p class="hint">{{ 'settings.joystickHint' | transloco }}</p>
       <div class="joystick">
         @for (a of actions; track a) {
@@ -129,7 +127,7 @@
           </label>
         }
       </div>
-    </details>
+    </fieldset>
 
     <!-- Next to the button: at the top of this long page nobody would see the answer. -->
     <div class="save-row">

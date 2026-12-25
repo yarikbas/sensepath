@@ -9,8 +9,6 @@ export class FakeSpeech implements SpeechOutput {
   said: string[] = [];
   langs: string[] = [];
   cancelled = 0;
-  speed = 1;
-  woken = 0;
   speaking = false;
   /** False for a browser that keeps the page silent until the first key press. */
   heard = true;
@@ -25,10 +23,6 @@ export class FakeSpeech implements SpeechOutput {
   async finish(): Promise<void> {
     this.done();
     await new Promise((r) => setTimeout(r));
-  }
-
-  wake(): void {
-    this.woken++;
   }
 
   cancel(): void {

@@ -6,10 +6,7 @@ import { squeeze } from '../narrator/narrator';
 import { VoiceControlService } from '../voice/voice-control.service';
 import type { TextField } from './fields';
 
-/**
- * The microphone next to a text field. Put it right after the field and name the field in `for`.
- * Tab passes it by, or every field would take two presses; from the field itself it is Alt+G.
- */
+/** The microphone next to a text field. Put it right after the field and name the field in `for`. */
 @Component({
   selector: 'app-dictate',
   imports: [MatButtonModule, MatIconModule, TranslocoPipe],
@@ -18,7 +15,6 @@ import type { TextField } from './fields';
       <button
         mat-icon-button
         type="button"
-        tabindex="-1"
         [class.on]="on()"
         [attr.aria-pressed]="on()"
         [attr.aria-label]="'dictation.button' | transloco: { name: name() }"
@@ -51,12 +47,7 @@ export class Dictate {
 
   constructor() {
     // The label may be drawn after this button.
-    afterNextRender(() => {
-      this.name.set(labelOf(this.for()));
-      if (this.voice.supported) {
-        this.for().setAttribute('aria-keyshortcuts', 'Alt+G');
-      }
-    });
+    afterNextRender(() => this.name.set(labelOf(this.for())));
   }
 }
 

@@ -1,5 +1,4 @@
 import { Clips } from './clips';
-import { stretched } from './stretch';
 import { ClipPlayer } from './recorded-speech';
 
 const FOLDER = 'voice/uk';
@@ -14,7 +13,6 @@ type Fetch = (url: string) => Promise<Response>;
 export class WebAudioPlayer implements ClipPlayer {
   private readonly create: (new () => AudioContext) | undefined;
   private readonly fetch: Fetch;
-  speed = 1;
   private context: AudioContext | null = null;
   private readonly sounds = new Map<string, Promise<AudioBuffer>>();
   private source: AudioBufferSourceNode | null = null;
@@ -28,10 +26,6 @@ export class WebAudioPlayer implements ClipPlayer {
 
   get supported(): boolean {
     return this.create !== undefined;
-  }
-
-  wake(): void {
-    void this.audio().resume();
   }
 
   load(clip: string): void {
@@ -54,7 +48,7 @@ export class WebAudioPlayer implements ClipPlayer {
     }
     return new Promise((resolve) => {
       const source = context.createBufferSource();
-      source.buffer = this.atSpeed(buffer, context);
+      source.buffer = buffer;
       source.connect(context.destination);
       source.onended = () => {
         if (this.source === source) {
@@ -70,16 +64,6 @@ export class WebAudioPlayer implements ClipPlayer {
   stop(): void {
     this.turn++;
     this.source?.stop();
-  }
-
-  private atSpeed(buffer: AudioBuffer, context: AudioContext): AudioBuffer {
-    if (this.speed === 1) {
-      return buffer;
-    }
-    const sound = stretched(buffer.getChannelData(0), buffer.sampleRate, this.speed);
-    const faster = context.createBuffer(1, sound.length, buffer.sampleRate);
-    faster.copyToChannel(sound, 0);
-    return faster;
   }
 
   private audio(): AudioContext {

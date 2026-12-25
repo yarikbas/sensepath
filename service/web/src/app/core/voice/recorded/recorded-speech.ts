@@ -7,10 +7,6 @@ import { Clips, spelled, stepsOf } from './clips';
  */
 export interface ClipPlayer {
   readonly supported: boolean;
-  /** 1 is the speed of the recordings. */
-  speed: number;
-  /** Lets the page speak from now on, if called while a key press or a touch is handled. */
-  wake(): void;
   /** Will be needed soon. */
   load(clip: string): void;
   /** Resolves when the recording has ended or been stopped. */
@@ -40,22 +36,6 @@ export class RecordedSpeech implements SpeechOutput {
 
   get supported(): boolean {
     return this.player.supported || this.browser.supported;
-  }
-
-  get speed(): number {
-    return this.player.speed;
-  }
-
-  set speed(speed: number) {
-    this.player.speed = speed;
-    this.browser.speed = speed;
-  }
-
-  wake(): void {
-    if (this.player.supported) {
-      this.player.wake();
-    }
-    this.browser.wake();
   }
 
   get heard(): boolean {

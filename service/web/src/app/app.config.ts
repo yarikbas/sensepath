@@ -55,6 +55,7 @@ export const appConfig: ApplicationConfig = {
     { provide: PHRASE_VECTORS, useFactory: () => browserPhraseVectors(window) },
     provideAppInitializer(() => inject(SiteLanguage).announce()),
     provideAppInitializer(() => inject(AuthService).restoreSession()),
+    // Own-reader users: move the focus to the page content on an in-app navigation (the site stays silent).
     provideAppInitializer(() => void inject(NavigationFocus)),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
