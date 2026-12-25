@@ -83,6 +83,7 @@ kind delete cluster --name sensepath
 | `web` | `service/web` | Angular PWA on nginx; proxies `/api` to the gateway |
 | `gateway` | `service/gateway` | The only entry to the services |
 | `identity` | `service/identity` | Accounts, tokens, passwords set through a letter |
+| `speech` | `service/speech` | Says what is not recorded with the voice of the site; about 0.5 GB of memory |
 | `postgres` | `postgres:17-alpine` | One database + login per service; passwords generated on first install (`postgres-credentials` Secret) |
 | `kafka` | `apache/kafka` | Events between services (single node, KRaft) |
 | `mailpit` | `axllent/mailpit` | Fake mail server with a web UI |

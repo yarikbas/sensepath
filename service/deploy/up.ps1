@@ -26,13 +26,14 @@ Run docker @('build', '-t', 'sensepath-support:dev', '-f', 'service/support/Dock
 Run docker @('build', '-t', 'sensepath-media:dev', '-f', 'service/media/Dockerfile', 'service')
 Run docker @('build', '-t', 'sensepath-ml-worker:dev', '-f', 'service/ml-worker/Dockerfile', 'service')
 Run docker @('build', '-t', 'sensepath-packager:dev', '-f', 'service/packager/Dockerfile', 'service')
+Run docker @('build', '-t', 'sensepath-speech:dev', 'service/speech')
 Run docker @('build', '-t', 'sensepath-gateway:dev', 'service/gateway')
 Run docker @('build', '-t', 'sensepath-web:dev', 'service/web')
-foreach ($svc in 'identity', 'catalog', 'training', 'devices', 'billing', 'support', 'media', 'ml-worker', 'packager', 'gateway', 'web') {
+foreach ($svc in 'identity', 'catalog', 'training', 'devices', 'billing', 'support', 'media', 'ml-worker', 'packager', 'speech', 'gateway', 'web') {
   Run kind @('load', 'docker-image', "sensepath-${svc}:dev", '--name', $cluster)
 }
 
-foreach ($chart in 'service/identity/chart', 'service/catalog/chart', 'service/training/chart', 'service/devices/chart', 'service/billing/chart', 'service/support/chart', 'service/media/chart', 'service/ml-worker/chart', 'service/packager/chart', 'service/gateway/chart', 'service/web/chart', 'service/deploy/helm/sensepath') {
+foreach ($chart in 'service/identity/chart', 'service/catalog/chart', 'service/training/chart', 'service/devices/chart', 'service/billing/chart', 'service/support/chart', 'service/media/chart', 'service/ml-worker/chart', 'service/packager/chart', 'service/speech/chart', 'service/gateway/chart', 'service/web/chart', 'service/deploy/helm/sensepath') {
   Run helm @('dependency', 'update', $chart)
 }
 
@@ -44,8 +45,8 @@ Run helm @('upgrade', '--install', 'sensepath', 'service/deploy/helm/sensepath',
 
 if ($installed) {
   # Pods keep the same image tag (dev); restart them so freshly built images are picked up.
-  Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment', 'identity', 'catalog', 'training', 'devices', 'billing', 'support', 'media', 'ml-worker', 'packager', 'gateway', 'web')
-  Run kubectl @('-n', $namespace, 'rollout', 'status', 'deployment', 'identity', 'catalog', 'training', 'devices', 'billing', 'support', 'media', 'ml-worker', 'packager', 'gateway', 'web', '--timeout', '5m')
+  Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deployment', 'identity', 'catalog', 'training', 'devices', 'billing', 'support', 'media', 'ml-worker', 'packager', 'speech', 'gateway', 'web')
+  Run kubectl @('-n', $namespace, 'rollout', 'status', 'deployment', 'identity', 'catalog', 'training', 'devices', 'billing', 'support', 'media', 'ml-worker', 'packager', 'speech', 'gateway', 'web', '--timeout', '5m')
 }
 
 Write-Host ''

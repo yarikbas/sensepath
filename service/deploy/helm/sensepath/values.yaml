@@ -16,6 +16,8 @@ identity:
     Email__SmtpHost: mailpit
     Email__SmtpPort: "1025"
     Email__Security: None
+    # Where the links in letters lead.
+    Site__Url: http://localhost:8080
     Kafka__BootstrapServers: kafka:9092
     Kafka__ClientId: identity
 
@@ -69,6 +71,11 @@ ml-worker:
 packager:
   image:
     repository: sensepath-packager
+    tag: dev
+
+speech:
+  image:
+    repository: sensepath-speech
     tag: dev
 
 gateway:

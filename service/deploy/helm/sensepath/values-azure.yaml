@@ -40,6 +40,8 @@ support:
   image: { repository: ghcr.io/yarikbas/sensepath-support, pullPolicy: Always }
 packager:
   image: { repository: ghcr.io/yarikbas/sensepath-packager, pullPolicy: Always }
+speech:
+  image: { repository: ghcr.io/yarikbas/sensepath-speech, pullPolicy: Always }
 gateway:
   image: { repository: ghcr.io/yarikbas/sensepath-gateway, pullPolicy: Always }
 web:
