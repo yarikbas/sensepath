@@ -10,12 +10,22 @@ class FakePlayer implements ClipPlayer {
   loaded: string[] = [];
   stopped = 0;
   done: () => void = () => undefined;
+  /** Recordings that cannot be had. */
+  lost: string[] = [];
+  readyIn: Promise<void> | null = null;
 
   load(clip: string): void {
     this.loaded.push(clip);
   }
+  async ready(clips: readonly string[]): Promise<boolean> {
+    await this.readyIn;
+    return !clips.some((clip) => this.lost.includes(clip));
+  }
   async play(clip: string, live?: LiveSound): Promise<'played' | 'blocked' | 'missing'> {
     if (live && (await live().catch(() => null)) === null) {
+      return 'missing';
+    }
+    if (this.lost.includes(clip)) {
       return 'missing';
     }
     this.played.push(clip);
@@ -137,6 +147,91 @@ describe('RecordedSpeech', () => {
     player.done();
     await second;
     expect(speech.isSpeaking()).toBe(false);
+  });
+
+  describe('a sentence with a number', () => {
+    const numbers: Clips = new Map(
+      ['ціна', '5', '#,', '50', 'usd', 'кнопка', 'не вдалося'].map((key) => [key, key]),
+    );
+    const SUM = 'Кнопка. Ціна 5,50 USD.';
+    let live: LiveVoice;
+
+    beforeEach(() => {
+      live = { say: async () => null };
+      speech = new RecordedSpeech(
+        browser,
+        player,
+        async () => numbers,
+        live,
+        () => 'Не вдалося',
+      );
+    });
+
+    it('is read from recordings when all of them are there', async () => {
+      await speech.speak(SUM, 'uk-UA');
+      expect(player.played).toEqual(['кнопка', 'ціна', '5', '#,', '50', 'usd']);
+    });
+
+    it('is never read without a part of it: 5,50 is not 5', async () => {
+      player.lost = ['50'];
+      await speech.speak(SUM, 'uk-UA');
+      expect(player.played).toEqual(['кнопка', 'не вдалося']);
+      expect(player.loaded).toContain('не вдалося');
+      expect(browser.said).toEqual([]);
+    });
+
+    it('is excused once in a phrase, however many of them there are', async () => {
+      player.lost = ['5', '50'];
+      await speech.speak('Ціна 5 USD. Кнопка. Ціна 50 USD.', 'uk-UA');
+      expect(player.played).toEqual(['не вдалося', 'кнопка']);
+      await speech.speak('Ціна 5 USD.', 'uk-UA');
+      expect(player.played).toEqual(['не вдалося', 'кнопка', 'не вдалося']);
+    });
+
+    it('is said as a whole by the live voice instead', async () => {
+      player.lost = ['50'];
+      live.say = async () => new ArrayBuffer(1);
+      await speech.speak('Кнопка. Ціна 50 USD.', 'uk-UA');
+      expect(player.played).toEqual(['кнопка', '=Ціна 50 USD.']);
+    });
+
+    it('is said as a whole by the browser when only that has a voice', async () => {
+      player.lost = ['50'];
+      browser.voices = true;
+      await speech.speak(SUM, 'uk-UA');
+      expect(player.played).toEqual(['кнопка']);
+      expect(browser.said).toEqual(['Ціна 5,50 USD.']);
+    });
+
+    it('is not tried again and again while the browser keeps the page silent', async () => {
+      player.answer = 'blocked';
+      await speech.speak('Ціна 5 USD. Ціна 50 USD.', 'uk-UA');
+      expect(player.played).toEqual(['ціна']);
+    });
+
+    it('is not waited for without an end', async () => {
+      vi.useFakeTimers();
+      player.readyIn = new Promise(() => undefined);
+      const spoken = speech.speak('Ціна 5,50 USD.', 'uk-UA');
+      await vi.advanceTimersByTimeAsync(6_000);
+      await spoken;
+      vi.useRealTimers();
+      expect(player.played).toEqual(['не вдалося']);
+    });
+
+    it('has nothing said in its place when it was stopped meanwhile', async () => {
+      let go!: () => void;
+      player.readyIn = new Promise((resolve) => (go = resolve));
+      player.lost = ['50'];
+      browser.voices = true;
+      const spoken = speech.speak('Ціна 5,50 USD.', 'uk-UA');
+      await new Promise((r) => setTimeout(r));
+      speech.cancel();
+      go();
+      await spoken;
+      await new Promise((r) => setTimeout(r));
+      expect([player.played, browser.said]).toEqual([[], []]);
+    });
   });
 
   describe('with a voice for any text', () => {

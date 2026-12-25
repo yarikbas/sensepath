@@ -33,6 +33,13 @@ export class WebAudioPlayer implements ClipPlayer {
     this.sound(clip, live).catch(() => undefined);
   }
 
+  ready(clips: readonly string[]): Promise<boolean> {
+    return Promise.all(clips.map((clip) => this.sound(clip))).then(
+      () => true,
+      () => false,
+    );
+  }
+
   async play(clip: string, live?: LiveSound): Promise<'played' | 'blocked' | 'missing'> {
     const turn = ++this.turn;
     const context = this.audio();

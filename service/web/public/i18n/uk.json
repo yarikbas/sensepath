@@ -152,6 +152,7 @@
     "turnedOff": "Читання сайту вимкнено.",
     "voiceMissing": "Сайт не зміг увімкнути свій голос. Перевірте інтернет і оновіть сторінку.",
     "voiceMissingEnglish": "The Ukrainian voice of this site could not be loaded. Please check the internet and reload the page.",
+    "unsaid": "Речення з числом зараз не вдалося вимовити. Скажіть «повтори» трохи згодом.",
     "role": {
       "button": "кнопка",
       "link": "посилання",

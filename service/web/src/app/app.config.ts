@@ -9,7 +9,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
-import { provideTransloco } from '@jsverse/transloco';
+import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
@@ -52,13 +52,16 @@ export const appConfig: ApplicationConfig = {
     { provide: SPEECH_INPUT, useFactory: () => new WebSpeechInput(window) },
     {
       provide: SPEECH_OUTPUT,
-      useFactory: () =>
-        new RecordedSpeech(
+      useFactory: () => {
+        const i18n = inject(TranslocoService);
+        return new RecordedSpeech(
           new WebSpeechOutput(window),
           new WebAudioPlayer(window),
           () => loadClips(window),
           inject(ServerVoice),
-        ),
+          () => i18n.translate('narrator.unsaid'),
+        );
+      },
     },
     { provide: PHRASE_VECTORS, useFactory: () => browserPhraseVectors(window) },
     provideAppInitializer(() => inject(SiteLanguage).announce()),

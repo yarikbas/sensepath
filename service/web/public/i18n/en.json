@@ -152,6 +152,7 @@
     "turnedOff": "Reading aloud is off.",
     "voiceMissing": "This browser has no English voice, so the site cannot read aloud. The Ukrainian site has its own voice.",
     "voiceMissingEnglish": "This browser has no English voice. The Ukrainian site has its own voice.",
+    "unsaid": "A sentence with a number could not be said now. Say “repeat” a little later.",
     "role": {
       "button": "button",
       "link": "link",

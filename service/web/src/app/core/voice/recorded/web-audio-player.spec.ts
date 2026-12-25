@@ -136,6 +136,15 @@ describe('WebAudioPlayer', () => {
     expect(await playing).toBe('played');
   });
 
+  it('knows whether all recordings can be had, and has them then', async () => {
+    expect(await player.ready(['abc', 'def'])).toBe(true);
+    void player.play('def');
+    await started();
+    expect(fetched).toEqual(['voice/uk/abc.mp3', 'voice/uk/def.mp3']);
+    ok = false;
+    expect(await player.ready(['abc', 'ghi'])).toBe(false);
+  });
+
   it('does not keep every recording it has played', async () => {
     for (let i = 0; i < 300; i++) {
       player.load(`clip${i}`);

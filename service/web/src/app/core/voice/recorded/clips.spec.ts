@@ -8,7 +8,11 @@ function clips(...said: string[]): Clips {
 }
 
 /** Pauses as "|" and "||", unknown words in angle brackets. */
-function plan(text: string, known: Clips, steps = stepsOf): string[] {
+function plan(
+  text: string,
+  known: Clips,
+  steps: (text: string, clips: Clips) => Step[] = stepsOf,
+): string[] {
   return written(steps(text, known));
 }
 
@@ -20,7 +24,9 @@ function written(steps: readonly Step[]): string[] {
         : '|'
       : 'clip' in step
         ? step.clip
-        : `<${step.text}>`,
+        : 'text' in step
+          ? `<${step.text}>`
+          : `{${written(step.steps).join(' ')}}`,
   );
 }
 
@@ -176,7 +182,36 @@ describe('liveStepsOf', () => {
 
   it('gives numbers without the space inside them', () => {
     expect(live('Їм треба аж 10\u00a0000 гривень завтра')).toEqual([
-      '<Їм треба аж 10000 гривень завтра>',
+      '{<Їм треба аж 10000 гривень завтра>}',
     ]);
+  });
+
+  describe('with a number in it', () => {
+    const numbers = clips('ціна', 'натисніть', 'кнопку', '5', '50', 'usd', '7', 'і', 'в');
+
+    it('keeps the parts of its sentence together: a part of a sum is another sum', () => {
+      const steps = liveStepsOf('Натисніть кнопку. Ціна 50 USD! Натисніть.', numbers);
+      expect(written(steps)).toEqual([
+        'натисніть',
+        'кнопку',
+        '||',
+        '{ціна 50 usd}',
+        '||',
+        'натисніть',
+      ]);
+      expect(steps[3]).toMatchObject({ whole: 'Ціна 50 USD!' });
+    });
+
+    it('keeps a code together that is read by digits', () => {
+      const steps = liveStepsOf('5, 7, 5', numbers);
+      expect(written(steps)).toEqual(['{5 | 7 | 5}']);
+      expect(steps[0]).toMatchObject({ whole: '5, 7, 5' });
+    });
+
+    it('does so also where nobody can say the sentence as a whole', () => {
+      const [step] = liveStepsOf('Натисніть 5 і 7 і 50 і 5.', numbers);
+      const { otherwise } = step as { otherwise: readonly Step[] };
+      expect(written(otherwise)).toEqual(['{натисніть 5 і 7 і 50 і 5}']);
+    });
   });
 });

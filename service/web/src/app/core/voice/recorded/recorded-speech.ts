@@ -1,8 +1,10 @@
 import { SpeechOutput } from '../speech';
-import { Clips, Step, isLatin, liveStepsOf } from './clips';
+import { Clips, Step, Whole, Words, isLatin, liveStepsOf, stepsOf } from './clips';
 
 /** A sound that is made for these words now. Fails when it cannot be had. */
 export type LiveSound = () => Promise<ArrayBuffer>;
+
+type Played = 'played' | 'blocked' | 'missing';
 
 /** Port: says any Ukrainian words with the voice of the recordings. */
 export interface LiveVoice {
@@ -18,8 +20,10 @@ export interface ClipPlayer {
   readonly supported: boolean;
   /** Will be needed soon. */
   load(clip: string, live?: LiveSound): void;
+  /** Resolves when all these recordings can be played at once, or with false when one cannot be had. */
+  ready(clips: readonly string[]): Promise<boolean>;
   /** Resolves when the recording has ended or been stopped. */
-  play(clip: string, live?: LiveSound): Promise<'played' | 'blocked' | 'missing'>;
+  play(clip: string, live?: LiveSound): Promise<Played>;
   stop(): void;
 }
 
@@ -32,24 +36,31 @@ const LATIN_VOICE = 'en-US';
 const LIVE = '=';
 /** So many live sounds are asked for before they are needed. */
 const AHEAD = 2;
+/** After so long the recordings of a sentence with a number are given up. */
+const PATIENCE_MS = 5_000;
 
 /**
  * Reads Ukrainian from recordings made ahead (tools/voice), so that every browser speaks it with the
  * same good voice. Words without a recording, such as the names people give, are said by the live
  * voice; without it they are left to the voice of the browser and left out where there is none: a name
- * spelled letter by letter only confuses. Other languages are read by the browser.
+ * spelled letter by letter only confuses. A sentence with a number is never read in part: another voice
+ * says all of it, or the person is told that it was not said. Other languages are read by the browser.
  */
 export class RecordedSpeech implements SpeechOutput {
   private clips: Promise<Clips> | null = null;
   private hasPlayed = false;
   /** Ends the phrase that is being read now. */
   private end: (() => void) | null = null;
+  /** Once in a phrase is enough. */
+  private hasApologised = false;
 
   constructor(
     private readonly browser: SpeechOutput,
     private readonly player: ClipPlayer,
     private readonly loadClips: () => Promise<Clips>,
     private readonly live: LiveVoice = { say: async () => null },
+    /** Said in place of a sentence with a number that nobody can say. */
+    private readonly unsaid: () => string = () => '',
   ) {}
 
   get supported(): boolean {
@@ -100,15 +111,27 @@ export class RecordedSpeech implements SpeechOutput {
     if (clips === null) {
       return this.browser.speak(text, lang);
     }
+    this.hasApologised = false;
+    // Without the network it is too late to ask for it.
+    this.load(this.apology(clips));
     await this.readSteps(liveStepsOf(text, clips), lang, goesOn);
   }
 
+  private apology(clips: Clips): Step[] {
+    return stepsOf(this.unsaid(), clips);
+  }
+
+  private load(steps: readonly Step[]): void {
+    clipsOf(steps).forEach((clip) => this.player.load(clip));
+  }
+
+  /** Says only whether the browser keeps the page silent: what has played is remembered here. */
   private async readSteps(
     steps: readonly Step[],
     lang: string,
     goesOn: () => boolean,
-  ): Promise<void> {
-    steps.forEach((step) => 'clip' in step && this.player.load(step.clip));
+  ): Promise<'blocked' | 'missing'> {
+    this.load(steps);
     for (const [i, step] of steps.entries()) {
       this.prepareWords(steps.slice(i));
       if ('pause' in step) {
@@ -117,21 +140,25 @@ export class RecordedSpeech implements SpeechOutput {
         const result =
           'clip' in step
             ? await this.player.play(step.clip)
-            : await this.readWords(step, lang, goesOn);
+            : 'whole' in step
+              ? await this.readWhole(step, lang, goesOn)
+              : await this.readWords(step, lang, goesOn);
         this.hasPlayed ||= result === 'played';
         if (result === 'blocked') {
-          return;
+          return result;
         }
       }
       if (!goesOn()) {
-        return;
+        break;
       }
     }
+    return 'missing';
   }
 
   /** Not all at once: the server says one after another, and the person may stop listening. */
   private prepareWords(steps: readonly Step[]): void {
     steps
+      .flatMap((step) => ('whole' in step ? step.steps : [step]))
       .flatMap((step) => ('text' in step && !isLatin(step.text) ? [step.text] : []))
       .slice(0, AHEAD)
       .forEach((text) => this.player.load(LIVE + text, this.soundOf(text)));
@@ -139,10 +166,10 @@ export class RecordedSpeech implements SpeechOutput {
 
   /** Words nobody has recorded: Latin ones by the English voice, the rest by the live one, if they can. */
   private async readWords(
-    { text, otherwise }: { text: string; otherwise?: readonly Step[] },
+    { text, otherwise }: Words,
     lang: string,
     goesOn: () => boolean,
-  ): Promise<'played' | 'blocked' | 'missing'> {
+  ): Promise<Played> {
     const voice = isLatin(text) ? LATIN_VOICE : lang;
     if (voice !== LATIN_VOICE || !(await this.browser.hasVoice(voice))) {
       const result = await this.player.play(LIVE + text, this.soundOf(text));
@@ -151,11 +178,41 @@ export class RecordedSpeech implements SpeechOutput {
       }
     }
     if (otherwise) {
-      await this.readSteps(otherwise, lang, goesOn);
-    } else if (await this.browser.hasVoice(voice)) {
+      return this.readSteps(otherwise, lang, goesOn);
+    }
+    if (await this.browser.hasVoice(voice)) {
       await this.browser.speak(text, voice);
     }
     return 'missing';
+  }
+
+  private async readWhole(
+    { whole, steps }: Whole,
+    lang: string,
+    goesOn: () => boolean,
+  ): Promise<Played> {
+    const late = new Promise<false>((r) => setTimeout(() => r(false), PATIENCE_MS));
+    const isReady = await Promise.race([this.player.ready(clipsOf(steps)), late]);
+    if (!goesOn()) {
+      return 'missing';
+    }
+    if (isReady) {
+      return this.readSteps(steps, lang, goesOn);
+    }
+    const result = await this.player.play(LIVE + whole, this.soundOf(whole));
+    if (result !== 'missing' || !goesOn()) {
+      return result;
+    }
+    if (await this.browser.hasVoice(lang)) {
+      await this.browser.speak(whole, lang);
+      return 'missing';
+    }
+    const clips = this.hasApologised ? null : await this.recordings(lang);
+    if (clips === null || !goesOn()) {
+      return 'missing';
+    }
+    this.hasApologised = true;
+    return this.readSteps(this.apology(clips), lang, goesOn);
   }
 
   private soundOf(text: string): LiveSound {
@@ -180,4 +237,10 @@ export class RecordedSpeech implements SpeechOutput {
       return null;
     }
   }
+}
+
+function clipsOf(steps: readonly Step[]): string[] {
+  return steps.flatMap((step) =>
+    'whole' in step ? clipsOf(step.steps) : 'clip' in step ? [step.clip] : [],
+  );
 }
