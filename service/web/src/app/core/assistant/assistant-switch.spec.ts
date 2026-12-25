@@ -1,14 +1,16 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, TitleStrategy, provideRouter } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 import { FakeMicrophone, FakeSpeech } from '../../../testing/speech';
 import { AuthService } from '../auth/auth.service';
+import { TranslatedTitleStrategy } from '../i18n/translated-title.strategy';
 import { Narrator } from '../narrator/narrator';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
 import { VoiceControlService } from '../voice/voice-control.service';
+import { Screen } from '../screens/screen';
 import { AssistantSwitch } from './assistant-switch';
 
 @Component({ template: '' })
@@ -23,6 +25,20 @@ describe('AssistantSwitch', () => {
   let announced: string[];
   let assistant: AssistantSwitch;
   const auth = fakeAuth('user');
+  /** The words of the open screen; explanations are only for the first time. */
+  const screen = {
+    settled: async () => undefined,
+    beginning: vi.fn<() => HTMLElement | null>(() => null),
+    controls: () => [],
+    read: (explain: boolean, prompt = () => 'Напишіть.') =>
+      [
+        `${document.title.split(' — ')[0]}.`,
+        explain ? 'Пояснення.' : '',
+        screen.beginning() ? prompt() : 'Далі: Enter.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+  };
 
   /** Opens the site; what was kept in the browser stays. */
   async function open(path = '/'): Promise<void> {
@@ -36,6 +52,8 @@ describe('AssistantSwitch', () => {
           { path: 'devices', title: 'pages.devices', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
+        { provide: Screen, useValue: screen },
+        { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
         { provide: SPEECH_INPUT, useValue: microphone },
         { provide: SPEECH_OUTPUT, useValue: speech },
         {
@@ -103,9 +121,9 @@ describe('AssistantSwitch', () => {
     await goOn();
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(1);
-    expect(speech.said.at(-1)).toMatch(
-      /^Дякую! .*скажіть «натисни».*«заповни форму».* Головна сторінка\. .*Можна вибрати: Конфігурація пристрою, Підтримка, Профіль\. .*«детальніше про створення власної моделі»/,
-    );
+    expect(speech.said.at(-1)).toMatch(/^Дякую! .*Enter натискає головне.*я запишу й прочитаю/);
+    await speech.finish();
+    expect(speech.said.at(-1)).toBe('Головна сторінка. Пояснення. Далі: Enter.');
   });
 
   it('is silent for those who need no voice, now and on the next visit', async () => {
@@ -130,7 +148,8 @@ describe('AssistantSwitch', () => {
     expect(assistant.blocked()).toBe(false);
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(0);
-    expect(speech.said.at(-1)).toMatch(/^Добре, без мікрофона.*Enter натискає кнопку/);
+    expect(speech.said.at(-2)).toMatch(/^Добре, без мікрофона.*Enter натискає головне/);
+    expect(speech.said.at(-1)).toMatch(/^Головна сторінка/);
 
     microphone.known = 'denied';
     speech.said = [];
@@ -218,7 +237,7 @@ describe('AssistantSwitch', () => {
     assistant.toggle();
     await settled();
     await speech.finish();
-    expect(speech.said.at(-1)).toMatch(/^Дякую! Головна сторінка\./);
+    expect(speech.said.slice(-2)).toEqual(['Дякую!', 'Головна сторінка. Далі: Enter.']);
   });
 
   it('turns off by voice', async () => {
@@ -336,7 +355,7 @@ describe('AssistantSwitch', () => {
     await meet();
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(0);
-    expect(speech.said.at(-1)).toMatch(/^Мікрофона я не знайшов.*Enter натискає кнопку/);
+    expect(speech.said.at(-2)).toMatch(/^Мікрофона я не знайшов.*Enter натискає головне/);
 
     localStorage.clear();
     speech.said = [];
@@ -361,12 +380,17 @@ describe('AssistantSwitch', () => {
     await speech.finish();
     speech.said = [];
     const router = TestBed.inject(Router);
-    await router.navigateByUrl('/device');
-    expect(speech.said).toHaveLength(1);
-    expect(speech.said[0]).toMatch(/^Конфігурація пристрою\. .*Можна вибрати: Моделі/);
+    const go = async (url: string) => {
+      await router.navigateByUrl(url);
+      await settled();
+      await speech.finish();
+      return speech.said.splice(0);
+    };
+    expect(await go('/device')).toEqual(['Конфігурація пристрою. Пояснення. Далі: Enter.']);
     expect(TestBed.inject(Narrator).wasSaid('Конфігурація пристрою')).toBe(true);
-    await router.navigateByUrl('/device?x=1');
-    expect(speech.said).toHaveLength(1);
+    expect(await go('/device?x=1')).toEqual([]);
+    expect(await go('/device?part=list')).toHaveLength(1);
+    expect(await go('/device')).toEqual(['Конфігурація пристрою. Далі: Enter.']);
   });
 
   it('greets by the page those who chose reading without the microphone', async () => {
@@ -377,5 +401,26 @@ describe('AssistantSwitch', () => {
     await speech.finish();
     expect(microphone.asked).toBe(0);
     expect(TestBed.inject(VoiceControlService).active()).toBe(false);
+  });
+
+  it('starts with the field and asks to dictate into it', async () => {
+    await meet();
+    await speech.finish();
+    const main = document.createElement('main');
+    main.id = 'main-content';
+    main.innerHTML = '<label>Код <input></label>';
+    document.body.append(main);
+    const field = main.querySelector('input')!;
+    screen.beginning.mockReturnValue(field);
+    speech.said = [];
+    await TestBed.inject(Router).navigateByUrl('/devices');
+    await vi.waitFor(() => expect(speech.said).toHaveLength(1));
+    expect(speech.said[0]).toMatch(/^Мої пристрої\. Пояснення\. Код\. Диктуйте/);
+    expect(document.activeElement).toBe(field);
+    expect(TestBed.inject(VoiceControlService).dictating()).toBe(field);
+
+    assistant.refuse();
+    screen.beginning.mockReturnValue(null);
+    main.remove();
   });
 });

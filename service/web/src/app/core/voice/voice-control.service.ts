@@ -18,7 +18,15 @@ import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
-import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor } from '../site-map/site-map';
+import {
+  OpenPage,
+  PAGES,
+  PageId,
+  canSee,
+  modesOf,
+  pageFor,
+  screenOf,
+} from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { closestCommand } from './closest-command';
 import { CommandMeaning } from './meaning/command-meaning';
@@ -127,7 +135,7 @@ export class VoiceControlService {
 
   constructor() {
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (event instanceof NavigationStart && pathOf(event.url) !== pathOf(this.router.url)) {
+      if (event instanceof NavigationStart && screenOf(event.url) !== screenOf(this.router.url)) {
         this.dropQuestion();
       }
     });
@@ -192,6 +200,15 @@ export class VoiceControlService {
       this.listen();
     }
     this.tell(page.begin(field));
+  }
+
+  /** Starts dictation into the field of a new screen; returns what to ask the person, or null. */
+  async ask(field: TextField): Promise<string | null> {
+    if (!this.listening()) {
+      return null;
+    }
+    this.turn++;
+    return (await this.loadPageVoice())?.begin(field) ?? null;
   }
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */

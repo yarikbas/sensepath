@@ -51,6 +51,8 @@ export class Narrator {
   private handledElement: Element | null = null;
   private commandAt = -Infinity;
   private readonly voiceControl = signal(false);
+  /** What was said last, with everything that was joined to it. */
+  private lastWords: Omit<Phrase, 'done'>[] = [];
 
   /** How many phrases have asked to be said at once. */
   get urgentCount(): number {
@@ -148,10 +150,20 @@ export class Narrator {
         }
       }
       this.queue.push({ text, lang, key, firm, done });
+      this.lastWords = [...(wait ? this.lastWords : []), { text, lang, key, firm }];
       if (this.current === null) {
         this.next();
       }
     });
+  }
+
+  /** Says the last words again. */
+  repeat(): void {
+    const [first, ...others] = this.lastWords;
+    if (first) {
+      void this.say(first.text, first);
+      others.forEach((phrase) => void this.say(phrase.text, { ...phrase, wait: true }));
+    }
   }
 
   stop(): void {

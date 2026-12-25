@@ -19,6 +19,7 @@ const BUTTONS = 'button, a[href], [role=button], input[type=button], input[type=
 export function workingArea(document: Document): Element {
   return (
     [...document.querySelectorAll(DIALOGS)].at(-1) ??
+    document.querySelector('.welcome') ??
     document.getElementById('main-content') ??
     document.body
   );
@@ -108,6 +109,6 @@ function groupOf(el: Element, root: Element): { key: Element | string; element: 
   return el.type === 'radio' ? { key: `radio ${el.name}`, element: el } : null;
 }
 
-function isShown(el: Element): boolean {
+export function isShown(el: Element): boolean {
   return !el.closest('[hidden], [inert], [aria-hidden=true]') && (el.checkVisibility?.() ?? true);
 }

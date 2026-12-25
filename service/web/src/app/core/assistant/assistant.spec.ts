@@ -166,26 +166,11 @@ describe('Assistant', () => {
     expect(assistant.hintAloud()).toBe(assistant.hint());
   });
 
-  it('describes a page in full once and then only what can be chosen on it', async () => {
-    await TestBed.inject(Router).navigateByUrl('/device');
-    const choices =
-      'Можна вибрати: Моделі ком’юніті, Моя модель, Голос і керування, Мої пристрої, Пакети.';
-    expect(assistant.overview()).toBe(
-      `Конфігурація пристрою. Тут усе, що стосується вашого пристрою. ${choices} ` +
-        'Скажіть, наприклад, «детальніше про створення власної моделі», і я розповім більше.',
-    );
-    expect(assistant.overview()).toBe(`Конфігурація пристрою. ${choices}`);
-    await TestBed.inject(Router).navigateByUrl('/devices');
-    expect(assistant.overview()).toBe(`Мої пристрої. ${assistant.hint()}`);
-  });
-
-  it('gives a guest an example that a guest can use', async () => {
+  it('tells a guest about the pages for guests', async () => {
     auth.isAuthenticated.set(false);
     auth.mode.set(null);
     await TestBed.inject(Router).navigateByUrl('/');
-    expect(assistant.overview()).toMatch(
-      /Можна вибрати: Реєстрація, Вхід\. .*«детальніше про реєстрацію»/,
-    );
+    expect(assistant.options()).toBe('Можна вибрати: Реєстрація, Вхід.');
     expect(assistant.moreAloud('реєстрацію')).toMatch(/^Реєстрація\. Створити акаунт.*«перейти»/);
   });
 

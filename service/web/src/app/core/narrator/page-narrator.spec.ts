@@ -109,7 +109,7 @@ describe('PageNarrator', () => {
         page.insertAdjacentHTML('beforeend', dialog);
         $('[role=alertdialog] button').focus();
       }),
-    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати, кнопка.']);
+    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати: Enter.']);
   });
 
   it('says typed characters, but never those of a password', async () => {

@@ -47,16 +47,33 @@ describe('NavigationFocus', () => {
     main.remove();
   });
 
-  it('moves focus to the main content on an in-app navigation for an own-reader user', async () => {
+  /** Opens a page with this content in place of the first one. */
+  async function openWith(html: string): Promise<void> {
     TestBed.inject(Narrator).chooseReader(true);
     TestBed.inject(NavigationFocus);
     TestBed.tick();
-
-    await go('/other'); // first navigation only establishes where we are
+    await go('/other'); // the first navigation only establishes where we are
     focusAway();
-    await go('/'); // a later navigation moves the focus to the new page
+    main.innerHTML = html;
+    await go('/');
+    await new Promise((r) => setTimeout(r, 200));
+  }
 
+  it('moves the focus of an own-reader user to the name of the new page', async () => {
+    await openWith('<h1>Профіль</h1><button>Вийти</button>');
+    expect(document.activeElement).toBe(main.querySelector('h1'));
+  });
+
+  it('moves it to the page itself when the page has no name', async () => {
+    await openWith('');
     expect(document.activeElement).toBe(main);
+  });
+
+  it('moves it to the field when the page asks one question', async () => {
+    await openWith(
+      '<h1>Вхід</h1><app-parts class="open"><p class="step">Крок 1 із 2</p><input></app-parts>',
+    );
+    expect(document.activeElement).toBe(main.querySelector('input'));
   });
 
   it('leaves the focus alone when nobody reads the site', async () => {

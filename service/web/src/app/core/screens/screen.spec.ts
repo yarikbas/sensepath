@@ -1,0 +1,88 @@
+import { TestBed } from '@angular/core/testing';
+import { translocoTesting } from '../../../testing/i18n';
+import { FakeSpeech } from '../../../testing/speech';
+import { SPEECH_OUTPUT } from '../voice/speech';
+import { Screen } from './screen';
+
+describe('Screen', () => {
+  let page: HTMLElement;
+  let screen: Screen;
+
+  const show = (html: string) =>
+    (page.innerHTML = `<header><button>Асистент</button></header><main id="main-content">${html}</main>`);
+  const texts = (elements: HTMLElement[]) => elements.map((el) => el.id);
+
+  beforeEach(() => {
+    page = document.createElement('div');
+    document.body.append(page);
+    TestBed.configureTestingModule({
+      imports: [translocoTesting()],
+      providers: [{ provide: SPEECH_OUTPUT, useValue: new FakeSpeech() }],
+    });
+    screen = TestBed.inject(Screen);
+  });
+  afterEach(() => page.remove());
+
+  it('puts the main button under Enter and the others under digits, in the order of the page', () => {
+    show(`<h1>Пакети</h1><a href="/x" id="a">Оновити</a>
+      <button class="mat-mdc-unelevated-button" id="b">Зібрати</button>
+      <button disabled id="c">Ні</button><div hidden><button id="d">Сховано</button></div>
+      <button id="e">Видалити</button>`);
+    expect(texts(screen.keyed())).toEqual(['b', 'a', 'e']);
+    expect(screen.beginning()!.id).toBe('b');
+  });
+
+  it('starts with the field that is asked about', () => {
+    show(`<form><label for="f">Код</label><input id="f">
+      <app-dictate><button id="m">Диктувати</button></app-dictate>
+      <button type="submit" class="mat-mdc-unelevated-button" id="s">Далі</button></form>`);
+    expect(screen.beginning()!.id).toBe('f');
+    expect(texts(screen.keyed())).toEqual(['s']);
+    expect(texts(screen.controls())).toEqual(['f', 's']);
+    expect(screen.read(true)).toBe('Код. Напишіть і натисніть Enter.');
+    page.querySelector('input')!.value = '15';
+    expect(screen.read(true)).toMatch(/^Код: 15\. .*Enter\.$/);
+  });
+
+  it('tells the name of the screen, its text and what each key does', () => {
+    show(`<h1>Мої предмети</h1><p class="intro">Тут усе, що знає пристрій.</p>
+      <p>Предметів: 2</p>
+      <label><input type="checkbox" checked id="k"> Ключі</label>
+      <ul><li><a href="/x">Додати предмети</a></li></ul>`);
+    const all =
+      'Мої предмети. Тут усе, що знає пристрій. Предметів: 2. Ключі, позначено: Enter. Додати предмети: 2.';
+    expect(screen.read(true)).toBe(all);
+    expect(screen.read(false)).toBe(all.replace('Тут усе, що знає пристрій. ', ''));
+  });
+
+  it('names only what has a key and counts the rest', () => {
+    show(Array.from({ length: 12 }, (_, i) => `<button>Б${i}</button>`).join(''));
+    expect(screen.read(true)).toMatch(/Б8: 9\. .*3/);
+    expect(screen.read(true)).not.toContain('Б9');
+  });
+
+  it('works with the open dialog alone; there Enter is the safe answer', () => {
+    show('<button id="x">Видалити</button>');
+    page.insertAdjacentHTML(
+      'beforeend',
+      `<div role="alertdialog"><h2>Видалити фото?</h2><p>Цю дію не можна скасувати.</p>
+       <button cdkFocusInitial id="no">Скасувати</button>
+       <button class="mat-mdc-unelevated-button" id="yes">Видалити</button></div>`,
+    );
+    expect(texts(screen.keyed())).toEqual(['no', 'yes']);
+    expect(screen.read(true)).toBe(
+      'Видалити фото? Цю дію не можна скасувати. Скасувати: Enter. Видалити: 2.',
+    );
+  });
+
+  it('waits until the page has drawn itself', async () => {
+    show('');
+    let isSettled = false;
+    const settled = screen.settled().then(() => (isSettled = true));
+    await new Promise((r) => setTimeout(r, 100));
+    show('<h1>Пакети</h1>');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(isSettled).toBe(false);
+    await settled;
+  });
+});

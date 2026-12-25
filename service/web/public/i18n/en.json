@@ -1978,10 +1978,6 @@
       }
     },
     "choices": "You can choose: {{choices}}.",
-    "tip": {
-      "signedIn": "Say, for example, “more about creating my own model”, and I will tell you more.",
-      "guest": "Say, for example, “more about registration”, and I will tell you more."
-    },
     "noDetails": "There is nothing to add about “{{said}}”. You can ask for more about: {{choices}}.",
     "inOtherMode": "This is done in another mode of the site: {{modes}}."
   },
@@ -2146,10 +2142,10 @@
     "ownReader": "I have my own screen reader",
     "thanks": "Thank you!",
     "welcomeBack": "Welcome back!",
-    "rules": "How to work with me. The Tab key moves through buttons and fields, and I say what they are. Everything can be done by voice too. To press a button, say “press” and its name. To fill in a form, say “fill in the form”, dictate and say “next”. To confirm, say “press” and the name of the last button. To hear what is on the screen, say “what is here”. While I speak I hear nothing but the word “stop”, and the Escape key stops me at once. I will repeat the rules if you say “repeat the rules”. Turn me off and on with Alt+V or with the very first button of the site.",
+    "rules": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. When something has to be written, speak: I will write it down and read what I have written. Then say “next” or press Enter. A button can be pressed by voice as well: say “press” and its name. I will tell the rules again if you say “repeat the rules”. Turn me off and on with Alt+V or with the very first button of the site.",
     "noMicrophone": "I have not found a microphone, so I can only speak.",
     "cannotListen": "This browser cannot recognise speech, so I can only speak. To talk to me, open the site in Chrome or Edge.",
-    "rulesKeys": "The Tab key moves through buttons and fields, and I say what they are. Enter presses a button. Alt with the down arrow reads the page on, Escape stops me. Turn me off and on with Alt+V or with the very first button of the site.",
+    "rulesKeys": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. Turn me off and on with Alt+V or with the very first button of the site.",
     "off": "The assistant is off. To turn it on, press Alt+V or the very first button of the site.",
     "denied": "The assistant needs the microphone, but the browser does not allow it. Press the icon to the left of the site address, allow the microphone and turn the assistant on again.",
     "ownReaderChosen": "All right, the site will be silent. To control it by voice, turn the assistant on with Alt+V.",
@@ -2157,5 +2153,11 @@
   },
   "parts": {
     "step": "Step {{number}} of {{count}}"
+  },
+  "keys": {
+    "rest": "There are more buttons: {{count}}. The down arrow leads to them.",
+    "type": "{{name}}. Type it and press Enter.",
+    "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
+    "help": "Enter: the main thing. Digits: other buttons. Down and up arrows: next and previous. Space: repeat. Escape: back. Control: silence."
   }
 }

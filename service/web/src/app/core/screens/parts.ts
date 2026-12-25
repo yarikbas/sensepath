@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   Directive,
   ElementRef,
   booleanAttribute,
@@ -13,6 +14,7 @@ import { AbstractControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { OpenPage, PART } from '../site-map/site-map';
+import { Back } from './back';
 
 /**
  * A page with one thing on the screen at a time. Its sections are marked with `appPart`: first there
@@ -22,6 +24,7 @@ import { OpenPage, PART } from '../site-map/site-map';
  */
 @Component({
   selector: 'app-parts',
+  host: { '[class.open]': 'now() !== null' },
   imports: [RouterLink, TranslocoPipe],
   template: `
     @if (steps()) {
@@ -69,6 +72,17 @@ export class Parts {
   protected readonly index = computed(() => this.parts().indexOf(this.now()!));
   /** The next press sends the form. */
   readonly last = computed(() => this.index() === this.parts().length - 1);
+
+  constructor() {
+    inject(DestroyRef).onDestroy(inject(Back).opened(this));
+  }
+
+  earlier(): string | null | undefined {
+    if (this.steps()) {
+      return this.parts()[this.index() - 1]?.id();
+    }
+    return this.now() ? null : undefined;
+  }
 
   /** Goes on to the next question; true when there are no more and every answer fits. */
   next(): boolean {

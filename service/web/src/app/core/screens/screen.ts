@@ -1,0 +1,172 @@
+import { DOCUMENT, Injectable, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
+import { isShown, isUnavailable, nameOf, workingArea } from '../dictation/fields';
+import { Words, sentence, valueOf } from '../narrator/describe';
+import { Narrator } from '../narrator/narrator';
+import { piecesOf, textOf } from '../narrator/reading-order';
+
+const CONTROLS = 'a[href], button, [role=button], input:not([type=hidden]), select, textarea';
+/** The microphone beside a field has its own key, Alt+G. */
+const ASIDE = 'app-dictate *, [tabindex="-1"]';
+const TEXT =
+  'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit])';
+const LIVE = '[role=alert], [role=status]';
+
+const OPEN_PART = 'app-parts.open';
+
+/** The content is on its place when nothing has moved for this long. */
+const QUIET_MS = 150;
+/** A slow server must not leave the person in silence. */
+const PATIENCE_MS = 2000;
+
+/** Enter and the digits from two to nine. */
+export const MOST_KEYS = 9;
+
+export type Control = HTMLElement;
+
+/**
+ * The open screen as a person works with it: one main thing under Enter, a few others under digits,
+ * and the words that tell it. It looks at the page the way a screen reader does, so pages need no
+ * code of their own.
+ */
+@Injectable({ providedIn: 'root' })
+export class Screen {
+  private readonly document = inject(DOCUMENT);
+  private readonly i18n = inject(TranslocoService);
+  private readonly narrator = inject(Narrator);
+
+  private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
+
+  /** Everything that can be used, in the order of the page. */
+  controls(): Control[] {
+    return [...workingArea(this.document).querySelectorAll<Control>(CONTROLS)].filter(
+      (el) => !el.matches(ASIDE) && !isUnavailable(el) && isShown(el),
+    );
+  }
+
+  /** What the keys press: the first is under Enter, the second under 2 and so on. */
+  keyed(): Control[] {
+    const all = this.controls().filter((el) => !isTextField(el));
+    const main =
+      all.find((el) => el.hasAttribute('cdkFocusInitial')) ??
+      all.find((el) => el.matches('.mat-mdc-unelevated-button')) ??
+      all[0];
+    return main ? [main, ...all.filter((el) => el !== main)].slice(0, MOST_KEYS) : [];
+  }
+
+  /** Where the person starts: the field that is asked about or the main thing to press. */
+  beginning(): Control | null {
+    return this.controls().find(isTextField) ?? this.keyed()[0] ?? null;
+  }
+
+  /**
+   * The screen in words. Explanations (`.intro`) are only for those who are here for the first time.
+   * The field that is asked about goes last, so that its name is fresh in the memory.
+   */
+  read(explain: boolean, prompt = (field: Control) => this.prompt(field)): string {
+    const area = workingArea(this.document);
+    const keyed = this.keyed();
+    const asked = this.controls().find(isTextField);
+    const said: string[] = [];
+    let last: Element | null = null;
+    for (const { element, control } of piecesOf(area, this.words)) {
+      if (element === last || element.closest('app-dictate') || isLeftOut(element, explain)) {
+        continue;
+      }
+      last = element;
+      const key = keyed.indexOf(element);
+      // Enter in the field sends the form, and the words about the field say so.
+      const isSubmit = key === 0 && asked && element.closest('form')?.contains(asked);
+      if (isSubmit) {
+        continue;
+      }
+      if (!control) {
+        said.push(this.text(element));
+      } else if (key >= 0) {
+        said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
+      } else if (isTextField(element) && element !== asked) {
+        said.push(`${nameOf(element)}: ${valueOf(element, this.words)}`);
+      }
+    }
+    const rest = this.controls().filter((el) => !isTextField(el)).length - keyed.length;
+    if (rest > 0) {
+      said.push(this.i18n.translate('keys.rest', { count: rest }));
+    }
+    return sentence(...said, asked ? prompt(asked) : '');
+  }
+
+  /** The name of the field and what to do with it. */
+  prompt(field: Control): string {
+    const value = (field as HTMLInputElement).value;
+    return value && (field as HTMLInputElement).type !== 'password'
+      ? this.i18n.translate('keys.filled', { name: nameOf(field), value })
+      : this.i18n.translate('keys.type', { name: nameOf(field) });
+  }
+
+  /** The name of what is on the screen: of the open part or of the whole page. */
+  heading(): HTMLElement | null {
+    const headings = workingArea(this.document).querySelectorAll<HTMLElement>('h1, h2');
+    return [...headings].find((el) => isShown(el) && !isLeftOut(el, true)) ?? null;
+  }
+
+  /** Resolves when the page has drawn itself. */
+  settled(): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        observer.disconnect();
+        clearTimeout(quiet);
+        clearTimeout(patience);
+        resolve();
+      };
+      let quiet = setTimeout(done, QUIET_MS);
+      const patience = setTimeout(done, PATIENCE_MS);
+      const observer = new MutationObserver(() => {
+        clearTimeout(quiet);
+        quiet = setTimeout(done, QUIET_MS);
+      });
+      observer.observe(this.document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributeFilter: ['hidden'],
+      });
+    });
+  }
+
+  private text(element: Element): string {
+    const text = textOf(element);
+    if (element.closest(LIVE)) {
+      this.narrator.willBeAnnounced(textOf(element.closest(LIVE)!));
+    }
+    return text;
+  }
+
+  private nameWithState(element: Element): string {
+    const state = valueOf(element, this.words);
+    const name = nameOf(element);
+    const parts = [
+      name,
+      name.includes(state) ? '' : state,
+      element.getAttribute('aria-pressed') === 'true' ? this.words('pressed') : '',
+      element.getAttribute('aria-current') ? this.words('currentPage') : '',
+    ];
+    return parts.filter(Boolean).join(', ');
+  }
+}
+
+export function isTextField(el: Element): boolean {
+  return el.matches(TEXT);
+}
+
+/** "Enter", "2", "3"… */
+export function keyName(index: number): string {
+  return index === 0 ? 'Enter' : `${index + 1}`;
+}
+
+/** With a part open, the name of the page is only a small line above it. */
+function isLeftOut(element: Element, explain: boolean): boolean {
+  return (
+    (!explain && element.closest('.intro') !== null) ||
+    (element.tagName === 'H1' && element.parentElement?.querySelector(OPEN_PART) != null)
+  );
+}

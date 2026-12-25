@@ -3,6 +3,8 @@ import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription, filter } from 'rxjs';
 import { Words, describe, describeGroup, groupsOf, sentence, signNames, valueOf } from './describe';
+import { Screen } from '../screens/screen';
+import { screenOf } from '../site-map/site-map';
 import { NarrationMode, Narrator } from './narrator';
 import { piecesOf, textOf } from './reading-order';
 
@@ -24,6 +26,7 @@ export class PageNarrator {
   private readonly i18n = inject(TranslocoService);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
+  private readonly screen = inject(Screen);
 
   private readonly observer = new MutationObserver((changes) => this.onMutations(changes));
   private listeners: AbortController | null = null;
@@ -197,7 +200,13 @@ export class PageNarrator {
     this.polite = false;
 
     if (focused?.isConnected) {
-      this.lastFocusText = sentence(this.enter(focused), describe(focused, this.words));
+      const dialog = focused.closest(DIALOGS);
+      const isNewDialog = dialog !== null && !this.groups.includes(dialog);
+      const entered = this.enter(focused);
+      // A dialog is told whole, with the keys of its answers.
+      this.lastFocusText = isNewDialog
+        ? this.screen.read(true)
+        : sentence(entered, describe(focused, this.words));
       // A click moves the focus and is answered at once: the answer must not be cut.
       const answered = this.narrator.urgentCount !== this.urgentBefore;
       void this.narrator.say(this.lastFocusText, { wait: polite || answered });
@@ -285,7 +294,7 @@ export class PageNarrator {
   }
 
   private path(): string {
-    return this.router.url.split(/[?#]/)[0];
+    return screenOf(this.router.url);
   }
 }
 
