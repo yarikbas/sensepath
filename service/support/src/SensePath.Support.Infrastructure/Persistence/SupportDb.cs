@@ -22,6 +22,7 @@ public sealed class SupportDb(DbContextOptions<SupportDb> options) : DbContext(o
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.AddInbox();
+        modelBuilder.AddOutbox();
 
         modelBuilder.Entity<Ticket>(t =>
         {

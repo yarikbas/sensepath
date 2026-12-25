@@ -63,6 +63,7 @@ public sealed class SupportApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.UseSetting("ConnectionStrings:SupportDb", _postgres.GetConnectionString());
         builder.UseSetting("Jwt:JwksUrl", JwksUrl);
         builder.UseSetting("Inbox:Enabled", "false"); // tests feed events through InboxProcessor directly
+        builder.UseSetting("Outbox:Enabled", "false"); // tests read the outbox table; nothing is sent to Kafka
         var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(_rsa.ExportParameters(false)) { KeyId = "test-key" });
         var jwks = JsonSerializer.Serialize(new { keys = new[] { new { kty = jwk.Kty, kid = jwk.Kid, use = "sig", alg = "RS256", n = jwk.N, e = jwk.E } } });
         builder.ConfigureTestServices(services =>

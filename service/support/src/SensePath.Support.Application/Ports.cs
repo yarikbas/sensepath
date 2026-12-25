@@ -15,6 +15,13 @@ public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, I
 
 public sealed record Page<T>(IReadOnlyList<T> Items, int Total);
 
+/// <summary>Tells the other services what happened, together with the change that caused it.</summary>
+public interface ISupportEvents
+{
+    /// <summary>The team wrote to the owner of the ticket.</summary>
+    void TicketAnswered(Ticket ticket, TicketMessage answer);
+}
+
 /// <summary>Persistence of the support service.</summary>
 public interface ISupportStore
 {

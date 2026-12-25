@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package sensepath.support.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "SensePath.Contracts.Support.V1";
+
+// Topic: support.ticket-events (keyed by ticket id). support -> identity.
+// The team wrote to the person who asked. Notes between members of the team are never announced.
+message TicketAnswered {
+  string ticket_id = 1;
+  string owner_id = 2;
+  // What the person called the ticket.
+  string subject = 3;
+  // The answer itself: the letter about it carries it, so the person hears it without coming to the site.
+  string answer = 4;
+  google.protobuf.Timestamp answered_at = 5;
+}
