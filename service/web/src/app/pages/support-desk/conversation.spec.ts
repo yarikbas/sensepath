@@ -249,4 +249,70 @@ describe('Conversation', () => {
     await press('.send');
     expect(support.reply).toHaveBeenCalledWith('t1', 'Ми замінимо пристрій.');
   });
+
+  describe('when another ticket is opened before the answer has gone', () => {
+    const OTHER = { ...MINE, id: 't2', subject: 'Не заряджається' };
+
+    /** "Send and close" is pressed, the server is slow, and the person of the team goes on. */
+    async function leave() {
+      const t = await setup(MINE);
+      support.get.mockImplementation((id: string) => Promise.resolve(id === 't2' ? OTHER : MINE));
+      let sent!: (ticket: SupportTicket) => void;
+      let failed!: (error: unknown) => void;
+      support.reply.mockReturnValue(
+        new Promise<SupportTicket>((resolve, reject) => ([sent, failed] = [resolve, reject])),
+      );
+      t.write('Готово.');
+      await t.settle();
+      await t.press('.send-close');
+      const show = async (id: string) => {
+        t.fixture.componentRef.setInput('id', id);
+        await t.settle();
+      };
+      return { ...t, show, sent: () => sent(ANSWERED), failed: () => failed(new Error('down')) };
+    }
+
+    const text = (el: HTMLElement) => el.querySelector<HTMLTextAreaElement>('#reply')!.value;
+
+    it('shows the other ticket at once', async () => {
+      const { el, show, write, submit } = await leave();
+      await show('t2');
+      expect(el.querySelector('h2')?.textContent).toContain('Не заряджається');
+      write('Зарядіть.');
+      await submit('form');
+      expect(support.reply).toHaveBeenLastCalledWith('t2', 'Зарядіть.');
+    });
+
+    it('closes the ticket that was answered', async () => {
+      const { el, show, write, settle, sent, finished } = await leave();
+      await show('t2');
+      write('Зарядіть.');
+      sent();
+      await settle();
+      expect(support.close.mock.calls).toEqual([['t1']]);
+      expect(finished).not.toHaveBeenCalled();
+      expect(el.querySelector('h2')?.textContent).toContain('Не заряджається');
+      expect(text(el)).toBe('Зарядіть.');
+    });
+
+    it('closes it also when the list was opened', async () => {
+      const { fixture, sent } = await leave();
+      fixture.destroy();
+      sent();
+      await vi.waitFor(() => expect(support.close.mock.calls).toEqual([['t1']]));
+    });
+
+    it('says that the answer has not gone, and keeps its text', async () => {
+      const { el, show, settle, failed } = await leave();
+      await show('t2');
+      failed();
+      await settle();
+      expect(support.close).not.toHaveBeenCalled();
+      expect(el.querySelector('[role=alert]')?.textContent).toContain('«Пристрій мовчить»');
+      expect(text(el)).toBe('');
+      await show('t1');
+      expect(text(el)).toBe('Готово.');
+      expect(el.querySelector('[role=alert]')).toBeNull();
+    });
+  });
 });

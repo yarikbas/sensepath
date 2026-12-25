@@ -30,6 +30,9 @@ import type { Box } from './support-desk.page';
 /** A small form under the reply. One is open at a time. */
 type Panel = 'hand' | 'admin' | 'question';
 
+/** A request about the ticket with this number, which answers with the ticket as it is now. */
+type Action = (id: string) => Promise<SupportTicket>;
+
 /** One ticket for the team: the messages, the reply and what is known about the person. */
 @Component({
   selector: 'app-conversation',
@@ -57,11 +60,17 @@ export class Conversation {
   protected readonly colleagues = signal<Colleague[] | null>(null);
   protected readonly reply = signal('');
   protected readonly panel = signal<Panel | null>(null);
-  protected readonly busy = signal(false);
+  /** Tickets with an action on its way. Another ticket can be opened and answered meanwhile. */
+  private readonly pending = signal<ReadonlySet<string>>(new Set());
+  protected readonly busy = computed(() => this.pending().has(this.id()));
   protected readonly error = signal<string | null>(null);
+  /** The subject of a ticket whose action failed after another one was opened. Stays until the next is opened. */
+  protected readonly missed = signal<string | null>(null);
   protected readonly status = signal<string | null>(null);
   /** The sound that is open: its message and an address for the player. */
   protected readonly sound = signal<{ message: string; url: string } | null>(null);
+  /** Replies that did not go, by ticket: they are in the field again when the ticket is opened. */
+  private readonly unsent = new Map<string, string>();
 
   protected readonly admin = computed(() => this.box() === 'admin');
   /** Somebody else holds it. An admin only helps, so it does not matter to them. */
@@ -107,16 +116,15 @@ export class Conversation {
       this.error.set('support.replyRequired');
       return;
     }
-    if (await this.run(() => this.tickets.reply(this.id(), text), 'desk.sent')) {
-      this.reply.set('');
-      if (close) {
-        await this.close();
-      }
+    const ticket = this.ticket()!;
+    if ((await this.write((id) => this.tickets.reply(id, text), 'desk.sent')) && close) {
+      await this.close(ticket);
     }
   }
 
-  protected async close(): Promise<void> {
-    if (await this.run(() => this.tickets.close(this.id()), 'desk.closed')) {
+  protected async close(ticket = this.ticket()!): Promise<void> {
+    const closed = await this.run(ticket, (id) => this.tickets.close(id), 'desk.closed');
+    if (closed && this.id() === ticket.id) {
       this.finished.emit();
     }
   }
@@ -126,9 +134,9 @@ export class Conversation {
     const text = this.reply().trim();
     if (!text) {
       this.error.set('support.replyRequired');
-    } else if (await this.run(() => this.api.note(this.id(), text), 'desk.noted')) {
-      this.reply.set('');
+      return;
     }
+    await this.write((id) => this.api.note(id, text), 'desk.noted');
   }
 
   protected async toggle(panel: Panel): Promise<void> {
@@ -146,26 +154,22 @@ export class Conversation {
   }
 
   protected async handOver(to: string): Promise<void> {
-    if (
-      await this.run(
-        () => this.api.handOver(this.id(), to || null),
-        to ? 'desk.handed' : 'desk.returned',
-      )
-    ) {
-      this.panel.set(null);
-    }
+    await this.fromPanel(
+      (id) => this.api.handOver(id, to || null),
+      to ? 'desk.handed' : 'desk.returned',
+    );
   }
 
   protected async askAdmin(text: string): Promise<void> {
     if (!text.trim()) {
       this.error.set('support.replyRequired');
-    } else if (await this.run(() => this.api.askAdmin(this.id(), text.trim()), 'desk.asked')) {
-      this.panel.set(null);
+      return;
     }
+    await this.fromPanel((id) => this.api.askAdmin(id, text.trim()), 'desk.asked');
   }
 
   protected markUrgent(urgent: boolean): Promise<boolean> {
-    return this.run(() => this.api.markUrgent(this.id(), urgent));
+    return this.run(this.ticket()!, (id) => this.api.markUrgent(id, urgent));
   }
 
   protected async saveQuestion(question: string, answer: string): Promise<void> {
@@ -174,9 +178,12 @@ export class Conversation {
       question: question.trim(),
       answer: answer.trim(),
     };
+    const id = this.id();
     try {
       await this.api.addQuestion(body);
-      this.panel.set(null);
+      if (this.id() === id) {
+        this.panel.set(null);
+      }
       this.error.set(null);
       this.status.set('desk.questionSaved');
     } catch (e) {
@@ -185,12 +192,17 @@ export class Conversation {
   }
 
   protected async listen(message: string): Promise<void> {
+    const id = this.id();
     try {
-      const url = URL.createObjectURL(await this.api.recording(this.id(), message));
-      this.silence();
-      this.sound.set({ message, url });
+      const recording = await this.api.recording(id, message);
+      if (this.id() === id) {
+        this.silence();
+        this.sound.set({ message, url: URL.createObjectURL(recording) });
+      }
     } catch (e) {
-      this.error.set(supportErrorKey(e));
+      if (this.id() === id) {
+        this.error.set(supportErrorKey(e));
+      }
     }
   }
 
@@ -207,49 +219,84 @@ export class Conversation {
     this.ticket.set(null);
     this.person.set(null);
     this.panel.set(null);
-    this.reply.set('');
+    this.reply.set(this.unsent.get(id) ?? '');
+    this.unsent.delete(id);
     this.status.set(null);
-    if (!(await this.run(() => this.tickets.get(id), null, false)) || this.id() !== id) {
+    this.error.set(null);
+    this.missed.set(null);
+    let ticket: SupportTicket;
+    try {
+      ticket = await this.tickets.get(id);
+    } catch (e) {
+      if (this.id() === id) {
+        this.error.set(supportErrorKey(e));
+      }
       return;
     }
-    const ticket = this.ticket()!;
+    if (this.id() !== id) {
+      return;
+    }
+    this.ticket.set(ticket);
     void this.api.person(ticket.ownerId).then(
       (p) => this.id() === id && this.person.set(p),
       () => this.id() === id && this.person.set('unknown'),
     );
     // Who opens a ticket that nobody has answers it; the others see that at once.
     if (this.box() === 'answer' && ticket.status === 'open' && !ticket.staff?.assigneeId) {
-      await this.run(() => this.api.take(id));
+      await this.run(ticket, () => this.api.take(id));
     }
   }
 
+  /** Sends what is in the field, which is empty after that. */
+  private async write(call: Action, done: string): Promise<boolean> {
+    const ticket = this.ticket()!;
+    const text = this.reply();
+    const sent = await this.run(ticket, call, done);
+    if (sent && this.id() === ticket.id) {
+      this.reply.set('');
+    } else if (!sent && this.id() !== ticket.id) {
+      this.unsent.set(ticket.id, text);
+    }
+    return sent;
+  }
+
+  /** Does what the small form asked for, and closes the form. */
+  private async fromPanel(call: Action, done: string): Promise<void> {
+    const ticket = this.ticket()!;
+    if ((await this.run(ticket, call, done)) && this.id() === ticket.id) {
+      this.panel.set(null);
+    }
+  }
+
+  /** One action on a ticket at a time. Another ticket may be open when it ends. */
   private async run(
-    call: () => Promise<SupportTicket>,
+    { id, subject }: SupportTicket,
+    call: Action,
     done: string | null = null,
-    changes = true,
   ): Promise<boolean> {
-    if (this.busy()) {
+    if (this.pending().has(id)) {
       return false;
     }
-    const id = this.id();
-    this.busy.set(true);
+    this.pending.update((now) => new Set(now).add(id));
     this.error.set(null);
     this.status.set(null);
     try {
-      const ticket = await call();
+      const ticket = await call(id);
       if (this.id() === id) {
         this.ticket.set(ticket);
         this.status.set(done);
       }
-      if (changes) {
-        this.changed.emit();
-      }
+      this.changed.emit();
       return true;
     } catch (e) {
-      this.error.set(supportErrorKey(e));
+      if (this.id() === id) {
+        this.error.set(supportErrorKey(e));
+      } else {
+        this.missed.set(subject);
+      }
       return false;
     } finally {
-      this.busy.set(false);
+      this.pending.update((now) => new Set([...now].filter((other) => other !== id)));
     }
   }
 }
