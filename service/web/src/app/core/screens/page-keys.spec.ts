@@ -67,6 +67,13 @@ describe('PageKeys', () => {
     expect(press('4')).toBe(false);
   });
 
+  it('leaves the keyboard alone after its end', async () => {
+    await show(three);
+    TestBed.resetTestingModule();
+    expect(press('Enter')).toBe(false);
+    expect(clicked).toEqual([]);
+  });
+
   it('writes the keys on the buttons and follows the changes of the page', async () => {
     await show(three);
     const keys = () =>

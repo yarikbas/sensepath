@@ -1,4 +1,4 @@
-import { DOCUMENT, Injectable, effect, inject } from '@angular/core';
+import { DOCUMENT, DestroyRef, Injectable, effect, inject } from '@angular/core';
 import { nameOf } from '../dictation/fields';
 import { Narrator } from '../narrator/narrator';
 import { Back } from './back';
@@ -39,6 +39,7 @@ export class PageKeys {
         this.start();
       }
     });
+    inject(DestroyRef).onDestroy(() => this.stop());
   }
 
   private start(): void {

@@ -233,17 +233,21 @@
         {{ s.key | transloco: s.params }}
       }
     </p>
-    <ul role="status" class="photo-hints">
-      @for (h of hints(); track $index) {
-        <li>{{ 'dataset.photoHint.' + h.flaw | transloco: { name: h.name } }}</li>
-      }
-    </ul>
-    @if (problems().length > 0) {
-      <ul role="alert" class="error">
-        @for (p of problems(); track $index) {
-          <li>{{ p }}</li>
+    <div role="status" class="photo-hints">
+      <ul>
+        @for (h of hints(); track $index) {
+          <li>{{ 'dataset.photoHint.' + h.flaw | transloco: { name: h.name } }}</li>
         }
       </ul>
+    </div>
+    @if (problems().length > 0) {
+      <div role="alert" class="error">
+        <ul>
+          @for (p of problems(); track $index) {
+            <li>{{ p }}</li>
+          }
+        </ul>
+      </div>
     }
   </ng-template>
 

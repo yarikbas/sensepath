@@ -212,6 +212,19 @@
     margin-block: 0;
   }
 
+  main section:has(> .mdc-button:last-child) {
+    margin-bottom: 0.625rem;
+  }
+
+  main form {
+    max-width: none;
+  }
+
+  app-dataset-import {
+    display: block;
+    margin-top: 1.5rem;
+  }
+
   main .hint {
     font-size: 1rem;
     font-weight: 400;
