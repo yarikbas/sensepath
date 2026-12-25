@@ -15,7 +15,7 @@ export interface Prices {
   provider: 'Fake' | 'Stripe' | 'LiqPay';
 }
 
-export type ChangePrices = Pick<Prices, 'deviceCents' | 'monthlyCents' | 'trialDays'>;
+export type ChangePrices = Pick<Prices, 'monthlyCents' | 'trialDays'>;
 
 export interface BillingAccount {
   status: SubscriptionStatus;

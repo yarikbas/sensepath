@@ -1,4 +1,4 @@
-import { Role } from '../auth/auth.models';
+import { AnnotatorRequest, Role } from '../auth/auth.models';
 
 /** Mirrors `GET /api/admin/stats` of the gateway (each service's `GET /admin/stats`, combined). */
 
@@ -30,6 +30,36 @@ export interface AdminUser {
   preferredLanguage: string;
   roles: Role[];
   blocked: boolean;
+  registeredAt: string;
+  annotatorRequest: AnnotatorRequest | null;
+}
+
+export interface UserQuery {
+  /** A part of the e-mail or the name. */
+  search?: string;
+  role?: Role | null;
+  /** Only people who asked to become an annotator and wait for the answer. */
+  annotatorRequests?: boolean;
+  page?: number;
+}
+
+export type AdminActionKind =
+  | 'rolesChanged'
+  | 'blocked'
+  | 'unblocked'
+  | 'annotatorDeclined'
+  | 'modelPublished'
+  | 'modelTakenDown'
+  | 'pricesChanged';
+
+export interface AdminAction {
+  at: string;
+  adminId: string;
+  kind: AdminActionKind;
+  /** The e-mail of a person, the name of a model or the currency, as it was then. */
+  subject: string;
+  /** Roles as "+annotator -user", the reason, or "oldMonthlyCents oldTrial newMonthlyCents newTrial". */
+  details: string | null;
 }
 
 export interface UserPage {

@@ -37,14 +37,16 @@ export const PAGES = {
   datasetNew: { path: '/datasets/new', access: 'starter' },
   starter: { path: '/datasets/starter', access: 'starter' },
   training: { path: '/training', access: 'training' },
-  trainingPlace: { path: '/settings/training', access: 'training' },
-  models: { path: '/models', access: 'models' },
+  trainingPlace: { path: '/settings/training', access: 'trainingPlace' },
+  models: { path: '/models', access: 'training' },
   labeling: { path: '/labeling', access: 'labeling' },
-  reviewQueue: { path: '/review', access: 'review' },
+  labelingHistory: { path: '/labeling/history', access: 'labeling' },
   supportQueue: { path: '/support-queue', access: 'supportQueue' },
   adminUsers: { path: '/admin/users', access: 'users' },
   admin: { path: '/admin', access: 'admin' },
+  adminModels: { path: '/admin/models', access: 'admin' },
   prices: { path: '/admin/prices', access: 'admin' },
+  adminStats: { path: '/admin/statistics', access: 'admin' },
 } as const satisfies Record<string, Page>;
 
 export type PageId = keyof typeof PAGES;
@@ -57,19 +59,13 @@ const MENU: Record<Role | 'guest', readonly PageId[]> = {
   guest: ['register', 'login'],
   user: ['device', 'support', 'profile'],
   helper: ['datasets', 'training', 'models', 'support', 'profile'],
-  annotator: ['labeling', 'support', 'profile'],
+  annotator: ['labeling', 'labelingHistory', 'support', 'profile'],
   support: ['supportQueue', 'adminUsers', 'profile'],
-  admin: [
-    'reviewQueue',
-    'labeling',
-    'training',
-    'models',
-    'supportQueue',
-    'adminUsers',
-    'admin',
-    'profile',
-  ],
+  admin: ['admin', 'adminUsers', 'adminModels', 'prices', 'profile'],
 };
+
+/** Those who come to work start at once with their work; the others have the home page. */
+export const START: Partial<Record<Role, PageId>> = { annotator: 'labeling', admin: 'admin' };
 
 /** Pages that lead further. A person who listens remembers up to five choices, so no more on a page. */
 const INSIDE: Partial<Record<PageId, readonly Choice[]>> = {
@@ -77,7 +73,7 @@ const INSIDE: Partial<Record<PageId, readonly Choice[]>> = {
   model: ['items', 'addItems'],
   addItems: ['itemNew', 'provided'],
   profile: ['billing', 'mode', 'siteVoice', 'deleteAccount', 'logout'],
-  admin: ['prices'],
+  admin: ['adminStats'],
 };
 
 /** Pages of one thing belong to the list they are opened from; the first one that this person can open. */
@@ -89,9 +85,10 @@ const LISTS: Record<string, readonly PageId[]> = {
   item: ['items'],
   itemEdit: ['items'],
   trainingJob: ['training'],
-  trainingPlace: ['training'],
-  trainedModel: ['models'],
-  review: ['reviewQueue'],
+  trainingPlace: ['training', 'adminModels'],
+  trainedModel: ['models', 'adminModels'],
+  labelingPhoto: ['labeling'],
+  labelingFix: ['labelingHistory'],
   ticket: ['support', 'supportQueue'],
   testPayment: ['billing'],
 };

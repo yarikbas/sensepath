@@ -1,4 +1,16 @@
-<h1>{{ 'pages.starter' | transloco }}</h1>
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.starter' | transloco }}</h1>
+    @if (starter(); as s) {
+      @if (s.ready) {
+        <p>{{ 'starter.intro' | transloco: { photos: s.photos, classes: s.classes.length } }}</p>
+      }
+    }
+  </div>
+  <div class="actions">
+    <a mat-flat-button routerLink="/datasets/new">{{ 'sets.list.create' | transloco }}</a>
+  </div>
+</header>
 
 @if (loadError(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
@@ -6,54 +18,17 @@
   @if (!s.ready) {
     <p>{{ 'starter.preparing' | transloco }}</p>
   } @else {
-    <p>
-      {{ 'starter.intro' | transloco: { photos: s.photos, classes: s.classes.length } }}
-    </p>
-
-    <form #formEl [formGroup]="form" (ngSubmit)="copy(s)" novalidate>
-      <fieldset>
-        <legend>{{ 'starter.choose' | transloco }}</legend>
-        <ul class="classes">
-          @for (c of s.classes; track c.id) {
-            <li>
-              @if (c.previewUrl; as url) {
-                <img [src]="url" alt="" loading="lazy" />
-              }
-              <mat-checkbox
-                [checked]="selected().has(c.id)"
-                (change)="toggle(c.id, $event.checked)"
-              >
-                {{ c.name }}
-                <span class="count">{{ 'starter.photos' | transloco: { count: c.photos } }}</span>
-              </mat-checkbox>
-            </li>
+    <ul class="classes">
+      @for (c of s.classes; track c.id) {
+        <li>
+          @if (c.previewUrl; as url) {
+            <img [src]="url" alt="" loading="lazy" />
           }
-        </ul>
-      </fieldset>
-
-      <mat-form-field appearance="outline">
-        <mat-label>{{ 'starter.name' | transloco }}</mat-label>
-        <input
-          matInput
-          #nameField
-          formControlName="name"
-          required
-          [maxlength]="maxName"
-          autocomplete="off"
-        />
-        <app-dictate matSuffix [for]="nameField" />
-        @if (form.controls.name.hasError('required')) {
-          <mat-error>{{ 'datasetForm.required' | transloco }}</mat-error>
-        }
-      </mat-form-field>
-
-      @if (error(); as e) {
-        <p role="alert" class="error">{{ e | transloco }}</p>
+          <strong>{{ c.name }}</strong>
+          <span class="count">{{ 'sets.photos' | transloco: { count: c.photos } }}</span>
+        </li>
       }
-      <button mat-flat-button type="submit" class="copy" [disabled]="busy()">
-        {{ 'starter.copy' | transloco }}
-      </button>
-    </form>
+    </ul>
 
     <section aria-labelledby="credits-title">
       <h2 id="credits-title">{{ 'starter.creditsTitle' | transloco }}</h2>
@@ -74,6 +49,9 @@
           }
         </ul>
       } @else {
+        @if (error(); as e) {
+          <p role="alert" class="error">{{ e | transloco }}</p>
+        }
         <button
           mat-stroked-button
           type="button"

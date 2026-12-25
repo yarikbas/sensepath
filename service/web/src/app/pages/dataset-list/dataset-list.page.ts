@@ -1,12 +1,10 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
-import { MatSortModule, Sort, SortDirection } from '@angular/material/sort';
-import { MatTableModule } from '@angular/material/table';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import {
@@ -18,7 +16,6 @@ import {
 } from '../../core/catalog/catalog.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TranslatedPaginatorIntl } from '../../core/i18n/translated-paginator-intl';
-import { Dictate } from '../../core/dictation/dictate';
 
 const DEFAULT_SORT: DatasetSort = '-updatedAt';
 const SORTS: readonly DatasetSort[] = [
@@ -31,21 +28,18 @@ const SORTS: readonly DatasetSort[] = [
 ];
 
 /**
- * "My datasets": a table with search, status filter, sorting and paging.
+ * Helpers: "My datasets" as cards, with search, a filter by state and pages.
  * The filters live in the address bar, so a reload, a bookmark or the Back button keep them.
  */
 @Component({
   selector: 'app-datasets-page',
   imports: [
-    Dictate,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
     MatPaginatorModule,
-    MatSortModule,
-    MatTableModule,
     TranslocoPipe,
     LocalDatePipe,
   ],
@@ -59,8 +53,6 @@ export class DatasetsPage {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly statuses = DATASET_STATUSES;
-  protected readonly columns = ['name', 'status', 'classCount', 'updatedAt'];
-  protected readonly pageSizes = [10, 20, 50];
 
   protected readonly query = signal<
     Required<Pick<DatasetQuery, 'sort' | 'page' | 'pageSize'>> & DatasetQuery
@@ -69,6 +61,8 @@ export class DatasetsPage {
   protected readonly total = signal(0);
   protected readonly loaded = signal(false);
   protected readonly failed = signal(false);
+
+  protected readonly filtered = computed(() => !!this.query().search || !!this.query().status);
 
   protected readonly filters = new FormGroup({
     search: new FormControl(this.query().search ?? '', { nonNullable: true }),
@@ -88,23 +82,8 @@ export class DatasetsPage {
     });
   }
 
-  protected sortBy(sort: Sort): void {
-    const field = sort.active as 'name' | 'updatedAt';
-    const order: DatasetSort =
-      sort.direction === '' ? DEFAULT_SORT : sort.direction === 'asc' ? field : `-${field}`;
-    this.apply({ sort: order, page: 1 });
-  }
-
   protected changePage(event: PageEvent): void {
     this.apply({ page: event.pageIndex + 1, pageSize: event.pageSize });
-  }
-
-  protected sortField(): string {
-    return this.query().sort.replace('-', '');
-  }
-
-  protected sortDirection(): SortDirection {
-    return this.query().sort.startsWith('-') ? 'desc' : 'asc';
   }
 
   private apply(changes: Partial<DatasetQuery>): void {

@@ -1,0 +1,183 @@
+@use 'colours';
+
+.page-head {
+  margin-bottom: 0.75rem;
+
+  h1:focus {
+    outline: none;
+    box-shadow: none;
+  }
+}
+
+.status {
+  min-height: 1.55rem;
+  margin: 0 0 0.75rem;
+  color: var(--site-ok);
+  font-weight: 600;
+}
+
+.error {
+  color: var(--site-bad);
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0.375rem 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  align-items: start;
+  gap: 1.5rem;
+
+  @media (width < 56rem) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
+aside.panel {
+  display: grid;
+  gap: 0.625rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.0625rem;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .send {
+    margin-top: 0.5rem;
+  }
+
+  .first {
+    text-align: center;
+  }
+}
+
+.things {
+  display: grid;
+  gap: 0.375rem;
+  // A big dataset scrolls here, so that the buttons stay on the screen.
+  max-height: 38vh;
+  margin: 0;
+  padding: 3px;
+  overflow-y: auto;
+  list-style: none;
+
+  li {
+    @include colours.colours;
+  }
+}
+
+.choose {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--site-line);
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--site-soft);
+  }
+
+  .chosen & {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+    font-weight: 650;
+  }
+}
+
+.dot {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 4px;
+  background: var(--colour);
+}
+
+.count {
+  margin-inline-start: auto;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.correct,
+.note {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+}
+
+input[type='text'],
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 10px;
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.refusals {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 0.5rem;
+    padding: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 2.5rem;
+    cursor: pointer;
+  }
+
+  input {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    accent-color: var(--mat-sys-primary);
+  }
+}
+
+.add-box:not(:focus-visible) {
+  // Only those who go by keyboard need it, and they come across it with Tab.
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.empty h1 {
+  margin: 0;
+}

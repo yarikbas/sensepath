@@ -1,0 +1,172 @@
+@if (photo(); as p) {
+  <header class="page-head">
+    <div>
+      <h1 tabindex="-1">{{ 'check.title' | transloco: { name: main().name } }}</h1>
+      <p>{{ 'check.intro' | transloco }}</p>
+    </div>
+    @if (waiting(); as count) {
+      <span class="badge">{{ 'check.waiting' | transloco: { count } }}</span>
+    }
+  </header>
+}
+
+<p role="status" class="status">
+  @if (status(); as s) {
+    {{ s | transloco }}
+  }
+</p>
+
+@if (photo(); as p) {
+  <div class="desk">
+    <!-- Another photo is another editor: nothing of the last one stays. -->
+    @for (one of [p]; track one.id) {
+      <app-box-editor
+        [src]="one.downloadUrl"
+        [width]="one.width"
+        [height]="one.height"
+        [classes]="one.classes"
+        [classId]="classId()"
+        [alt]="'check.photoAlt' | transloco: { name: main().name }"
+        [(boxes)]="boxes"
+        (failed)="photoFailed()"
+      />
+    }
+
+    <aside class="panel">
+      @if (refusing()) {
+        <fieldset class="refusals">
+          <legend>{{ 'check.why' | transloco }}</legend>
+          @for (r of refusals; track r) {
+            <label>
+              <input
+                type="radio"
+                name="refusal"
+                [value]="r"
+                [checked]="refusal() === r"
+                (change)="refusal.set(r)"
+              />
+              {{ 'check.refusals.' + r | transloco }}
+            </label>
+          }
+        </fieldset>
+        @if (refusal() === 'Other') {
+          <label class="note">
+            {{ 'check.note' | transloco }}
+            <textarea
+              #noteField
+              rows="3"
+              [maxLength]="maxNote"
+              [value]="note()"
+              (input)="note.set(noteField.value)"
+            ></textarea>
+          </label>
+        }
+        <button
+          mat-flat-button
+          type="button"
+          class="send-refusal"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="refuse()"
+        >
+          {{ 'check.sendRefusal' | transloco }}
+        </button>
+        <button mat-button type="button" class="to-boxes" (click)="backToBoxes()">
+          {{ 'check.toBoxes' | transloco }}
+        </button>
+      } @else {
+        <h2>{{ (classes().length > 1 ? 'check.things' : 'check.thing') | transloco }}</h2>
+        @if (classes().length > 1) {
+          <p class="hint">{{ 'check.thingsHint' | transloco }}</p>
+        }
+        <ul class="things">
+          @for (c of classes(); track c.id) {
+            <li [class]="'colour-' + colour(c.id)" [class.chosen]="classId() === c.id">
+              @if (classes().length > 1) {
+                <button
+                  type="button"
+                  class="choose"
+                  [attr.data-class]="c.key"
+                  [attr.aria-pressed]="classId() === c.id"
+                  (click)="classId.set(c.id)"
+                >
+                  <span class="dot" aria-hidden="true"></span>
+                  {{ c.name }}
+                  @if (count(c.id); as n) {
+                    <span class="count">{{ 'check.boxes' | transloco: { count: n } }}</span>
+                  }
+                </button>
+              }
+              @if (classId() === c.id) {
+                @if (c.library) {
+                  @if (classes().length === 1) {
+                    <strong>{{ c.name }}</strong>
+                  }
+                } @else {
+                  <label class="correct">
+                    {{ 'check.name' | transloco }}
+                    <input
+                      #nameField
+                      type="text"
+                      autocomplete="off"
+                      maxlength="100"
+                      [value]="names()[c.id]"
+                      (input)="rename(c.id, nameField.value)"
+                    />
+                  </label>
+                  <p class="hint">{{ 'check.nameHint' | transloco }}</p>
+                }
+              }
+            </li>
+          }
+        </ul>
+        <button
+          mat-flat-button
+          type="button"
+          class="send"
+          [disabled]="busy() || boxes().length === 0"
+          disabledInteractive
+          (click)="send()"
+        >
+          {{ 'check.send' | transloco }}
+        </button>
+        @if (boxes().length === 0) {
+          <p class="hint first">{{ 'check.drawFirst' | transloco }}</p>
+        }
+        <button mat-stroked-button type="button" class="refuse" (click)="startRefusing()">
+          {{ 'check.refuse' | transloco }}
+        </button>
+        <button mat-button type="button" class="add-box" (click)="addBox()">
+          {{ 'check.addBox' | transloco }}
+        </button>
+      }
+      @if (error(); as e) {
+        <p role="alert" class="error">{{ e | transloco }}</p>
+      }
+      @if (id()) {
+        <a mat-button routerLink="/labeling/history">{{ 'common.cancel' | transloco }}</a>
+      } @else {
+        <button
+          mat-button
+          type="button"
+          class="skip"
+          [disabled]="busy() || loading()"
+          disabledInteractive
+          (click)="skip()"
+        >
+          {{ 'check.skip' | transloco }}
+        </button>
+      }
+    </aside>
+  </div>
+} @else if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+} @else if (loading()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+} @else {
+  <div class="empty">
+    <h1 tabindex="-1">{{ 'check.doneTitle' | transloco }}</h1>
+    <p>{{ 'check.done' | transloco }}</p>
+    <a mat-flat-button routerLink="/labeling">{{ 'check.toStart' | transloco }}</a>
+  </div>
+}

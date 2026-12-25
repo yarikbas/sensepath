@@ -1,18 +1,28 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AdminApi } from '../../core/admin/admin-api';
 import { ALL_ROLES, AdminUser, USERS_PAGE_SIZE, UserPage } from '../../core/admin/admin.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Role } from '../../core/auth/auth.models';
+import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { TranslatedPaginatorIntl } from '../../core/i18n/translated-paginator-intl';
 import { Confirm } from '../../core/ui/confirm';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 import { isNetworkError } from '../form-utils';
-import { Dictate } from '../../core/dictation/dictate';
 
-/** Users and their roles: support can look, an admin can change roles and block people (`/admin/users`). */
+/** Everybody, people who wait for an answer, or people with one role. */
+type Filter = 'all' | 'requests' | Role;
+
+/**
+ * People (`/admin/users`): found by e-mail or name; pressing one opens their card with the roles. Support can
+ * look, an admin can also give roles, answer those who ask to become annotators, and block.
+ */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [Dictate, MatButtonModule, TranslocoPipe],
+  imports: [MatButtonModule, MatPaginatorModule, TranslocoPipe, LocalDatePipe],
+  providers: [{ provide: MatPaginatorIntl, useClass: TranslatedPaginatorIntl }],
   templateUrl: './admin-users.page.html',
   styleUrl: './admin-users.page.scss',
 })
@@ -20,67 +30,104 @@ export class AdminUsersPage implements OnInit {
   private readonly api = inject(AdminApi);
   private readonly auth = inject(AuthService);
   private readonly confirm = inject(Confirm);
+  private readonly focus = injectFocusAfterRender();
+
+  /** From the overview: only those who ask to become annotators. */
+  readonly requests = input<string>();
 
   protected readonly allRoles = ALL_ROLES;
   protected readonly canEdit = this.auth.hasAnyRole(['admin']);
   protected readonly me = this.auth.user()?.id;
+  protected readonly pageSize = USERS_PAGE_SIZE;
   protected readonly search = signal('');
+  protected readonly filter = signal<Filter>('all');
   protected readonly page = signal(1);
   protected readonly result = signal<UserPage | null>(null);
-  /** Roles being edited, by user id. */
-  protected readonly edits = signal<Record<string, Role[]>>({});
+  protected readonly waiting = signal(0);
+  protected readonly openId = signal<string | null>(null);
+  protected readonly roles = signal<Role[]>([]);
+  protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly message = signal<{ key: string; name?: string } | null>(null);
-  protected readonly pages = computed(() =>
-    Math.max(1, Math.ceil((this.result()?.total ?? 0) / USERS_PAGE_SIZE)),
+
+  protected readonly open = computed(
+    () => this.result()?.items.find((u) => u.id === this.openId()) ?? null,
   );
+  protected readonly changed = computed(() => {
+    const now = this.open()?.roles ?? [];
+    return now.length !== this.roles().length || now.some((r) => !this.roles().includes(r));
+  });
 
   private asked = 0;
 
   async ngOnInit(): Promise<void> {
-    await this.load();
+    if (this.requests() && this.canEdit) {
+      this.filter.set('requests');
+    }
+    await Promise.all([this.load(), this.countWaiting()]);
   }
 
-  protected setSearch(event: Event): void {
-    this.search.set((event.target as HTMLInputElement).value);
-  }
-
-  protected async find(event: Event): Promise<void> {
+  protected async find(event: Event, search: string): Promise<void> {
     event.preventDefault();
-    this.page.set(1);
+    this.search.set(search);
+    // Whoever is looked for by e-mail may be in any group.
+    this.filter.set('all');
+    await this.first();
+    const found = this.result()?.items;
+    if (search.trim() && found?.length === 1) {
+      this.show(found[0]);
+    }
+  }
+
+  protected async choose(filter: string): Promise<void> {
+    this.filter.set(filter as Filter);
+    await this.first();
+  }
+
+  protected async turn(event: PageEvent): Promise<void> {
+    this.page.set(event.pageIndex + 1);
     await this.load();
   }
 
-  protected async go(delta: number): Promise<void> {
-    this.page.update((p) => Math.min(Math.max(1, p + delta), this.pages()));
-    await this.load();
-  }
-
-  protected rolesOf(user: AdminUser): Role[] {
-    return this.edits()[user.id] ?? user.roles;
-  }
-
-  protected toggle(user: AdminUser, role: Role, event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
-    const current = this.rolesOf(user).filter((r) => r !== role);
-    const next = checked ? ALL_ROLES.filter((r) => r === role || current.includes(r)) : current;
-    this.edits.update((e) => ({ ...e, [user.id]: next }));
-  }
-
-  protected async save(user: AdminUser): Promise<void> {
+  protected show(user: AdminUser): void {
+    this.openId.set(user.id);
+    this.roles.set(user.roles);
     this.error.set(null);
     this.message.set(null);
-    const roles = this.rolesOf(user);
-    try {
-      await this.api.setRoles(user.id, roles);
-      this.show({ ...user, roles });
-      this.message.set({ key: 'admin.rolesSaved' });
-      if (user.id === this.me) {
-        await this.auth.reloadRoles(); // the own menu changes at once
-      }
-    } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.rolesFailed');
-    }
+    this.focus('.card h2');
+  }
+
+  protected close(): void {
+    const id = this.openId();
+    this.openId.set(null);
+    this.focus(`[data-user="${id}"]`);
+  }
+
+  protected toggle(role: Role): void {
+    this.roles.update((now) =>
+      now.includes(role)
+        ? now.filter((r) => r !== role)
+        : ALL_ROLES.filter((r) => r === role || now.includes(r)),
+    );
+  }
+
+  protected save(user: AdminUser): Promise<void> {
+    return this.setRoles(user, this.roles(), 'admin.rolesSaved');
+  }
+
+  /** "Yes" to a person who asked to become an annotator. */
+  protected allow(user: AdminUser): Promise<void> {
+    const roles = ALL_ROLES.filter((r) => r === 'annotator' || user.roles.includes(r));
+    return this.setRoles(user, roles, 'admin.annotatorAllowed');
+  }
+
+  protected decline(user: AdminUser): Promise<void> {
+    return this.act('admin.rolesFailed', async () => {
+      await this.api.declineAnnotator(user.id);
+      this.replace({ ...user, annotatorRequest: 'Declined' });
+      this.message.set({ key: 'admin.annotatorDeclined', name: user.displayName });
+      await this.countWaiting();
+    });
   }
 
   protected async setBlocked(user: AdminUser, blocked: boolean): Promise<void> {
@@ -95,39 +142,88 @@ export class AdminUsersPage implements OnInit {
     if (!sure) {
       return;
     }
+    await this.act('admin.blockFailed', async () => {
+      await this.api.setBlocked(user.id, blocked);
+      this.replace({ ...user, blocked });
+      const key = blocked ? 'admin.blockedNow' : 'admin.unblockedNow';
+      this.message.set({ key, name: user.displayName });
+    });
+  }
+
+  private setRoles(user: AdminUser, roles: Role[], done: string): Promise<void> {
+    return this.act('admin.rolesFailed', async () => {
+      await this.api.setRoles(user.id, roles);
+      const answered = roles.includes('annotator');
+      this.replace({ ...user, roles, annotatorRequest: answered ? null : user.annotatorRequest });
+      this.message.set({ key: done, name: user.displayName });
+      if (user.id === this.me) {
+        await this.auth.reloadRoles(); // the own menu changes at once
+      }
+      if (user.annotatorRequest === 'Waiting') {
+        await this.countWaiting();
+      }
+    });
+  }
+
+  private async act(failed: string, call: () => Promise<void>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
     this.error.set(null);
     this.message.set(null);
     try {
-      await this.api.setBlocked(user.id, blocked);
-      this.show({ ...user, blocked });
-      const key = blocked ? 'admin.blockedNow' : 'admin.unblockedNow';
-      this.message.set({ key, name: user.displayName });
+      await call();
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.blockFailed');
+      this.error.set(isNetworkError(e) ? 'common.networkError' : failed);
+    } finally {
+      this.busy.set(false);
     }
   }
 
-  private show(changed: AdminUser): void {
+  private replace(changed: AdminUser): void {
     this.result.update((r) =>
       r ? { ...r, items: r.items.map((u) => (u.id === changed.id ? changed : u)) } : r,
     );
+    this.roles.set(changed.roles);
+  }
+
+  private async first(): Promise<void> {
+    this.page.set(1);
+    this.openId.set(null);
+    this.message.set(null);
+    await this.load();
   }
 
   private async load(): Promise<void> {
     const question = ++this.asked;
     this.error.set(null);
+    const filter = this.filter();
     try {
-      const result = await this.api.users(this.search(), this.page());
-      if (question !== this.asked) {
-        return; // the answer to the newer question may already be on the page
+      const result = await this.api.users({
+        search: this.search(),
+        role: filter === 'all' || filter === 'requests' ? null : filter,
+        annotatorRequests: filter === 'requests',
+        page: this.page(),
+      });
+      if (question === this.asked) {
+        this.result.set(result); // the answer to a newer question may already be on the page
       }
-      this.result.set(result);
-      this.edits.set({});
     } catch (e) {
-      if (question !== this.asked) {
-        return;
+      if (question === this.asked) {
+        this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.loadFailed');
       }
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.loadFailed');
+    }
+  }
+
+  private async countWaiting(): Promise<void> {
+    if (!this.canEdit) {
+      return;
+    }
+    try {
+      this.waiting.set((await this.api.users({ annotatorRequests: true })).total);
+    } catch {
+      // Only a number on a button.
     }
   }
 }

@@ -1,0 +1,304 @@
+@if (loadError(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+} @else if (dataset(); as d) {
+  <header class="page-head">
+    <div>
+      <h1>{{ d.name }}</h1>
+      <p>{{ 'sets.page.updated' | transloco: { date: d.updatedAt | localDate } }}</p>
+    </div>
+    <div class="actions">
+      @if (draft()) {
+        <a mat-stroked-button class="edit" [routerLink]="['/datasets', d.id, 'edit']">
+          {{ 'sets.page.edit' | transloco }}
+        </a>
+      }
+      <button mat-button type="button" class="delete" (click)="remove(d)">
+        {{ 'sets.page.delete' | transloco }}
+      </button>
+    </div>
+  </header>
+
+  <ol class="steps">
+    <li [class.done]="!draft()" [attr.aria-current]="draft() ? 'step' : null">
+      {{ 'sets.steps.photos' | transloco }}
+    </li>
+    <li
+      [class.done]="d.status === 'Ready'"
+      [attr.aria-current]="d.status === 'Labeling' ? 'step' : null"
+    >
+      {{ 'sets.steps.check' | transloco }}
+    </li>
+    <li [attr.aria-current]="d.status === 'Ready' ? 'step' : null">
+      {{ 'sets.steps.model' | transloco }}
+    </li>
+  </ol>
+
+  <section class="next panel" [class.returned]="returned()">
+    @switch (d.status) {
+      @case ('Draft') {
+        @if (returned()) {
+          <h2 tabindex="-1">{{ 'sets.next.returned' | transloco }}</h2>
+          <p>{{ 'sets.next.returnedWhy' | transloco: { names: d.reviewNote } }}</p>
+        } @else {
+          <h2 tabindex="-1">
+            {{
+              (empty() || needsCheck() ? 'sets.next.photosTitle' : 'sets.next.readyTitle')
+                | transloco
+            }}
+          </h2>
+        }
+        <p>
+          @if (d.classes.length === 0) {
+            {{ 'sets.next.noThings' | transloco }}
+          } @else if (empty()) {
+            {{ 'sets.next.empty' | transloco: { names: empty() } }}
+          } @else if (needsCheck()) {
+            {{ 'sets.next.toCheck' | transloco }}
+          } @else {
+            {{ 'sets.next.noCheck' | transloco }}
+          }
+        </p>
+        @if (canSend() && things().length > 0) {
+          <label class="publish">
+            <input
+              #publishing
+              type="checkbox"
+              [checked]="publish()"
+              (change)="publish.set(publishing.checked)"
+            />
+            <span>
+              {{ 'sets.next.publish' | transloco }}
+              <small>{{ 'sets.next.publishHint' | transloco }}</small>
+            </span>
+          </label>
+        }
+        <button
+          mat-flat-button
+          type="button"
+          class="send"
+          [disabled]="busy() || !canSend()"
+          disabledInteractive
+          (click)="canSend() && send()"
+        >
+          {{ (empty() || needsCheck() ? 'sets.next.send' : 'sets.next.finish') | transloco }}
+        </button>
+      }
+      @case ('Labeling') {
+        <h2 tabindex="-1">{{ 'sets.next.checkingTitle' | transloco }}</h2>
+        <p>{{ 'sets.next.checking' | transloco }}</p>
+        <p class="progress">
+          {{ 'sets.checked' | transloco: checked() }}
+          <span class="bar" aria-hidden="true">
+            <span [style.width.%]="share(checked())"></span>
+          </span>
+        </p>
+        <button
+          mat-stroked-button
+          type="button"
+          class="reopen"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="reopen()"
+        >
+          {{ 'sets.next.takeBack' | transloco }}
+        </button>
+      }
+      @case ('Ready') {
+        <h2 tabindex="-1">{{ 'sets.next.trainTitle' | transloco }}</h2>
+        <p>{{ 'sets.next.train' | transloco }}</p>
+        <div class="buttons">
+          <a mat-flat-button class="train" routerLink="/training" [queryParams]="{ dataset: d.id }">
+            {{ 'sets.next.toTraining' | transloco }}
+          </a>
+          <button
+            mat-stroked-button
+            type="button"
+            class="reopen"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="reopen()"
+          >
+            {{ 'sets.next.change' | transloco }}
+          </button>
+        </div>
+      }
+    }
+    @if (error(); as e) {
+      <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+    }
+  </section>
+
+  <p role="status" class="photos-status" tabindex="-1">
+    @if (uploading(); as u) {
+      {{ 'dataset.uploading' | transloco: { done: u.done + 1, total: u.total } }}
+    } @else if (status(); as s) {
+      {{ s.key | transloco: s.params }}
+    }
+  </p>
+  @if (problems().length > 0) {
+    <ul role="alert" class="error problems">
+      @for (p of problems(); track $index) {
+        <li>{{ p }}</li>
+      }
+    </ul>
+  }
+
+  @if (draft() && !consented() && things().length > 0) {
+    <div class="panel consent"><app-photo-consent (given)="consentGiven()" /></div>
+  }
+
+  @if (things().length > 0) {
+    <section aria-labelledby="own-title">
+      <h2 id="own-title">{{ 'sets.page.own' | transloco }}</h2>
+      @if (draft()) {
+        <p class="hint">{{ 'sets.page.ownHint' | transloco: { count: goodCount } }}</p>
+      }
+      @for (t of things(); track t.class?.id) {
+        @let canAdd = draft() && consented() && t.class;
+        <article
+          class="panel thing"
+          [class.over]="canAdd && dragOver() === t.class?.id"
+          [attr.data-class]="t.class?.key"
+          (dragover)="canAdd && $event.preventDefault(); dragOver.set(t.class?.id ?? null)"
+          (dragleave)="dragOver.set(null)"
+          (drop)="canAdd ? drop($event, canAdd) : $event.preventDefault()"
+        >
+          <header>
+            <h3>{{ t.class?.name ?? ('sets.page.otherPhotos' | transloco) }}</h3>
+            <span class="badge" [class.ok]="t.photos.length >= goodCount">
+              {{ 'sets.photos' | transloco: { count: t.photos.length } }}
+            </span>
+            @if (canAdd; as thing) {
+              <button
+                mat-stroked-button
+                type="button"
+                class="add-photos"
+                [disabled]="uploading() !== null"
+                disabledInteractive
+                [attr.aria-label]="'sets.page.addPhotosTo' | transloco: { name: thing.name }"
+                (click)="uploading() || picker.click()"
+              >
+                {{ 'sets.page.addPhotos' | transloco }}
+              </button>
+              <input
+                #picker
+                type="file"
+                hidden
+                multiple
+                [accept]="accept"
+                (change)="pick(picker, thing)"
+              />
+            }
+          </header>
+          @if (uploading(); as u) {
+            @if (u.to === t.class?.id) {
+              <span class="bar" aria-hidden="true"><span [style.width.%]="share(u)"></span></span>
+            }
+          }
+          @if (t.photos.length > 0) {
+            <ul class="photos">
+              @for (image of t.photos; track image.id) {
+                <li>
+                  @if (image.thumbnailUrl; as url) {
+                    <a [href]="image.downloadUrl" target="_blank" rel="noopener">
+                      <img
+                        [src]="url"
+                        [class.refused]="image.check === 'Refused'"
+                        [alt]="'dataset.photoAlt' | transloco: { name: photoName(image) }"
+                        loading="lazy"
+                      />
+                    </a>
+                  } @else {
+                    <span class="placeholder">{{ photoName(image) }}</span>
+                  }
+                  @if (image.status === 'Rejected') {
+                    <span class="note bad">
+                      {{ 'dataset.rejection.' + (image.rejection ?? 'Unreadable') | transloco }}
+                    </span>
+                  } @else if (image.status !== 'Processed') {
+                    <span class="note">{{ 'sets.photo.processing' | transloco }}</span>
+                  } @else if (image.check === 'Refused') {
+                    <span class="note bad">{{
+                      image.refusalNote ?? ('check.refusals.' + image.refusal | transloco)
+                    }}</span>
+                  } @else if (image.check === 'Accepted') {
+                    <span class="note ok">{{
+                      (d.publishesPhotos && d.status === 'Ready'
+                        ? 'sets.photo.published'
+                        : 'sets.photo.accepted'
+                      ) | transloco
+                    }}</span>
+                  } @else if (image.duplicateOf) {
+                    <span class="note warn">{{ 'sets.photo.duplicate' | transloco }}</span>
+                  }
+                  @if (draft()) {
+                    <button
+                      type="button"
+                      class="delete-photo"
+                      [attr.aria-label]="
+                        'dataset.deletePhoto' | transloco: { name: photoName(image) }
+                      "
+                      (click)="deletePhoto(image)"
+                    >
+                      <mat-icon aria-hidden="true"
+                        ><svg viewBox="0 -960 960 960">
+                          <path
+                            d="m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"
+                          /></svg
+                      ></mat-icon>
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          } @else if (canAdd) {
+            <p class="drop-here">{{ 'sets.page.dropHere' | transloco }}</p>
+          }
+        </article>
+      }
+    </section>
+  }
+
+  @if (ready().length > 0) {
+    <section aria-labelledby="ready-title">
+      <h2 id="ready-title">{{ 'sets.page.catalogue' | transloco }}</h2>
+      <p class="hint">{{ 'sets.page.catalogueHint' | transloco }}</p>
+      <ul class="ready">
+        @for (c of ready(); track c.id) {
+          <li class="panel">
+            @if (c.previewUrl; as url) {
+              <img [src]="url" alt="" loading="lazy" />
+            }
+            <span>
+              <strong>{{ c.name }}</strong>
+              @if (c.photos) {
+                <span class="hint">{{ 'sets.photos' | transloco: { count: c.photos } }}</span>
+              }
+            </span>
+          </li>
+        }
+      </ul>
+      <a routerLink="/datasets/starter">{{ 'sets.page.credits' | transloco }}</a>
+    </section>
+  }
+
+  @if (d.status === 'Ready') {
+    <section aria-labelledby="export-title">
+      <h2 id="export-title">{{ 'export.title' | transloco }}</h2>
+      <p class="hint" id="export-hint">{{ 'export.hint' | transloco }}</p>
+      <button
+        mat-stroked-button
+        type="button"
+        class="export"
+        aria-describedby="export-hint"
+        [disabled]="exporting()"
+        disabledInteractive
+        (click)="export(d)"
+      >
+        {{ 'export.start' | transloco }}
+      </button>
+    </section>
+  }
+} @else {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

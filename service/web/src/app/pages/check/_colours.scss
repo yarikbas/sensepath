@@ -1,0 +1,8 @@
+// One colour per thing. Bright enough to be seen on any photo, dark enough for white letters.
+@mixin colours {
+  @each $i, $colour in (0: #5b34f2, 1: #b8326a, 2: #0b6e8a, 3: #a04a00, 4: #14753f, 5: #7a3aa8) {
+    &.colour-#{$i} {
+      --colour: #{$colour};
+    }
+  }
+}

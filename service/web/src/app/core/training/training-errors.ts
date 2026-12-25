@@ -13,7 +13,10 @@ const KNOWN = new Set([
   'InvalidModelName',
   'InvalidAuthor',
   'AuthorRequired',
+  'QualityTooLow',
   'UnknownPurpose',
+  'TakenDown',
+  'InvalidReason',
 ]);
 
 /** Reasons the service itself gives for a failed job; other reasons are the worker's own words. */

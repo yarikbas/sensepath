@@ -8,15 +8,16 @@ import { AuthService } from './auth.service';
 export const ACCESS = {
   datasets: ['user', 'helper'],
   starter: ['helper'],
-  training: ['helper', 'admin'],
+  training: ['helper'],
+  /** Admins connect the computer that trains for everybody. */
+  trainingPlace: ['helper', 'admin'],
   models: ['helper', 'admin'],
   settings: ['user'],
   devices: ['user'],
   packages: ['user'],
   billing: ['user', 'helper'],
   support: ['user', 'helper', 'annotator'],
-  labeling: ['annotator', 'admin'],
-  review: ['admin'],
+  labeling: ['annotator'],
   supportQueue: ['support', 'admin'],
   users: ['support', 'admin'],
   admin: ['admin'],
@@ -29,6 +30,10 @@ export const SELF_CHOSEN = ['user', 'helper'] as const satisfies readonly Role[]
 
 /** The site works in one mode at a time, so nobody meets the pages of their other roles. In the order they are offered. */
 export const SITE_MODES: readonly Role[] = ['user', 'helper', 'annotator', 'support', 'admin'];
+
+/** Helpers and annotators see the screen, so nobody talks to them. */
+export const assistantIn = (mode: Role | null): boolean =>
+  mode !== 'helper' && mode !== 'annotator';
 
 type Owner = Pick<AuthService, 'roles'>;
 

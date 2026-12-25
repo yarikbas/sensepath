@@ -16,8 +16,8 @@ const READ_KEY = 'sensepath.readAnswers';
 const PAGE = 100;
 
 /**
- * What waits for the person: answers from support they have not opened yet, and datasets an admin
- * sent back. Shown in the menu and on the home page. Which answers were read is kept in the browser.
+ * What waits for the person: answers from support they have not opened yet, and datasets an
+ * annotator gave back. Shown in the menu and on the home page. Which answers were read is kept in the browser.
  */
 @Injectable({ providedIn: 'root' })
 export class News {
@@ -69,7 +69,7 @@ export class News {
       canOpen(this.auth, 'support') ? this.support.mine() : [],
       // Only training datasets are ever sent back.
       canOpen(this.auth, 'starter')
-        ? this.catalog.listDatasets({ status: 'Labeling', pageSize: PAGE })
+        ? this.catalog.listDatasets({ status: 'Draft', pageSize: PAGE })
         : { items: [] },
     ]);
     if (this.viewer() !== viewer) {

@@ -1,99 +1,196 @@
-<h1>{{ 'pages.adminUsers' | transloco }}</h1>
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.adminUsers' | transloco }}</h1>
+    <p>{{ (canEdit ? 'admin.people.intro' : 'admin.people.introSupport') | transloco }}</p>
+  </div>
+</header>
 
-<p role="status">
-  @if (message(); as m) {
-    {{ m.key | transloco: { name: m.name } }}
+<div class="toolbar">
+  <form role="search" class="search" (submit)="find($event, searchField.value)">
+    <input
+      #searchField
+      type="search"
+      autocomplete="off"
+      [value]="search()"
+      [attr.aria-label]="'admin.search' | transloco"
+      [placeholder]="'admin.search' | transloco"
+    />
+    <button mat-flat-button type="submit">{{ 'admin.find' | transloco }}</button>
+  </form>
+  @if (canEdit) {
+    <button
+      type="button"
+      class="chip requests"
+      [attr.aria-pressed]="filter() === 'requests'"
+      (click)="choose(filter() === 'requests' ? 'all' : 'requests')"
+    >
+      {{ 'admin.people.requests' | transloco: { count: waiting() } }}
+    </button>
   }
-</p>
-@if (error(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <label class="group">
+    {{ 'admin.people.group' | transloco }}
+    <select #group [value]="filter()" (change)="choose(group.value)">
+      <option value="all">{{ 'admin.people.all' | transloco }}</option>
+      @if (filter() === 'requests') {
+        <option value="requests" selected>{{ 'admin.people.asking' | transloco }}</option>
+      }
+      @for (role of allRoles; track role) {
+        <option [value]="role">{{ 'roles.' + role | transloco }}</option>
+      }
+    </select>
+  </label>
+</div>
+
+@if (error() && !open()) {
+  <p role="alert" class="error">{{ error()! | transloco }}</p>
 }
 
-<form class="search" (submit)="find($event)">
-  <div class="field">
-    <label for="search">{{ 'admin.search' | transloco }}</label>
-    <input #searchField id="search" type="search" [value]="search()" (input)="setSearch($event)" />
-    <app-dictate [for]="searchField" />
-  </div>
-  <button mat-stroked-button type="submit">{{ 'admin.find' | transloco }}</button>
-</form>
-
 @if (result(); as r) {
-  <div class="scroll">
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">{{ 'admin.user' | transloco }}</th>
-          <th scope="col">{{ 'admin.roles' | transloco }}</th>
-          @if (canEdit) {
-            <th scope="col">
-              <span class="cdk-visually-hidden">{{ 'admin.actions' | transloco }}</span>
-            </th>
+  @if (r.items.length > 0) {
+    <div class="people" [class.with-card]="open()">
+      <div class="list">
+        <ul class="panel">
+          @for (u of r.items; track u.id) {
+            <li>
+              <button
+                type="button"
+                [attr.data-user]="u.id"
+                [attr.aria-current]="openId() === u.id ? 'true' : null"
+                (click)="show(u)"
+              >
+                <span class="who">
+                  <strong>{{ u.displayName }}</strong>
+                  <span class="mail">{{ u.email }}</span>
+                </span>
+                <span class="marks">
+                  @if (u.blocked) {
+                    <span class="badge bad">{{ 'admin.blocked' | transloco }}</span>
+                  }
+                  @if (u.annotatorRequest === 'Waiting') {
+                    <span class="badge warn">{{ 'admin.people.asks' | transloco }}</span>
+                  }
+                  @for (role of u.roles; track role) {
+                    <span class="badge" [class.accent]="role === 'admin'">
+                      {{ 'roles.' + role | transloco }}
+                    </span>
+                  }
+                </span>
+              </button>
+            </li>
           }
-        </tr>
-      </thead>
-      <tbody>
-        @for (u of r.items; track u.id) {
-          <tr>
-            <td>
-              {{ u.displayName }}<br />
-              <small>{{ u.email }}</small>
-              @if (u.blocked) {
-                <br /><strong class="error">{{ 'admin.blocked' | transloco }}</strong>
-              }
-            </td>
-            <td>
-              <fieldset class="roles">
-                <legend class="cdk-visually-hidden">
-                  {{ 'admin.rolesOf' | transloco: { name: u.displayName } }}
-                </legend>
-                @for (role of allRoles; track role) {
-                  <label>
-                    <input
-                      type="checkbox"
-                      [value]="role"
-                      [checked]="rolesOf(u).includes(role)"
-                      [disabled]="!canEdit || (role === 'admin' && u.id === me)"
-                      (change)="toggle(u, role, $event)"
-                    />
-                    {{ 'roles.' + role | transloco }}
-                  </label>
-                }
-              </fieldset>
-            </td>
-            @if (canEdit) {
-              <td>
-                <button mat-flat-button type="button" class="save" (click)="save(u)">
-                  {{ 'common.save' | transloco }}
-                </button>
-                @if (u.id !== me) {
-                  <button
-                    mat-button
-                    type="button"
-                    class="block"
-                    [attr.aria-label]="
-                      (u.blocked ? 'admin.unblockOf' : 'admin.blockOf')
-                        | transloco: { name: u.displayName }
-                    "
-                    (click)="setBlocked(u, !u.blocked)"
-                  >
-                    {{ (u.blocked ? 'admin.unblock' : 'admin.block') | transloco }}
-                  </button>
-                }
-              </td>
-            }
-          </tr>
+        </ul>
+        @if (r.total > pageSize) {
+          <mat-paginator
+            [length]="r.total"
+            [pageIndex]="page() - 1"
+            [pageSize]="pageSize"
+            [hidePageSize]="true"
+            (page)="turn($event)"
+          />
         }
-      </tbody>
-    </table>
-  </div>
-  <nav class="pager" [attr.aria-label]="'admin.pages' | transloco">
-    <button mat-button type="button" class="prev" [disabled]="page() <= 1" (click)="go(-1)">
-      {{ 'admin.prev' | transloco }}
-    </button>
-    <span>{{ 'admin.pageOf' | transloco: { page: page(), pages: pages() } }}</span>
-    <button mat-button type="button" class="next" [disabled]="page() >= pages()" (click)="go(1)">
-      {{ 'admin.next' | transloco }}
-    </button>
-  </nav>
+      </div>
+
+      @if (open(); as u) {
+        <section class="panel card" aria-labelledby="card-title">
+          <h2 id="card-title" tabindex="-1">{{ u.displayName }}</h2>
+          <p class="mail">{{ u.email }}</p>
+          <p class="hint">
+            {{ 'admin.people.since' | transloco: { date: u.registeredAt | localDate } }}
+          </p>
+
+          @if (canEdit && u.annotatorRequest === 'Waiting') {
+            <div class="request">
+              <p>{{ 'admin.people.asksLong' | transloco }}</p>
+              <button
+                mat-flat-button
+                type="button"
+                class="allow"
+                [disabled]="busy()"
+                disabledInteractive
+                (click)="allow(u)"
+              >
+                {{ 'admin.people.allow' | transloco }}
+              </button>
+              <button
+                mat-button
+                type="button"
+                class="decline"
+                [disabled]="busy()"
+                disabledInteractive
+                (click)="decline(u)"
+              >
+                {{ 'admin.people.decline' | transloco }}
+              </button>
+            </div>
+          }
+
+          <fieldset>
+            <legend>{{ 'admin.roles' | transloco }}</legend>
+            @for (role of allRoles; track role) {
+              <label>
+                <input
+                  type="checkbox"
+                  [value]="role"
+                  [checked]="roles().includes(role)"
+                  [disabled]="!canEdit || (role === 'admin' && u.id === me)"
+                  (change)="toggle(role)"
+                />
+                <span>
+                  {{ 'roles.' + role | transloco }}
+                  <small>{{ 'admin.people.roleHints.' + role | transloco }}</small>
+                </span>
+              </label>
+            }
+          </fieldset>
+
+          <p role="status">
+            @if (message(); as m) {
+              {{ m.key | transloco: { name: m.name } }}
+            }
+          </p>
+          @if (error(); as e) {
+            <p role="alert" class="error">{{ e | transloco }}</p>
+          }
+
+          <div class="buttons">
+            @if (canEdit) {
+              <button
+                mat-flat-button
+                type="button"
+                class="save"
+                [disabled]="busy() || !changed()"
+                disabledInteractive
+                (click)="changed() && save(u)"
+              >
+                {{ 'admin.people.save' | transloco }}
+              </button>
+              @if (u.id !== me) {
+                <button
+                  mat-button
+                  type="button"
+                  [class]="u.blocked ? 'unblock' : 'block'"
+                  [disabled]="busy()"
+                  disabledInteractive
+                  (click)="setBlocked(u, !u.blocked)"
+                >
+                  {{ (u.blocked ? 'admin.unblock' : 'admin.block') | transloco }}
+                </button>
+              }
+            }
+            <button mat-button type="button" class="close" (click)="close()">
+              {{ 'admin.people.close' | transloco }}
+            </button>
+          </div>
+        </section>
+      }
+    </div>
+  } @else {
+    <p class="empty" role="status">
+      {{
+        (filter() === 'requests' ? 'admin.people.nobodyAsks' : 'admin.people.nobody') | transloco
+      }}
+    </p>
+  }
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
 }

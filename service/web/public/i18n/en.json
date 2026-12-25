@@ -41,14 +41,12 @@
     "setPassword": "Ordinary password",
     "datasets": "Datasets",
     "datasetNew": "New dataset",
-    "datasetEdit": "Edit dataset",
+    "datasetEdit": "Name and things of the dataset",
     "dataset": "Dataset",
-    "review": "Label review",
-    "reviewQueue": "Review queue",
-    "training": "Model training",
+    "training": "Training",
     "trainingJob": "Training run",
     "models": "Models",
-    "trainedModel": "Model details",
+    "trainedModel": "Model",
     "settings": "Voice and controls",
     "trainingPlace": "Where to train models",
     "devices": "My devices",
@@ -58,16 +56,16 @@
     "support": "Support",
     "ticket": "Ticket",
     "supportQueue": "User tickets",
-    "admin": "Administration",
-    "adminUsers": "Users and roles",
+    "admin": "Overview",
+    "adminUsers": "People",
     "prices": "Prices",
-    "starter": "Ready-made dataset",
+    "starter": "Catalogue of things",
     "items": "Items recognised now",
     "itemNew": "Upload your own item",
     "itemEdit": "Edit item",
     "item": "My item",
-    "labeling": "Labeling tasks",
-    "mode": "Site mode",
+    "labeling": "Check photos",
+    "mode": "Mode of the site",
     "confirm": "Spoken password",
     "deleteAccount": "Deleting the account",
     "device": "Device configuration",
@@ -75,14 +73,19 @@
     "model": "My model",
     "addItems": "Add items to recognise",
     "provided": "Choose from the provided items",
-    "siteVoice": "Voice of the site"
+    "siteVoice": "Voice of the site",
+    "labelingPhoto": "Photo to check",
+    "labelingHistory": "History",
+    "labelingFix": "Correct a checked photo",
+    "adminModels": "Models",
+    "adminStats": "Statistics"
   },
   "home": {
     "title": "Welcome to SensePath",
     "guest": "SensePath helps blind people teach a wearable device to recognise their own items. Sign up or log in to start.",
     "user": "Welcome, {{name}}!",
     "answers": "Support has answered: {{subject}}",
-    "returned": "A dataset was sent back for changes: {{name}}",
+    "returned": "The annotator gave a dataset back: {{name}}",
     "newsTitle": "Waiting for you",
     "voiceHint": "The voice assistant is turned on by the button at the top right or with Alt+V.",
     "closed": "This page is in another mode of the site: {{modes}}.",
@@ -128,7 +131,9 @@
     "email": "Email",
     "displayName": "Name",
     "language": "Language",
-    "roles": "Roles"
+    "roles": "Roles",
+    "discount": "Discount balance",
+    "discountHint": "Grows with every photo you check and lowers the price of the subscription."
   },
   "deleteAccount": {
     "what": "Your photos, datasets, models, packages, settings, paired devices, subscription with the discount and support tickets go for good together with the account.",
@@ -382,11 +387,9 @@
     "refused": "Update the device once more",
     "item": "Add your own item",
     "train": "Train a model",
-    "label": "Finish labeling “{{name}}”",
+    "label": "See how “{{name}}” is being checked",
     "fill": "Add photos to the dataset “{{name}}”",
-    "dataset": "Take ready-made photos for training",
-    "check": "Review labels, datasets: {{count}}",
-    "publish": "Look at the unpublished models: {{count}}"
+    "dataset": "Make the first dataset"
   },
   "unsaved": {
     "title": "Leave without saving?",
@@ -440,7 +443,7 @@
       ],
       "nextStep": ["what next", "what to do next", "what should i do next", "next step"],
       "go": ["go there", "go to it", "go"],
-      "mode": ["site mode", "mode", "change mode"],
+      "mode": ["mode of the site", "site mode", "mode", "change mode"],
       "rules": ["repeat the rules", "rules"],
       "more": ["more about", "tell me more about", "details about"],
       "overview": ["what is on the screen", "what can i choose"],
@@ -454,18 +457,20 @@
       "provided": ["choose from the provided items", "choose from the provided", "provided items"],
       "siteVoice": ["voice of the site", "site voice"],
       "deleteAccount": ["deleting the account", "delete the account", "delete my account"],
-      "labeling": ["labeling tasks", "labeling"],
+      "labeling": ["check photos", "labeling tasks", "labeling"],
       "supportQueue": ["user tickets", "tickets"],
-      "adminUsers": ["users and roles", "users"],
+      "adminUsers": ["people", "users and roles", "users"],
       "prices": ["change prices", "prices"],
-      "reviewQueue": ["review queue", "label review"],
-      "admin": ["administration", "statistics"],
+      "admin": ["overview", "administration"],
       "language": [
         "site in ukrainian",
         "ukrainian language of the site",
         "site language",
         "change the site language"
-      ]
+      ],
+      "labelingHistory": ["history"],
+      "adminModels": ["models"],
+      "adminStats": ["statistics"]
     },
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”.",
@@ -550,7 +555,7 @@
     "InvalidBox": "a box goes outside the photo",
     "TooManyBoxes": "more than 500 boxes on a photo",
     "Unknown": "The action failed. Please try again.",
-    "NoClasses": "Choose at least one class first.",
+    "NoClasses": "First choose at least one thing.",
     "NoPhotos": "Add at least one photo first.",
     "PhotosProcessing": "Some photos are still being processed. Wait a few seconds and try again.",
     "WrongStatus": "The dataset has changed meanwhile. Refresh the page.",
@@ -559,12 +564,16 @@
     "TooFewPhotos": "Add at least 3 different photos of the item from different sides. The same photo counts once",
     "PersonalItemNeedsOneClass": "A personal item has exactly one kind, for example \"Keys\"",
     "ConsentRequired": "agree to photo processing first",
-    "NoBoxes": "The dataset has no boxes. Mark the objects on at least one photo.",
-    "StarterNotReady": "The ready-made dataset is still being prepared. Try again in a few minutes."
+    "NoBoxes": "Draw a box around the thing or refuse the photo.",
+    "StarterNotReady": "The catalogue is still being prepared. Try again in a few minutes.",
+    "LibraryClass": "This thing is from the catalogue, its name cannot be changed.",
+    "InvalidName": "Write a name of up to 100 characters.",
+    "SameClassTwice": "Two of the chosen things have the same name. Keep one.",
+    "InvalidRefusal": "Choose what is wrong with the photo."
   },
   "import": {
     "title": "Or from an archive",
-    "hint": "A ZIP archive downloaded from this site, or one with boxes in the COCO format from another program. The photos are processed like those added by hand. Photos with boxes count as labelled, and you can still correct them.",
+    "hint": "A ZIP archive downloaded from this site, or one with boxes in the COCO format from another program. The photos are processed like those added by hand. The boxes of the archive are kept, and an annotator only checks them.",
     "hintPersonal": "A ZIP archive with your own item downloaded from this site.",
     "choose": "Choose an archive",
     "reading": "Reading the archive.",
@@ -638,43 +647,12 @@
     "title": "Consent to photo processing",
     "intro": "To add photos, agree to their processing. We ask only once.",
     "cleaning": "We remove the location and camera data from a photo, blur the faces we find and delete the original.",
-    "whoSees": "You, the people who help with labeling and the admin who reviews it can see the photos. The model learns from them.",
+    "whoSees": "The photos are seen by you and by annotators, who check whether the thing is on the photo. A model learns from these photos.",
     "storage": "Photos are kept as long as the dataset exists. When you delete it, they disappear from the site. Of photos that have earned a discount a short number stays, so that they do not count twice. No picture can be made of it. Photos of personal items stay in the packages already built for your device.",
     "others": "Do not add photos of other people without their permission.",
     "agree": "I agree to photo processing",
     "saved": "Your consent is saved. You can add photos now.",
     "given": "You agreed to photo processing on {{date}}."
-  },
-  "labeling": {
-    "title": "Labeling",
-    "intro": "During labeling people draw a box around every object on every photo. Photos cannot be changed afterwards.",
-    "start": "Start labeling",
-    "confirmTitle": "Start labeling “{{name}}”?",
-    "confirmText": "After that you cannot add or delete photos, or change the name or classes.",
-    "starting": "Creating the labeling project…",
-    "open": "Open labeling in Label Studio",
-    "opensNewTab": "(opens in a new tab)",
-    "byTeam": "The SensePath team draws the boxes on the photos. When everything is labelled, press “Send for review”.",
-    "tunnel": "The link works only on a team computer with secure access to Label Studio switched on.",
-    "progress": "Labelled {{done}} of {{total}}",
-    "submit": "Send for review",
-    "incomplete": "Only {{done}} of {{total}} photos are labelled. Label the rest and send again.",
-    "note": "An admin sent it back: {{note}}",
-    "inReview": "Labels sent. An admin will review them soon.",
-    "ready": "The dataset is reviewed and ready for training.",
-    "classWithoutPhotos": "No photo has a box for: {{classes}}. Mark these objects on at least one photo.",
-    "toTraining": "Go to training"
-  },
-  "review": {
-    "empty": "Nothing waits for review.",
-    "classes": "Classes: {{count}}",
-    "photoAlt": "Photo {{name}}. Marked: {{labels}}",
-    "nothingMarked": "Nothing marked",
-    "approve": "Approve",
-    "reject": "Send back",
-    "note": "What to fix (the owner will see it)",
-    "noteRequired": "Write what to fix to send the dataset back.",
-    "summary": "Photos: {{photos}}, boxes: {{boxes}}"
   },
   "jobStatus": {
     "Queued": "Queued",
@@ -684,25 +662,17 @@
     "Cancelled": "Cancelled"
   },
   "training": {
-    "ready": "Ready for training",
-    "readyIntro": "Datasets an admin has reviewed. Each can train a model that recognises its classes.",
-    "none": "No reviewed datasets. Label a dataset and send it for review.",
-    "datasetSummary": "Photos: {{photos}}, boxes: {{boxes}}, classes: {{classes}}",
-    "epochs": "Epochs (passes over all photos)",
-    "epochsHint": "More epochs give a more accurate model but take longer. Usually 50–100.",
-    "epochsRange": "Epochs must be between 1 and {{max}}.",
+    "none": "A dataset can be trained when all its photos are checked. Make a new one or finish one you began.",
+    "datasetSummary": "{{classes}} things, {{photos}} photos",
+    "epochs": "How many times the model looks at all photos",
+    "epochsHint": "More passes make a better model but take longer. Usually 50–100.",
+    "epochsRange": "The number of passes must be from 1 to {{max}}.",
     "start": "Start training",
-    "jobs": "Training runs",
-    "noJobs": "Nothing has been trained yet.",
+    "jobs": "My trainings",
     "jobLine": "{{status}} · epoch {{epoch}} of {{epochs}}",
     "worker": "Running on: {{worker}}",
-    "waitingWorker": "Waiting for a free training machine.",
+    "waitingWorker": "In the queue: waiting for a server to connect. The model is not being trained yet.",
     "waitingOwnComputer": "Waiting for your computer. Start the training program on it.",
-    "runsOn": {
-      "RemoteServer": "Models are trained on the remote server.",
-      "OwnComputer": "Models are trained on your computer."
-    },
-    "changePlace": "Change where to train",
     "progress": "Training progress",
     "chartTitle": "How the model learned",
     "chartHint": "Loss should fall and mAP rise. The same numbers are in the table below.",
@@ -716,8 +686,26 @@
     "failedReason": "Reason: {{error}}",
     "result": "Model quality on validation photos",
     "openModel": "Open the model",
-    "epochsNow": "More: {{count}} epochs",
-    "ofDataset": "Trained from the dataset “{{name}}”."
+    "epochsNow": "More: passes over the photos {{count}}",
+    "ofDataset": "Trained from the dataset “{{name}}”.",
+    "title": "Training",
+    "intro": "A model learns to recognise things from the photos of a ready dataset.",
+    "new": "New model",
+    "dataset": "Dataset to learn from",
+    "where": "Where to train",
+    "places": {
+      "OwnComputer": "Locally, on my computer",
+      "RemoteServer": "In the cloud"
+    },
+    "placeHints": {
+      "OwnComputer": "The computer has to stay on until the end. An NVIDIA graphics card is the fastest.",
+      "RemoteServer": "You can switch your computer off. The training waits in a queue and starts as soon as the server is free."
+    },
+    "noOwn": "Your computer is not connected yet.",
+    "ownOffline": "Your computer is offline now. The training starts when you run the program on it.",
+    "computers": "My computers",
+    "noneTitle": "No ready datasets",
+    "percent": "{{percent}}% done"
   },
   "metrics": {
     "map50": "mAP@0.5: {{value}}%",
@@ -726,25 +714,25 @@
     "explain": "mAP sums up precision and recall over all certainty thresholds. The number after @ says how well the box of the model has to match the true one."
   },
   "models": {
-    "intro": "Models appear after a successful training run. Open a model to see all its numbers, name it or share it.",
-    "none": "No models yet. They appear after a successful training run.",
-    "precision": "Precision",
-    "recall": "Recall",
-    "published": "Published",
-    "notPublished": "Not published",
-    "publish": "Publish for devices",
-    "unpublish": "Unpublish",
-    "confirmUnpublish": "Unpublish {{name}}, version {{version}}?",
-    "confirmUnpublishText": "Nobody will be able to build a new package with this model. Packages that are already installed keep working. The model can be published again.",
-    "access": "Who may use it",
-    "onlyYou": "only for you",
-    "onlyOwner": "only for the owner",
-    "share": "Allow everyone",
-    "unshare": "Keep it to myself",
+    "intro": "A model that recognises things well can be released for everyone to use.",
+    "none": "A model appears here when its training is over.",
+    "precision": "Named correctly",
+    "recall": "Found",
+    "unpublish": "Take off the list",
+    "confirmUnpublish": "Take “{{name}}” off the list of ready models?",
+    "confirmUnpublishText": "People will not be able to choose this model any more. On devices that have it, it goes on working. It can be released again at any time.",
     "trained": "Trained on {{date}}.",
     "numbers": "F1: {{f1}}%, precision: {{precision}}%, recall: {{recall}}%.",
-    "forAll": "open to everyone",
-    "more": "Show more ({{count}} left)"
+    "title": "My models",
+    "noneTitle": "No models yet",
+    "right": "named correctly",
+    "found": "found",
+    "states": {
+      "released": "Released",
+      "good": "Can be released",
+      "weak": "Still weak",
+      "takenDown": "Taken down"
+    }
   },
   "purposes": {
     "label": "What the model is for",
@@ -771,9 +759,6 @@
     "madeOf": "Trained on {{date}} from the dataset “{{dataset}}”.",
     "quality": "How good the model is",
     "photos": "Checked on {{photos}} photos the model did not see in training. They resemble the training ones, so in real life it will make more mistakes.",
-    "f1Hint": "The overall result: precision and recall together. The closer to 100%, the better.",
-    "precisionHint": "How much of what it names is right.",
-    "recallHint": "How much of what is there it finds.",
     "advice": "To improve the model, add more different photos to the dataset with: {{names}}.",
     "unchecked": "Not checked, because they were not on the photos for checking: {{names}}.",
     "items": "Numbers for every thing",
@@ -790,23 +775,34 @@
     "curveHint": "The device names things it is at least {{now}}% certain of. The best F1 ({{f1}}%) would come with a threshold of {{best}}%. The threshold is changed in the device settings.",
     "threshold": "Threshold",
     "old": "There are no detailed numbers: the model was trained before the site began to count them. Train a new version to see them.",
-    "isPublished": "Published for devices.",
-    "isNotPublished": "Not published yet: only a published model can be put on a device, and an admin publishes it.",
-    "isShared": "Open to everyone since {{date}}.",
-    "isMine": "Only you can use it.",
-    "isOwners": "Only the owner can use it.",
+    "isShared": "Everyone may use it since {{date}}.",
     "blob": "Works with the OAK-D camera and a webcam.",
     "onnxOnly": "Works only with a webcam, not with OAK-D.",
-    "shareHint": "If you allow everyone, other people can put the published model on their devices. They will see its name, numbers, the names of its things and your signature, but not your photos. You can take this back, but packages already built keep working.",
     "signature": "Author signature",
     "signatureHint": "Everyone will see it. A pen name is fine.",
     "changeSignature": "Change the signature",
     "rename": "Change the name or purpose",
     "renamed": "Saved.",
-    "sharedNow": "Done. Everyone can use the model, with your signature.",
-    "unsharedNow": "Done. The model is only yours again, the signature is removed.",
-    "publishedNow": "The model is published.",
-    "unpublishedNow": "The model is unpublished."
+    "sharedNow": "Done. Everybody can choose the model now.",
+    "unsharedNow": "Done. New people cannot choose this model any more.",
+    "scores": {
+      "precision": "Is right when it names a thing",
+      "recall": "Notices things that are on the photo"
+    },
+    "least": "At least {{min}}% is needed to release it.",
+    "f1": "F1, precision and recall together: {{value}}%",
+    "release": {
+      "title": "The model can be released",
+      "text": "Then everybody with a device can choose it. They see its name, numbers, the list of things and your signature, but not the photos.",
+      "action": "Release for everyone",
+      "doneTitle": "The model is released",
+      "takeBack": "Take the model back",
+      "weakTitle": "Too early to release the model",
+      "weak": "It has to be right in at least {{precision}}% and find at least {{recall}}% of things on photos it has not seen.",
+      "toDataset": "Add photos to the dataset",
+      "takenDownTitle": "An administrator took this model down",
+      "takenDown": "Other people can no longer choose it. Correct the dataset and train a new version, that one can be released."
+    }
   },
   "jobFailures": {
     "NoSignOfLife": "Training stopped: the computer has been silent for more than a day. Check that it is on and its program is running, then start the training again.",
@@ -825,14 +821,17 @@
     "InvalidEpochs": "Epochs must be between 1 and 300.",
     "WrongStatus": "That is no longer possible: the state has changed. Reload the page.",
     "Unknown": "Could not complete the action. Please try again.",
-    "SubscriptionRequired": "The trial or subscription has ended. To start a training, pay on the Subscription page."
+    "SubscriptionRequired": "The trial or subscription has ended. To start a training, pay on the Subscription page.",
+    "QualityTooLow": "The model is still often wrong or misses a lot, so it cannot be released. Add photos and train a new version.",
+    "TakenDown": "An administrator took this model down, so it cannot be released. Train a new version.",
+    "InvalidReason": "Write a reason, up to 300 characters. The author of the model will read it."
   },
   "trainingPlace": {
     "intro": "Training a model needs a powerful computer and takes from a few minutes to a few hours.",
     "choice": "Train my models",
     "places": {
-      "RemoteServer": "on the remote server",
-      "OwnComputer": "on my computer"
+      "RemoteServer": "in the cloud",
+      "OwnComputer": "locally, on my computer"
     },
     "hints": {
       "RemoteServer": "A shared computer with a graphics card. Trainings wait in one queue with everyone else’s.",
@@ -1162,8 +1161,7 @@
     "Unknown": "Something went wrong. Please try again."
   },
   "prices": {
-    "intro": "New prices apply at once to all new payments. A payment that has begun and months already paid for do not change.",
-    "device": "Device, {{currency}}",
+    "intro": "The new price applies at once to all new payments. Months that are paid already do not change.",
     "month": "A month of subscription, {{currency}}",
     "trial": "Trial, days",
     "trialHint": "Only for people who register after the change. From 0 to {{max}}.",
@@ -1171,7 +1169,7 @@
     "minimumError": "The payment service takes no less than {{min}}.",
     "trialError": "Enter a whole number from 0 to {{max}}.",
     "confirmTitle": "Change the prices?",
-    "confirmText": "Device: {{device}} (now {{oldDevice}}). A month of subscription: {{month}} (now {{oldMonth}}). Trial in days: {{trial}} (now {{oldTrial}}).",
+    "confirmText": "Month of the subscription: {{month}} (now {{oldMonth}}). Trial period in days: {{trial}} (now {{oldTrial}}).",
     "confirm": "Change the prices",
     "saved": "The new prices apply.",
     "same": "Nothing has changed.",
@@ -1179,7 +1177,6 @@
     "saveFailed": "The prices could not be saved. The old ones still apply."
   },
   "admin": {
-    "usersLink": "Users and roles",
     "unavailable": "Did not answer: {{names}}. Their numbers appear when the services are back.",
     "loadFailed": "Could not load the data.",
     "chartLabel": "{{name}}: {{total}} in the period, most on {{day}}: {{best}}",
@@ -1216,7 +1213,10 @@
         "users": "All users",
         "confirmed": "Confirmed email",
         "admins": "Admins",
-        "support": "Support"
+        "support": "Support",
+        "annotators": "Annotators",
+        "blocked": "Blocked",
+        "annotatorRequests": "Ask for the annotator role"
       },
       "catalog": {
         "datasets": "Datasets",
@@ -1276,37 +1276,85 @@
         "tickets": "New tickets"
       }
     },
-    "search": "Search by email or name",
+    "search": "E-mail or name",
     "find": "Find",
-    "user": "User",
     "roles": "Roles",
-    "rolesOf": "Roles: {{name}}",
-    "rolesSaved": "Roles saved. The person sees the change after reloading the page. A role that was taken away stops working within 15 minutes.",
+    "rolesSaved": "The roles are saved. The person sees them after reloading the page.",
     "rolesFailed": "Could not save the roles.",
-    "actions": "Actions",
     "block": "Block",
-    "blockOf": "Block: {{name}}",
     "confirmBlock": "Block {{name}}?",
     "confirmBlockText": "This person will not be able to log in until you unblock them.",
     "unblock": "Unblock",
-    "unblockOf": "Unblock: {{name}}",
     "blocked": "Blocked",
     "blockedNow": "{{name}}: access is blocked. An open session ends within 15 minutes.",
     "unblockedNow": "{{name}}: access is restored.",
     "blockFailed": "Could not change the access.",
-    "pages": "Pages",
-    "prev": "Previous",
-    "next": "Next",
-    "pageOf": "Page {{page}} of {{pages}}"
+    "intro": "What waits for you and how the site is doing.",
+    "byDays": "Statistics by day",
+    "now": "On the site now",
+    "waiting": {
+      "title": "Needs attention",
+      "annotators": "Ask to become annotators",
+      "tickets": "Requests without an answer",
+      "nothing": "Nothing waits, all is calm."
+    },
+    "numbers": {
+      "people": "People",
+      "peopleLately": "+{{count}} in 30 days",
+      "photos": "Photos",
+      "photosLately": "+{{count}} in 30 days",
+      "models": "Released models",
+      "paying": "Paid subscriptions",
+      "payingLately": "{{count}} in 30 days"
+    },
+    "journal": {
+      "title": "Latest actions of administrators",
+      "somebody": "An administrator",
+      "rolesChanged": "changed the roles of {{subject}}: {{roles}}",
+      "gave": "added “{{role}}”",
+      "took": "removed “{{role}}”",
+      "blocked": "blocked {{subject}}",
+      "unblocked": "unblocked {{subject}}",
+      "annotatorDeclined": "declined the annotator role: {{subject}}",
+      "modelPublished": "gave back the model “{{subject}}”",
+      "modelTakenDown": "took down the model “{{subject}}”",
+      "pricesChanged": "changed the prices: month {{oldMonth}} → {{month}}, trial days {{oldTrial}} → {{trial}}",
+      "reason": "Reason: {{text}}",
+      "more": "Show more",
+      "empty": "What administrators change will be visible here.",
+      "failed": "The actions of administrators could not be loaded."
+    },
+    "people": {
+      "intro": "Find a person by e-mail to give them a role or to block them.",
+      "introSupport": "Find a person by e-mail. Only an administrator changes roles.",
+      "requests": "Want to be annotators: {{count}}",
+      "asking": "Want to be annotators",
+      "group": "Show",
+      "all": "Everybody",
+      "asks": "Asks for a role",
+      "asksLong": "Asks for the annotator role.",
+      "allow": "Allow",
+      "decline": "Decline",
+      "since": "On the site since {{date}}",
+      "save": "Save the roles",
+      "close": "Close",
+      "nobody": "Nobody found. Check the e-mail.",
+      "nobodyAsks": "Nobody asks for the annotator role now.",
+      "roleHints": {
+        "user": "Uses the device",
+        "helper": "Collects photos and trains models",
+        "annotator": "Checks the photos of helpers",
+        "support": "Answers requests",
+        "admin": "Gives roles, looks after models and prices"
+      }
+    },
+    "annotatorAllowed": "{{name}} is an annotator now. The role appears on the page “Mode of the site”.",
+    "annotatorDeclined": "{{name}}: the annotator role is declined."
   },
   "starter": {
-    "intro": "Photos of household things from different sides, with every object already marked. Photos: {{photos}}, classes: {{classes}}. Take all of it or only what you need: it becomes your own dataset, ready for training.",
-    "preparing": "The ready-made dataset is still being prepared: the service is processing its photos. Come back in a few minutes.",
-    "none": "This server has no ready-made dataset.",
-    "choose": "What the device should recognise",
-    "photos": "Photos: {{count}}",
-    "name": "Name of your dataset",
-    "copy": "Create my dataset",
+    "intro": "These things have photos already: {{classes}} things, {{photos}} photos, with everything marked. Add them to your datasets.",
+    "preparing": "The catalogue is still being prepared: the service is processing its photos. Look again in a few minutes.",
+    "none": "There is no catalogue on this server.",
     "creditsTitle": "Photo authors",
     "creditsIntro": "The photos come from the open collection Open Images. The authors allow using them as long as they are named.",
     "showCredits": "Show all photos and authors",
@@ -1430,15 +1478,15 @@
       "register": "Enter your name and email address and confirm that SensePath is not a medical device. To fill it in by voice, say “fill in the form”, and “next” after every field. At the end say “press sign up”. Then a letter with three words will come.",
       "setPassword": "Here you can set or change an ordinary password. First three words will come by email, then you enter them and the new password: at least 8 characters, with a capital and a small Latin letter and a digit.",
       "profile": "Here are your details and everything about the account.",
-      "datasets": "Here are your datasets and their state. You can create your own, take a ready-made one with photos or find one by name.",
-      "datasetNew": "Give the dataset a name and tick what the model has to recognise. You will add photos on the next page.",
-      "datasetEdit": "Here you can change the name, the description and the classes until labeling starts.",
-      "dataset": "Add photos first. Then come labeling and review, and after them a model can be trained.",
-      "starter": "Tick the items you need and create your dataset from ready-made photos. It can be trained at once.",
+      "datasets": "Your datasets and their state. You can create a new one or find one by its name.",
+      "datasetNew": "Give the dataset a name and choose things of the catalogue or write your own. You will add photos of your own things on the next page.",
+      "datasetEdit": "Here you can change the name, the description and the things until the photos are sent for checking.",
+      "dataset": "Add photos to your own things and send them for a check. When they are checked, you can train a model.",
+      "starter": "Things that have photos already. You can add them to your datasets.",
       "training": "Choose a ready dataset and start training. Below you see what is training now and what has finished.",
       "trainingJob": "Here you see how the model is learning. You can close the page, the training goes on. When it succeeds, go to the models.",
       "models": "Here are the trained models, the newest first. Open a model to see its measures, rename it or share it.",
-      "trainedModel": "First comes a short verdict in words, then the numbers. The detailed tables open when you need them. At the bottom you see who can use the model.",
+      "trainedModel": "First you see whether the model can be released, then its numbers. Detailed tables open on demand.",
       "settings": "Here you change how the device speaks and how the joystick works. Do not forget to save and then build a new package.",
       "trainingPlace": "Choose where to train models: on a remote server or on your computer. Your computer has to be connected first.",
       "devices": "Get a code here to pair a device. Below are your devices and when they were online.",
@@ -1448,18 +1496,16 @@
       "support": "Write a subject and what happened. Below is the list of your tickets and replies. Frequent questions have a prepared answer: say “assistant”.",
       "ticket": "Here is the conversation with support. You can reply or close the ticket.",
       "supportQueue": "Here are the users' tickets. Start with those waiting for support.",
-      "admin": "Here are the overall statistics of the service and the way to users and roles.",
-      "adminUsers": "Find a person by email or name to see their roles.",
-      "prices": "Here you change the price of the device, the price of a month of the subscription and the trial period. The site asks once more before it saves.",
-      "reviewQueue": "Here are the datasets waiting for your review. Open a dataset to see the boxes on the photos.",
-      "review": "Check the boxes on every photo. Approve the dataset, or return it and write what to correct.",
+      "admin": "What waits for you, the main numbers and what administrators did lately.",
+      "adminUsers": "Find a person by e-mail. On their card you can make them an annotator or block them.",
+      "prices": "Here you change the price of a month and the trial period. The site asks again before it saves.",
       "notFound": "There is no such page. Go to the home page or ask a question.",
       "items": "Here is everything the device recognises now. To remove something, say “press remove” and the name of the item. After the changes press “Update the device”.",
       "itemNew": "Give the item a name and tick what it is, for example “Keys”. You will add photos on the next page.",
       "itemEdit": "Here you can change the name of the item and its description.",
       "item": "Add at least 3 photos of the item from different sides: go to the button “Add photos” with the Tab key and press Enter, because files can be chosen only from the keyboard. Then press “Item ready”.",
-      "mode": "Choose which part of the site you need now. Press “Switch” next to the mode, and the menu will change.",
-      "labeling": "Here are the datasets waiting for boxes. Draw a box around every item in every photo and send the task for review.",
+      "mode": "What each role does and for whom it is. Press “Switch” next to the one you need.",
+      "labeling": "Press “Start checking” or open the history.",
       "confirm": "Confirm the sign-in: open the letter, remember the three words from its subject, come back here and say them. Say “send a new letter” if there is no letter.",
       "deleteAccount": "Here you can delete the account with all its data for good. Three words will come by email to confirm it.",
       "device": "Here is everything about your device.",
@@ -1467,7 +1513,12 @@
       "model": "Here are the items that your device recognises.",
       "addItems": "New items can be added in two ways.",
       "provided": "Tick the items the device has to name. By voice: “tick” and the name. Then press “Add the chosen”.",
-      "siteVoice": "Choose whether the site speaks itself or your screen reader reads it."
+      "siteVoice": "Choose whether the site speaks itself or your screen reader reads it.",
+      "adminModels": "These are the models everybody uses. A bad one can be taken down with a reason, which its author sees.",
+      "adminStats": "Charts by day. Choose a period or save a table for a report.",
+      "labelingPhoto": "Draw a box around every thing on the photo, check its name and press “Send”. If the photo does not fit, refuse it and choose a reason.",
+      "labelingHistory": "Photos you have checked. Open one to correct your decision.",
+      "labelingFix": "Here you can correct the boxes or the decision about a photo you have checked."
     },
     "next": {
       "guest": "Next step: sign up or log in. Without an account I can only answer questions.",
@@ -1486,15 +1537,13 @@
       "item": "The device is set up. Next step: add your own item, for example keys, so that the device tells it from those of others.",
       "done": "The main things are done: the model, the device and your own items. If you change the settings or the items, update the device.",
       "unknown": "Your state could not be checked now. Try in a minute or ask a question.",
-      "train": "The dataset is ready for training. Next step: open “Model training” and start training a model.",
-      "fill": "The dataset “{{name}}” is not being labelled yet. Next step: open it, add photos and start labeling.",
-      "annotate": "Your work here: labeling tasks. Open them and see whether there are new ones.",
+      "train": "The dataset is ready. Next step: open “Training” and train a model.",
+      "fill": "The dataset “{{name}}” is not finished. Next step: open it, add photos and send it for a check.",
+      "annotate": "Your work is here: photos that wait for a check.",
       "helped": "Nothing is needed from you now. You can look at your models or create a new dataset.",
-      "label": "The dataset “{{name}}” is being labelled. Next step: draw boxes around the items in all the photos and send it for review.",
-      "check": "Datasets waiting for a label review: {{count}}. Next step: open the queue and review the first of them.",
-      "publish": "Models not published yet: {{count}}. Until a model is published, it cannot be put on a device. Next step: open the models, look at their quality and publish those that are good enough.",
-      "quiet": "Nobody is waiting for you now: the labels are reviewed and the models are published.",
-      "dataset": "You have no datasets yet. Next step: take ready-made photos, a model can be trained on them at once.",
+      "label": "An annotator is checking the photos of “{{name}}”. Nothing to do for you now.",
+      "quiet": "Nobody is waiting for you now.",
+      "dataset": "You have no datasets yet. Next step: create one from things of the catalogue, a model can be trained on it at once.",
       "answer": "Your work here: users' tickets. Start with those waiting for support."
     },
     "questions": {
@@ -1588,12 +1637,12 @@
       },
       "createDataset": {
         "title": "How do I create a dataset?",
-        "answer": "On the page “Datasets” press “Create dataset”, give it a name and tick the classes, that is the items. Then add photos. If you have no photos, take the ready-made dataset.",
+        "answer": "On the page “Datasets” press “New dataset”, give it a name and choose things. Things of the catalogue have photos already, for your own things add photos on the next page.",
         "ask": ["new dataset", "add my dataset", "creating a dataset"]
       },
       "starter": {
-        "title": "What is the ready-made dataset?",
-        "answer": "These are photos of household items with a box already drawn around every item. Take the classes you need and you get your own dataset that can be trained at once, without labeling and review.",
+        "title": "What is the catalogue of things?",
+        "answer": "Everyday things that have photos already, with the thing marked on each. Add the ones you need to your dataset, and a model can be trained at once, without a check.",
         "ask": [
           "where to get ready-made photos",
           "i have no photos for training",
@@ -1615,7 +1664,7 @@
       },
       "photoPrivacy": {
         "title": "Who sees my photos?",
-        "answer": "Your photos are seen by you, by the people who help with labeling and by the administrator who reviews it. The site removes the place of shooting and blurs the faces it finds, but it may miss small ones, so look through the photos afterwards. When you delete the dataset, the photos disappear from the site.",
+        "answer": "Your photos are seen by you and by annotators, who check whether the thing is on the photo. The site removes the place where a photo was taken and blurs the faces it finds, but it can miss small ones, so look through the photos after processing. When you delete the dataset, the photos disappear from the site.",
         "ask": [
           "is it safe to upload photos",
           "are faces in the photos blurred",
@@ -1644,7 +1693,7 @@
       },
       "deleteDataset": {
         "title": "How do I delete an item, a dataset or a photo?",
-        "answer": "Open the item or the dataset. The button under a photo deletes that photo until labeling starts. “Delete the item” or “Delete dataset” removes everything with the photos for good, and a dataset also with the models trained on it.",
+        "answer": "Open the item or the dataset. A button on a photo deletes it until the dataset is sent for a check. The button that deletes an item or a dataset removes everything with its photos for good, and a dataset also with the models trained on it.",
         "ask": [
           "delete a photo",
           "delete a dataset",
@@ -1654,18 +1703,13 @@
         ]
       },
       "labeling": {
-        "title": "What is labeling?",
-        "answer": "In labeling people draw a box around every item in every photo, so that the model knows where it is. Start it on the page of the dataset. After that the photos cannot be changed. When everything is labelled, send the dataset for review. Your own item needs no labeling.",
+        "title": "How are photos checked?",
+        "answer": "When you send a dataset, an annotator looks at each of your photos: is the thing there. They draw a box around it, refuse bad photos and correct the name if needed. Then a model can be trained. If something is missing, the dataset comes back to you with an explanation. Your own item needs no check.",
         "ask": [
           "how to label photos",
           "who draws boxes around the items",
           "what does being labelled mean"
         ]
-      },
-      "review": {
-        "title": "Who reviews a dataset?",
-        "answer": "The administrator reviews the labels. They approve the dataset, or return it with a note on what to correct. You will learn about it on the home page, and the state is in the list of datasets.",
-        "ask": ["how long does the review take", "why was my dataset returned", "dataset in review"]
       },
       "personalItem": {
         "title": "How do I teach the device to recognise my keys?",
@@ -1682,7 +1726,7 @@
       },
       "train": {
         "title": "How do I train a model?",
-        "answer": "You need a reviewed or the ready-made dataset. Open “Model training”, find the dataset, give the model a name, choose what it is for and press “Start training”. When it ends, the model appears on the page “Models”.",
+        "answer": "You need a dataset with all photos checked. Open “Training”, choose the dataset, give the model a name, choose where to train and press “Start training”. When it ends, the model appears on the page “Models”.",
         "ask": [
           "start training a model",
           "run the training",
@@ -1724,14 +1768,18 @@
         ]
       },
       "publish": {
-        "title": "Why is my model not among the models for a package?",
-        "answer": "A package can be built only with a published model. The administrator publishes a model after the training. Its state is on the page “Models”. If you wait long, write to support.",
-        "ask": ["who publishes a model", "how to publish a model", "the model is not published"]
+        "title": "Why can I not release my model?",
+        "answer": "Only a model that is right in at least 70% of what it names and finds at least half of the things on photos it has not seen can be released. The numbers are on the page of the model. If they are too low, add more different photos to the dataset and train a new version.",
+        "ask": [
+          "why can I not release a model",
+          "the model is not released",
+          "how to release a model"
+        ]
       },
       "shareModel": {
         "title": "Do others see my model?",
-        "answer": "No, until you allow it. Open “Models”, then your model, write the author's signature and press “Allow everyone”. Others will see the name, the measures, the names of the things and the signature, but not your photos. The signature can be a pen name. You can take the permission back.",
-        "ask": ["how to share a model", "allow everyone to use the model", "sign a model"]
+        "answer": "No, until you release it. Open “Models”, then your model, write the author's signature and press “Release for everyone”. Others will see the name, the measures, the names of the things and the signature, but not your photos. The signature can be a pen name. You can take the model back.",
+        "ask": ["how to share a model", "release the model for everyone", "sign a model"]
       },
       "package": {
         "title": "What is a package?",
@@ -1918,7 +1966,7 @@
       },
       "discount": {
         "title": "How do I get a discount?",
-        "answer": "A discount is earned in the helper mode. Every new photo that you label in your dataset and every reviewed box gives 1 cent of discount. It appears after the review. Repeated photos do not count.",
+        "answer": "A discount is earned in the helper mode. Every new accepted photo in your dataset gives 1 cent of discount. It appears after the check. Repeated photos do not count.",
         "ask": ["what is the discount for", "make the subscription cheaper", "discount"]
       },
       "testPayment": {
@@ -1953,7 +2001,7 @@
       },
       "ownModel": {
         "title": "How do I create my own model?",
-        "answer": "A model is what the device knows about items. The easiest way is to start with a ready community model and fit it to yourself: on the page “My model” remove what you do not need and add your own items by photos. To teach a model quite new kinds of items, open “Site mode” in the profile and choose “Helper”: there people collect photos, draw boxes and run the training. This takes eyesight, so you may need help.",
+        "answer": "A model is what the device knows about items. The easiest way is to start with a ready community model and fit it to yourself: on the page “My model” remove what you do not need and add your own items by photos. To teach a model quite new kinds of items, open “Mode of the site” in the profile and choose “Helper”: there people collect photos, send them for checking and run the training. This takes eyesight, so you may need help.",
         "ask": [
           "creating my own model",
           "make my own model",
@@ -1984,7 +2032,7 @@
           "what does a helper do",
           "how to help the project"
         ],
-        "answer": "Open “Site mode” and press “Switch” next to the mode “Helper”. There is no permission to wait for. A helper collects datasets of photos, draws boxes around the items in them and trains models, so it takes eyesight. You can go back to the user mode at any time."
+        "answer": "Open “Mode of the site” and press “Switch” next to the mode “Helper”. There is no permission to wait for. A helper collects datasets of photos, sends them for checking and trains models, so it takes eyesight. You can go back to the user mode at any time."
       }
     },
     "choices": "You can choose: {{choices}}.",
@@ -2029,28 +2077,6 @@
     "kindsUnknown": "The model of your device does not know these yet",
     "kindsUnknownHint": "An item of such a kind is saved, but it does not get into the package until you install a model that knows it."
   },
-  "labelingTasks": {
-    "intro": "Draw a box around every object on every photo. When everything is labelled, send the task for review.",
-    "since": "Waiting since {{date}}",
-    "sent": "“{{name}}” was sent for review.",
-    "submitNamed": "Send “{{name}}” for review",
-    "empty": "Nothing to label now. New tasks will appear here.",
-    "noProgress": "Label Studio does not answer, so there is no link or progress. Reload the page in a few minutes."
-  },
-  "mode": {
-    "intro": "The site shows only what the current mode needs. You can switch at any time: the data of the other modes stays.",
-    "user": "Items your device recognises, its voice and controls, subscription.",
-    "helper": "Datasets with photos, labeling objects and training models. Needs sight.",
-    "annotator": "Labeling tasks for other people's datasets.",
-    "support": "Tickets and the list of users.",
-    "admin": "Users, label review, training, models, tickets and statistics.",
-    "current": "On now",
-    "switch": "Switch",
-    "switchNamed": "Switch to the mode “{{mode}}”",
-    "switched": "The mode is now “{{mode}}”. The site menu has changed.",
-    "failed": "Could not change the mode. Try again.",
-    "now": "Mode: {{mode}}"
-  },
   "code": {
     "label": "Spoken password, three words from the letter",
     "sent": "The letter is on its way to {{email}}. Its subject has three words: your spoken password. Read the letter, come back here and say the words. They are valid for 15 minutes. If there is no letter in a few minutes, check the spam folder and the address.",
@@ -2089,15 +2115,17 @@
     "siteVoice": "Whether the site speaks itself or your screen reader reads it.",
     "deleteAccount": "Delete the account and all the data for good. A letter will come to confirm it.",
     "logout": "Log out on this device. To sign in again you will need three words from a new letter.",
-    "datasets": "Sets of photos that models learn from. Here they are created, labelled and sent for review.",
+    "datasets": "Sets of photos that models learn from. Here they are created and sent for checking.",
     "training": "Train a model on a ready dataset and watch how it goes.",
     "models": "Trained models, their quality and who can use them.",
-    "labeling": "Datasets waiting for people to draw boxes around the items in the photos.",
+    "labeling": "Start checking or look at what is checked.",
     "supportQueue": "Questions of people who are waiting for a reply.",
-    "adminUsers": "Find a person and change their roles.",
-    "prices": "Change the price of the device, of the subscription and the trial period.",
-    "reviewQueue": "Datasets whose labels have to be reviewed.",
-    "admin": "Overall statistics of the service."
+    "adminUsers": "Find a person by e-mail, give a role or block them.",
+    "prices": "The price of the subscription and the length of the trial.",
+    "admin": "What waits for you, the main numbers and what administrators did lately.",
+    "labelingHistory": "Photos you have checked. A decision can be corrected.",
+    "adminModels": "Models that everybody uses. A bad one can be taken down.",
+    "adminStats": "Charts by day and a table for a report."
   },
   "provided": {
     "intro": "These are items your model can already recognise but is silent about now. Tick the ones you need.",
@@ -2178,5 +2206,225 @@
     "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: Enter.",
     "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: Enter.",
     "below": "Down arrow: {{names}}."
+  },
+  "sets": {
+    "photos": "{{count}} photos",
+    "checked": "{{done}} of {{total}} photos checked",
+    "uploaded": "“{{name}}”: photos added: {{count}}",
+    "steps": {
+      "photos": "Things and photos",
+      "check": "Check",
+      "model": "Model"
+    },
+    "status": {
+      "Draft": "Collecting photos",
+      "Labeling": "Being checked",
+      "Ready": "Ready",
+      "Returned": "Needs changes"
+    },
+    "list": {
+      "title": "My datasets",
+      "intro": "A dataset is photos of things that a model learns from. Put it together from things of the catalogue or add your own.",
+      "catalogue": "Catalogue of things",
+      "create": "New dataset",
+      "noThings": "No things chosen yet",
+      "notFound": "Nothing matches this search.",
+      "emptyTitle": "Your datasets will be here",
+      "empty": "Choose which things the model should recognise. Things of the catalogue have photos already, so the first dataset takes a minute."
+    },
+    "form": {
+      "titleNew": "New dataset",
+      "titleEdit": "Name and things of the dataset",
+      "intro": "Choose everything the model should recognise. Things of the catalogue and your own go together.",
+      "name": "Name of the dataset",
+      "namePlaceholder": "For example, “Kitchen”",
+      "nameRequired": "Give the dataset a name.",
+      "catalogue": "Things of the catalogue",
+      "catalogueHint": "The photos are there, and everything on them is marked.",
+      "search": "Find a thing",
+      "notFound": "There is no “{{name}}” in the catalogue. Add it as your own thing below.",
+      "noCatalogue": "The catalogue is still being prepared. You can add your own things meanwhile.",
+      "own": "Your own things",
+      "ownHint": "Not in the catalogue? Write its usual name, for example “Phone”. You will add photos in the next step.",
+      "thing": "Name of the thing",
+      "thingPlaceholder": "For example, “Glasses”",
+      "add": "Add thing",
+      "added": "“{{name}}” is added. You will add its photos in the next step.",
+      "inCatalogue": "“{{name}}” is in the catalogue already, with photos, so it is chosen there.",
+      "nameThing": "Write the name of the thing.",
+      "chooseThing": "Choose at least one thing.",
+      "chosen": "Chosen: {{count}}.",
+      "nothingChosen": "Nothing chosen yet.",
+      "create": "Create dataset",
+      "archive": "I have an archive with photos and boxes"
+    },
+    "page": {
+      "updated": "Changed {{date}}",
+      "edit": "Change name and things",
+      "delete": "Delete",
+      "own": "Your photos",
+      "ownHint": "Take photos from different sides, near and far, in different places. For a model to recognise the thing well, at least {{count}} photos are needed.",
+      "addPhotos": "Add photos",
+      "addPhotosTo": "Add photos: {{name}}",
+      "dropHere": "Drop photos here or press “Add photos”.",
+      "otherPhotos": "Other photos",
+      "catalogue": "Things of the catalogue",
+      "catalogueHint": "Nothing to do here: these photos are checked already.",
+      "credits": "Who took these photos"
+    },
+    "photo": {
+      "processing": "Processing…",
+      "accepted": "Accepted",
+      "duplicate": "Looks like another photo",
+      "published": "In the catalogue"
+    },
+    "next": {
+      "photosTitle": "Add photos and send them for a check",
+      "readyTitle": "Everything is ready",
+      "returned": "More photos are needed",
+      "noThings": "First choose what the model should recognise.",
+      "empty": "No photos yet: {{names}}.",
+      "toCheck": "When there are enough photos, send them. An annotator looks whether the thing is on each photo and marks it. Then you can train a model.",
+      "noCheck": "All photos are checked already, so you can train a model at once.",
+      "send": "Send for a check",
+      "finish": "Finish the dataset",
+      "checkingTitle": "An annotator is checking your photos",
+      "checking": "Nothing to do for you now. When everything is checked, a button for training appears here.",
+      "takeBack": "Take back to change",
+      "trainTitle": "The dataset is ready, train a model",
+      "train": "The model will learn all things of this dataset. Accepted photos are not checked again, even if you add something.",
+      "toTraining": "Train a model",
+      "change": "Change the dataset",
+      "returnedWhy": "After the check no good photos are left for: {{names}}. What is wrong is written under each photo below. Add other photos and send again.",
+      "publish": "Add my photos to the common catalogue",
+      "publishHint": "After the check everybody will see these photos and can train their models on them. If you do not want that, leave it unticked."
+    }
+  },
+  "check": {
+    "refusals": {
+      "NotThere": "The thing is not on the photo",
+      "Unclear": "Blurred or dark",
+      "Unsuitable": "This photo must not be shown",
+      "TooSmall": "Too far away or almost covered",
+      "Other": "Something else"
+    },
+    "classWithoutPhotos": "Not a single usable photo: {{classes}}. Add photos or remove these things.",
+    "title": "Outline: {{name}}",
+    "intro": "Draw a box around the thing, as close to its edges as you can.",
+    "waiting": "{{count}} more photos wait",
+    "photoAlt": "Photo to check: {{name}}",
+    "box": "{{name}}, box {{number}}",
+    "removeBox": "Remove box {{number}}: {{name}}",
+    "boxKeys": "Arrow keys move the box, Shift with arrow keys changes its size, Delete removes it.",
+    "thing": "What is on the photo",
+    "things": "What to outline",
+    "thingsHint": "Choose a thing and outline it. Skip those that are not on the photo.",
+    "boxes": "boxes: {{count}}",
+    "name": "Name of the thing",
+    "nameHint": "Correct it if it is wrong or slang.",
+    "send": "Send",
+    "drawFirst": "First outline the thing on the photo.",
+    "addBox": "Add a box without a mouse",
+    "refuse": "The photo is not good",
+    "skip": "Show another photo",
+    "why": "What is wrong with the photo?",
+    "note": "Say what is wrong",
+    "sendRefusal": "Refuse the photo",
+    "toBoxes": "Back to the boxes",
+    "needReason": "Choose what is wrong with the photo.",
+    "needNote": "Say in a few words what is wrong.",
+    "sent": "Sent, thank you. Here is the next photo.",
+    "taken": "Sorry, somebody else has just checked this photo. Here is another one.",
+    "photoFailed": "The photo did not load. Reload the page or take another photo.",
+    "doneTitle": "Everything is checked",
+    "done": "No photo waits for a check now. Thank you for your work! New ones will appear when helpers send them.",
+    "toStart": "To the start",
+    "start": {
+      "intro": "Models learn from the photos you have checked. One photo takes a few seconds.",
+      "begin": "Start checking",
+      "waiting": "Photos waiting for a check: {{count}}. You will get a random one.",
+      "nothing": "Everything is checked, there are no new photos.",
+      "own": "Somebody else will check your own photos.",
+      "random": "You will get a random photo.",
+      "history": "History",
+      "historyHint": "Photos you have checked.",
+      "checked": "Accepted: {{accepted}}, refused: {{refused}}.",
+      "never": "Photos you have checked will be here.",
+      "how": "How to do it",
+      "how1": "Outline the thing: press at one corner and drag to the opposite one.",
+      "how2": "Check the name. Correct it if it is wrong.",
+      "how3": "Press “Send”. If the photo is not good, refuse it and say why."
+    },
+    "history": {
+      "intro": "A decision can be corrected while the whole dataset is still being checked.",
+      "accepted": "Accepted",
+      "refused": "Refused",
+      "noThing": "No thing",
+      "change": "Correct",
+      "hidden": "Hidden, because this photo must not be shown",
+      "emptyTitle": "You have not checked anything yet",
+      "empty": "Check your first photo and it will appear here."
+    }
+  },
+  "modes": {
+    "intro": "Choose what you are going to do. The site shows only what this role needs. You can change the role at any time, everything is kept.",
+    "current": "✓ You are here now",
+    "switch": "Switch",
+    "switchNamed": "Switch to “{{mode}}”",
+    "switched": "The mode is now “{{mode}}”.",
+    "user": {
+      "whom": "For a person who uses a SensePath device.",
+      "does": "You choose what the device recognises, add your own things and set up its voice. The site speaks, there is no need to see the screen."
+    },
+    "helper": {
+      "whom": "For a sighted person who wants to help blind people.",
+      "does": "You collect photos of things in a dataset, train a model on them and release it for everyone to use."
+    },
+    "annotator": {
+      "whom": "For a person whom an admin trusts to check photos.",
+      "does": "You look whether the thing is on the photo, draw a box around it, refuse bad photos and correct names."
+    },
+    "support": {
+      "whom": "For the support team.",
+      "does": "You answer people who asked for help."
+    },
+    "admin": {
+      "whom": "For the team that runs the site.",
+      "does": "You give people their roles, look after models, prices and how the site works."
+    },
+    "failed": "The mode could not be changed. Try again.",
+    "askFailed": "The request could not be sent. Try again.",
+    "ask": {
+      "title": "Would you like to check photos?",
+      "text": "Annotators check the photos of helpers and get a discount on the subscription for it. An administrator gives this role.",
+      "send": "Ask for the annotator role",
+      "waitingTitle": "The request is sent",
+      "waiting": "An administrator will look at it. When they agree, “Annotator” will appear among the modes on this page.",
+      "takeBack": "Take the request back",
+      "declined": "An administrator has not given you this role so far. You can ask again.",
+      "again": "Ask again"
+    }
+  },
+  "mode": {
+    "now": "Mode: {{mode}}"
+  },
+  "adminModels": {
+    "intro": "Models that everybody can use. Only a model that names at least {{precision}}% of things right and finds at least {{recall}}% can be released. If a model is still bad, take it down.",
+    "computers": "Computers for training",
+    "releasedTitle": "Released",
+    "downTitle": "Taken down",
+    "none": "There are no released models yet.",
+    "ours": "A SensePath model.",
+    "since": "Released {{date}}.",
+    "takeDownShort": "Take down",
+    "takeDownNamed": "Take down the model “{{name}}”",
+    "takeDown": "Take the model down",
+    "why": "Why do you take the model down? Its author will see the reason.",
+    "giveBack": "Give back",
+    "takenDown": "The model “{{name}}” is taken down. Its author will see the reason.",
+    "givenBack": "Everybody can use the model “{{name}}” again."
+  },
+  "adminStats": {
+    "intro": "How much of everything there was each day. Choose a period and download a table for a report."
   }
 }

@@ -1,45 +1,128 @@
-.ready,
-.jobs {
-  list-style: none;
+.new {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: start;
+
+  h2 {
+    margin: 0;
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 0.25rem 1rem;
+  width: 100%;
+}
+
+fieldset {
+  width: 100%;
+  margin: 0;
   padding: 0;
+  border: 0;
 }
 
-.ready > li {
-  border: 1px solid var(--mat-sys-outline-variant, #ccc);
-  border-radius: 8px;
-  padding: 0 16px 16px;
-  margin-bottom: 16px;
+legend {
+  margin-bottom: 0.625rem;
+  padding: 0;
+  font-weight: 650;
 }
 
-.start-row {
+.places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.place {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+  cursor: pointer;
 
-  > mat-form-field {
-    flex: 0 1 18rem;
+  &:hover {
+    border-color: var(--mat-sys-primary);
   }
 
-  details {
-    flex: 1 0 100%;
+  &:has(input:checked) {
+    border-color: var(--mat-sys-primary);
+    box-shadow: 0 0 0 1px var(--mat-sys-primary);
+    background: var(--site-soft);
   }
+
+  &:has(input:focus-visible) {
+    outline: 3px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+
+  input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0.125rem 0 0;
+    accent-color: var(--mat-sys-primary);
+  }
+
+  > span {
+    display: grid;
+    gap: 0.25rem;
+  }
+}
+
+.own {
+  margin: 0.75rem 0 0;
+}
+
+.hint {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9375rem;
+}
+
+details {
+  width: 100%;
 
   summary {
     width: fit-content;
+    color: var(--mat-sys-on-surface-variant);
     cursor: pointer;
   }
 
-  details mat-form-field {
+  mat-form-field {
     width: min(26rem, 100%);
-    margin-top: 12px;
+    margin-top: 0.75rem;
   }
 }
 
-.jobs > li {
-  margin-bottom: 8px;
+.panels li {
+  display: grid;
+}
+
+.job {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+
+.top {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  display: block;
+}
+
+.empty h2 {
+  margin: 0;
 }
 
 .error {
-  color: var(--mat-sys-error, #b3261e);
+  margin: 0;
+  color: var(--site-bad);
+  font-weight: 600;
 }

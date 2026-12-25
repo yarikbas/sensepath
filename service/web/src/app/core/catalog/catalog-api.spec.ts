@@ -150,31 +150,7 @@ describe('CatalogApi', () => {
     await deleted;
   });
 
-  it('drives labeling and review', async () => {
-    const started = api.startLabeling('d1');
-    const start = http.expectOne('/api/catalog/datasets/d1/labeling');
-    expect(start.request.method).toBe('POST');
-    start.flush({ url: 'http://localhost:8090/projects/3/data', done: 0, total: 2 });
-    expect((await started).total).toBe(2);
-
-    const progress = api.getLabeling('d1');
-    http.expectOne({ method: 'GET', url: '/api/catalog/datasets/d1/labeling' }).flush({
-      url: 'u',
-      done: 1,
-      total: 2,
-    });
-    expect((await progress).done).toBe(1);
-
-    const submitted = api.submitLabeling('d1');
-    const submit = http.expectOne('/api/catalog/datasets/d1/labeling/submit');
-    expect(submit.request.method).toBe('POST');
-    submit.flush(null);
-    await submitted;
-
-    const queue = api.reviewQueue();
-    http.expectOne('/api/catalog/review').flush([]);
-    expect(await queue).toEqual([]);
-
+  it('reads the boxes of a dataset and saves those that came with an archive', async () => {
     const boxes = api.annotations('d1');
     http.expectOne('/api/catalog/datasets/d1/annotations').flush([]);
     expect(await boxes).toEqual([]);
@@ -184,17 +160,56 @@ describe('CatalogApi', () => {
     expect([save.request.method, save.request.body]).toEqual(['PUT', { boxes: [], credit: null }]);
     save.flush(null);
     await saved;
+  });
 
-    const approved = api.approve('d1');
-    const approve = http.expectOne('/api/catalog/datasets/d1/review/approve');
-    expect(approve.request.method).toBe('POST');
-    approve.flush({ id: 'd1', status: 'Ready' });
-    expect((await approved).status).toBe('Ready');
+  it('sends a dataset to the check, says whether photos may be published, and takes it back', async () => {
+    const sent = api.send('d1', true);
+    const send = http.expectOne('/api/catalog/datasets/d1/send');
+    expect([send.request.method, send.request.body]).toEqual(['POST', { publish: true }]);
+    send.flush({ id: 'd1', status: 'Labeling' });
+    expect((await sent).status).toBe('Labeling');
 
-    const rejected = api.reject('d1', 'Рамки завеликі');
-    const reject = http.expectOne('/api/catalog/datasets/d1/review/reject');
-    expect(reject.request.body).toEqual({ note: 'Рамки завеликі' });
-    reject.flush({ id: 'd1', status: 'Labeling' });
-    await rejected;
+    const back = api.reopen('d1');
+    http.expectOne('/api/catalog/datasets/d1/reopen').flush({ id: 'd1', status: 'Draft' });
+    expect((await back).status).toBe('Draft');
+  });
+
+  it('gives an annotator one photo after another and takes the decisions', async () => {
+    const summary = api.checkSummary();
+    http.expectOne('/api/catalog/labeling').flush({ waiting: 3 });
+    expect((await summary).waiting).toBe(3);
+
+    const first = api.nextPhoto();
+    const next = http.expectOne('/api/catalog/labeling/next');
+    expect(next.request.method).toBe('POST');
+    next.flush({ id: 'p1' });
+    expect((await first)?.id).toBe('p1');
+
+    const none = api.nextPhoto('p1');
+    http
+      .expectOne('/api/catalog/labeling/next?insteadOf=p1')
+      .flush(null, { status: 204, statusText: 'No Content' });
+    expect(await none).toBeNull();
+
+    const decided = api.decide('p1', { refusal: 'Other', note: 'Це чохол' });
+    const decide = http.expectOne('/api/catalog/labeling/photos/p1');
+    expect([decide.request.method, decide.request.body]).toEqual([
+      'PUT',
+      { refusal: 'Other', note: 'Це чохол' },
+    ]);
+    decide.flush(null);
+    await decided;
+
+    const corrected = api.correctClass('p1', 'c1', { key: 'telefon', name: 'Телефон' });
+    http.expectOne('/api/catalog/labeling/photos/p1/classes/c1').flush({ id: 'c9' });
+    expect((await corrected).id).toBe('c9');
+
+    const history = api.checkHistory(2);
+    http.expectOne('/api/catalog/labeling/history?page=2').flush({ items: [], total: 0 });
+    expect((await history).total).toBe(0);
+
+    const own = api.checkedPhoto('p1');
+    http.expectOne({ method: 'GET', url: '/api/catalog/labeling/photos/p1' }).flush({ id: 'p1' });
+    expect((await own).id).toBe('p1');
   });
 });

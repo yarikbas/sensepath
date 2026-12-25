@@ -19,27 +19,20 @@ describe('access by role', () => {
       'datasets',
       'starter',
       'training',
+      'trainingPlace',
       'models',
       'billing',
       'support',
     ]);
     expect(areas('annotator')).toEqual(['support', 'labeling']);
     expect(areas('support')).toEqual(['supportQueue', 'users']);
-    expect(areas('admin')).toEqual([
-      'training',
-      'models',
-      'labeling',
-      'review',
-      'supportQueue',
-      'users',
-      'admin',
-    ]);
+    expect(areas('admin')).toEqual(['trainingPlace', 'models', 'supportQueue', 'users', 'admin']);
   });
 
   it('knows in which of the person’s modes a page is', () => {
     expect(modesWith(fakeAuth('user'), 'training')).toEqual(['helper']);
-    expect(modesWith(fakeAuth('user', 'admin'), 'training')).toEqual(['helper', 'admin']);
-    expect(modesWith(fakeAuth('user'), 'review')).toEqual([]);
+    expect(modesWith(fakeAuth('user', 'admin'), 'models')).toEqual(['helper', 'admin']);
+    expect(modesWith(fakeAuth('user'), 'labeling')).toEqual([]);
   });
 
   it('calls datasets "things" only in the mode for device users', () => {

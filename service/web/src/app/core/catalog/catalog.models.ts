@@ -1,13 +1,9 @@
 /** Mirrors the catalog service API (`service/catalog/src/SensePath.Catalog.Api/Endpoints`). */
 
-export type DatasetStatus = 'Draft' | 'Labeling' | 'InReview' | 'Ready';
+/** `Labeling`: an annotator checks the owner's photos. `Ready`: a model can be trained. */
+export type DatasetStatus = 'Draft' | 'Labeling' | 'Ready';
 
-export const DATASET_STATUSES: readonly DatasetStatus[] = [
-  'Draft',
-  'Labeling',
-  'InReview',
-  'Ready',
-];
+export const DATASET_STATUSES: readonly DatasetStatus[] = ['Draft', 'Labeling', 'Ready'];
 
 /** A training dataset (labeled, trains a model) or a personal item (photos of one own thing). */
 export type DatasetKind = 'training' | 'personal';
@@ -38,8 +34,13 @@ export interface DatasetSummary {
   classCount: number;
   updatedAt: string;
   kind?: DatasetKind;
-  /** An admin sent it back to labeling with a note. */
+  /** An annotator gave it back with a note. */
   returned?: boolean;
+  /** Names of its classes. */
+  classes?: string[];
+  /** The owner's cleaned photos, and about how many of them an annotator has decided. */
+  photos?: number;
+  checked?: number;
 }
 
 export interface DatasetPage {
@@ -53,6 +54,8 @@ export interface DatasetClass {
   id: string;
   key: string;
   name: string;
+  /** From the catalogue: its photos are there already. */
+  library?: boolean;
 }
 
 export interface Dataset {
@@ -63,8 +66,10 @@ export interface Dataset {
   classes: DatasetClass[];
   createdAt: string;
   updatedAt: string;
-  /** Why an admin sent the dataset back to labeling. */
+  /** It came back from the check: names of the things left without a good photo, comma-separated. */
   reviewNote?: string | null;
+  /** Accepted photos go into the common catalogue. */
+  publishesPhotos?: boolean;
   /** Missing means training (older responses). */
   kind?: DatasetKind;
 }
@@ -114,11 +119,6 @@ export interface StarterPhoto extends PhotoCredit {
   classIds: string[];
 }
 
-export interface CopyStarter {
-  name: string;
-  classIds: string[];
-}
-
 export interface PhotoConsent {
   givenAt: string | null;
 }
@@ -139,6 +139,17 @@ export type ImageStatus = 'AwaitingUpload' | 'Uploaded' | 'Processed' | 'Rejecte
 
 export type PhotoRejection = 'Unreadable' | 'TooSmall' | 'TooLarge' | 'NotProcessed';
 
+/** What an annotator decided about a photo. */
+export type PhotoCheck = 'Waiting' | 'Accepted' | 'Refused';
+
+/** Why an annotator refused it; `Unsuitable` must not be shown to anybody, `Other` comes with a note. */
+export const PHOTO_REFUSALS = ['NotThere', 'Unclear', 'TooSmall', 'Unsuitable', 'Other'] as const;
+
+export type PhotoRefusal = (typeof PHOTO_REFUSALS)[number];
+
+/** The note of `Other` (the catalog checks it too). */
+export const MAX_REFUSAL_NOTE = 300;
+
 export interface ImageItem {
   id: string;
   fileName: string | null;
@@ -156,21 +167,59 @@ export interface ImageItem {
   duplicateOf: string | null;
   rejection: PhotoRejection | null;
   createdAt: string;
+  /** What the owner says is on the photo; missing in older datasets. */
+  classId?: string | null;
+  check?: PhotoCheck;
+  refusal?: PhotoRefusal | null;
+  refusalNote?: string | null;
+  /** Joined the dataset with a thing of the catalogue. */
+  fromCatalogue?: boolean;
 }
 
-/** A dataset of somebody else that waits for boxes; `note` says why an admin sent it back. */
-export interface LabelingTask {
+/** Photos of others that this annotator could check now, and what they have decided already. */
+export interface CheckSummary {
+  waiting: number;
+  /** Own photos wait too, but somebody else has to check them. */
+  ownWaiting: number;
+  accepted: number;
+  refused: number;
+}
+
+/** One photo on the desk of an annotator. Nobody tells whose it is. */
+export interface CheckPhoto {
   id: string;
-  name: string;
-  updatedAt: string;
-  note: string | null;
+  downloadUrl: string;
+  width: number;
+  height: number;
+  /** What the owner says is on it. */
+  classId: string | null;
+  /** Everything the model will look for: all of it has to be outlined. */
+  classes: DatasetClass[];
+  boxes: Box[];
+  check: PhotoCheck;
+  refusal: PhotoRefusal | null;
+  refusalNote: string | null;
 }
 
-/** Where to label (Label Studio project) and how many photos are done. */
-export interface LabelingState {
-  url: string;
-  done: number;
+export type CheckDecision = { boxes: Box[] } | { refusal: PhotoRefusal; note: string | null };
+
+export interface CheckedPhoto {
+  id: string;
+  /** Null for an unsuitable photo: nobody has to see it again. */
+  thumbnailUrl: string | null;
+  classes: string[];
+  check: PhotoCheck;
+  refusal: PhotoRefusal | null;
+  refusalNote: string | null;
+  checkedAt: string;
+  canChange: boolean;
+}
+
+export interface CheckHistory {
+  items: CheckedPhoto[];
   total: number;
+  page: number;
+  pageSize: number;
 }
 
 /** A box in fractions of the photo (0..1 from the top-left corner). */

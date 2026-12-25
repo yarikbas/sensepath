@@ -2,185 +2,206 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AdminUsersPage } from './admin-users.page';
 import { AdminApi } from '../../core/admin/admin-api';
+import { AdminUser, UserQuery } from '../../core/admin/admin.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Confirm } from '../../core/ui/confirm';
 import { USERS } from '../../../testing/admin';
 import { translocoTesting } from '../../../testing/i18n';
 import { later } from '../../../testing/later';
 
-describe('AdminUsersPage', () => {
-  const api = { users: vi.fn(), setRoles: vi.fn(), setBlocked: vi.fn() };
-  const auth = { hasAnyRole: vi.fn(), user: () => ({ id: 'u2' }), reloadRoles: vi.fn() };
+const ASKING: AdminUser = { ...USERS.items[0], annotatorRequest: 'Waiting' };
 
+describe('AdminUsersPage', () => {
+  const api = {
+    users: vi.fn(),
+    setRoles: vi.fn(),
+    setBlocked: vi.fn(),
+    declineAnnotator: vi.fn(),
+  };
+  const auth = { hasAnyRole: vi.fn(), user: () => ({ id: 'u2' }), reloadRoles: vi.fn() };
   const confirm = { ask: vi.fn() };
 
-  async function setup(admin = true, page = USERS) {
-    Object.values(api).forEach((f) => f.mockReset());
+  async function setup({ admin = true, page = USERS, requests = '' } = {}) {
+    Object.values(api).forEach((f) => f.mockReset().mockResolvedValue(undefined));
+    auth.reloadRoles.mockReset();
     confirm.ask.mockReset().mockResolvedValue(true);
     auth.hasAnyRole.mockReturnValue(admin);
-    api.users.mockResolvedValue(page);
-    await TestBed.configureTestingModule({
+    api.users.mockImplementation(async (q: UserQuery) => {
+      const items = page.items.filter((u) => !q.annotatorRequests || u.annotatorRequest);
+      return q.annotatorRequests ? { ...page, items, total: items.length } : page;
+    });
+    TestBed.configureTestingModule({
       imports: [AdminUsersPage, translocoTesting()],
       providers: [
         { provide: AdminApi, useValue: api },
         { provide: AuthService, useValue: auth },
         { provide: Confirm, useValue: confirm },
       ],
-    }).compileComponents();
+    });
     const fixture = TestBed.createComponent(AdminUsersPage);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    return { fixture, el: fixture.nativeElement as HTMLElement };
+    fixture.componentRef.setInput('requests', requests);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await settle();
+    const press = async (selector: string) => {
+      el.querySelector<HTMLElement>(selector)!.click();
+      await settle();
+    };
+    const find = (text: string) => {
+      el.querySelector<HTMLInputElement>('input[type=search]')!.value = text;
+      el.querySelector('form.search')!.dispatchEvent(new Event('submit'));
+    };
+    return { fixture, el, press, find, settle };
   }
 
-  it('lists users with their roles', async () => {
-    const { el } = await setup();
-    expect(api.users).toHaveBeenCalledWith('', 1);
-    const rows = el.querySelectorAll('tbody tr');
+  const card = (el: HTMLElement) => el.querySelector('.card');
+  const role = (name: string) => `.card input[value=${name}]`;
+
+  it('lists people and opens the card of the one that is pressed', async () => {
+    const { el, press } = await setup();
+    const rows = el.querySelectorAll('.list li');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('olena@example.com');
-    const adminBox = rows[1].querySelector<HTMLInputElement>('input[value=admin]')!;
-    expect(adminBox.checked).toBe(true);
+    expect(card(el)).toBeNull();
+
+    await press('[data-user=u1]');
+    expect(card(el)!.textContent).toContain('2 лист. 2026');
+    expect(el.querySelector<HTMLInputElement>(role('user'))!.checked).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('.card h2'));
+
+    await press('button.close');
+    expect(card(el)).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('[data-user=u1]'));
   });
 
-  it('does not let an admin give up the own admin role', async () => {
-    const { el } = await setup();
-    const adminBoxes = el.querySelectorAll<HTMLInputElement>('input[value=admin]');
-    expect([...adminBoxes].map((box) => box.disabled)).toEqual([false, true]);
-  });
-
-  it('searches', async () => {
-    const { fixture, el } = await setup();
-    const input = el.querySelector<HTMLInputElement>('#search')!;
-    input.value = 'ole';
-    input.dispatchEvent(new Event('input'));
-    el.querySelector<HTMLFormElement>('form.search')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-    expect(api.users).toHaveBeenLastCalledWith('ole', 1);
+  it('finds a person by e-mail and opens the card when there is only one', async () => {
+    const { el, find, settle } = await setup();
+    api.users.mockResolvedValue({ ...USERS, items: [USERS.items[0]], total: 1 });
+    find('olena@example.com');
+    await settle();
+    expect(api.users).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'olena@example.com', page: 1 }),
+    );
+    expect(card(el)!.textContent).toContain('Олена');
   });
 
   it('shows the answer to the last search, also when an earlier one comes later', async () => {
-    const { fixture, el } = await setup();
+    const { el, find, settle } = await setup();
     const slow = later<typeof USERS>();
     api.users
       .mockReturnValueOnce(slow.promise)
       .mockResolvedValueOnce({ ...USERS, items: USERS.items.slice(1), total: 1 });
-    const form = el.querySelector<HTMLFormElement>('form.search')!;
-    form.dispatchEvent(new Event('submit'));
-    form.dispatchEvent(new Event('submit'));
+    find('a');
+    find('b');
     slow.resolve(USERS);
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(el.querySelectorAll('tbody tr').length).toBe(1);
+    await settle();
+    expect(el.querySelectorAll('.list li').length).toBe(1);
   });
 
-  it('lets an admin change roles and save them', async () => {
-    const { fixture, el } = await setup();
-    api.setRoles.mockResolvedValue(undefined);
-    const row = el.querySelectorAll('tbody tr')[0];
-    const box = row.querySelector<HTMLInputElement>('input[value=support]')!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    row.querySelector<HTMLButtonElement>('button.save')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
+  it('gives and takes roles; the own menu follows at once', async () => {
+    const { el, press } = await setup();
+    await press('[data-user=u1]');
+    await press('button.save');
+    expect(api.setRoles).not.toHaveBeenCalled(); // nothing has changed
 
+    await press(role('support'));
+    await press('button.save');
     expect(api.setRoles).toHaveBeenCalledWith('u1', ['user', 'support']);
     expect(el.querySelector('[role=status]')?.textContent).toContain('Ролі збережено');
-  });
-
-  it('offers every role, and after a change of the own ones updates the menu', async () => {
-    auth.reloadRoles.mockClear();
-    api.setRoles.mockResolvedValue(undefined);
-    const { fixture, el } = await setup();
-    const rows = el.querySelectorAll('tbody tr');
-    const values = [...rows[0].querySelectorAll<HTMLInputElement>('input')].map((b) => b.value);
-    expect(values).toEqual(['user', 'helper', 'annotator', 'support', 'admin']);
-
-    const add = async (row: Element) => {
-      const box = row.querySelector<HTMLInputElement>('input[value=helper]')!;
-      box.checked = true;
-      box.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      row.querySelector<HTMLButtonElement>('button.save')!.click();
-      await fixture.whenStable();
-    };
-    await add(rows[0]);
     expect(auth.reloadRoles).not.toHaveBeenCalled();
-    await add(rows[1]);
+
+    await press('[data-user=u2]');
+    await press(role('helper'));
+    await press('button.save');
     expect(auth.reloadRoles).toHaveBeenCalledOnce();
   });
 
-  it('blocks a person and takes the block back', async () => {
-    const { fixture, el } = await setup();
-    api.setBlocked.mockResolvedValue(undefined);
-    const row = el.querySelectorAll('tbody tr')[0];
-    const button = () => row.querySelector<HTMLButtonElement>('button.block')!;
-    expect(button().getAttribute('aria-label')).toBe('Заблокувати: Олена');
-    expect(row.textContent).not.toContain('Заблоковано');
-
-    button().click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(api.setBlocked).toHaveBeenLastCalledWith('u1', true);
-    expect(row.textContent).toContain('Заблоковано');
-    expect(el.querySelector('[role=status]')?.textContent).toContain('Олена: доступ заблоковано');
-
-    button().click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(api.setBlocked).toHaveBeenLastCalledWith('u1', false);
-    // Taking the block back needs no question.
-    expect(confirm.ask).toHaveBeenCalledTimes(1);
-    expect(row.textContent).not.toContain('Заблоковано');
-    expect(el.querySelector('[role=status]')?.textContent).toContain('Олена: доступ відновлено');
+  it('does not let an admin give up the own admin role or block themselves', async () => {
+    const { el, press } = await setup();
+    await press('[data-user=u2]');
+    expect(el.querySelector<HTMLInputElement>(role('admin'))!.disabled).toBe(true);
+    expect(el.querySelector('button.block')).toBeNull();
   });
 
-  it('blocks nobody when the admin says no', async () => {
-    const { fixture, el } = await setup();
+  it('shows from the overview those who ask to become annotators, and says yes', async () => {
+    const { el, press } = await setup({
+      page: { ...USERS, items: [ASKING, USERS.items[1]] },
+      requests: 'true',
+    });
+    expect(el.querySelectorAll('.list li').length).toBe(1);
+    expect(el.querySelector('button.requests')!.textContent).toContain('1');
+
+    await press('[data-user=u1]');
+    await press('button.allow');
+    expect(api.setRoles).toHaveBeenCalledWith('u1', ['user', 'annotator']);
+    expect(el.querySelector('.request')).toBeNull();
+    expect(el.querySelector<HTMLInputElement>(role('annotator'))!.checked).toBe(true);
+  });
+
+  it('says no', async () => {
+    const { el, press } = await setup({ page: { ...USERS, items: [ASKING] } });
+    await press('[data-user=u1]');
+    await press('button.decline');
+    expect(api.declineAnnotator).toHaveBeenCalledWith('u1');
+    expect(el.querySelector('.request')).toBeNull();
+    expect(el.querySelector('[role=status]')!.textContent).toContain('відмовлено');
+  });
+
+  it('blocks only after a question, and takes the block back without one', async () => {
+    const { el, press } = await setup();
+    await press('[data-user=u1]');
     confirm.ask.mockResolvedValue(false);
-    el.querySelector<HTMLButtonElement>('button.block')!.click();
-    await fixture.whenStable();
+    await press('button.block');
     expect(api.setBlocked).not.toHaveBeenCalled();
+
+    confirm.ask.mockResolvedValue(true);
+    await press('button.block');
+    expect(api.setBlocked).toHaveBeenLastCalledWith('u1', true);
+    expect(el.querySelector('[data-user=u1]')!.textContent).toContain('Заблоковано');
+
+    await press('button.unblock');
+    expect(api.setBlocked).toHaveBeenLastCalledWith('u1', false);
+    expect(confirm.ask).toHaveBeenCalledTimes(2);
   });
 
-  it('does not offer to block the own account', async () => {
-    const { el } = await setup();
-    const rows = el.querySelectorAll('tbody tr');
-    expect(rows[0].querySelector('button.block')).not.toBeNull();
-    expect(rows[1].querySelector('button.block')).toBeNull();
-  });
-
-  it('says when the block did not work', async () => {
-    const { fixture, el } = await setup();
+  it('says when it did not work', async () => {
+    const { el, press } = await setup();
+    await press('[data-user=u1]');
     api.setBlocked.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
-    el.querySelector<HTMLButtonElement>('button.block')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await press('button.block');
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Не вдалося змінити доступ');
-  });
-
-  it('shows an error when saving fails', async () => {
-    const { fixture, el } = await setup();
     api.setRoles.mockRejectedValue(new HttpErrorResponse({ status: 400 }));
-    el.querySelectorAll('tbody tr')[0].querySelector<HTMLButtonElement>('button.save')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    await press(role('support'));
+    await press('button.save');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Не вдалося зберегти ролі');
   });
 
-  it('shows roles read-only to support', async () => {
-    const { el } = await setup(false);
+  it('shows people of one role', async () => {
+    const { el, settle } = await setup();
+    const group = el.querySelector('select')!;
+    group.value = 'annotator';
+    group.dispatchEvent(new Event('change'));
+    await settle();
+    expect(api.users).toHaveBeenLastCalledWith(expect.objectContaining({ role: 'annotator' }));
+  });
+
+  it('is read-only for support', async () => {
+    const { el, press } = await setup({ admin: false });
+    expect(el.querySelector('button.requests')).toBeNull();
+    await press('[data-user=u1]');
     expect(el.querySelector('button.save')).toBeNull();
     expect(el.querySelector('button.block')).toBeNull();
-    expect(el.querySelector<HTMLInputElement>('input[value=admin]')!.disabled).toBe(true);
+    expect(el.querySelector<HTMLInputElement>(role('admin'))!.disabled).toBe(true);
   });
 
-  it('pages through users', async () => {
-    const { fixture, el } = await setup(true, { ...USERS, total: 45 });
-    el.querySelector<HTMLButtonElement>('button.next')!.click();
-    await fixture.whenStable();
-    expect(api.users).toHaveBeenLastCalledWith('', 2);
+  it('pages through people', async () => {
+    const { press } = await setup({ page: { ...USERS, total: 45 } });
+    await press('.mat-mdc-paginator-navigation-next');
+    expect(api.users).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
   });
 });

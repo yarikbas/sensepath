@@ -31,8 +31,6 @@ export type Step =
   | 'helped'
   | 'annotate'
   | 'answer'
-  | 'check'
-  | 'publish'
   | 'quiet'
   | 'done'
   | 'unknown';
@@ -48,7 +46,7 @@ export interface Advice {
   path: string | null;
   /** The dataset or the item the advice is about. */
   name?: string;
-  /** How many photos the item still needs, or how many datasets or models wait for an admin. */
+  /** How many photos the item still needs, if that is the matter. */
   count?: number;
 }
 
@@ -84,7 +82,7 @@ export class NextStep {
       case 'support':
         return advice('answer', 'supportQueue', '/support-queue');
       case 'admin':
-        return this.forAdmin();
+        return { step: 'quiet', page: null, path: null };
       default:
         return UNKNOWN;
     }
@@ -175,7 +173,7 @@ export class NextStep {
     }
     const own = datasets.items;
     if (own.length === 0) {
-      return advice('dataset', 'starter', '/datasets/starter');
+      return advice('dataset', 'datasetNew', '/datasets/new');
     }
     const returned = own.find((d) => d.returned);
     if (returned) {
@@ -184,29 +182,12 @@ export class NextStep {
     if (jobs?.length === 0 && own.some((d) => d.status === 'Ready')) {
       return advice('train', 'training', '/training');
     }
-    const labeling = own.find((d) => d.status === 'Labeling');
-    if (labeling) {
-      return aboutDataset('label', labeling);
-    }
     const draft = own.find((d) => d.status === 'Draft');
-    return draft ? aboutDataset('fill', draft) : advice('helped', 'models', '/models');
-  }
-
-  /** People wait for an admin twice: with their labels and with the model they trained. */
-  private async forAdmin(): Promise<Advice> {
-    const [queue, waiting] = await Promise.all([
-      orNull(this.catalog.reviewQueue()),
-      orNull(this.training.waitingModels()),
-    ]);
-    if (queue?.length) {
-      return { ...advice('check', 'reviewQueue', '/review'), count: queue.length };
+    if (draft) {
+      return aboutDataset('fill', draft);
     }
-    if (!queue || waiting === null) {
-      return UNKNOWN;
-    }
-    return waiting > 0
-      ? { ...advice('publish', 'models', '/models'), count: waiting }
-      : { step: 'quiet', page: null, path: null };
+    const labeling = own.find((d) => d.status === 'Labeling');
+    return labeling ? aboutDataset('label', labeling) : advice('helped', 'models', '/models');
   }
 
   private async finishItem(item: DatasetSummary): Promise<Advice> {

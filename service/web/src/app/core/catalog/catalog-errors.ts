@@ -25,7 +25,29 @@ const KNOWN = new Set([
   'ConsentRequired',
   'NoBoxes',
   'StarterNotReady',
+  'LibraryClass',
+  'InvalidName',
+  'SameClassTwice',
+  'InvalidRefusal',
 ]);
+
+interface Message {
+  key: string;
+  params?: Record<string, unknown>;
+}
+
+/** Why a dataset cannot go on: names the things that have no photos. */
+export function checkProblem(error: unknown): Message {
+  const body = error instanceof HttpErrorResponse ? error.error : null;
+  if (body?.code === 'ClassWithoutPhotos') {
+    return { key: 'check.classWithoutPhotos', params: { classes: body.classes.join(', ') } };
+  }
+  return { key: catalogErrorKey(error) };
+}
+
+/** Somebody else has decided about the photo in the meantime. */
+export const isPhotoTaken = (error: unknown): boolean =>
+  error instanceof HttpErrorResponse && error.error?.code === 'PhotoTaken';
 
 /** i18n key of the message to show for a failed catalog call. */
 export function catalogErrorKey(error: unknown): string {

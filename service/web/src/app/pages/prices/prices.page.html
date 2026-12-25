@@ -1,32 +1,34 @@
-<h1>{{ 'pages.prices' | transloco }}</h1>
-<p>{{ 'prices.intro' | transloco }}</p>
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.prices' | transloco }}</h1>
+    <p>{{ 'prices.intro' | transloco }}</p>
+  </div>
+</header>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
 @if (current(); as now) {
-  <form #formEl [formGroup]="form" (ngSubmit)="save()" novalidate>
-    @for (field of sums; track field.name) {
-      <mat-form-field appearance="outline">
-        <mat-label>{{ field.label | transloco: { currency: now.currency } }}</mat-label>
-        <input
-          matInput
-          [formControlName]="field.name"
-          [name]="field.name"
-          inputmode="decimal"
-          autocomplete="off"
-          required
-        />
-        @if (form.controls[field.name].hasError('minimum')) {
-          <mat-error>{{ 'prices.minimumError' | transloco: { min: minimum() } }}</mat-error>
-        } @else {
-          <mat-error>{{ 'prices.priceError' | transloco: { max: maxPrice } }}</mat-error>
-        }
-      </mat-form-field>
-    }
+  <form #formEl class="panel" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'prices.month' | transloco: { currency: now.currency } }}</mat-label>
+      <input
+        matInput
+        formControlName="month"
+        name="month"
+        inputmode="decimal"
+        autocomplete="off"
+        required
+      />
+      @if (form.controls.month.hasError('minimum')) {
+        <mat-error>{{ 'prices.minimumError' | transloco: { min: minimum() } }}</mat-error>
+      } @else {
+        <mat-error>{{ 'prices.priceError' | transloco: { max: maxPrice } }}</mat-error>
+      }
+    </mat-form-field>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ 'prices.trial' | transloco }}</mat-label>
       <input
         matInput

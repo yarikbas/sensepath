@@ -1,121 +1,153 @@
-<h1>{{ 'pages.training' | transloco }}</h1>
+<header class="page-head">
+  <div>
+    <h1>{{ 'training.title' | transloco }}</h1>
+    <p>{{ 'training.intro' | transloco }}</p>
+  </div>
+</header>
 
-@if (error(); as e) {
-  <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
-}
-
-<section aria-labelledby="ready-heading">
-  <h2 id="ready-heading">{{ 'training.ready' | transloco }}</h2>
-  <p>{{ 'training.readyIntro' | transloco }}</p>
-  @if (place(); as p) {
-    <p class="place">
-      {{ 'training.runsOn.' + p | transloco }}
-      <a routerLink="/settings/training">{{ 'training.changePlace' | transloco }}</a>
-    </p>
-  }
-
-  @if (datasets(); as items) {
-    @if (items.length > 0) {
-      <ul class="ready">
-        @for (d of items; track d.id) {
-          <li>
-            <h3>{{ d.name }}</h3>
-            <p>
+@if (datasets(); as items) {
+  @if (items.length > 0) {
+    <form class="panel new" (ngSubmit)="start()">
+      <h2>{{ 'training.new' | transloco }}</h2>
+      <div class="fields">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'training.dataset' | transloco }}</mat-label>
+          <select
+            matNativeControl
+            name="dataset"
+            [ngModel]="datasetId()"
+            (ngModelChange)="choose($event)"
+          >
+            @for (d of items; track d.id) {
+              <option [value]="d.id">{{ d.name }}</option>
+            }
+          </select>
+          @if (chosen(); as d) {
+            <mat-hint>
               {{
                 'training.datasetSummary'
-                  | transloco
-                    : { photos: d.imageCount, boxes: d.annotationCount, classes: d.labels.length }
+                  | transloco: { photos: d.imageCount, classes: d.labels.length }
               }}
-              · {{ d.readyAt | localDate }}
-            </p>
-            <div class="start-row">
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'model.name' | transloco }}</mat-label>
-                <input
-                  matInput
-                  class="name"
-                  autocomplete="off"
-                  [maxlength]="maxName"
-                  [name]="'name-' + d.id"
-                  [(ngModel)]="plans[d.id].name"
-                />
-              </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'purposes.label' | transloco }}</mat-label>
-                <select
-                  matNativeControl
-                  [name]="'purpose-' + d.id"
-                  [(ngModel)]="plans[d.id].purpose"
+            </mat-hint>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'model.name' | transloco }}</mat-label>
+          <input
+            matInput
+            name="name"
+            required
+            autocomplete="off"
+            [maxlength]="maxName"
+            [(ngModel)]="name"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'purposes.label' | transloco }}</mat-label>
+          <select matNativeControl name="purpose" [(ngModel)]="purpose">
+            @for (p of purposes; track p) {
+              <option [value]="p">{{ 'purposes.' + p | transloco }}</option>
+            }
+          </select>
+        </mat-form-field>
+      </div>
+
+      <fieldset>
+        <legend>{{ 'training.where' | transloco }}</legend>
+        <div class="places">
+          @for (p of places; track p) {
+            <label class="place">
+              <input
+                type="radio"
+                name="place"
+                [value]="p"
+                [checked]="place() === p"
+                (change)="place.set(p)"
+              />
+              <span>
+                <strong>{{ 'training.places.' + p | transloco }}</strong>
+                <span class="hint">{{ 'training.placeHints.' + p | transloco }}</span>
+              </span>
+            </label>
+          }
+        </div>
+        @if (place() === 'OwnComputer') {
+          <p class="own">
+            @if (ownProblem(); as problem) {
+              {{ problem | transloco }}
+            }
+            <a routerLink="/settings/training">{{ 'training.computers' | transloco }}</a>
+          </p>
+        }
+      </fieldset>
+
+      <details>
+        <summary>{{ 'training.epochsNow' | transloco: { count: epochs } }}</summary>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'training.epochs' | transloco }}</mat-label>
+          <input
+            matInput
+            type="number"
+            min="1"
+            step="1"
+            name="epochs"
+            [max]="maxEpochs"
+            [(ngModel)]="epochs"
+          />
+          <mat-hint>{{ 'training.epochsHint' | transloco }}</mat-hint>
+        </mat-form-field>
+      </details>
+
+      @if (error(); as e) {
+        <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+      }
+      <button mat-flat-button type="submit" class="start" [disabled]="busy()" disabledInteractive>
+        {{ 'training.start' | transloco }}
+      </button>
+    </form>
+  } @else {
+    <div class="empty">
+      <h2>{{ 'training.noneTitle' | transloco }}</h2>
+      <p>{{ 'training.none' | transloco }}</p>
+      <a mat-flat-button routerLink="/datasets">{{ 'sets.list.title' | transloco }}</a>
+    </div>
+  }
+
+  @if (jobs().length > 0) {
+    <section aria-labelledby="jobs-heading">
+      <h2 id="jobs-heading">{{ 'training.jobs' | transloco }}</h2>
+      <ul class="panels">
+        @for (j of jobs(); track j.id) {
+          <li>
+            <a class="panel job" [routerLink]="['/training/jobs', j.id]">
+              <span class="top">
+                <strong>{{ j.modelName }}</strong>
+                <span
+                  class="badge"
+                  [class.ok]="j.status === 'Succeeded'"
+                  [class.accent]="active(j)"
+                  [class.bad]="j.status === 'Failed'"
                 >
-                  @for (p of purposes; track p) {
-                    <option [value]="p">{{ 'purposes.' + p | transloco }}</option>
-                  }
-                </select>
-              </mat-form-field>
-              <details>
-                <summary>
-                  {{ 'training.epochsNow' | transloco: { count: plans[d.id].epochs } }}
-                </summary>
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>{{ 'training.epochs' | transloco }}</mat-label>
-                  <input
-                    matInput
-                    type="number"
-                    min="1"
-                    [max]="maxEpochs"
-                    step="1"
-                    [name]="'epochs-' + d.id"
-                    [(ngModel)]="plans[d.id].epochs"
-                  />
-                  <mat-hint>{{ 'training.epochsHint' | transloco }}</mat-hint>
-                </mat-form-field>
-              </details>
-              <button
-                mat-flat-button
-                type="button"
-                class="start"
-                [disabled]="busy() !== null"
-                disabledInteractive
-                (click)="start(d)"
-              >
-                {{ 'training.start' | transloco }}
-              </button>
-            </div>
+                  {{ 'jobStatus.' + j.status | transloco }}
+                </span>
+              </span>
+              @if (j.status === 'Running') {
+                <span>{{ 'training.percent' | transloco: { percent: percent(j) } }}</span>
+                <span class="bar" aria-hidden="true"
+                  ><span [style.width.%]="percent(j)"></span
+                ></span>
+              }
+              <span class="hint">
+                {{ 'training.places.' + j.place | transloco }} · {{ j.createdAt | localDate }}
+              </span>
+            </a>
           </li>
         }
       </ul>
-    } @else {
-      <p>{{ 'training.none' | transloco }}</p>
-    }
-  } @else if (!error()) {
-    <p>{{ 'common.loading' | transloco }}</p>
+    </section>
   }
-</section>
-
-<section aria-labelledby="jobs-heading">
-  <h2 id="jobs-heading">{{ 'training.jobs' | transloco }}</h2>
-  @if (jobs().length > 0) {
-    <ul class="jobs">
-      @for (j of jobs(); track j.id) {
-        <li>
-          <a class="job" [routerLink]="['/training/jobs', j.id]">{{ j.modelName }}</a>
-          <span>
-            ·
-            {{
-              'training.jobLine'
-                | transloco
-                  : {
-                      status: 'jobStatus.' + j.status | transloco,
-                      epoch: j.epoch,
-                      epochs: j.epochs,
-                    }
-            }}
-            · {{ j.createdAt | localDate }}
-          </span>
-        </li>
-      }
-    </ul>
-  } @else {
-    <p>{{ 'training.noJobs' | transloco }}</p>
-  }
-</section>
+} @else if (error(); as e) {
+  <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+} @else {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

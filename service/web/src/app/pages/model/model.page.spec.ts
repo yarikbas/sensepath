@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { EVALUATION, MODEL } from '../../../testing/training';
 import { translocoTesting } from '../../../testing/i18n';
 import { AuthService } from '../../core/auth/auth.service';
@@ -15,8 +16,6 @@ describe('ModelPage', () => {
     rename: vi.fn(),
     share: vi.fn(),
     unshare: vi.fn(),
-    publish: vi.fn(),
-    unpublish: vi.fn(),
   };
   const confirm = { ask: vi.fn() };
   const classNames = { load: vi.fn() };
@@ -24,7 +23,6 @@ describe('ModelPage', () => {
   async function setup(
     model: TrainedModel = MODEL,
     {
-      admin = false,
       evaluation = EVALUATION as ModelEvaluation | null,
       displayName = 'Олег',
       names = new ClassNameList(),
@@ -37,12 +35,13 @@ describe('ModelPage', () => {
     await TestBed.configureTestingModule({
       imports: [ModelPage, translocoTesting()],
       providers: [
+        provideRouter([]),
         { provide: TrainingApi, useValue: api },
         { provide: Confirm, useValue: confirm },
         { provide: ClassNames, useValue: classNames },
         {
           provide: AuthService,
-          useValue: { hasAnyRole: () => admin, user: () => ({ displayName }) },
+          useValue: { user: () => ({ displayName }) },
         },
       ],
     }).compileComponents();
@@ -64,20 +63,21 @@ describe('ModelPage', () => {
     const press = async (selector: string) => {
       el.querySelector<HTMLButtonElement>(selector)!.click();
       await settle();
+      await settle();
     };
     return { el, type, press };
   }
 
-  it('starts with words, then F1, precision and recall, then advice', async () => {
+  it('says in words and in two numbers how good it is', async () => {
     const { el } = await setup();
 
     expect(el.querySelector('h1')!.textContent).toContain('Гривні, версія 3');
     expect(el.textContent).toContain('Знаходить приблизно 8 з 10 речей.');
-    const numbers = [...el.querySelectorAll('.numbers > div')].map((d) => d.textContent!);
-    expect(numbers[0]).toContain('82%');
-    expect(numbers[1]).toContain('90%');
-    expect(numbers[2]).toContain('75%');
-    expect(el.querySelector('.advice')!.textContent).toContain('uah-500');
+    const scores = [...el.querySelectorAll('.score')].map((d) => d.textContent!);
+    expect(scores[0]).toContain('90%');
+    expect(scores[0]).toContain('70%');
+    expect(scores[1]).toContain('75%');
+    expect(scores[1]).toContain('50%');
     expect(el.querySelector('.unchecked')!.textContent).toContain('uah-1000');
   });
 
@@ -107,7 +107,7 @@ describe('ModelPage', () => {
   });
 
   it('does not call the things of somebody else by own names', async () => {
-    await setup({ ...MODEL, mine: false }, { admin: true });
+    await setup({ ...MODEL, mine: false });
 
     expect(classNames.load).toHaveBeenCalledWith({ own: false });
   });
@@ -116,7 +116,7 @@ describe('ModelPage', () => {
     const { el } = await setup();
 
     const expert = el.querySelector('.expert')!;
-    expect(expert.textContent).toContain('55% (mAP@0.75)');
+    expect(expert.textContent).toContain('55%');
     expect(expert.textContent).toContain('Найвищий F1 (83%) був би з порогом 40%');
     expect(expert.querySelector('tr.best th')!.textContent).toContain('40%');
   });
@@ -132,29 +132,30 @@ describe('ModelPage', () => {
     const { el } = await setup(MODEL, { evaluation: null });
 
     expect(el.querySelector('.old')!.textContent).toContain('Детальних показників немає');
-    expect(el.querySelector('.numbers')!.textContent).toContain('82%');
+    expect(el.querySelector('.scores')!.textContent).toContain('90%');
     expect(el.querySelector('table')).toBeNull();
   });
 
-  it('shares with the signature the owner wrote, and takes it back', async () => {
+  it('releases with the signature the owner wrote, and takes it back', async () => {
     const { el, type, press } = await setup();
     expect(el.querySelector<HTMLInputElement>('[name=author]')!.value).toBe('Олег');
     api.share.mockResolvedValue({
       ...MODEL,
+      published: true,
       author: 'Майстер',
       sharedAt: '2026-12-22T12:00:00Z',
     });
     api.unshare.mockResolvedValue(MODEL);
 
     type('author', ' Майстер ');
-    await press('.share button[type=submit][data-voice-confirm]');
+    await press('.share button[type=submit]');
     expect(api.share).toHaveBeenCalledWith('m1', 'Майстер');
-    expect(el.querySelector('.state')!.textContent).toContain('Доступна всім з 22 груд. 2026');
-    expect(el.querySelector('[role=status]')!.textContent).toContain('із вашим підписом');
+    expect(el.querySelector('.release')!.textContent).toContain('22 груд. 2026');
+    expect(el.querySelector('[role=status]')!.textContent).toContain('можуть вибрати всі');
 
     await press('button.unshare');
     expect(api.unshare).toHaveBeenCalledWith('m1');
-    expect(el.querySelector('.state')!.textContent).toContain('лише ви');
+    expect(el.querySelector('app-model-badge')!.textContent).toContain('Можна випустити');
   });
 
   it('does not offer an email as the signature', async () => {
@@ -186,38 +187,29 @@ describe('ModelPage', () => {
     expect(el.querySelector('h1')!.textContent).toContain('Каса, версія 3');
   });
 
-  it('lets an admin publish, but leaves the name and the sharing to the owner', async () => {
-    const { el, press } = await setup({ ...MODEL, mine: false }, { admin: true });
-    api.publish.mockResolvedValue({ ...MODEL, mine: false, published: true });
+  it('does not let a weak model out, and says what would help', async () => {
+    const { el } = await setup({ ...MODEL, goodEnough: false });
+
+    expect(el.querySelector('form.share')).toBeNull();
+    const release = el.querySelector('.release')!;
+    expect(release.textContent).toContain('uah-500');
+    expect(release.querySelector('a')!.getAttribute('href')).toBe('/datasets/d1');
+  });
+
+  it('tells the owner why an admin took the model down', async () => {
+    const { el } = await setup({ ...MODEL, takenDownReason: 'Плутає 100 і 500 гривень' });
+
+    expect(el.querySelector('.taken-down')!.textContent).toContain('Плутає 100 і 500 гривень');
+    expect(el.querySelector('form.share')).toBeNull();
+  });
+
+  it('leaves the name and the release to the owner', async () => {
+    const { el } = await setup({ ...MODEL, mine: false, published: true });
     expect(el.querySelector('form')).toBeNull();
-    expect(el.querySelector('.state')!.textContent).toContain('лише власник');
-
-    await press('button.publish[data-voice-confirm]');
-
-    expect(api.publish).toHaveBeenCalledWith('m1');
-    expect(el.querySelector('button.unpublish')).not.toBeNull();
   });
 
-  it('takes a model from everybody only after a second question', async () => {
-    const { press } = await setup({ ...MODEL, published: true }, { admin: true });
-    api.unpublish.mockResolvedValue(MODEL);
-
-    confirm.ask.mockResolvedValue(false);
-    await press('button.unpublish');
-    expect(confirm.ask).toHaveBeenCalledWith(
-      expect.objectContaining({ params: { name: 'Гривні', version: 3 } }),
-    );
-    expect(api.unpublish).not.toHaveBeenCalled();
-
-    confirm.ask.mockResolvedValue(true);
-    await press('button.unpublish');
-    expect(api.unpublish).toHaveBeenCalledWith('m1');
-  });
-
-  it('does not offer publishing to the owner, and warns about a missing OAK blob', async () => {
+  it('warns that the camera of the device cannot run it', async () => {
     const { el } = await setup({ ...MODEL, hasBlob: false });
-
-    expect(el.querySelector('button.publish')).toBeNull();
-    expect(el.querySelector('.state')!.textContent).toContain('лише з вебкамерою');
+    expect(el.querySelector('.works')!.textContent).toContain('вебкамер');
   });
 });

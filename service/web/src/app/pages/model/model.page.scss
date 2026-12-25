@@ -1,37 +1,77 @@
-.numbers {
-  display: flex;
-  flex-wrap: wrap;
+.release {
+  h2 {
+    margin: 0 0 0.375rem;
+  }
+
+  p {
+    max-width: 46rem;
+  }
+
+  [role='status']:empty {
+    display: none;
+  }
+}
+
+.scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
   gap: 1rem;
-  margin: 1rem 0;
+  max-width: 46rem;
+}
 
-  > div {
-    flex: 1 1 12rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--mat-sys-outline-variant);
-    border-radius: 12px;
+.score p {
+  margin: 0;
+}
+
+.big {
+  font-size: 2.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+
+  &.low {
+    color: var(--site-warn);
+  }
+}
+
+// How much there is, and a mark at the least that is needed.
+.meter {
+  position: relative;
+  height: 10px;
+  margin: 0.5rem 0;
+  border-radius: 5px;
+  background: var(--mat-sys-surface-container-highest);
+
+  .value {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--site-ok);
+
+    &.low {
+      background: var(--site-warn);
+    }
   }
 
-  dt {
-    font-weight: 600;
+  .least {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    background: var(--mat-sys-on-surface);
   }
+}
 
-  dd {
-    margin: 0;
-    font-size: 1.75rem;
-    line-height: 1.4;
-  }
-
-  .hint {
-    font-size: 0.875rem;
-    color: var(--mat-sys-on-surface-variant);
-  }
+.hint {
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9375rem;
 }
 
 details {
   margin: 0.75rem 0;
   padding: 0 1rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 12px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
 
   &[open] {
     padding-bottom: 1rem;
@@ -56,7 +96,7 @@ table {
   td {
     padding: 6px 12px;
     text-align: left;
-    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    border-bottom: 1px solid var(--site-line);
   }
 
   .best > * {
@@ -94,5 +134,5 @@ form {
 }
 
 .error {
-  color: var(--mat-sys-error);
+  color: var(--site-bad);
 }

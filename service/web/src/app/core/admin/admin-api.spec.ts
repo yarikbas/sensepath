@@ -26,12 +26,12 @@ describe('AdminApi', () => {
   });
 
   it('lists users with a search and a page, and replaces roles', async () => {
-    const page = api.users('ole', 2);
-    http.expectOne('/api/identity/admin/users?search=ole&page=2&pageSize=20').flush(USERS);
+    const page = api.users({ search: ' ole ', page: 2 });
+    http.expectOne('/api/identity/admin/users?page=2&pageSize=20&search=ole').flush(USERS);
     expect((await page).total).toBe(2);
 
-    const all = api.users('', 1);
-    http.expectOne('/api/identity/admin/users?page=1&pageSize=20').flush(USERS);
+    const all = api.users({ role: 'admin' });
+    http.expectOne('/api/identity/admin/users?page=1&pageSize=20&role=admin').flush(USERS);
     await all;
 
     const saved = api.setRoles('u1', ['user', 'support']);
@@ -40,6 +40,34 @@ describe('AdminApi', () => {
     expect(req.request.body).toEqual({ roles: ['user', 'support'] });
     req.flush(null, { status: 204, statusText: 'No Content' });
     await saved;
+  });
+
+  it('finds those who ask to become annotators, and declines', async () => {
+    const asking = api.users({ annotatorRequests: true });
+    http
+      .expectOne('/api/identity/admin/users?page=1&pageSize=20&annotatorRequests=true')
+      .flush(USERS);
+    await asking;
+
+    const declined = api.declineAnnotator('u1');
+    const del = http.expectOne('/api/identity/admin/users/u1/annotator-request');
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null);
+    await declined;
+  });
+
+  it('puts the journals of the services together, without the one that does not answer', async () => {
+    const action = (at: string) => ({ at, adminId: 'u2', kind: 'blocked', subject: 'x' });
+    const journal = api.journal();
+    http.expectOne('/api/identity/admin/journal').flush([action('2026-12-01T10:00:00Z')]);
+    http.expectOne('/api/training/admin/journal').flush([action('2026-12-02T10:00:00Z')]);
+    http
+      .expectOne('/api/billing/admin/journal')
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    expect((await journal).map((a) => a.at)).toEqual([
+      '2026-12-02T10:00:00Z',
+      '2026-12-01T10:00:00Z',
+    ]);
   });
 
   it('blocks a person and takes the block back', async () => {

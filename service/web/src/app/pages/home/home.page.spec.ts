@@ -62,7 +62,7 @@ describe('HomePage', () => {
   });
 
   it('does not promise a mode the person cannot switch to', async () => {
-    const el = await setup([], [], { query: { closed: 'review' } });
+    const el = await setup([], [], { query: { closed: 'labeling' } });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('адміністратор дав');
   });
 
