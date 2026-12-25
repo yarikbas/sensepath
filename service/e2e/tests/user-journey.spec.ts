@@ -6,7 +6,8 @@ import { wordsFromLetter } from './mailpit';
  * One new user goes through the main flows in the browser, in order: register, confirm the device
  * with the three words from the letter, set a password, make a configuration and an own item, look
  * for a device, switch to helping, create datasets, pay for a month with the test payment page,
- * connect a training computer, ask support, delete the account. The words are typed here: a test has no voice, and the site takes them both ways.
+ * connect a training computer, ask support, delete the account. The words are typed here: a test has
+ * no voice, and the site takes them both ways.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -36,6 +37,7 @@ test.describe('a new user', () => {
     const assistant = page.getByRole('button', { name: 'Голосовий асистент' });
     await expect(assistant).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('button', { name: 'Продовжити без голосового асистента' })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: "Ім'я" })).toBeVisible(); // the way back comes with the page
     // The top line for the keyboard: past it to the page, the way back, the assistant.
     for (const next of [
       page.getByRole('link', { name: 'Перейти до основного вмісту' }),
@@ -99,17 +101,14 @@ test.describe('a new user', () => {
     await page.getByRole('link', { name: 'Створити конфігурацію' }).click();
     const name = page.getByRole('textbox', { name: 'Як назвати конфігурацію' });
     await expect(name).toHaveValue('Моя конфігурація');
-    await name.fill('Дім');
-    await page.keyboard.press('Enter');
     // The model that comes with the release is there a little after the first start.
     const model = page.locator('.models button').first();
     await expect(async () => {
-      if (!(await model.isVisible())) {
-        await page.reload();
-        await name.fill('Дім');
-        await page.keyboard.press('Enter');
-      }
-      await expect(model).toBeVisible({ timeout: 3_000 });
+      // From the beginning, not a reload: that would stay at the question about the model.
+      await page.goto('/configurations/new');
+      await name.fill('Дім');
+      await page.keyboard.press('Enter');
+      await expect(model).toBeVisible({ timeout: 5_000 });
     }).toPass({ timeout: 120_000 });
     await model.click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Дім');
@@ -203,9 +202,10 @@ test.describe('a new user', () => {
 
     await page.goto('/datasets/new');
     await page.getByText('Маю архів із фото й рамками').click();
+    // The consent to process photos was given for the own item, so it is not asked for again.
+    const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Вибрати архів' }).click();
-    await page.getByRole('button', { name: 'Погоджуюся на обробку фото' }).click();
-    await page.locator('app-dataset-import input[type=file]').setInputFiles(archive);
+    await (await chooser).setFiles(archive);
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/, { timeout: 180_000 });
     await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: ключі');
 

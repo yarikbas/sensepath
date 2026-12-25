@@ -501,5 +501,21 @@ describe('AssistantSwitch', () => {
         expect(speech.said).toEqual([]);
       }
     });
+
+    it('leaves the last page of an account alone and greets on the next one', async () => {
+      const person = fakeAuth('helper');
+      await open('/device', person);
+
+      person.isAuthenticated.set(false);
+      person.mode.set(null);
+      TestBed.tick();
+      await settled();
+      expect(assistant.asking()).toBeNull(); // the page says that the account is deleted
+      expect(speech.said).toEqual([]);
+
+      await TestBed.inject(Router).navigateByUrl('/');
+      await settled();
+      expect(assistant.asking()).toBe('welcome');
+    });
   });
 });

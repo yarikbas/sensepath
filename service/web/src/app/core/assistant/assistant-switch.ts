@@ -169,9 +169,15 @@ export class AssistantSwitch {
   private comeBack(): void {
     const isBack = this.isAway === true;
     this.isAway = false;
-    if (isBack) {
-      this.narrator.pause(false);
+    if (!isBack) {
+      return;
+    }
+    this.narrator.pause(false);
+    if (this.auth.isAuthenticated()) {
       void this.arrive();
+    } else {
+      // The account has just been left, and the page may say so: the next one greets.
+      this.arrived = false;
     }
   }
 
