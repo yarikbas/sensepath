@@ -5,6 +5,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
 import { Narrator } from '../narrator/narrator';
 import { OpenPage } from '../site-map/site-map';
+import { TOUCH_SCREEN } from '../ui/touch-screen';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
 import { VoiceControlService } from '../voice/voice-control.service';
 import { Assistant } from './assistant';
@@ -16,6 +17,8 @@ const STATE_KEY = 'sensepath.assistant';
 const RULES_KEY = 'sensepath.assistantRules';
 /** Browsers do not take these keys for a wish to use the page and keep it silent. */
 const IDLE_KEYS = ['Escape', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'];
+/** These are told in another way where there are no keys. */
+const TOUCH_TEXTS = ['howToChoose', 'askMicrophone', 'rulesKeys', 'silent'];
 /** A voice that works starts within this time. */
 const START_MS = 3000;
 
@@ -36,6 +39,7 @@ export class AssistantSwitch {
   private readonly openPage = inject(OpenPage);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly byTouch = inject(TOUCH_SCREEN);
 
   private readonly question = signal<Question | null>(null);
   private readonly isBlocked = signal(false);
@@ -85,10 +89,16 @@ export class AssistantSwitch {
     void this.voice.tell(this.t('off'));
   }
 
-  /** The person does not want it now; the site says nothing more. */
-  refuse(): void {
+  /**
+   * The person does not want it now, and the site says nothing more. With `said` it first tells how
+   * to bring the voice back: who pressed by ear may have meant the other answer.
+   */
+  refuse(said = false): void {
     this.next();
     this.silence();
+    if (said) {
+      void this.narrator.say(this.forDevice('silent'));
+    }
   }
 
   /** Their own screen reader reads the site, or the site reads itself. */
@@ -108,8 +118,12 @@ export class AssistantSwitch {
     }
   }
 
-  /** Escape: the greeting stops, but the question stays on the page. */
+  /** Escape: on the first screen it is the answer "without the voice", elsewhere the voice only stops. */
   hush(): void {
+    if (this.question() === 'welcome') {
+      this.refuse(this.output.heard);
+      return;
+    }
     if (this.question() !== null) {
       this.turn++;
       this.isMute.set(false);
@@ -144,11 +158,10 @@ export class AssistantSwitch {
     }
     const turn = this.next();
     if (state !== 'on' && !this.narrator.hasOwnReader()) {
-      this.narrator.set(true);
+      // Only the welcome is said: the person may have a screen reader, and it names the buttons itself.
       this.question.set('welcome');
       this.pageIsKnown();
-      const words = ['welcome', 'about', 'howToChoose'].map((key) => this.t(key));
-      await this.sayFirst(turn, words.join(' '));
+      await this.sayFirst(turn, `${this.t('welcome')} ${this.forDevice('howToChoose')}`);
       return;
     }
     const access = this.input.supported ? await this.input.access() : null;
@@ -172,7 +185,7 @@ export class AssistantSwitch {
       return;
     }
     this.question.set('microphone');
-    await this.sayFirst(turn, `${hello} ${this.t('askMicrophone')}`, true);
+    await this.sayFirst(turn, `${hello} ${this.forDevice('askMicrophone')}`, true);
     if (turn === this.turn) {
       await this.openMicrophone(turn, true);
     }
@@ -186,12 +199,27 @@ export class AssistantSwitch {
       this.begin([this.t('cannotListen')]);
       return;
     }
-    if ((await this.input.access()) === 'ask' && turn === this.turn) {
-      // The question of the browser comes at once; how to answer it is said meanwhile.
-      void this.voice.tell(this.t('askMicrophone'));
+    const asks = (await this.input.access()) === 'ask';
+    if (turn !== this.turn) {
+      return;
     }
-    if (turn === this.turn) {
-      await this.openMicrophone(turn, readAnyway);
+    if (asks) {
+      if (readAnyway) {
+        this.read();
+      }
+      // The question of the browser comes at once; how to answer it is said meanwhile.
+      void this.explain(turn, readAnyway);
+    }
+    await this.openMicrophone(turn, readAnyway);
+  }
+
+  /** Nobody can voice the window of the browser, so the site has to be usable while it waits there. */
+  private async explain(turn: number, readAnyway: boolean): Promise<void> {
+    const said = this.voice.tell(this.forDevice('askMicrophone'));
+    const { urgentCount } = this.narrator;
+    await said;
+    if (readAnyway && turn === this.turn && urgentCount === this.narrator.urgentCount) {
+      this.begin([], { asking: true });
     }
   }
 
@@ -221,15 +249,25 @@ export class AssistantSwitch {
     }
   }
 
-  private begin(words: string[]): void {
-    this.next();
+  /** From now on the site is read aloud, now and on the next visits. */
+  private read(): void {
     save(STATE_KEY, 'on');
     if (!this.narrator.hasOwnReader()) {
       this.narrator.set(true);
     }
-    if (load(RULES_KEY) === null) {
-      save(RULES_KEY, 'heard');
-      words.push(this.t(this.voice.listening() ? 'rules' : 'rulesKeys'));
+  }
+
+  /** While the browser is still `asking`, its answer is waited for. */
+  private begin(words: string[], { asking = false } = {}): void {
+    if (!asking) {
+      this.next();
+    }
+    this.read();
+    for (const rules of this.voice.listening() ? ['rulesKeys', 'rules'] : ['rulesKeys']) {
+      if (load(`${RULES_KEY}.${rules}`) === null) {
+        save(`${RULES_KEY}.${rules}`, 'heard');
+        words.push(this.forDevice(rules));
+      }
     }
     void this.voice.tell([...words, this.pageNow()].join(' '));
   }
@@ -299,6 +337,7 @@ export class AssistantSwitch {
       const options = { capture: true, signal: listeners.signal };
       const done = () => {
         listeners.abort();
+        this.output.wake();
         resolve();
       };
       this.destroyRef.onDestroy(() => listeners.abort());
@@ -307,16 +346,17 @@ export class AssistantSwitch {
         'keydown',
         (e) => {
           if (!IDLE_KEYS.includes(e.key)) {
-            if (e.key === 'Tab' && !this.output.heard && this.question() === 'welcome') {
-              // The welcome says how many times to press Tab, counted from the beginning.
-              e.preventDefault();
-            }
             done();
           }
         },
         options,
       );
     });
+  }
+
+  /** Keys for a computer, gestures for a phone. */
+  private forDevice(key: string): string {
+    return this.t(this.byTouch && TOUCH_TEXTS.includes(key) ? `${key}Touch` : key);
   }
 
   private t(key: string): string {

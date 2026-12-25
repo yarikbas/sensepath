@@ -5,6 +5,11 @@ import { normalizeTranscript } from '../voice/voice-command-matcher';
 
 const ON_KEY = 'sensepath.narration';
 const OWN_READER_KEY = 'sensepath.ownReader';
+const SPEED_KEY = 'sensepath.speed';
+
+/** People who listen to screen readers follow speech twice as fast as the usual one. */
+export const SPEEDS = [1, 1.25, 1.5, 2] as const;
+export type Speed = (typeof SPEEDS)[number];
 
 /** The microphone hands over the end of our own phrase a moment after it was said. */
 const ECHO_MS = 1000;
@@ -42,6 +47,7 @@ export class Narrator {
   private readonly isOn = signal(load(ON_KEY) === 'on');
   private readonly own = signal(load(OWN_READER_KEY) !== null);
   private readonly isVoiceMissing = signal(false);
+  private readonly chosenSpeed = signal(savedSpeed());
   private readonly queue: Phrase[] = [];
   private current: Phrase | null = null;
   /** Said here and announced to screen readers at the same time, and when; the page must not repeat it. */
@@ -67,10 +73,13 @@ export class Narrator {
   readonly mode = computed<NarrationMode>(() =>
     this.on() ? 'all' : this.voiceControl() && !this.own() ? 'answers' : 'off',
   );
+  /** How fast the site speaks; one of {@link SPEEDS}. */
+  readonly speed = this.chosenSpeed.asReadonly();
   /** The browser has no voice for the language of the site. */
   readonly voiceMissing = computed(() => this.on() && this.isVoiceMissing());
 
   constructor() {
+    this.output.speed = this.speed();
     if (this.on()) {
       void this.findVoice();
     }
@@ -111,6 +120,22 @@ export class Narrator {
       this.stop();
       this.set(false);
     }
+  }
+
+  chooseSpeed(speed: Speed): void {
+    this.chosenSpeed.set(speed);
+    this.output.speed = speed;
+    save(SPEED_KEY, speed === 1 ? null : String(speed));
+  }
+
+  /** One step faster (1) or slower (-1); false when there is nowhere to go. */
+  changeSpeed(step: 1 | -1): boolean {
+    const next = SPEEDS[SPEEDS.indexOf(this.speed()) + step];
+    if (next === undefined) {
+      return false;
+    }
+    this.chooseSpeed(next);
+    return true;
   }
 
   /** Without a Ukrainian voice Ukrainian text is silence, so the way out is said in English. */
@@ -260,4 +285,8 @@ function save(key: string, value: string | null): void {
   } catch {
     // Storage may be blocked (private mode); the choice then lasts until a reload.
   }
+}
+
+function savedSpeed(): Speed {
+  return SPEEDS.find((speed) => String(speed) === load(SPEED_KEY)) ?? 1;
 }

@@ -1,25 +1,21 @@
-<!-- The very first screen has nothing but the choice. The focus is on it, not on a button: Enter goes on
-     with the assistant, and Tab leads to the first button, then to the second, as the voice says. -->
+<!-- The very first screen has nothing but the choice. Keys are named only by the voice of the site and in a
+     line hidden from screen readers: those take the keys for themselves, and the advice would not work. -->
 @if (welcoming()) {
-  <section
-    #welcome
-    class="assistant-panel welcome"
-    tabindex="-1"
-    aria-labelledby="welcome-title"
-    aria-describedby="welcome-about welcome-how"
-  >
+  <section class="welcome" aria-labelledby="welcome-title">
     <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
-    <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
-    <p id="welcome-how">{{ 'assistantSwitch.howToChoose' | transloco }}</p>
+    <p>{{ 'assistantSwitch.about' | transloco }}</p>
     <button mat-flat-button type="button" class="with" (click)="assistant.readWith(false)">
       {{ 'assistantSwitch.withAssistant' | transloco }}
     </button>
-    <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
-      {{ 'assistantSwitch.withoutAssistant' | transloco }}
+    <button mat-stroked-button type="button" class="without" (click)="goWithout($event)">
+      <span>{{ 'assistantSwitch.withoutAssistant' | transloco }}</span>
+      <small>{{ 'assistantSwitch.withoutHint' | transloco }}</small>
     </button>
-    @if (assistant.mute()) {
-      <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
-    }
+    <p class="keys" aria-hidden="true">
+      {{
+        (assistant.mute() ? 'assistantSwitch.pressKey' : 'assistantSwitch.keys') | transloco
+      }}
+    </p>
   </section>
 }
 <header [hidden]="welcoming()">

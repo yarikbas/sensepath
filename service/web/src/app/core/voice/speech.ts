@@ -25,6 +25,10 @@ export interface SpeechOutput {
   hasVoice(lang: string): Promise<boolean>;
   /** True while something is being read, so the microphone can ignore our own voice. */
   isSpeaking(): boolean;
+  /** 1 is the usual speed. Applies to the next phrase. */
+  speed: number;
+  /** To be called while a key press or a touch is handled: some browsers let a page speak only then. */
+  wake(): void;
   /** Something has been said aloud. Browsers may keep a page silent until the first key press or click. */
   readonly heard: boolean;
 }

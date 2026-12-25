@@ -1,51 +1,54 @@
-import { DOCUMENT, Injectable, effect, inject } from '@angular/core';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { DOCUMENT, Injectable, Injector, afterNextRender, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
-import { Subscription, filter } from 'rxjs';
+import { filter } from 'rxjs';
 import { Narrator } from './narrator';
 
 /**
- * Moves the focus to the page's content on an in-app navigation for a person who reads the site with
- * their own screen reader. The site stays silent for them, but without this the reader is left on the
- * link that was activated and never reaches the new page. When the site reads itself aloud the
- * {@link PageNarrator} does the same move, so this stays out of the way then.
+ * Moves the focus to the heading of a page opened inside the site. A screen reader otherwise stays
+ * where the link was, often after the end of the new page, and nobody has told the site that one is
+ * running. When the site reads itself aloud, PageNarrator moves the focus.
  */
 @Injectable({ providedIn: 'root' })
 export class NavigationFocus {
   private readonly narrator = inject(Narrator);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
-
-  private navigation: Subscription | null = null;
+  private readonly announcer = inject(LiveAnnouncer);
+  private readonly injector = inject(Injector);
 
   constructor() {
-    effect(() => {
-      if (this.narrator.ownReader()) {
-        this.follow();
-      } else {
-        this.stop();
-      }
-    });
-  }
-
-  private follow(): void {
-    if (this.navigation) {
-      return;
-    }
-    // The first page opens as usual (the menu is read first); only a later navigation moves the focus.
+    // The first page opens as usual: a screen reader reads it from the top by itself.
     let path = this.router.navigated ? this.path() : null;
-    this.navigation = this.router.events
-      .pipe(filter((e) => e instanceof NavigationEnd))
+    this.router.events
+      .pipe(
+        filter((e) => e instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
       .subscribe(() => {
-        if (path !== null && this.path() !== path) {
-          this.document.getElementById('main-content')?.focus();
+        if (path !== null && this.path() !== path && !this.narrator.on()) {
+          this.toHeading();
         }
         path = this.path();
       });
   }
 
-  private stop(): void {
-    this.navigation?.unsubscribe();
-    this.navigation = null;
+  /** After the page has been drawn. */
+  toHeading(): void {
+    afterNextRender(
+      () => {
+        const main = this.document.getElementById('main-content');
+        const heading = main?.querySelector<HTMLElement>('h1');
+        if (heading) {
+          heading.tabIndex = -1;
+          // The heading is read when it gets the focus; the announcement would say the same again.
+          this.announcer.clear();
+        }
+        (heading ?? main)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private path(): string {

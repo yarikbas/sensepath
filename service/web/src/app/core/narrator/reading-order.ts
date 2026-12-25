@@ -2,7 +2,7 @@ import { describe, Words } from './describe';
 import { squeeze } from './narrator';
 
 const CONTROLS =
-  'a[href], button, input:not([type=hidden]), select, textarea, progress, [role=button]';
+  'a[href], button, summary, input:not([type=hidden]), select, textarea, progress, [role=button]';
 const BLOCKS = 'h1, h2, h3, h4, h5, h6, p, li, dt, dd, th, td, caption, legend, pre, code, div';
 /** Hints and errors of a field are said together with the field. */
 const SKIPPED =
@@ -95,6 +95,9 @@ export function isHidden(el: Element): boolean {
     el.hasAttribute('inert')
   ) {
     return true;
+  }
+  if (el.parentElement instanceof HTMLDetailsElement && !el.parentElement.open) {
+    return el.tagName !== 'SUMMARY';
   }
   const style = getComputedStyle(el);
   return style.display === 'none' || style.visibility === 'hidden';
