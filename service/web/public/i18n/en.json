@@ -97,6 +97,7 @@
     "noAccount": "No account yet? Sign up",
     "haveAccount": "Already have an account? Log in",
     "blocked": "An administrator of the site has blocked this account. If this is a mistake, contact them.",
+    "sessionEnded": "Your session has ended. Please sign in again.",
     "invalidCredentials": "Wrong email or password. After 5 failed attempts this way is closed for 15 minutes. You can log in with a spoken password from a letter.",
     "registrationFailed": "Could not sign up: {{details}}",
     "networkError": "The service is temporarily unavailable. Try again later.",

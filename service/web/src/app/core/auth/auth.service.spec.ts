@@ -214,6 +214,52 @@ describe('AuthService', () => {
     expect(auth.isAuthenticated()).toBe(false);
   });
 
+  it('announces the end of a live session when a refresh is refused', async () => {
+    await signInAs('user');
+    let ended = 0;
+    auth.sessionEnded.subscribe(() => ended++);
+
+    const result = auth.refresh();
+    http
+      .expectOne('/api/identity/auth/refresh')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(await result).toBe(false);
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(ended).toBe(1);
+  });
+
+  it('stays quiet when a start-up restore fails: no live session was interrupted', async () => {
+    let ended = 0;
+    auth.sessionEnded.subscribe(() => ended++);
+
+    storage.setRefreshToken('refresh-0');
+    const done = auth.restoreSession();
+    http.expectOne('/api/identity/auth/refresh').flush(null, {
+      status: 401,
+      statusText: 'Unauthorized',
+    });
+    await done;
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(ended).toBe(0);
+  });
+
+  it('stays quiet when the server is busy and the session is kept', async () => {
+    await signInAs('user');
+    let ended = 0;
+    auth.sessionEnded.subscribe(() => ended++);
+
+    const result = auth.refresh();
+    http.expectOne('/api/identity/auth/refresh').flush(null, {
+      status: 503,
+      statusText: 'Service Unavailable',
+    });
+    expect(await result).toBe(false);
+
+    expect(ended).toBe(0);
+  });
+
   it.each([
     [429, 'Too Many Requests'],
     [409, 'Conflict'],

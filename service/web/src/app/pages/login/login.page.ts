@@ -32,7 +32,10 @@ import { Part, Parts } from '../../core/screens/parts';
 export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly returnUrl = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl');
+  private readonly route = inject(ActivatedRoute).snapshot.queryParamMap;
+  private readonly returnUrl = this.route.get('returnUrl');
+  /** The person was brought here because their session ended on its own, not by choosing to sign in. */
+  protected readonly sessionEnded = this.route.get('ended') === '1';
   private readonly focus = injectFocusAfterRender();
   protected readonly parts = viewChild.required(Parts);
 
