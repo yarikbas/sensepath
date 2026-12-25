@@ -11,11 +11,38 @@ public sealed record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt);
 
 public sealed record DeviceResponse(Guid Id, string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Revoked, Guid? InstalledPackageId);
 
-public sealed record ModelResponse(Guid Id, string Name, int Version, IReadOnlyList<string> Labels, double Map50, bool HasBlob, DateTimeOffset PublishedAt, bool Starter);
+/// <param name="Name">With the version, as packages call the model.</param>
+/// <param name="Title">What the owner calls the model; empty when it was published before models had names.</param>
+/// <param name="Author">The name its owner signed the model with; <c>null</c> while the model is only theirs.</param>
+public sealed record ModelResponse(
+    Guid Id,
+    string Name,
+    string Title,
+    int Version,
+    string Purpose,
+    string? Author,
+    bool Mine,
+    IReadOnlyList<string> Labels,
+    IReadOnlyDictionary<string, string> ClassNames,
+    double Map50,
+    ModelQuality? Quality,
+    bool HasBlob,
+    DateTimeOffset PublishedAt,
+    bool Starter)
+{
+    public static ModelResponse Of(NamedModel named, Guid userId)
+    {
+        var m = named.Model;
+        return new(m.ModelId, m.DisplayName, m.Name, m.Version, m.Purpose, m.Author, m.OwnerId == userId, m.Labels, named.ClassNames, m.Map50, m.Quality, m.BlobKey is not null, m.PublishedAt, m.Starter);
+    }
+}
 
 public sealed record RequestPackage(Guid ModelId);
 
-public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos);
+public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos, DateTimeOffset ReadyAt);
+
+/// <summary>A personal item in a package and the <see cref="PersonalItemResponse.ReadyAt"/> it had then.</summary>
+public sealed record PackedItemResponse(Guid Id, DateTimeOffset ReadyAt);
 
 public sealed record PackageResponse(
     Guid Id,
@@ -23,6 +50,7 @@ public sealed record PackageResponse(
     string ModelName,
     int ModelVersion,
     int ConfigVersion,
+    IReadOnlyList<PackedItemResponse> PersonalItems,
     string Status,
     long? SizeBytes,
     string? Sha256,
@@ -76,12 +104,11 @@ internal static class DevicesEndpoints
         });
 
         api.MapGet("/models", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            (await devices.ModelsAsync(user.ToCaller(), ct))
-                .Select(m => new ModelResponse(m.ModelId, m.DisplayName, m.Version, m.Labels, m.Map50, m.BlobKey is not null, m.PublishedAt, m.Starter)).ToList());
+            (await devices.ModelsAsync(user.ToCaller(), ct)).Select(m => ModelResponse.Of(m, user.ToCaller().UserId)).ToList());
 
         api.MapGet("/personal-items", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.PersonalItemsAsync(user.ToCaller(), ct))
-                .Select(i => new PersonalItemResponse(i.ItemId, i.Name, i.ClassKey, i.PhotoKeys.Count)).ToList());
+                .Select(i => new PersonalItemResponse(i.ItemId, i.Name, i.ClassKey, i.PhotoKeys.Count, i.ChangedAt)).ToList());
 
         api.MapPost("/packages", async (RequestPackage request, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
@@ -143,5 +170,5 @@ internal static class DevicesEndpoints
 
     /// <summary>The packager's own error text is for admins; everyone else sees only that the package failed.</summary>
     private static PackageResponse ToResponse(DevicePackage p, bool isAdmin) => new(
-        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
+        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, [.. p.PersonalItemIds.Zip(p.PersonalItemTimes, (id, at) => new PackedItemResponse(id, at))], p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
 }

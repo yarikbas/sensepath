@@ -32,7 +32,7 @@ describe('LabelingPage', () => {
     await settle();
     const el = fixture.nativeElement as HTMLElement;
     const submit = async () => {
-      el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
+      el.querySelector<HTMLButtonElement>('button.submit-labeling[data-voice-confirm]')!.click();
       await settle();
     };
     return { el, submit };

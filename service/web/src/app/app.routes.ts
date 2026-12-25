@@ -156,6 +156,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/models/models.page').then((m) => m.ModelsPage),
   },
   {
+    path: 'models/:id',
+    title: 'pages.trainedModel',
+    canActivate: [areaGuard('models')],
+    loadComponent: () => import('./pages/model/model.page').then((m) => m.ModelPage),
+  },
+  {
     path: 'settings',
     title: 'pages.settings',
     canActivate: [areaGuard('settings')],
@@ -224,6 +230,13 @@ export const routes: Routes = [
     title: 'pages.admin',
     canActivate: [areaGuard('admin')],
     loadComponent: () => import('./pages/admin/admin.page').then((m) => m.AdminPage),
+  },
+  {
+    path: 'admin/prices',
+    title: 'pages.prices',
+    canActivate: [areaGuard('admin')],
+    canDeactivate: [unsavedGuard],
+    loadComponent: () => import('./pages/prices/prices.page').then((m) => m.PricesPage),
   },
   {
     path: 'admin/users',

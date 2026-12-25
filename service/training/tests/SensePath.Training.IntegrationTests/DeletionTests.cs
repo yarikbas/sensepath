@@ -9,6 +9,7 @@ using SensePath.Contracts.Identity.V1;
 using SensePath.Contracts.Training.V1;
 using SensePath.Messaging;
 using SensePath.Training.Api.Endpoints;
+using SensePath.Training.Application;
 using SensePath.Training.Infrastructure.Persistence;
 
 namespace SensePath.Training.IntegrationTests;
@@ -188,5 +189,25 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
 
         var failed = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
         (failed.Status, failed.Error).ShouldBe(("Failed", "ComputerDisconnected"));
+    }
+
+    [Fact]
+    public async Task A_block_before_any_computer_is_recorded_and_cleared_when_the_account_is_deleted()
+    {
+        var ownerId = Guid.NewGuid();
+        // The account is blocked before it has connected any computer (its pairing/connect has not happened
+        // yet). The block must still be recorded, so a computer connected afterwards is refused.
+        (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Now }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        await using (var before = _api.Services.CreateAsyncScope())
+        {
+            (await before.ServiceProvider.GetRequiredService<ITrainingStore>().IsOwnerBlockedAsync(ownerId, Ct)).ShouldBeTrue();
+        }
+
+        // Deleting the account clears the block row, so nothing of the user is left behind.
+        (await DeleteUserAsync(ownerId)).ShouldBe(InboxResult.Handled);
+
+        await using var scope = _api.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<ITrainingStore>().IsOwnerBlockedAsync(ownerId, Ct)).ShouldBeFalse();
+        (await scope.ServiceProvider.GetRequiredService<TrainingDb>().BlockedOwners.AnyAsync(b => b.UserId == ownerId, Ct)).ShouldBeFalse();
     }
 }

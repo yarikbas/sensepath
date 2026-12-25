@@ -1,12 +1,16 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { DatasetSummary } from '../../core/catalog/catalog.models';
+import { Behind, behind } from '../../core/devices/behind';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
+import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
+import { PersonalItem } from '../../core/devices/devices.models';
+import { kindFit } from '../../core/devices/own-items';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 
 const PAGE = 100;
@@ -31,9 +35,24 @@ const PAGE = 100;
         <h2 id="known-title">{{ 'items.known' | transloco }}</h2>
         @if (c.model; as m) {
           <p>
-            {{ 'items.model' | transloco: { name: title() } }}
+            {{ 'items.state.' + c.state | transloco: { name: device.title(m, c) } }}
             {{ 'items.knownCount' | transloco: { count: c.active.length } }}
           </p>
+          @for (other of c.elsewhere; track other.device.id) {
+            <p>
+              {{
+                'items.reported'
+                  | transloco: { device: other.device.name, name: device.nameOf(other.package, c) }
+              }}
+            </p>
+          }
+          @for (l of c.late; track l.device.id) {
+            <p class="late">
+              {{
+                (l.refused ? 'items.refused' : 'items.late') | transloco: { device: l.device.name }
+              }}
+            </p>
+          }
           <ul class="known">
             @for (key of c.active; track key) {
               <li>
@@ -67,6 +86,9 @@ const PAGE = 100;
             <li>
               <a [routerLink]="['/datasets', item.id]">{{ item.name }}</a>,
               {{ (item.status === 'Ready' ? 'items.ownReady' : 'items.ownDraft') | transloco }}
+              @if (problems().get(item.id); as problem) {
+                {{ problem | transloco }}
+              }
             </li>
           }
         </ul>
@@ -81,6 +103,19 @@ const PAGE = 100;
       <section aria-labelledby="update-title">
         <h2 id="update-title">{{ 'items.updateTitle' | transloco }}</h2>
         <p>{{ 'items.updateHint' | transloco }}</p>
+        @if (missing(); as m) {
+          @if (m.items.length > 0 || m.settings) {
+            <p class="behind">
+              {{ 'items.behind' | transloco: { what: whatIsMissing(m) } }}
+            </p>
+          }
+          @if (m.model) {
+            <p class="newer">
+              {{ 'items.newer' | transloco }}
+              <a routerLink="/device/community">{{ 'pages.community' | transloco }}</a>
+            </p>
+          }
+        }
         <button
           mat-flat-button
           type="button"
@@ -117,13 +152,33 @@ const PAGE = 100;
   `,
 })
 export class ItemsPage implements OnInit {
-  private readonly device = inject(DeviceModel);
+  protected readonly device = inject(DeviceModel);
+  private readonly devices = inject(DevicesApi);
   private readonly catalog = inject(CatalogApi);
   private readonly router = inject(Router);
+  private readonly i18n = inject(TranslocoService);
   private readonly focus = injectFocusAfterRender();
 
   protected readonly chosen = signal<ChosenModel | null>(null);
   protected readonly own = signal<DatasetSummary[] | null>(null);
+  private readonly kinds = signal<readonly PersonalItem[]>([]);
+  /** Why the device will not name a ready item, by its id. */
+  protected readonly problems = computed(() => {
+    const chosen = this.chosen();
+    return new Map(
+      this.kinds().flatMap(({ id, classKey }) => {
+        const fit = chosen && kindFit(classKey, chosen);
+        return fit && fit !== 'known'
+          ? [[id, fit === 'muted' ? 'items.ownMuted' : 'items.ownUnknown'] as const]
+          : [];
+      }),
+    );
+  });
+  /** What the device cannot know before the next package. */
+  protected readonly missing = computed(() => {
+    const chosen = this.chosen();
+    return chosen && behind(chosen, this.kinds());
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly status = signal<{ key: string; name: string } | null>(null);
@@ -139,12 +194,16 @@ export class ItemsPage implements OnInit {
         ({ items }) => this.own.set(items),
         (e) => this.error.set(catalogErrorKey(e)),
       ),
+      this.devices.personalItems().then(
+        (kinds) => this.kinds.set(kinds),
+        () => undefined, // the page only says less
+      ),
     ]);
   }
 
-  protected title(): string {
-    const { model, names } = this.chosen()!;
-    return model ? this.device.title(model, names) : '';
+  protected whatIsMissing({ items, settings }: Behind): string {
+    const names = items.map((i) => i.name);
+    return [...names, ...(settings ? [this.i18n.translate('items.settings')] : [])].join(', ');
   }
 
   protected async remove(key: string): Promise<void> {

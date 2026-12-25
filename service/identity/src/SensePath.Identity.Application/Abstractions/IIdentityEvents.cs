@@ -10,4 +10,16 @@ public interface IIdentityEvents
 
     /// <summary>Tells every service to delete what it keeps about the person.</summary>
     void UserDeleted(Guid userId);
+
+    /// <summary>
+    /// Tells services that hold the person's long-lived credentials to stop honouring them. <paramref name="blockedAt"/>
+    /// is when the block took effect, so a later unblock is never mistaken for an older event.
+    /// </summary>
+    void UserBlocked(Guid userId, DateTimeOffset blockedAt);
+
+    /// <summary>
+    /// Tells those services they may honour the person's credentials again. <paramref name="unblockedAt"/> is when
+    /// the unblock took effect, read under the same row lock as a block, so the two order by the way they commit.
+    /// </summary>
+    void UserUnblocked(Guid userId, DateTimeOffset unblockedAt);
 }

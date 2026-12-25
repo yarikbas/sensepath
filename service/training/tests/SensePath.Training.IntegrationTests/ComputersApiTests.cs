@@ -1,11 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Messaging;
 using SensePath.Training.Api.Endpoints;
+using SensePath.Training.Domain;
 using SensePath.Training.Infrastructure.Persistence;
 
 namespace SensePath.Training.IntegrationTests;
@@ -56,6 +59,28 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         await ChooseAsync(owner, "OwnComputer");
         await Scenario.StartAsync(owner, dataset, epochs: 2);
         return (owner, program, computer, dataset, (await NextAsync(program))!);
+    }
+
+    [Fact]
+    public async Task A_blocked_owners_computer_is_refused_until_the_block_is_lifted()
+    {
+        var ownerId = Guid.NewGuid();
+        var (program, _) = await ConnectAsync(_api.CreateClientFor(ownerId));
+        var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
+        var staleUnblock = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(-5));
+        var freshUnblock = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(5));
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // The key is still valid, so a block is 403 (temporary), not 401 (reconnect): the computer waits and retries.
+        (await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId.ToString(), BlockedAt = blockedAt }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // An unblock that predates the block (events can arrive out of order) must not lift it.
+        (await _scenario.DeliverAsync(new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = staleUnblock }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        (await _scenario.DeliverAsync(new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = freshUnblock }, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Fact]
@@ -133,7 +158,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         (await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/progress", new ProgressRequest(1, 2, 2.1, 0.4), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.History.ShouldHaveSingleItem().Map50.ShouldBe(0.4);
 
-        var success = new SucceededRequest(new MetricsResponse(0.82, 0.51, 0.9, 0.77));
+        var success = new SucceededRequest(new MetricsRequest(0.82, 0.51, 0.9, 0.77));
         var early = await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/succeeded", success, Ct);
         early.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeOf(early)).ShouldBe("ModelMissing");
@@ -230,6 +255,89 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
 
         taken!.Id.ShouldBe(job.Id);
+    }
+
+    [Fact]
+    public async Task A_blocked_owners_server_computer_does_not_stall_other_users_trainings()
+    {
+        // An admin owns the only connected server computer, then gets blocked. The cluster has workers
+        // (the default), so another user's remote training must go to the cluster, not wait for a computer
+        // that is now refused: the blocked owner's server computer is excluded from routing, so the job
+        // is handed to the broker (a TrainingRequested event) instead of stalling.
+        var adminId = Guid.NewGuid();
+        var admin = _api.CreateClientFor(adminId, "admin");
+        var (_, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
+            (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = blockedAt }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+
+            var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
+            var job = await Scenario.StartAsync(other, otherDataset);
+
+            // The blocked admin's server computer is excluded from routing, so the job goes to the broker
+            // (a TrainingRequested event) instead of waiting for a computer that is now refused.
+            await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Blocking_an_admin_fails_the_job_their_server_computer_was_running()
+    {
+        var adminId = Guid.NewGuid();
+        var admin = _api.CreateClientFor(adminId, "admin");
+        var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
+            var job = await Scenario.StartAsync(other, otherDataset);
+            (await NextAsync(server))!.Id.ShouldBe(job.Id); // the server computer is running the other user's job
+
+            // The admin is blocked: the computer can no longer report, so the job must not stay running forever;
+            // it fails (and reroutes) just as a disconnect would, rather than hanging until the inactivity sweep.
+            (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+
+            var failed = (await other.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
+            failed.Status.ShouldBe("Failed");
+            failed.Error.ShouldBe(FailureCodes.ComputerDisconnected);
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Blocking_the_last_server_computer_sends_waiting_remote_jobs_to_the_cluster()
+    {
+        var adminId = Guid.NewGuid();
+        var admin = _api.CreateClientFor(adminId, "admin");
+        var (_, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var (other, otherDataset) = await _scenario.ReadyDatasetAsync();
+            var job = await Scenario.StartAsync(other, otherDataset);
+
+            // With the server computer connected the job waits for it; it is not handed to the broker yet.
+            await using (var scope = _api.Services.CreateAsyncScope())
+            {
+                var outbox = scope.ServiceProvider.GetRequiredService<TrainingDb>().Set<OutboxMessage>();
+                (await outbox.AnyAsync(m => m.Key == job.Id.ToString(), Ct)).ShouldBeFalse();
+            }
+
+            // Blocking the admin removes the only server computer, so the waiting job moves to the cluster.
+            (await _scenario.DeliverAsync(new UserBlocked { UserId = adminId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, adminId.ToString())).ShouldBe(InboxResult.Handled);
+
+            await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
+        }
     }
 
     [Fact]

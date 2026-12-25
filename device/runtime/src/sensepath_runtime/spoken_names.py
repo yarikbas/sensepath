@@ -8,7 +8,7 @@ the same short name together.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 
 _NUMBERS: dict[str, dict[str, int]] = {
     "uk": {
@@ -24,9 +24,15 @@ _NUMBERS: dict[str, dict[str, int]] = {
         **{"twenty": 20, "fifty": 50, "hundred": 100, "thousand": 1000},
     },
 }
+#: Names are compared without the apostrophe, but a recogniser knows these words only with it.
+_WITH_APOSTROPHE = {"пять": "п'ять", "девять": "дев'ять", "пятдесят": "п'ятдесят", "пятсот": "п'ятсот"}
+#: What there can be several of: «дві тисячі», "three hundred".
+_SEVERAL = (("uk", 1000), ("en", 100), ("en", 1000))
 #: «сто» is enough for «100 гривень».
 _CURRENCY = ("грив", "hryvn")
-_MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
+MINE = ("мій", "моя", "моє", "мої", "мою", "мого", "моєї", "моїх", "my")
+#: All forms of "my" are this one word.
+_OWN = "my"
 _UK_ENDINGS = (
     *("ями", "ами", "ими", "ові", "еві", "ого", "ому"),
     *("ої", "ою", "ею", "єю", "ів", "їв", "ей", "ах", "ях", "ам", "ям", "ом", "ем", "ий", "ій", "их"),
@@ -35,22 +41,56 @@ _UK_ENDINGS = (
 _SHORTEST_STEM = 3
 
 
-class SpokenNames:
-    def __init__(self, language: str, names: Mapping[str, str]) -> None:
-        """``names``: class key -> the name the device says."""
+def spoken_number(language: str, number: int) -> str | None:
+    """«525» → «п'ятсот двадцять п'ять»; None for a number that ``SpokenNames`` would not understand either."""
+    words = {value: word for word, value in reversed(_NUMBERS.get(language, {}).items())}
+    if number in words:
+        return _WITH_APOSTROPHE.get(words[number], words[number])
+    for value in sorted(words, reverse=True):
+        many, rest = divmod(number, value)
+        if not many or (many > 1 and (language, value) not in _SEVERAL):
+            continue
+        first = spoken_number(language, value) if many == 1 else _several(language, many, value)
+        # "Thousand two hundred" is multiplied, not added, by ``SpokenNames``.
+        after = "" if not rest else None if language == "en" and rest >= 100 else spoken_number(language, rest)
+        return None if first is None or after is None else f"{first} {after}".strip()
+    return None
+
+
+def _several(language: str, many: int, value: int) -> str | None:
+    if language == "uk":
+        return {2: "дві тисячі", 3: "три тисячі", 4: "чотири тисячі"}.get(many)
+    return f"{spoken_number(language, many)} {spoken_number(language, value)}" if many < 10 else None
+
+
+def is_number(language: str, word: str) -> bool:
+    return word.split()[0].replace("'", "") in _NUMBERS.get(language, {})
+
+
+def is_currency(word: str) -> bool:
+    return word.startswith(_CURRENCY)
+
+
+class SpokenNames[T: Hashable]:
+    def __init__(self, language: str, names: Mapping[T, str]) -> None:
+        """``names``: what can be looked for -> the name the device says."""
         self._language = language
         self._names = {label: self._name_words(name) for label, name in names.items()}
 
-    def find(self, speech: str) -> str | None:
-        """The class with the best match: the whole name first (the longer the better), then only its noun."""
+    def find(self, speech: str) -> T | None:
+        """The thing with the best match: the whole name first (the longer the better), then only its noun."""
         said = set(self._words(speech))
         scores = {label: score for label, words in self._names.items() if (score := _score(words, said))}
         return max(scores, key=lambda label: scores[label]) if scores else None
 
+    def asks_for_own(self, speech: str, found: T) -> bool:
+        """«Знайди мої ключі», while the thing that was found is called just «ключі»."""
+        return _OWN in self._words(speech) and _OWN not in self._names[found]
+
     def _name_words(self, name: str) -> list[str]:
         words = self._words(name)
         if any(w.isdigit() for w in words):
-            words = [w for w in words if not w.startswith(_CURRENCY)]
+            words = [w for w in words if not is_currency(w)]
         return words
 
     def _words(self, text: str) -> list[str]:
@@ -58,7 +98,7 @@ class SpokenNames:
         for word in re.findall(r"\w+", re.sub(r"['’ʼ`]", "", text.lower())):
             number = _NUMBERS.get(self._language, {}).get(word)
             if number is None:
-                words.append("my" if word in _MINE else self._stem(word))
+                words.append(_OWN if word in MINE else self._stem(word))
             elif number >= 100 and words and words[-1].isdigit() and int(words[-1]) < 10:
                 words[-1] = str(int(words[-1]) * number)  # "five hundred"
             elif words and words[-1].isdigit() and int(words[-1]) > number:

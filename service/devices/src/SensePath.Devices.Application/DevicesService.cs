@@ -85,6 +85,12 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
             return null;
         }
 
+        // A blocked account is kept out everywhere, including on its paired devices.
+        if (await store.IsOwnerBlockedAsync(device.OwnerId, ct))
+        {
+            return null;
+        }
+
         device.Seen(clock.GetUtcNow());
         await store.SaveAsync(ct);
         return new DeviceCaller(device.Id, device.OwnerId);
@@ -106,7 +112,12 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     // ---- Models and packages ----
 
-    public Task<IReadOnlyList<PublishedModel>> ModelsAsync(Caller caller, CancellationToken ct) => store.PublishedModelsAsync(caller.UserId, ct);
+    public async Task<IReadOnlyList<NamedModel>> ModelsAsync(Caller caller, CancellationToken ct)
+    {
+        var models = await store.PublishedModelsAsync(caller.UserId, ct);
+        var names = (await store.ClassNamesAsync([.. models.Select(m => m.DatasetId).Distinct()], ct)).ToDictionary(n => n.DatasetId, n => n.Names);
+        return [.. models.Select(m => new NamedModel(m, names.GetValueOrDefault(m.DatasetId) ?? new Dictionary<string, string>()))];
+    }
 
     public async Task<DevicePackage> RequestPackageAsync(Caller caller, Guid modelId, CancellationToken ct)
     {
@@ -127,7 +138,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
         var labels = model.Labels.ToHashSet(StringComparer.Ordinal);
         var items = (await store.PersonalItemsAsync(caller.UserId, ct)).Where(i => labels.Contains(i.ClassKey)).ToList();
-        var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, [.. items.Select(i => i.ItemId)], clock.GetUtcNow());
+        var package = DevicePackage.Request(caller.UserId, model.ModelId, model.Version, model.DisplayName, config.Version, items, clock.GetUtcNow());
         store.Add(package);
         var names = await store.FindClassNamesAsync(model.DatasetId, ct);
         events.PackageRequested(package, model, config, names?.Names ?? new Dictionary<string, string>(), items);

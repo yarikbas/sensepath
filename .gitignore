@@ -39,8 +39,13 @@ target/
 *.onnx
 # Small runtime models that ship with a service (licence next to them).
 !service/*/models/*.onnx
+!service/packager/src/sensepath_packager/models/*.onnx
+!service/ml-worker/src/sensepath_ml_worker/models/*.onnx
+!device/runtime/src/sensepath_runtime/models/*.onnx
+!service/web/public/voice/meaning.onnx
 !service/training/starter/model.onnx
 *.blob
+!service/training/starter/model.blob
 *.pt
 datasets/
 runs/

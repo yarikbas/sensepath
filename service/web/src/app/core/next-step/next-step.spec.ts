@@ -5,16 +5,30 @@ import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DevicesApi } from '../devices/devices-api';
 import { TrainingApi } from '../training/training-api';
-import { DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
+import { CONFIG, DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { NextStep } from './next-step';
 
 describe('NextStep', () => {
   let auth: ReturnType<typeof fakeAuth>;
-  const training = { jobs: vi.fn() };
+  const training = { jobs: vi.fn(), waitingModels: vi.fn() };
   const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
   const billing = { account: vi.fn() };
-  const devices = { packages: vi.fn(), models: vi.fn(), devices: vi.fn() };
-  const catalog = { listDatasets: vi.fn(), listImages: vi.fn() };
+  const devices = {
+    packages: vi.fn(),
+    models: vi.fn(),
+    devices: vi.fn(),
+    config: vi.fn(),
+    personalItems: vi.fn(),
+    deliveries: vi.fn(),
+  };
+  const ready = {
+    id: 'k',
+    name: 'Мої ключі',
+    classKey: 'uah-100',
+    photos: 3,
+    readyAt: '2026-12-10T09:00:00Z',
+  };
+  const catalog = { listDatasets: vi.fn(), listImages: vi.fn(), reviewQueue: vi.fn() };
 
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
@@ -24,6 +38,9 @@ describe('NextStep', () => {
     devices.packages.mockResolvedValue([PACKAGE]);
     devices.models.mockResolvedValue([PUBLISHED]);
     devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }]);
+    devices.config.mockResolvedValue(CONFIG);
+    devices.personalItems.mockResolvedValue([ready]);
+    devices.deliveries.mockResolvedValue([]);
     catalog.listDatasets.mockResolvedValue({ items: [item] });
     TestBed.configureTestingModule({
       providers: [
@@ -96,6 +113,61 @@ describe('NextStep', () => {
     expect((await find()).step).toBe('unknown');
   });
 
+  it('then to a new package when the device has not got the last changes', async () => {
+    const update = { step: 'update', page: 'items', path: '/device/model/items' };
+    devices.personalItems.mockResolvedValue([ready, { ...ready, id: 'new' }]);
+    expect(await find()).toEqual(update);
+    devices.personalItems.mockResolvedValue([ready]);
+    devices.config.mockResolvedValue({ ...CONFIG, version: 2 });
+    expect(await find()).toEqual(update);
+  });
+
+  it('then to a newer ready-made model', async () => {
+    const old = { ...PUBLISHED, starter: true };
+    const newer = { ...old, id: 'm2', publishedAt: '2026-12-20T08:00:00Z' };
+    devices.models.mockResolvedValue([newer, old]);
+    expect(await find()).toEqual({
+      step: 'newer',
+      page: 'community',
+      path: '/device/community',
+    });
+  });
+
+  it('then waits until a device has the newest package', async () => {
+    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
+    devices.packages.mockResolvedValue([{ ...next, status: 'Requested' }, PACKAGE]);
+    expect((await find()).step).toBe('building');
+    devices.packages.mockResolvedValue([next, PACKAGE]);
+    expect((await find()).step).toBe('install');
+    const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p2' };
+    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, second]);
+    expect((await find()).step).toBe('done');
+  });
+
+  it('says that the device went back to the package before', async () => {
+    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
+    devices.packages.mockResolvedValue([next, PACKAGE]);
+    devices.deliveries.mockResolvedValue([
+      { deviceId: 'dev1', packageId: 'p2', kind: 'Failed', detail: null, at: '' },
+    ]);
+    expect(await find()).toEqual({ step: 'refused', page: 'items', path: '/device/model/items' });
+
+    // One device that works with the newest package is enough here, too.
+    const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p2' };
+    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, second]);
+    expect((await find()).step).toBe('done');
+    // A device that never had a package does not count as one that has the newest.
+    const empty = { ...DEVICE, id: 'dev3', installedPackageId: null };
+    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, empty]);
+    devices.deliveries.mockResolvedValue([]);
+    expect((await find()).step).toBe('install');
+  });
+
+  it('does not say that everything is done when it could not compare', async () => {
+    devices.personalItems.mockRejectedValue(new Error('down'));
+    expect((await find()).step).toBe('unknown');
+  });
+
   it('does not guess about a service that did not answer', async () => {
     devices.packages.mockRejectedValue(new Error('down'));
     expect((await find()).step).toBe('unknown');
@@ -153,11 +225,40 @@ describe('NextStep', () => {
     });
   });
 
+  describe('for an admin', () => {
+    beforeEach(() => {
+      auth.mode.set('admin');
+      catalog.reviewQueue.mockResolvedValue([]);
+      training.waitingModels.mockResolvedValue(0);
+    });
+
+    it('is the review first, because people wait for it', async () => {
+      catalog.reviewQueue.mockResolvedValue([{ id: 'd1' }, { id: 'd2' }]);
+      training.waitingModels.mockResolvedValue(1);
+      expect(await find()).toEqual({
+        step: 'check',
+        count: 2,
+        page: 'reviewQueue',
+        path: '/review',
+      });
+    });
+
+    it('then the models that no device can get before they are published', async () => {
+      training.waitingModels.mockResolvedValue(3);
+      expect(await find()).toEqual({ step: 'publish', count: 3, page: 'models', path: '/models' });
+    });
+
+    it('says when nobody waits, and does not guess', async () => {
+      expect(await find()).toEqual({ step: 'quiet', page: null, path: null });
+      training.waitingModels.mockRejectedValue(new Error('down'));
+      expect((await find()).step).toBe('unknown');
+    });
+  });
+
   it('sends staff to their work', async () => {
     for (const [mode, path] of [
       ['annotator', '/labeling'],
       ['support', '/support-queue'],
-      ['admin', '/review'],
     ] as const) {
       auth.mode.set(mode);
       expect((await find()).path).toBe(path);

@@ -25,3 +25,16 @@ message UserDeleted {
   string user_id = 1;
   google.protobuf.Timestamp deleted_at = 2;
 }
+
+// An admin blocked the account: the person is kept out everywhere until unblocked. Services that hold
+// long-lived credentials for the person (devices, connected training computers) stop honouring them.
+message UserBlocked {
+  string user_id = 1;
+  google.protobuf.Timestamp blocked_at = 2;
+}
+
+// An admin unblocked the account: services may honour the person's credentials again.
+message UserUnblocked {
+  string user_id = 1;
+  google.protobuf.Timestamp unblocked_at = 2;
+}

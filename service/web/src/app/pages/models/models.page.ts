@@ -1,29 +1,30 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AuthService } from '../../core/auth/auth.service';
+import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
 import { TrainedModel } from '../../core/training/training.models';
-import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 
-/**
- * Trained model versions with their quality (`/models`). Admins publish them for devices; the
- * owner of the dataset decides whether other people may use the model.
- */
+/** More models at once are too many to listen to. */
+const AT_ONCE = 5;
+
+/** Trained models, the newest first (`/models`). Everything about one of them is on its own page. */
 @Component({
   selector: 'app-models-page',
-  imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './models.page.html',
   styleUrl: './models.page.scss',
 })
 export class ModelsPage implements OnInit {
   private readonly api = inject(TrainingApi);
+  private readonly most = signal(AT_ONCE);
 
-  protected readonly isAdmin = inject(AuthService).hasAnyRole(['admin']);
   protected readonly models = signal<TrainedModel[] | null>(null);
+  protected readonly shown = computed(() => this.models()?.slice(0, this.most()) ?? []);
+  protected readonly hidden = computed(() => (this.models()?.length ?? 0) - this.shown().length);
   protected readonly error = signal<string | null>(null);
-  protected readonly busy = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
     try {
@@ -37,26 +38,7 @@ export class ModelsPage implements OnInit {
     return Math.round(value * 100);
   }
 
-  protected setPublished(model: TrainedModel, publish: boolean): Promise<void> {
-    return this.change(model, () =>
-      publish ? this.api.publish(model.id) : this.api.unpublish(model.id),
-    );
-  }
-
-  protected setShared(model: TrainedModel, shared: boolean): Promise<void> {
-    return this.change(model, () => this.api.share(model.id, shared));
-  }
-
-  private async change(model: TrainedModel, call: () => Promise<TrainedModel>): Promise<void> {
-    this.busy.set(model.id);
-    this.error.set(null);
-    try {
-      const updated = await call();
-      this.models.update((list) => list?.map((m) => (m.id === updated.id ? updated : m)) ?? null);
-    } catch (e) {
-      this.error.set(trainingErrorKey(e));
-    } finally {
-      this.busy.set(null);
-    }
+  protected more(): void {
+    this.most.update((n) => n + AT_ONCE);
   }
 }

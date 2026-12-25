@@ -79,26 +79,7 @@
         {{ 'consent.given' | transloco: { date: date | localDate } }}
       </p>
     } @else {
-      <section class="consent" aria-labelledby="consent-title">
-        <h3 id="consent-title">{{ 'consent.title' | transloco }}</h3>
-        <p>{{ 'consent.intro' | transloco }}</p>
-        <ul>
-          <li>{{ 'consent.cleaning' | transloco }}</li>
-          <li>{{ 'consent.whoSees' | transloco }}</li>
-          <li>{{ 'consent.storage' | transloco }}</li>
-          <li>{{ 'consent.others' | transloco }}</li>
-        </ul>
-        <button
-          mat-flat-button
-          type="button"
-          class="give-consent"
-          [disabled]="consentBusy()"
-          disabledInteractive
-          (click)="giveConsent()"
-        >
-          {{ 'consent.agree' | transloco }}
-        </button>
-      </section>
+      <app-photo-consent (given)="consentGiven($event)" />
     }
     @if (hasCleanPhotos()) {
       <p class="check-faces">{{ 'dataset.checkFaces' | transloco }}</p>
@@ -184,8 +165,32 @@
   @if (personal()) {
     <section class="personal" aria-labelledby="personal-title">
       <h2 id="personal-title" tabindex="-1">{{ 'personal.title' | transloco }}</h2>
+      @if (fit(); as f) {
+        @if (f !== 'known') {
+          <p class="kind-note">
+            {{ 'personal.kind.' + f | transloco: { kind: d.classes[0].name } }}
+            @if (f === 'elsewhere') {
+              <a routerLink="/device/community">{{ 'pages.community' | transloco }}</a>
+            } @else if (f === 'muted') {
+              <a routerLink="/device/model/add/provided">{{ 'pages.provided' | transloco }}</a>
+            }
+          </p>
+        }
+      }
+      @if (fewPhotos(); as count) {
+        <p class="more-photos">{{ 'personal.morePhotos' | transloco: { count } }}</p>
+      }
       @if (d.status === 'Ready') {
-        <p>{{ 'personal.ready' | transloco }}</p>
+        <p>
+          {{
+            (fit() === 'known'
+              ? 'personal.ready'
+              : fit() === null
+                ? 'personal.readyIf'
+                : 'personal.saved'
+            ) | transloco
+          }}
+        </p>
         <button
           mat-stroked-button
           type="button"
@@ -258,6 +263,7 @@
             mat-flat-button
             type="button"
             class="submit-labeling"
+            data-voice-confirm
             [disabled]="labelingBusy()"
             disabledInteractive
             (click)="submitLabeling()"
@@ -278,6 +284,31 @@
       @if (labelingError(); as e) {
         <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
       }
+    </section>
+  }
+
+  @if (hasCleanPhotos()) {
+    <section class="export" aria-labelledby="export-title">
+      <h2 id="export-title">{{ 'export.title' | transloco }}</h2>
+      <p id="export-hint">
+        {{ (personal() ? 'export.hintPersonal' : 'export.hint') | transloco }}
+      </p>
+      <button
+        mat-stroked-button
+        type="button"
+        class="export-start"
+        aria-describedby="export-hint"
+        [disabled]="exporting()"
+        disabledInteractive
+        (click)="exportDataset(d)"
+      >
+        {{ 'export.start' | transloco }}
+      </button>
+      <p role="status" class="export-status">
+        @if (exportStatus(); as s) {
+          {{ s.key | transloco: s.params }}
+        }
+      </p>
     </section>
   }
 

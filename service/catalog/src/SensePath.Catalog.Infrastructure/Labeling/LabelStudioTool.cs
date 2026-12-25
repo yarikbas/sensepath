@@ -92,7 +92,11 @@ public sealed class LabelStudioTool : ILabelingTool
 
     public async Task AddImagesAsync(string projectId, IReadOnlyList<LabelingImage> images, CancellationToken cancellationToken)
     {
-        var tasks = images.Select(i => new { data = new { image = $"s3://{_storage.Bucket}/{i.StorageKey}", image_id = i.ImageId } });
+        var tasks = images.Select(i => new
+        {
+            data = new { image = $"s3://{_storage.Bucket}/{i.StorageKey}", image_id = i.ImageId },
+            annotations = i.Boxes.Count == 0 ? [] : new[] { new { result = i.Boxes.Select((b, n) => ToRegion(i, b, n)) } },
+        });
         await SendAsync<JsonElement>(HttpMethod.Post, $"api/projects/{Uri.EscapeDataString(projectId)}/import", tasks, cancellationToken);
     }
 
@@ -145,6 +149,19 @@ public sealed class LabelStudioTool : ILabelingTool
             .ToList() ?? [];
         return new LabeledImage(task.Data.ImageId, latest is not null, boxes);
     }
+
+    /// <summary>The names are those of <see cref="LabelConfig"/>.</summary>
+    private static object ToRegion(LabelingImage image, LabelBox box, int number) => new
+    {
+        id = $"box-{number + 1}",
+        type = "rectanglelabels",
+        from_name = "label",
+        to_name = "image",
+        original_width = image.Width,
+        original_height = image.Height,
+        image_rotation = 0,
+        value = new { x = box.X * 100, y = box.Y * 100, width = box.Width * 100, height = box.Height * 100, rotation = 0, rectanglelabels = new[] { box.ClassKey } },
+    };
 
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
     {

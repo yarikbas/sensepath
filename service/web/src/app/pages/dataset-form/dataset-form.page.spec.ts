@@ -5,6 +5,8 @@ import { DatasetFormPage } from './dataset-form.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { Dataset, ObjectClass } from '../../core/catalog/catalog.models';
+import { DeviceModel } from '../../core/devices/device-model';
+import { PUBLISHED } from '../../../testing/devices';
 import { fakeAuth } from '../../../testing/auth';
 import { Role } from '../../core/auth/auth.models';
 import { translocoTesting } from '../../../testing/i18n';
@@ -32,18 +34,27 @@ describe('DatasetFormPage', () => {
     createDataset: vi.fn(),
     updateDataset: vi.fn(),
     createClass: vi.fn(),
+    photoConsent: vi.fn(),
   };
+
+  const device = { load: vi.fn() };
+  const model = { ...PUBLISHED, labels: ['cup'] };
+  beforeEach(() => {
+    device.load.mockReset().mockResolvedValue({ model, models: [model], active: [] });
+  });
 
   async function setup(id?: string, mode: Role = 'helper') {
     Object.values(api).forEach((f) => f.mockReset());
     api.listClasses.mockResolvedValue(classes);
     api.getDataset.mockResolvedValue(kitchen);
+    api.photoConsent.mockResolvedValue(null);
     await TestBed.configureTestingModule({
       imports: [DatasetFormPage, translocoTesting()],
       providers: [
         provideRouter([]),
         { provide: CatalogApi, useValue: api },
         { provide: AuthService, useValue: fakeAuth(mode) },
+        { provide: DeviceModel, useValue: device },
       ],
     }).compileComponents();
     const router = TestBed.inject(Router);
@@ -171,6 +182,33 @@ describe('DatasetFormPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el.querySelector('.class-error')?.textContent).toContain('Клас із таким ключем уже є');
+  });
+
+  const groups = (el: HTMLElement) =>
+    [...el.querySelectorAll('fieldset.classes')].map((f) => ({
+      legend: f.querySelector('legend')!.textContent!.trim(),
+      classes: [...f.querySelectorAll('mat-checkbox')].map((c) => c.textContent!.trim()),
+    }));
+
+  it('keeps the kinds that the model of the device does not know apart', async () => {
+    const { el } = await setup(undefined, 'user');
+    expect(groups(el)).toEqual([
+      { legend: 'Модель вашого пристрою це знає', classes: ['Чашка'] },
+      { legend: 'Модель вашого пристрою цього ще не знає', classes: ['100 гривень', 'Мої ключі'] },
+    ]);
+    expect(el.querySelector('.unknown-kinds')!.textContent).toContain('не потрапить у пакет');
+  });
+
+  it('shows the kinds also without the model of the device', async () => {
+    device.load.mockRejectedValue(new Error('down'));
+    const { el } = await setup(undefined, 'user');
+    expect(groups(el).map((g) => g.legend)).toEqual(['Бібліотека SensePath', 'Мої класи']);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('does not ask for the device in the helper mode', async () => {
+    await setup();
+    expect(device.load).not.toHaveBeenCalled();
   });
 
   it('explains when the dataset can no longer be changed', async () => {

@@ -144,6 +144,22 @@ public sealed class Dataset
         }
     }
 
+    /// <summary>Boxes drawn elsewhere come only into a draft: from then on the labeling tool has them.</summary>
+    public void AcceptLabels(DateTimeOffset now)
+    {
+        if (Kind == DatasetKind.Personal)
+        {
+            throw new DomainException("PersonalItem", "A personal item is not labelled.");
+        }
+
+        if (Status != DatasetStatus.Draft)
+        {
+            throw new DomainException("DatasetLocked", "Labeling has already started.");
+        }
+
+        UpdatedAt = now;
+    }
+
     /// <summary>Checks before anything is created in the labeling tool.</summary>
     public void EnsureCanStartLabeling(int photos, int processing)
     {

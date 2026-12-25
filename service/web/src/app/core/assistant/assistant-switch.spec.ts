@@ -1,3 +1,4 @@
+import uk from '../../../../public/i18n/uk.json';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -56,17 +57,44 @@ describe('AssistantSwitch', () => {
     announced = [];
   });
 
-  it('speaks first, then the browser asks for the microphone, then it says thanks and explains itself', async () => {
+  /** Answers the first question: the site reads itself. */
+  async function letSiteRead(): Promise<void> {
+    assistant.readWith(false);
+    await settled();
+  }
+
+  /** The whole way to an assistant that listens. */
+  async function meet(): Promise<void> {
     await open();
+    await letSiteRead();
+    await speech.finish();
+  }
+
+  it('asks first who reads the site, on any page and before the microphone', async () => {
+    await open('/devices');
     expect(speech.said).toHaveLength(1);
-    expect(speech.said[0]).toMatch(/^Вітаю! .*потрібен мікрофон.*Google.*F6/);
-    expect(assistant.asking()).toBe(true);
+    // Somebody whose own screen reader is talking hears first how to stop the second voice, by the button's name.
+    expect(speech.said[0].split('. ')[0]).toContain(`«${uk.assistantSwitch.ownReader}»`);
+    expect(speech.said[0]).toContain(`«${uk.assistantSwitch.siteReads}»`);
+    expect(assistant.asking()).toBe('reader');
     expect(assistant.on()).toBe(false);
+
+    await speech.finish();
+    await speech.finish();
+    expect(assistant.asking()).toBe('reader');
+    expect(speech.said).toHaveLength(1);
+    expect(microphone.asked).toBe(0);
+  });
+
+  it('then the browser asks for the microphone, then it says thanks and explains itself', async () => {
+    await open();
+    await letSiteRead();
+    expect(assistant.asking()).toBeNull();
+    expect(speech.said.at(-1)).toMatch(/потрібен мікрофон.*Google.*F6/);
     expect(microphone.asked).toBe(0);
 
     await speech.finish();
     expect(microphone.asked).toBe(1);
-    expect(assistant.asking()).toBe(false);
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(1);
     expect(speech.said.at(-1)).toMatch(
@@ -74,13 +102,11 @@ describe('AssistantSwitch', () => {
     );
   });
 
-  it('is silent for those who refuse, now and on the next visit', async () => {
-    microphone.answer = 'denied';
+  it('is silent for those who need no voice, now and on the next visit', async () => {
     await open();
-    await speech.finish();
-    expect(speech.said).toHaveLength(1);
-    expect(assistant.asking()).toBe(false);
-    expect(assistant.blocked()).toBe(false);
+    assistant.refuse();
+    await settled();
+    expect(assistant.asking()).toBeNull();
     expect(assistant.on()).toBe(false);
     expect(TestBed.inject(Narrator).mode()).toBe('off');
 
@@ -89,14 +115,39 @@ describe('AssistantSwitch', () => {
     press('Tab');
     await settled();
     expect(speech.said).toHaveLength(1);
+    expect(microphone.asked).toBe(0);
+  });
+
+  it('still reads the site to those who do not give the microphone, also on the next visit', async () => {
+    microphone.answer = 'denied';
+    await meet();
+    expect(assistant.blocked()).toBe(false);
+    expect(assistant.on()).toBe(true);
+    expect(microphone.listening).toBe(0);
+    expect(speech.said.at(-1)).toMatch(/^Добре, без мікрофона.*Enter натискає кнопку/);
+
+    microphone.known = 'denied';
+    speech.said = [];
+    await open('/devices');
+    expect(speech.said[0]).toMatch(/^Вітаю знову! Мої пристрої\./);
+    expect(microphone.listening).toBe(0);
     expect(microphone.asked).toBe(1);
   });
 
-  it('is silent when the browser remembers a refusal', async () => {
+  it('asks who reads also when the browser remembers a refused microphone', async () => {
     microphone.known = 'denied';
     await open();
-    expect(speech.said).toEqual([]);
-    expect(assistant.asking()).toBe(false);
+    expect(assistant.asking()).toBe('reader');
+  });
+
+  it('asks those it knows only for the microphone, when the browser has forgotten it', async () => {
+    localStorage.setItem('sensepath.assistant', 'on');
+    await open();
+    expect(assistant.asking()).toBe('microphone');
+    expect(speech.said[0]).toMatch(/^Вітаю знову! .*потрібен мікрофон/);
+    await speech.finish();
+    expect(microphone.asked).toBe(1);
+    expect(assistant.asking()).toBeNull();
   });
 
   it('can be turned on later, but only with the microphone', async () => {
@@ -122,8 +173,7 @@ describe('AssistantSwitch', () => {
   });
 
   it('goes off with everything at once and says how to turn it on', async () => {
-    await open();
-    await speech.finish();
+    await meet();
     assistant.toggle();
     expect(assistant.on()).toBe(false);
     expect(microphone.listening).toBe(0);
@@ -138,8 +188,7 @@ describe('AssistantSwitch', () => {
   });
 
   it('turns off by voice', async () => {
-    await open();
-    await speech.finish();
+    await meet();
     await speech.finish();
     microphone.heard.next('вимкни асистента');
     expect(assistant.on()).toBe(false);
@@ -178,8 +227,7 @@ describe('AssistantSwitch', () => {
     expect(speech.said[1]).toBe(speech.said[0]);
     expect(assistant.mute()).toBe(false);
     expect(microphone.asked).toBe(0);
-    await speech.finish();
-    expect(microphone.asked).toBe(1);
+    expect(assistant.asking()).toBe('reader');
   });
 
   it('asks for the microphone even where no voice works', async () => {
@@ -191,6 +239,9 @@ describe('AssistantSwitch', () => {
     await opening;
     press('Tab');
     await vi.advanceTimersByTimeAsync(3100);
+    speech.instant = true;
+    assistant.readWith(false);
+    await vi.advanceTimersByTimeAsync(10);
     expect(microphone.asked).toBe(1);
     vi.useRealTimers();
   });
@@ -199,7 +250,7 @@ describe('AssistantSwitch', () => {
     await open();
     assistant.hush();
     await settled();
-    expect(assistant.asking()).toBe(true);
+    expect(assistant.asking()).toBe('reader');
     expect(microphone.asked).toBe(0);
 
     void assistant.turnOn();
@@ -209,6 +260,7 @@ describe('AssistantSwitch', () => {
   });
 
   it('says nothing after "without the assistant", whatever the browser answers later', async () => {
+    localStorage.setItem('sensepath.assistant', 'on');
     await open();
     assistant.refuse();
     await settled();
@@ -247,8 +299,7 @@ describe('AssistantSwitch', () => {
 
   it('only speaks where there is no microphone or no recognition', async () => {
     microphone.answer = 'missing';
-    await open();
-    await speech.finish();
+    await meet();
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(0);
     expect(speech.said.at(-1)).toMatch(/^Мікрофона я не знайшов.*Enter натискає кнопку/);
@@ -257,8 +308,7 @@ describe('AssistantSwitch', () => {
     speech.said = [];
     microphone.supported = false;
     await open();
-    expect(speech.said[0]).not.toContain('мікрофон');
-    await speech.finish();
+    await letSiteRead();
     expect(speech.said.at(-1)).toContain('Chrome або Edge');
     expect(microphone.asked).toBe(1);
     expect(assistant.on()).toBe(true);
@@ -267,15 +317,13 @@ describe('AssistantSwitch', () => {
   it('says in English what is missing when there is no Ukrainian voice', async () => {
     speech.voices = false;
     await open();
-    expect(speech.said[0]).toContain('Microsoft Edge');
+    expect(speech.said[0]).toContain('could not be loaded');
     expect(speech.langs[0]).toBe('en-US');
-    await speech.finish();
-    expect(microphone.asked).toBe(1);
+    expect(assistant.asking()).toBe('reader');
   });
 
   it('describes every new page, but not a change of its address', async () => {
-    await open();
-    await speech.finish();
+    await meet();
     await speech.finish();
     speech.said = [];
     const router = TestBed.inject(Router);
@@ -291,7 +339,7 @@ describe('AssistantSwitch', () => {
     localStorage.setItem('sensepath.narration', 'on');
     await open('/devices');
     expect(speech.said[0]).toMatch(/^Мої пристрої\./);
-    expect(assistant.asking()).toBe(false);
+    expect(assistant.asking()).toBeNull();
     await speech.finish();
     expect(microphone.asked).toBe(0);
     expect(TestBed.inject(VoiceControlService).active()).toBe(false);

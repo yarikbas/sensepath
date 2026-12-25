@@ -27,6 +27,12 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         return computer;
     }
 
+    /// <summary>
+    /// Whether the owner is blocked. The key is still valid, so this is told apart from an unknown key: the
+    /// block is temporary and the connected computer should wait and retry rather than give up and ask to reconnect.
+    /// </summary>
+    public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken ct) => store.IsOwnerBlockedAsync(ownerId, ct);
+
     public Task<TrainingJob?> NextAsync(TrainingComputer computer, CancellationToken ct) =>
         store.TakeNextJobAsync(computer, clock.GetUtcNow(), ct);
 
@@ -44,17 +50,19 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         return await files.OpenImageAsync(dataset.Bucket, dataset.ManifestKey, ct) ?? throw new NotFoundException("Manifest not found.");
     }
 
-    /// <summary>Only photos of the job's dataset: catalog stores them as <c>datasets/{datasetId}/{name}</c>.</summary>
+    /// <summary>
+    /// Only photos the job may be trained on: catalog stores them as <c>datasets/{datasetId}/{name}</c>. A copy of
+    /// the ready-made dataset uses the shared photos where they are, in the folder of that dataset.
+    /// </summary>
     public async Task<Stream> PhotoAsync(TrainingComputer computer, Guid jobId, string? key, CancellationToken ct)
     {
         var dataset = await DatasetOfAsync(computer, jobId, ct);
-        var folder = $"datasets/{dataset.DatasetId}/";
-        if (key is null || !key.StartsWith(folder, StringComparison.Ordinal) || key.AsSpan(folder.Length).ContainsAny('/', '\\') || key.Contains("..", StringComparison.Ordinal))
+        if (!IsPhotoOf(dataset, key) && !(await store.FindStarterAsync(ct) is { } starter && IsPhotoOf(starter, key)))
         {
             throw new NotFoundException("Photo not found.");
         }
 
-        return await files.OpenImageAsync(dataset.Bucket, key, ct) ?? throw new NotFoundException("Photo not found.");
+        return await files.OpenImageAsync(dataset.Bucket, key!, ct) ?? throw new NotFoundException("Photo not found.");
     }
 
     public async Task UploadAsync(TrainingComputer computer, Guid jobId, string file, Stream content, CancellationToken ct)
@@ -86,7 +94,7 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         await store.SaveChangesAsync(ct);
     }
 
-    public async Task SucceededAsync(TrainingComputer computer, Guid jobId, ModelMetrics metrics, CancellationToken ct)
+    public async Task SucceededAsync(TrainingComputer computer, Guid jobId, ModelMetrics metrics, ModelEvaluation? evaluation, CancellationToken ct)
     {
         var job = await JobAsync(computer, jobId, ct);
         if (!await files.ModelExistsAsync(job.ArtifactPrefix + OnnxFile, ct))
@@ -95,7 +103,7 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         }
 
         var blobKey = await files.ModelExistsAsync(job.ArtifactPrefix + BlobFile, ct) ? job.ArtifactPrefix + BlobFile : null;
-        await reports.SucceededAsync(jobId, metrics, job.ArtifactPrefix + OnnxFile, blobKey, clock.GetUtcNow(), ct);
+        await reports.SucceededAsync(jobId, metrics, evaluation, job.ArtifactPrefix + OnnxFile, blobKey, clock.GetUtcNow(), ct);
         await store.SaveChangesAsync(ct);
     }
 
@@ -104,6 +112,15 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         await JobAsync(computer, jobId, ct);
         await reports.FailedAsync(jobId, reason ?? string.Empty, clock.GetUtcNow(), ct);
         await store.SaveChangesAsync(ct);
+    }
+
+    private static bool IsPhotoOf(TrainableDataset dataset, string? key)
+    {
+        var folder = $"datasets/{dataset.DatasetId}/";
+        return key is not null
+            && key.StartsWith(folder, StringComparison.Ordinal)
+            && !key.AsSpan(folder.Length).ContainsAny('/', '\\')
+            && !key.Contains("..", StringComparison.Ordinal);
     }
 
     private async Task<TrainingJob> ActiveJobAsync(TrainingComputer computer, Guid jobId, CancellationToken ct) =>

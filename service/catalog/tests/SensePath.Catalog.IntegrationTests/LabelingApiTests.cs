@@ -116,6 +116,78 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         (await s.Owner.GetFromJsonAsync<LabelingResponse>($"/datasets/{s.DatasetId}/labeling", Ct))!.Url.ShouldBe(labeling.Url);
     }
 
+    private static Task<HttpResponseMessage> SaveLabelsAsync(Setup s, int photo, PhotoCreditResponse? credit, params BoxResponse[] boxes) =>
+        s.Owner.PutAsJsonAsync($"/datasets/{s.DatasetId}/images/{s.Images[photo]}/labels", new SaveLabelsRequest(boxes, credit), Ct);
+
+    private static Task<AnnotatedImageResponse[]?> AnnotatedAsync(Setup s) =>
+        s.Owner.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{s.DatasetId}/annotations", Ct);
+
+    [Fact]
+    public async Task Boxes_drawn_elsewhere_need_no_second_drawing()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var credit = new PhotoCreditResponse("Flickr", "Ann", new("https://example.com/1"), "CC BY 2.0", new("https://example.com/by"));
+        (await SaveLabelsAsync(s, 0, null, new BoxResponse(s.KeysClassId, 0.5, 0.5, 0.1, 0.1))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SaveLabelsAsync(s, 0, credit, new BoxResponse(s.KeysClassId, 0.1, 0.2, 0.3, 0.4))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var saved = (await AnnotatedAsync(s))!.Single(i => i.Id == s.Images[0]);
+        saved.Boxes.ShouldHaveSingleItem().X.ShouldBe(0.1);
+        saved.Credit.ShouldBe(credit);
+
+        var labeling = await StartAsync(s);
+
+        (labeling.Done, labeling.Total).ShouldBe((1, 2));
+        var project = Tool.Projects[ProjectOf(labeling)];
+        project.Labels[s.Images[0]].Boxes.ShouldBe([new LabelBox(project.Classes.Single().Key, 0.1, 0.2, 0.3, 0.4)]);
+        project.Labels[s.Images[1]].Done.ShouldBeFalse("a photo without boxes may show nothing or may have been forgotten");
+        (await SaveLabelsAsync(s, 0, null)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Photos_by_somebody_else_earn_no_discount()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var box = new BoxResponse(s.KeysClassId, 0.1, 0.2, 0.3, 0.4);
+        (await SaveLabelsAsync(s, 0, null, box)).EnsureSuccessStatusCode();
+        (await SaveLabelsAsync(s, 1, new PhotoCreditResponse("Flickr", "Ann", new("https://example.com/1"), "CC BY 2.0", new("https://example.com/by")), box)).EnsureSuccessStatusCode();
+        await StartAsync(s);
+        (await s.Owner.PostAsync($"/datasets/{s.DatasetId}/labeling/submit", null, Ct)).EnsureSuccessStatusCode();
+
+        var ready = await ApproveAsync(s, Guid.NewGuid());
+
+        (ready.ImageCount, ready.LabeledImageCount).ShouldBe((2, 1));
+    }
+
+    [Fact]
+    public async Task Boxes_from_elsewhere_must_fit_the_dataset()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var foreign = await DatasetWithPhotosAsync();
+        var good = new BoxResponse(s.KeysClassId, 0.1, 0.1, 0.1, 0.1);
+
+        (await CodeOf(await SaveLabelsAsync(s, 0, null, good with { ClassId = foreign.KeysClassId }))).ShouldBe("UnknownLabel");
+        (await CodeOf(await SaveLabelsAsync(s, 0, null, good with { Width = 2 }))).ShouldBe("InvalidBox");
+        (await CodeOf(await SaveLabelsAsync(s, 0, null, [.. Enumerable.Repeat(good, 501)]))).ShouldBe("TooManyBoxes");
+        (await CodeOf(await SaveLabelsAsync(s, 0, new PhotoCreditResponse("", "Ann", new("javascript:alert(1)"), "x", new("https://example.com"))))).ShouldBe("InvalidCredit");
+        (await SaveLabelsAsync(s with { Owner = foreign.Owner }, 0, null, good)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await SaveLabelsAsync(s with { Images = foreign.Images }, 0, null, good)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await AnnotatedAsync(s))!.ShouldAllBe(i => i.Boxes.Count == 0);
+    }
+
+    [Fact]
+    public async Task Boxes_of_a_class_that_leaves_the_draft_go_with_it()
+    {
+        var s = await DatasetWithPhotosAsync();
+        var cup = (await (await s.Owner.PostAsJsonAsync("/classes", new CreateClassRequest($"cup-{Guid.NewGuid():N}"[..20], "Чашка"), Ct)).Content.ReadFromJsonAsync<ClassResponse>(Ct))!;
+        (await s.Owner.PutAsJsonAsync($"/datasets/{s.DatasetId}", new SaveDatasetRequest("Дім", null, [s.KeysClassId, cup.Id]), Ct)).EnsureSuccessStatusCode();
+        var box = new BoxResponse(s.KeysClassId, 0.1, 0.1, 0.1, 0.1);
+        (await SaveLabelsAsync(s, 0, null, box, box with { ClassId = cup.Id })).EnsureSuccessStatusCode();
+
+        (await s.Owner.PutAsJsonAsync($"/datasets/{s.DatasetId}", new SaveDatasetRequest("Дім", null, [cup.Id]), Ct)).EnsureSuccessStatusCode();
+
+        (await AnnotatedAsync(s))!.SelectMany(i => i.Boxes).ShouldHaveSingleItem().ClassId.ShouldBe(cup.Id);
+        (await s.Owner.DeleteAsync($"/classes/{s.KeysClassId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
     [Fact]
     public async Task Before_labeling_starts_there_is_nothing_to_find()
     {
@@ -252,6 +324,7 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
         var box = images.Single(i => i.Id == s.Images[0]).Boxes.ShouldHaveSingleItem();
         (box.ClassId, box.X, box.Y, box.Width, box.Height).ShouldBe((s.KeysClassId, 0.1, 0.2, 0.3, 0.4));
         images.Single(i => i.Id == s.Images[1]).Boxes.ShouldBeEmpty();
+        images.ShouldAllBe(i => i.Credit == null);
     }
 
     [Fact]
@@ -300,6 +373,27 @@ public sealed class LabelingApiTests(CatalogApiFactory factory)
 
         var again = await ApproveAsync(await LabelledAsync(first, second ^ nearlySame, third), Guid.NewGuid());
         again.LabeledImageCount.ShouldBe(1, "two photos were already in an approved dataset");
+    }
+
+    [Fact]
+    public async Task A_photo_earns_once_even_when_its_dataset_was_deleted_meanwhile()
+    {
+        var (first, second) = ((ulong)Random.Shared.NextInt64(), (ulong)Random.Shared.NextInt64());
+        var original = await LabelledAsync(first);
+        (await ApproveAsync(original, Guid.NewGuid())).LabeledImageCount.ShouldBe(1);
+        (await original.Owner.DeleteAsync($"/datasets/{original.DatasetId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await ApproveAsync(await LabelledAsync(first, second), Guid.NewGuid())).LabeledImageCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Photos_of_a_dataset_nobody_approved_still_earn_after_it_is_deleted()
+    {
+        var hash = (ulong)Random.Shared.NextInt64();
+        var draft = await LabelledAsync(hash);
+        (await draft.Owner.DeleteAsync($"/datasets/{draft.DatasetId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await ApproveAsync(await LabelledAsync(hash), Guid.NewGuid())).LabeledImageCount.ShouldBe(1);
     }
 
     [Fact]

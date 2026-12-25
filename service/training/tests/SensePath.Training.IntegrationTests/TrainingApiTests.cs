@@ -237,7 +237,7 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
         (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Select(e => e.Shared).ShouldBe([false]);
 
         var before = DateTimeOffset.UtcNow.AddSeconds(-1);
-        var shared = await (await owner.PostAsync($"/models/{model.Id}/share", null, Ct)).Content.ReadFromJsonAsync<ModelResponse>(Ct);
+        var shared = await (await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct)).Content.ReadFromJsonAsync<ModelResponse>(Ct);
         shared!.SharedAt!.Value.ShouldBeGreaterThan(before);
         (await admin.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single(m => m.Id == model.Id).Mine.ShouldBeFalse();
 
@@ -255,11 +255,105 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
         await _scenario.DeliverAsync(new TrainingSucceeded { JobId = job.Id.ToString(), Metrics = Metrics(), OnnxKey = "m.onnx", FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, job.Id.ToString());
         var model = (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single();
 
-        await owner.PostAsync($"/models/{model.Id}/share", null, Ct);
+        await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct);
         (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).ShouldBeEmpty();
         await factory.CreateClientFor(roles: "admin").PostAsync($"/models/{model.Id}/publish", null, Ct);
 
         (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Single().Shared.ShouldBeTrue();
+    }
+
+    private static ModelEvaluation Evaluation() => new()
+    {
+        Threshold = 0.5,
+        Photos = 8,
+        Map75 = 0.4,
+        Classes =
+        {
+            new ClassQuality { Label = "uah-100", Objects = 4, Found = 3, Named = 4, Ap50 = 0.8 },
+            new ClassQuality { Label = "uah-500", Objects = 2, Found = 0, Named = 0 },
+        },
+        Curve = { new ThresholdPoint { Threshold = 0.3, Found = 3, Named = 5 }, new ThresholdPoint { Threshold = 0.5, Found = 3, Named = 4 } },
+        Confusions = { new Confusion { Label = "uah-500", NamedAs = "uah-100", Count = 1 } },
+    };
+
+    private async Task<(HttpClient Owner, ModelResponse Model)> TrainedAsync(StartJobRequest? request = null, ModelEvaluation? evaluation = null)
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var started = await owner.PostAsJsonAsync("/jobs", (request ?? new StartJobRequest(dataset)) with { DatasetId = dataset }, Ct);
+        var job = (await started.Content.ReadFromJsonAsync<JobResponse>(Ct))!;
+        await _scenario.DeliverAsync(
+            new TrainingSucceeded { JobId = job.Id.ToString(), Metrics = Metrics(), Evaluation = evaluation, OnnxKey = "m.onnx", FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) },
+            job.Id.ToString());
+        return (owner, (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single());
+    }
+
+    private static async Task<string?> CodeOf(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct)).GetProperty("code").GetString();
+
+    [Fact]
+    public async Task Maker_names_the_model_and_says_what_it_is_for()
+    {
+        var (owner, model) = await TrainedAsync(new StartJobRequest(default, 5, "Надворі", "Yard"));
+        (model.Name, model.Purpose, model.Author).ShouldBe(("Надворі", "Yard", null));
+        (await owner.GetFromJsonAsync<JobResponse[]>("/jobs", Ct))!.Single().ModelName.ShouldBe("Надворі");
+
+        var renamed = await owner.PutAsJsonAsync($"/models/{model.Id}", new RenameModelRequest("Кухня бабусі", "Kitchen"), Ct);
+
+        var after = (await renamed.Content.ReadFromJsonAsync<ModelResponse>(Ct))!;
+        (after.Name, after.Purpose).ShouldBe(("Кухня бабусі", "Kitchen"));
+        (await CodeOf(await owner.PutAsJsonAsync($"/models/{model.Id}", new RenameModelRequest(" ", "Kitchen"), Ct))).ShouldBe("InvalidModelName");
+        (await CodeOf(await owner.PutAsJsonAsync($"/models/{model.Id}", new RenameModelRequest("Х", "7"), Ct))).ShouldBe("UnknownPurpose");
+        (await factory.CreateClientFor(roles: "admin").PutAsJsonAsync($"/models/{model.Id}", new RenameModelRequest("Чужа"), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Counts_behind_the_metrics_are_shown_to_the_maker_and_announced()
+    {
+        var (owner, model) = await TrainedAsync(evaluation: Evaluation());
+
+        var details = (await owner.GetFromJsonAsync<System.Text.Json.JsonElement>($"/models/{model.Id}", Ct));
+        var evaluation = details.GetProperty("evaluation");
+        evaluation.GetProperty("photos").GetInt32().ShouldBe(8);
+        evaluation.GetProperty("classes")[0].GetProperty("f1").GetDouble().ShouldBe(0.75);
+        evaluation.GetProperty("confusions")[0].GetProperty("namedAs").GetString().ShouldBe("uah-100");
+        details.GetProperty("model").GetProperty("metrics").GetProperty("recall").GetDouble().ShouldBe(0.5);
+        (await factory.CreateClientFor().GetAsync($"/models/{model.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        await factory.CreateClientFor(roles: "admin").PostAsync($"/models/{model.Id}/publish", null, Ct);
+        (await _scenario.OutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Evaluation.ShouldBe(Evaluation());
+    }
+
+    [Fact]
+    public async Task Name_of_the_maker_leaves_the_service_only_while_the_model_is_shared()
+    {
+        var (owner, model) = await TrainedAsync();
+        var admin = factory.CreateClientFor(roles: "admin");
+        await admin.PostAsync($"/models/{model.Id}/publish", null, Ct);
+        (await CodeOf(await owner.PostAsync($"/models/{model.Id}/share", null, Ct))).ShouldBe("AuthorRequired");
+
+        await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct);
+        (await admin.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single(m => m.Id == model.Id).Author.ShouldBe("Олена");
+        await owner.PutAsJsonAsync($"/models/{model.Id}", new RenameModelRequest("Для магазину", "Shop"), Ct);
+        await owner.PostAsync($"/models/{model.Id}/unshare", null, Ct);
+
+        (await admin.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single(m => m.Id == model.Id).Author.ShouldBeNull();
+        (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single().Author.ShouldBe("Олена");
+        (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Select(e => (e.Name, e.Purpose, e.Author))
+            .ShouldBe([("Гроші", "General", ""), ("Гроші", "General", "Олена"), ("Для магазину", "Shop", "Олена"), ("Для магазину", "Shop", "")]);
+    }
+
+    [Fact]
+    public async Task Two_changes_of_a_model_at_once_do_not_mix()
+    {
+        var (owner, model) = await TrainedAsync();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrainingDb>();
+        var late = await db.Models.SingleAsync(m => m.Id == model.Id, Ct);
+
+        await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct);
+        late.Rename("Інша", Domain.ModelPurpose.Yard);
+
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
     }
 
     [Fact]

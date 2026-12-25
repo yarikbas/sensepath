@@ -40,6 +40,26 @@ internal sealed class DeletionHandler(Deletion deletion) : IHandleEvent<DatasetD
     }
 }
 
+/// <summary>An account was blocked or unblocked (identity's <c>UserBlocked</c>/<c>UserUnblocked</c>, topic <c>identity.user-events</c>): refuse or restore the owner's computers.</summary>
+internal sealed class BlockHandler(Blocking blocking) : IHandleEvent<UserBlocked>, IHandleEvent<UserUnblocked>
+{
+    public Task HandleAsync(UserBlocked message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.UserId, out var id)
+            ? blocking.BlockAsync(id, message.BlockedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(UserUnblocked message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.UserId, out var id)
+            ? blocking.UnblockAsync(id, message.UnblockedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+}
+
 /// <summary>ml-worker's reports (topic <c>training.worker-events</c>).</summary>
 internal sealed class WorkerEventsHandler(WorkerReports reports)
     : IHandleEvent<TrainingStarted>, IHandleEvent<TrainingProgress>, IHandleEvent<TrainingSucceeded>, IHandleEvent<TrainingFailed>
@@ -71,7 +91,7 @@ internal sealed class WorkerEventsHandler(WorkerReports reports)
         }
 
         var metrics = new Domain.ModelMetrics(message.Metrics.Map50, message.Metrics.Map5095, message.Metrics.Precision, message.Metrics.Recall);
-        return reports.SucceededAsync(id, metrics, message.OnnxKey, message.BlobKey, message.FinishedAt.ToDateTimeOffset(), cancellationToken);
+        return reports.SucceededAsync(id, metrics, EvaluationMessage.Read(message.Evaluation), message.OnnxKey, message.BlobKey, message.FinishedAt.ToDateTimeOffset(), cancellationToken);
     }
 
     public Task HandleAsync(TrainingFailed message, EventContext context, CancellationToken cancellationToken)

@@ -38,11 +38,16 @@ describe('TrainingApi', () => {
   });
 
   it('starts a job with the chosen number of epochs', async () => {
-    const result = api.start('d1', 50);
+    const result = api.start('d1', { epochs: 50, name: 'Каса', purpose: 'Shop' });
 
     const req = http.expectOne('/api/training/jobs');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ datasetId: 'd1', epochs: 50 });
+    expect(req.request.body).toEqual({
+      datasetId: 'd1',
+      epochs: 50,
+      name: 'Каса',
+      purpose: 'Shop',
+    });
     req.flush(JOB);
 
     expect(await result).toEqual(JOB);
@@ -69,6 +74,10 @@ describe('TrainingApi', () => {
     http.expectOne('/api/training/models').flush([MODEL]);
     expect(await list).toEqual([MODEL]);
 
+    const waiting = api.waitingModels();
+    http.expectOne('/api/training/models/waiting').flush({ count: 3 });
+    expect(await waiting).toBe(3);
+
     const published = api.publish('m1');
     const pub = http.expectOne('/api/training/models/m1/publish');
     expect(pub.request.method).toBe('POST');
@@ -81,13 +90,14 @@ describe('TrainingApi', () => {
   });
 
   it('shares a model with everyone and takes it back', async () => {
-    const shared = api.share('m1', true);
+    const shared = api.share('m1', 'Олена');
     const request = http.expectOne('/api/training/models/m1/share');
     expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ author: 'Олена' });
     request.flush({ ...MODEL, sharedAt: '2026-12-22T12:00:00Z' });
     expect((await shared).sharedAt).toBe('2026-12-22T12:00:00Z');
 
-    const unshared = api.share('m1', false);
+    const unshared = api.unshare('m1');
     http.expectOne('/api/training/models/m1/unshare').flush(MODEL);
     expect((await unshared).sharedAt).toBeNull();
   });

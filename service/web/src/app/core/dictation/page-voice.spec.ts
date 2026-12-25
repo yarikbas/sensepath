@@ -89,6 +89,21 @@ describe('PageVoice', () => {
     expect(voice.handle('назад')).toContain('Назва.');
   });
 
+  it('understands a command said politely or in another form', () => {
+    show(FORM);
+    for (const said of ['будь ласка заповни форму', 'допоможи мені заповнити форму']) {
+      expect([said, voice.handle(said)]).toEqual([said, expect.stringContaining('Назва.')]);
+      voice.end();
+    }
+    for (const said of ['заповніть форму', 'заповнити форми', 'заповни фірму']) {
+      expect(voice.handle(said)).toBeNull();
+      expect([said, voice.insist(said)]).toEqual([said, expect.stringContaining('Назва.')]);
+      voice.end();
+    }
+    expect(voice.insist('заповни профіль')).toBeNull();
+    expect(voice.insist('наступна сторінка')).toBeNull();
+  });
+
   it('says when not everything fits', () => {
     show(FORM);
     voice.handle('поле назва');
@@ -126,6 +141,15 @@ describe('PageVoice', () => {
     expect($('[type=checkbox]').checked).toBe(true);
     voice.handle('ні');
     expect($('[type=checkbox]').checked).toBe(false);
+  });
+
+  it('replaces a sum of money instead of adding words to it', () => {
+    show('<label>Ціна за місяць <input inputmode="decimal" value="5,00"></label>');
+    voice.handle('заповни форму');
+    expect(voice.handle('7,50')).toBe('Записано: 7.5.');
+    expect($('input').value).toBe('7.5');
+    voice.handle('сім');
+    expect($('input').value).toBe('7');
   });
 
   it('treats a group of buttons or boxes as one field', () => {
@@ -198,6 +222,95 @@ describe('PageVoice', () => {
     expect(voice.handle('натисни зібрати пакет')).toContain('недоступно');
     expect(voice.handle('натисни продати')).toContain('Немає кнопки');
     expect(pressed).toEqual(['b']);
+  });
+
+  it('asks before it presses a button whose name was said only in part', () => {
+    show(`<button class="delete">Видалити модель назавжди</button><button class="packs">Зібрати пакет</button>
+      <a class="link" href="#guide">Відкрити довідник</a>`);
+    const pressed: string[] = [];
+    main.addEventListener('click', (e) => pressed.push((e.target as Element).className));
+    expect(voice.handle('натисни видалити')).toContain('«Видалити модель назавжди»');
+    expect(pressed).toEqual([]);
+    expect(voice.handle('ні')).toBeNull();
+    expect(voice.handle('так')).toBeNull();
+    expect(pressed).toEqual([]);
+
+    expect(voice.handle('натисни видалити модель модель')).toContain('Скажіть «так»');
+    expect(voice.waiting).toBe(true);
+    expect(voice.handle('ні, один')).toBeNull();
+    expect(voice.waiting).toBe(false);
+    expect(pressed).toEqual([]);
+
+    voice.handle('натисни видалити');
+    expect(voice.handle('так')).toBe('Натискаю: Видалити модель назавжди');
+    // Another ending is the same name, and a link only opens a page.
+    voice.handle('натисни зібрати пакети');
+    voice.handle('натисни довідник');
+    expect(pressed).toEqual(['delete', 'packs', 'link']);
+  });
+
+  it('asks before it presses a button that cannot be taken back, however it was chosen', () => {
+    show(`<button class="pay" data-voice-confirm>Оплатити</button>
+      <button class="publish" data-voice-confirm>Опублікувати модель</button>
+      <button class="draft">Опублікувати пізніше</button>`);
+    const pressed: string[] = [];
+    main.addEventListener('click', (e) => pressed.push((e.target as Element).className));
+    expect(voice.handle('натисни оплатити')).toBe(
+      'Натиснути «Оплатити»? Скажіть «так», і я це зроблю.',
+    );
+    expect(voice.waiting).toBe(true);
+    expect(voice.handle('ні')).toBeNull();
+    expect(voice.handle('так')).toBeNull();
+    expect(pressed).toEqual([]);
+
+    // These answer a check box, not a question about money.
+    for (const other of ['познач', 'увімкни']) {
+      voice.handle('натисни оплатити');
+      voice.handle(other);
+      expect(voice.waiting).toBe(false);
+      voice.handle('так');
+    }
+    expect(pressed).toEqual([]);
+
+    voice.handle('натисни опублікувати');
+    expect(voice.handle('перше')).toContain('Натиснути «Опублікувати модель»?');
+    expect(pressed).toEqual([]);
+    voice.handle('так');
+    voice.handle('натисни оплатити');
+    voice.handle('так');
+    expect(pressed).toEqual(['publish', 'pay']);
+  });
+
+  it('drops its question when dictation starts, ends or the button is gone', () => {
+    const page = '<label>Назва <input></label><button>Видалити фото</button>';
+    for (const change of [
+      () => voice.begin($<HTMLElement>('input') as TextField),
+      () => voice.end(),
+      () => $('button').remove(),
+    ]) {
+      show(page);
+      const pressed = vi.fn();
+      $('button').addEventListener('click', pressed);
+      expect(voice.handle('натисни видалити')).toContain('«Видалити фото»');
+      change();
+      voice.handle('так');
+      expect(pressed).not.toHaveBeenCalled();
+      expect(voice.waiting).toBe(false);
+      voice.end();
+    }
+  });
+
+  it('asks which one to mark when several fit, also while a number is dictated', () => {
+    show(`<label>Гучність <input type="number"></label>
+      <label><input type="checkbox"> Ключі від дому</label>
+      <label><input type="checkbox"> Ключі від машини</label>`);
+    const boxes = main.querySelectorAll<HTMLInputElement>('[type=checkbox]');
+    voice.handle('поле гучність');
+    expect(voice.handle('познач ключі')).toContain('1: Ключі від дому, 2: Ключі від машини');
+    expect([boxes[0].checked, boxes[1].checked]).toEqual([false, false]);
+    expect(voice.handle('друге')).toBe('Вибрано: Ключі від машини.');
+    expect($<HTMLInputElement>('[type=number]').value).toBe('');
+    expect([boxes[0].checked, boxes[1].checked]).toEqual([false, true]);
   });
 
   it('presses the button of the page rather than a link of the menu with the same name', () => {

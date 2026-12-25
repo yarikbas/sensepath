@@ -42,6 +42,9 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid? ownerId, CancellationToken cancellationToken) =>
         await db.Models.Where(m => ownerId == null || m.OwnerId == ownerId).OrderByDescending(m => m.CreatedAt).Take(200).ToListAsync(cancellationToken);
 
+    public Task<int> WaitingModelsAsync(CancellationToken cancellationToken) =>
+        db.Models.CountAsync(m => m.PublishedAt == null && !db.Models.Any(n => n.DatasetId == m.DatasetId && n.Version > m.Version), cancellationToken);
+
     public async Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken) =>
         (await db.Models.Where(m => m.DatasetId == datasetId).MaxAsync(m => (int?)m.Version, cancellationToken) ?? 0) + 1;
 
@@ -57,8 +60,50 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public Task<TrainingComputer?> FindComputerByKeyAsync(string keyHash, CancellationToken cancellationToken) =>
         db.Computers.SingleOrDefaultAsync(c => c.KeyHash == keyHash, cancellationToken);
 
+    public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.AnyAsync(b => b.UserId == ownerId && b.Blocked, cancellationToken);
+
+    public Task<bool> ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        ApplyAsync(ownerId, blocked: true, at, cancellationToken);
+
+    public async Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        await ApplyAsync(ownerId, blocked: false, at, cancellationToken);
+
+    // A deleted account must leave nothing behind, so the block row goes too (like every other owner-scoped
+    // row, it is hard-deleted). As with the personal-item tombstones, a late event delayed past the deletion
+    // is not specially guarded: the account is gone from identity, so a resurrected row refuses nothing and
+    // protects nothing.
+    public Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
+
+    // One row per owner, kept after an unblock, so a late out-of-order event cannot flip the state back.
+    // The row is recorded even for an owner with no computer yet: a block must still refuse a computer
+    // connected later (within the short window its access token stays valid). The caller's SaveChanges commits.
+    // Returns the resulting blocked state (from the in-memory row, which a not-yet-saved query would not see).
+    private async Task<bool> ApplyAsync(Guid ownerId, bool blocked, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var row = await db.BlockedOwners.SingleOrDefaultAsync(b => b.UserId == ownerId, cancellationToken);
+        if (row is null)
+        {
+            row = BlockedOwner.At(ownerId, blocked, at);
+            db.BlockedOwners.Add(row);
+        }
+        else
+        {
+            row.Apply(blocked, at);
+        }
+
+        return row.Blocked;
+    }
+
     public Task<bool> HasServerComputerAsync(CancellationToken cancellationToken) =>
-        db.Computers.AnyAsync(c => c.Place == TrainingPlace.RemoteServer && c.DisconnectedAt == null, cancellationToken);
+        // A blocked owner's computer is refused at sign-in, so it must not count as available here: otherwise
+        // routing would pin other users' remote jobs to a computer that never takes them.
+        db.Computers.AnyAsync(
+            c => c.Place == TrainingPlace.RemoteServer
+                && c.DisconnectedAt == null
+                && !db.BlockedOwners.Any(b => b.UserId == c.OwnerId && b.Blocked),
+            cancellationToken);
 
     public Task<bool> HasOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken) =>
         db.Computers.AnyAsync(c => c.Place == TrainingPlace.OwnComputer && c.OwnerId == ownerId && c.DisconnectedAt == null, cancellationToken);
@@ -89,12 +134,25 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
     public async Task<IReadOnlyList<TrainingJob>> RunningJobsOnAsync(Guid computerId, CancellationToken cancellationToken) =>
         await db.Jobs.Where(j => j.ComputerId == computerId && j.Status == JobStatus.Running).ToListAsync(cancellationToken);
 
+    // Locks the rows FOR UPDATE SKIP LOCKED, the same way TakeNextJobAsync claims one, so a job is never both
+    // rerouted to the cluster here and taken by a server computer that polled before the block became visible.
+    // A row that computer already holds is skipped (it becomes its running job, and the quiet-job sweep is the
+    // long-stop); every row this returns is locked until the caller's transaction commits.
+    public async Task<IReadOnlyList<TrainingJob>> JobsWaitingForServerAsync(CancellationToken cancellationToken) =>
+        await db.Jobs.FromSql($"""
+            SELECT * FROM training_jobs
+            WHERE "Status" = 'Queued' AND "WaitsForComputer" AND "Place" = 'RemoteServer'
+            FOR UPDATE SKIP LOCKED
+            """).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<TrainingJob>> QuietJobsAsync(DateTimeOffset quietSince, DateTimeOffset waitingSince, CancellationToken cancellationToken) =>
         await db.Jobs
             .Where(j => (j.Status == JobStatus.Queued && j.CreatedAt < waitingSince)
                 || (j.Status == JobStatus.Running
                     && (j.LastSignAt ?? j.StartedAt) < quietSince
-                    && !db.Computers.Any(c => c.Id == j.ComputerId && c.LastSeenAt >= quietSince)))
+                    // A blocked owner's computer keeps asking and is refused: that is no sign that it works on the job.
+                    && !db.Computers.Any(c => c.Id == j.ComputerId && c.LastSeenAt >= quietSince
+                        && !db.BlockedOwners.Any(b => b.UserId == c.OwnerId && b.Blocked))))
             .ToListAsync(cancellationToken);
 
     public void Add(TrainingPreference preference) => db.Preferences.Add(preference);

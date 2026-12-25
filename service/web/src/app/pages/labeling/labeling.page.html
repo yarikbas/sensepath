@@ -37,6 +37,7 @@
         mat-flat-button
         type="button"
         class="submit-labeling"
+        data-voice-confirm
         [disabled]="busy() !== null"
         disabledInteractive
         [attr.aria-label]="'labelingTasks.submitNamed' | transloco: { name: t.name }"

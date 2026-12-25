@@ -15,14 +15,25 @@ import {
   workingArea,
 } from './fields';
 import { findNames } from './find-name';
+import { soundsLike } from './sounds-like';
 import { addText, spokenEmail, spokenNumber } from './spoken-text';
 
 type Command = 'form' | 'field' | 'press' | 'choose' | 'clear' | 'here' | 'where' | 'back';
 type FieldCommand =
   'next' | 'previous' | 'erase' | 'undo' | 'read' | 'spell' | 'done' | 'yes' | 'no';
 
+interface Choice {
+  name: string;
+  element: Element;
+  take: () => string;
+}
+
+/** Buttons that pay, publish or send, and ask nothing themselves. */
+const FINAL = '[data-voice-confirm]';
 /** More names than this are not remembered by ear. */
 const MOST_CHOICES = 9;
+/** Commands that may be guessed from a similar phrase: a wrong guess changes nothing on the page. */
+const GUESSED: readonly Command[] = ['form', 'here', 'where'];
 
 /**
  * Lets a person fill in any field and press any button of the open page by voice. It finds them by
@@ -39,11 +50,16 @@ export class PageVoice {
   /** The text of the field before every phrase, for "remove the last one". */
   private history: string[] = [];
   private hinted = false;
-  /** Buttons with similar names; the person picks one by its number. */
-  private choices: Button[] = [];
+  /** What a phrase may have meant; the person picks one by its number. */
+  private choices: Choice[] = [];
 
   /** The element that takes the dictation now. */
   readonly field = signal<HTMLElement | null>(null);
+
+  /** The person has been asked something and has not answered yet. */
+  get waiting(): boolean {
+    return this.choices.length > 0;
+  }
 
   /** The words belong to the open field. A text takes everything except a button of the page. */
   takes(transcript: string): boolean {
@@ -71,38 +87,86 @@ export class PageVoice {
     }
   }
 
+  /** "Can you fill in the form" asks to do it, not how it is done. */
+  isRequest(said: string): boolean {
+    const asked = this.withoutPoliteness(said);
+    const phrases = Object.values(this.map<string[]>('commands')).flat();
+    return asked !== said && phrases.includes(asked);
+  }
+
   /** Returns what to answer, or null when the phrase is not about the open page. */
   handle(transcript: string): string | null {
+    const answer = this.answer(transcript);
+    if (answer !== null) {
+      return answer;
+    }
     const said = normalizeTranscript(transcript);
     if (this.takes(transcript)) {
       return this.inField(this.current()!, transcript, said);
     }
-    const choices = this.choices;
-    this.choices = [];
-    if (choices.length > 0) {
-      const number = spokenNumber(said, this.map<number>('numbers'));
-      const button = number === null ? undefined : choices[number - 1];
-      if (button) {
-        return this.press(button);
-      }
-    }
-    return this.command(said);
+    return this.command(this.withoutPoliteness(said));
   }
 
-  /** Nobody else has understood the phrase, so the open field explains what it waits for. */
+  /** Asks about commands of the whole site; `take` runs one and returns what is left to say. */
+  offer(commands: readonly { name: string; take: () => string }[]): void {
+    this.end();
+    this.choices = commands.map((command) => ({ ...command, element: this.document.body }));
+  }
+
+  /** The names of the choices with their numbers. */
+  numbered(): string {
+    return this.choices
+      .map(({ name }, i) => this.t('numbered', { number: i + 1, name }))
+      .join(', ');
+  }
+
+  /** Drops the question that waits for an answer. */
+  forget(): void {
+    this.choices = [];
+  }
+
+  /**
+   * The answer to a question of the page: one of several by its number, the only one by a plain yes.
+   * Any other phrase drops the question and is left to others.
+   */
+  answer(transcript: string): string | null {
+    const choices = this.choices;
+    this.forget();
+    const said = normalizeTranscript(transcript);
+    const number =
+      choices.length > 1
+        ? spokenNumber(said, this.map<number>('numbers'))
+        : (this.i18n.translateObject('voice.yesPhrases') as string[]).includes(said)
+          ? 1
+          : null;
+    const choice = number === null ? undefined : choices[number - 1];
+    // The page may have changed since the question.
+    return choice?.element.isConnected ? choice.take() : null;
+  }
+
+  /**
+   * Nobody else has understood the phrase: it may be a command heard not quite right. Otherwise the
+   * open field explains what it waits for.
+   */
   insist(transcript: string): string | null {
     this.follow();
+    const guessed = this.guess(this.withoutPoliteness(normalizeTranscript(transcript)));
+    if (guessed !== null) {
+      return guessed;
+    }
     const field = this.current();
     return field && this.inField(field, transcript, normalizeTranscript(transcript));
   }
 
   /** Starts dictation into one text field. */
   begin(element: TextField): string {
+    this.forget();
     const field = this.fields().find((f) => f.elements.includes(element));
     return field ? this.open(field) : this.t('noFields');
   }
 
   end(): void {
+    this.forget();
     this.current.set(null);
     this.field.set(null);
     this.history = [];
@@ -117,8 +181,11 @@ export class PageVoice {
     if (!found) {
       return null;
     }
-    const rest = said.slice(found.phrase.length).trim();
-    switch (found.command) {
+    return this.run(found.command, said.slice(found.phrase.length).trim());
+  }
+
+  private run(command: Command, rest: string): string | null {
+    switch (command) {
       case 'form':
         return this.openForm();
       case 'field':
@@ -137,6 +204,42 @@ export class PageVoice {
         this.location.back();
         return '';
     }
+  }
+
+  /** "Feel in the form" is "fill in the form", and "filled email" is "field email" where there is one. */
+  private guess(said: string): string | null {
+    const phrases = this.map<string[]>('commands');
+    const command = GUESSED.find((c) => phrases[c].some((phrase) => soundsLike(said, phrase)));
+    if (command) {
+      return this.run(command, '');
+    }
+    const fields = this.fields();
+    const names = fields.map((f) => f.name);
+    for (const word of this.i18n.translateObject('dictation.heardAsField') as string[]) {
+      const [index] = said.startsWith(`${word} `) ? findNames(said.slice(word.length), names) : [];
+      if (index !== undefined) {
+        return this.open(fields[index]);
+      }
+    }
+    return null;
+  }
+
+  /** "Can you please fill in the form" without the first three and the last "please". */
+  private withoutPoliteness(said: string): string {
+    const polite = this.i18n.translateObject('dictation.politeWords') as string[];
+    // Fewer than at the beginning: "press ok" is about a button.
+    const endings = this.i18n.translateObject('dictation.politeEndings') as string[];
+    let rest = said;
+    for (let before = ''; before !== rest;) {
+      before = rest;
+      for (const words of polite) {
+        rest = rest.startsWith(`${words} `) ? rest.slice(words.length + 1) : rest;
+      }
+      for (const words of endings) {
+        rest = rest.endsWith(` ${words}`) ? rest.slice(0, -words.length - 1) : rest;
+      }
+    }
+    return rest;
   }
 
   private openForm(): string {
@@ -237,7 +340,8 @@ export class PageVoice {
   }
 
   /** "Натисни зберегти" with the full name of a button that is on the page. */
-  private isButton(said: string): boolean {
+  private isButton(transcript: string): boolean {
+    const said = this.withoutPoliteness(transcript);
     const names = buttonsOf(this.document, 'area').map((b) => normalizeTranscript(b.name));
     return this.map<string[]>('commands')['press'].some((phrase) =>
       names.some((name) => said === `${phrase} ${name}`),
@@ -350,10 +454,15 @@ export class PageVoice {
       return this.t('noOptions');
     }
     const names = options.map(nameOf);
-    const [index] = findNames(said, names);
-    return index === undefined
-      ? this.t('noOption', { said, options: names.join(', ') })
-      : this.set(options[index], on, names[index]);
+    const found = findNames(said, names).map((i) => ({
+      name: names[i],
+      element: options[i],
+      take: () => this.set(options[i], on, names[i]),
+    }));
+    if (found.length === 0) {
+      return this.t('noOption', { said, options: names.join(', ') });
+    }
+    return found.length === 1 ? found[0].take() : this.ask(found);
   }
 
   private set(input: HTMLInputElement, on: boolean, value: string): string {
@@ -375,13 +484,40 @@ export class PageVoice {
     if (found.length === 0) {
       return this.t('noButton', { said });
     }
-    if (found.length === 1) {
-      return this.press(found[0]);
+    const choices = found.map((button) => ({
+      name: button.name,
+      element: button.element,
+      take: () => (button.element.matches(FINAL) ? this.makeSure(button) : this.press(button)),
+    }));
+    if (choices.length > 1) {
+      return this.ask(choices);
+    }
+    const [{ element, name }] = found;
+    // A link only opens a page. A button may delete or send, so half of its name is not enough.
+    const whole = element.matches(`a:not([role=button]), ${FINAL}`) || isWhole(said, name);
+    if (whole) {
+      return choices[0].take();
     }
     this.end();
+    this.choices = choices;
+    return this.t('confirm', { name });
+  }
+
+  /** Even the full name may have been misheard, and what this button does cannot be taken back. */
+  private makeSure(button: Button): string {
+    if (isUnavailable(button.element)) {
+      return this.t('unavailable', { name: button.name });
+    }
+    this.end();
+    this.choices = [{ ...button, take: () => this.press(button) }];
+    return this.t('sure', { name: button.name });
+  }
+
+  private ask(found: Choice[]): string {
+    // The number is the answer now, not a text for the open field.
+    this.end();
     this.choices = found.slice(0, MOST_CHOICES);
-    const names = this.choices.map(({ name }, i) => this.t('numbered', { number: i + 1, name }));
-    return this.t('several', { names: names.join(', ') });
+    return this.t('several', { names: this.numbered() });
   }
 
   private press({ element, name }: Button): string {
@@ -491,4 +627,9 @@ export class PageVoice {
     // A name or a dictated text may end with its own mark.
     return this.i18n.translate(`dictation.${key}`, params).replace(/([.!?…:])\.(?=\s|$)/g, '$1');
   }
+}
+
+/** Every word of the name was said, though maybe with another ending. */
+function isWhole(said: string, name: string): boolean {
+  return findNames(name, [said]).length > 0;
 }

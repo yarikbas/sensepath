@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .dataset import PreparedDataset
+from .metrics import Evaluation
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,8 @@ class Metrics:
     map50_95: float
     precision: float
     recall: float
+    #: The counts behind the numbers; None when there were no photos to check the model on.
+    evaluation: Evaluation | None = None
 
 
 @dataclass(frozen=True)

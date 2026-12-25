@@ -20,8 +20,8 @@ describe('AdminApi', () => {
   afterEach(() => http.verify());
 
   it('reads the combined statistics', async () => {
-    const stats = api.stats();
-    http.expectOne('/api/admin/stats').flush(STATS);
+    const stats = api.stats({ from: '2026-12-01', to: '2026-12-10' });
+    http.expectOne('/api/admin/stats?from=2026-12-01&to=2026-12-10').flush(STATS);
     expect((await stats).unavailable).toEqual(['catalog']);
   });
 

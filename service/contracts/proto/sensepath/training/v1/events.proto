@@ -57,6 +57,8 @@ message TrainingSucceeded {
   // OAK (RVC2) blob; empty when the worker could not compile one.
   string blob_key = 4;
   google.protobuf.Timestamp finished_at = 5;
+  // Missing when there were no photos to check the model on, or the worker is older than this field.
+  ModelEvaluation evaluation = 6;
 }
 
 // Topic: training.worker-events.
@@ -72,6 +74,46 @@ message ModelMetrics {
   double map50_95 = 2;
   double precision = 3;
   double recall = 4;
+}
+
+// How the model did on photos it did not learn from. Counts, not percentages: "3 of 4" and "300 of 400"
+// are the same percentage, but not the same proof.
+message ModelEvaluation {
+  // From this certainty on the device speaks; every count but the curve is for it.
+  double threshold = 1;
+  int32 photos = 2;
+  // Mean average precision at IoU 0.75, 0..1: how exactly the boxes fit.
+  double map75 = 3;
+  // One per label, in label order, also for labels the photos do not have.
+  repeated ClassQuality classes = 4;
+  // The same counts for all classes together at other certainties, ascending.
+  repeated ThresholdPoint curve = 5;
+  repeated Confusion confusions = 6;
+}
+
+message ClassQuality {
+  string label = 1;
+  // Objects of this class on the photos.
+  int32 objects = 2;
+  // How many of them the model found.
+  int32 found = 3;
+  // How many times the model named this class, rightly or not.
+  int32 named = 4;
+  // Average precision at IoU 0.5, 0..1.
+  double ap50 = 5;
+}
+
+message ThresholdPoint {
+  double threshold = 1;
+  int32 found = 2;
+  int32 named = 3;
+}
+
+// An object of one class that the model called by the name of another.
+message Confusion {
+  string label = 1;
+  string named_as = 2;
+  int32 count = 3;
 }
 
 // Topic: training.model-events (keyed by model id). An admin made a model available for devices.
@@ -90,6 +132,13 @@ message ModelPublished {
   bool shared = 10;
   // Trained on the ready-made dataset that comes with the service: the model a new user starts with.
   bool starter = 11;
+  // What the owner calls the model; empty for models announced before models had names.
+  string name = 12;
+  // What the model is for: "General", "Kitchen", "Home", "Yard" or "Shop".
+  string purpose = 13;
+  // The name the owner signed the model with, for everyone to see. Empty until the model is shared.
+  string author = 14;
+  ModelEvaluation evaluation = 15;
 }
 
 // Topic: training.model-events.

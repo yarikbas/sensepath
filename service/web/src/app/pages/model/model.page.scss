@@ -1,0 +1,98 @@
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0;
+
+  > div {
+    flex: 1 1 12rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: 12px;
+  }
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 1.75rem;
+    line-height: 1.4;
+  }
+
+  .hint {
+    font-size: 0.875rem;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+details {
+  margin: 0.75rem 0;
+  padding: 0 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+
+  &[open] {
+    padding-bottom: 1rem;
+  }
+}
+
+summary {
+  margin: 0 -1rem;
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 6px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  .best > * {
+    font-weight: 700;
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+}
+
+.bar {
+  display: block;
+  width: 6rem;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(var(--mat-sys-primary), var(--mat-sys-primary)) no-repeat
+    var(--mat-sys-surface-container-highest);
+  background-size: calc(var(--share) * 100%) 100%;
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 32rem;
+  justify-items: start;
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.error {
+  color: var(--mat-sys-error);
+}

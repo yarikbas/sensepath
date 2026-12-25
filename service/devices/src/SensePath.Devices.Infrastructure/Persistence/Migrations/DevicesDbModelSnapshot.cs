@@ -22,6 +22,22 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SensePath.Devices.Domain.BlockedOwner", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Blocked")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("blocked_owners", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Devices.Domain.ConfigVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -179,6 +195,10 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("uuid[]");
 
+                    b.PrimitiveCollection<DateTimeOffset[]>("PersonalItemTimes")
+                        .IsRequired()
+                        .HasColumnType("timestamp with time zone[]");
+
                     b.Property<DateTimeOffset?>("ReadyAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -193,6 +213,7 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -217,6 +238,7 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("UsedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Code");
@@ -269,6 +291,10 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ModelId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Author")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<string>("BlobKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -283,6 +309,11 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.Property<double>("Map50")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<string>("OnnxKey")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -293,6 +324,16 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("General");
+
+                    b.Property<string>("Quality")
+                        .HasColumnType("jsonb");
 
                     b.Property<bool>("Shared")
                         .HasColumnType("boolean");

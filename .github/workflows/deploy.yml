@@ -32,9 +32,11 @@ on:
       - "service/web/nginx.conf.template"
       - "service/*/Dockerfile"
       - "service/e2e/**"
+      - "device/agent/**"
+      - "device/runtime/**"
       - ".github/workflows/deploy.yml"
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["service/**"]
 
 # A new push to a pull request makes the running check useless.
@@ -80,6 +82,9 @@ jobs:
           cluster_name: sensepath
           config: service/deploy/kind/cluster.yaml
       - uses: azure/setup-helm@v4
+      # The smoke test runs the device agent, the device runtime and the training program of a connected computer.
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
       - name: Build images and install the chart
         run: service/deploy/up.sh
       - name: Smoke test
@@ -91,9 +96,11 @@ jobs:
           cache-dependency-path: service/e2e/package-lock.json
       - name: Browser end-to-end tests
         working-directory: service/e2e
+        timeout-minutes: 10 # takes one minute
+        # Without --with-deps: the runner has the libraries, and apt only added fonts and could hang on a slow mirror.
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           npm run typecheck
           npm test
       - uses: actions/upload-artifact@v4

@@ -9,7 +9,7 @@ on:
       - "service/building-blocks/rust/contracts/**"
       - ".github/workflows/contracts-codegen.yml"
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "service/contracts/proto/**"
       - "service/building-blocks/python/contracts/**"
@@ -24,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
       - name: Install
         run: uv sync --locked
       - name: Generated code is up to date

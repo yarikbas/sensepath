@@ -36,6 +36,11 @@ public sealed class FakeIdentityService : IAsyncDisposable
             jwk.Alg = SecurityAlgorithms.RsaSha256;
             return Results.Text(System.Text.Json.JsonSerializer.Serialize(new { keys = new[] { jwk } }), "application/json");
         });
+        _app.MapGet("/admin/stats", (HttpContext ctx) =>
+        {
+            Requests.Add(new RecordedRequest(ctx.Request.Path, ctx.Request.Headers.Authorization.FirstOrDefault(), ctx.Request.Headers["X-Forwarded-For"]));
+            return ctx.Request.Query["from"] == "tomorrow" ? Results.BadRequest() : Results.Ok(new { path = ctx.Request.Path.Value, query = ctx.Request.QueryString.Value });
+        });
         _app.Map("/{**path}", (HttpContext ctx) =>
         {
             Requests.Add(new RecordedRequest(ctx.Request.Path, ctx.Request.Headers.Authorization.FirstOrDefault(), ctx.Request.Headers["X-Forwarded-For"]));

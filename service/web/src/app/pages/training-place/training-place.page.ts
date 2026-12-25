@@ -16,6 +16,7 @@ import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
 import { Computer, ConnectedComputer, TrainingPlace } from '../../core/training/training.models';
+import { Confirm } from '../../core/ui/confirm';
 import { Dictate } from '../../core/dictation/dictate';
 
 /** Address of this site, as the program on the computer will open it. */
@@ -37,6 +38,7 @@ export const COMPUTERS_POLL_MS = new InjectionToken<number>('COMPUTERS_POLL_MS',
 })
 export class TrainingPlacePage implements OnInit {
   private readonly api = inject(TrainingApi);
+  private readonly confirm = inject(Confirm);
   private readonly clipboard = inject(Clipboard);
   private readonly pollMs = inject(COMPUTERS_POLL_MS);
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -126,6 +128,15 @@ export class TrainingPlacePage implements OnInit {
   }
 
   protected async disconnect(computer: Computer): Promise<void> {
+    const sure = await this.confirm.ask({
+      title: 'trainingPlace.confirmDisconnect',
+      text: 'trainingPlace.confirmDisconnectText',
+      action: 'trainingPlace.disconnect',
+      params: { name: computer.name },
+    });
+    if (!sure) {
+      return;
+    }
     await this.run(async () => {
       await this.api.disconnectComputer(computer.id);
       if (this.connected()?.id === computer.id) {

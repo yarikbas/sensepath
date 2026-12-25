@@ -15,6 +15,9 @@ export type DatasetKind = 'training' | 'personal';
 /** A personal item needs at least this many photos (the catalog checks it too). */
 export const MIN_PERSONAL_PHOTOS = 3;
 
+/** With fewer different photos another side still helps to recognise the item; the device advises the same. */
+export const ENOUGH_PERSONAL_PHOTOS = 6;
+
 /** `-` in front means descending. */
 export type DatasetSort =
   'name' | '-name' | 'updatedAt' | '-updatedAt' | 'createdAt' | '-createdAt';
@@ -105,15 +108,10 @@ export interface Starter {
 }
 
 /** A photo of the ready-made dataset with whom to credit for it. */
-export interface StarterPhoto {
+export interface StarterPhoto extends PhotoCredit {
   id: string;
   thumbnailUrl: string | null;
   classIds: string[];
-  source: string;
-  author: string | null;
-  page: string;
-  license: string;
-  licenseUrl: string;
 }
 
 export interface CopyStarter {
@@ -160,7 +158,6 @@ export interface ImageItem {
   createdAt: string;
 }
 
-/** Where to label (Label Studio project) and how many photos are done. */
 /** A dataset of somebody else that waits for boxes; `note` says why an admin sent it back. */
 export interface LabelingTask {
   id: string;
@@ -169,6 +166,7 @@ export interface LabelingTask {
   note: string | null;
 }
 
+/** Where to label (Label Studio project) and how many photos are done. */
 export interface LabelingState {
   url: string;
   done: number;
@@ -191,6 +189,17 @@ export interface AnnotatedImage {
   width: number | null;
   height: number | null;
   boxes: Box[];
+  /** For photos of the ready-made dataset and those that came with an archive. */
+  credit?: PhotoCredit | null;
+}
+
+/** Whom the licence of a photo tells to name. */
+export interface PhotoCredit {
+  source: string;
+  author: string | null;
+  page: string;
+  license: string;
+  licenseUrl: string;
 }
 
 /** Same limits as the catalog domain (`DatasetImage`), checked early to spare a round trip. */

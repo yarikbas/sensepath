@@ -82,6 +82,13 @@ describe('Assistant', () => {
     expect(assistant.takePage()).toBeNull();
   });
 
+  it('tells what to say when the device takes a thing of others for the own one', () => {
+    expect(assistant.answerAloud('чому пристрій плутає чужі ключі з моїми')).toContain('це не мої');
+    const { answered, text } = assistant.guessAloud('пристрій сплутав чужу річ');
+    expect(answered).toBe(true);
+    expect(text).toContain('це не мої');
+  });
+
   it('forgets the page of an older answer', () => {
     assistant.answerAloud('як прив’язати пристрій');
     expect(assistant.answerAloud('чи працює пристрій без інтернету')).not.toContain('перейти');
@@ -198,6 +205,8 @@ describe('Assistant', () => {
 
   it.each([
     ['видалення фото', 'deleteDataset'],
+    ['як скачати датасет', 'exportDataset'],
+    ['імпорт датасету', 'importDataset'],
     ['додавання фото', 'photos'],
     ['додавання предмета', 'personalItem'],
     ['навчання моделі', 'train'],

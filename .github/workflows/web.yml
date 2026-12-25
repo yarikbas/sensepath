@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["service/web/**", ".github/workflows/web.yml"]
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["service/web/**"]
 
 jobs:
@@ -24,3 +24,5 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npx ng build
+      # Without them the site quietly understands fewer voice commands.
+      - run: cd dist/web/browser/voice && test -s meaning.onnx && test -s meaning-pieces.json && test -s ort-wasm-simd-threaded.wasm && test -s uk/clips.json

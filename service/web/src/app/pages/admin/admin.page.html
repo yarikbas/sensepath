@@ -2,9 +2,47 @@
 <p>
   <a class="users" routerLink="/admin/users">{{ 'admin.usersLink' | transloco }}</a>
 </p>
+<p>
+  <a class="prices" routerLink="/admin/prices">{{ 'pages.prices' | transloco }}</a>
+</p>
+
+<form [formGroup]="form" (ngSubmit)="load()" novalidate>
+  <mat-form-field>
+    <mat-label>{{ 'admin.report.period' | transloco }}</mat-label>
+    <select matNativeControl formControlName="choice" name="period">
+      @for (c of choices; track c) {
+        <option [value]="c">{{ 'admin.report.choices.' + c | transloco }}</option>
+      }
+    </select>
+  </mat-form-field>
+  @if (form.controls.choice.value === 'own') {
+    <mat-form-field>
+      <mat-label>{{ 'admin.report.from' | transloco }}</mat-label>
+      <input matInput type="date" formControlName="from" name="from" [max]="today" required />
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>{{ 'admin.report.to' | transloco }}</mat-label>
+      <input matInput type="date" formControlName="to" name="to" [max]="today" required />
+    </mat-form-field>
+  }
+  <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+    {{ 'admin.report.show' | transloco }}
+  </button>
+  <button
+    mat-stroked-button
+    type="button"
+    class="download"
+    [disabled]="busy() || !stats()"
+    disabledInteractive
+    (click)="download()"
+  >
+    {{ 'admin.report.download' | transloco }}
+  </button>
+</form>
+<p role="status" class="shown">{{ shownText() }}</p>
 
 @if (error(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <p role="alert" class="error">{{ e }}</p>
 }
 @if (unavailable(); as names) {
   <p class="unavailable" role="status">{{ 'admin.unavailable' | transloco: { names } }}</p>
@@ -32,7 +70,13 @@
             preserveAspectRatio="none"
           >
             @for (b of chart.bars; track $index) {
-              <rect class="bar" [attr.x]="b.x" [attr.y]="b.y" width="8" [attr.height]="b.height">
+              <rect
+                class="bar"
+                [attr.x]="b.x"
+                [attr.y]="b.y"
+                [attr.width]="b.width"
+                [attr.height]="b.height"
+              >
                 <title>{{ b.title }}</title>
               </rect>
             }

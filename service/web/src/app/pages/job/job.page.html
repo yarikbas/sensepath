@@ -1,5 +1,9 @@
 @if (job(); as j) {
-  <h1 tabindex="-1">{{ j.datasetName }}</h1>
+  <h1 tabindex="-1">{{ j.modelName }}</h1>
+  <p>
+    {{ 'purposes.for' | transloco: { purpose: 'purposes.' + j.purpose | transloco } }}
+    {{ 'training.ofDataset' | transloco: { name: j.datasetName } }}
+  </p>
 
   <p class="status" aria-live="polite">
     {{
@@ -46,15 +50,15 @@
   @if (j.metrics; as m) {
     <section aria-labelledby="result-heading">
       <h2 id="result-heading">{{ 'training.result' | transloco }}</h2>
-      <ul class="metrics">
-        <li>{{ 'metrics.map50' | transloco: { value: percent(m.map50) } }}</li>
-        <li>{{ 'metrics.map50To95' | transloco: { value: percent(m.map50To95) } }}</li>
-        <li>{{ 'metrics.precision' | transloco: { value: percent(m.precision) } }}</li>
-        <li>{{ 'metrics.recall' | transloco: { value: percent(m.recall) } }}</li>
-      </ul>
-      <p>{{ 'metrics.explain' | transloco }}</p>
-      <a mat-flat-button class="models" routerLink="/models">{{
-        'training.openModels' | transloco
+      <p class="metrics">
+        {{
+          'models.numbers'
+            | transloco
+              : { f1: percent(m.f1), precision: percent(m.precision), recall: percent(m.recall) }
+        }}
+      </p>
+      <a mat-flat-button class="model" [routerLink]="['/models', j.modelId]">{{
+        'training.openModel' | transloco
       }}</a>
     </section>
   }

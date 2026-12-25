@@ -2,7 +2,7 @@ import pytest
 from helpers import SETTINGS, install_package
 
 from sensepath_runtime.package import load_current
-from sensepath_runtime.ports import CameraUnavailableError, Detection
+from sensepath_runtime.ports import CameraUnavailableError, Detection, MicrophoneUnavailableError
 from sensepath_runtime.runtime import Runtime
 
 
@@ -23,12 +23,19 @@ class FakeSpeaker:
         self.stopped = 0
         self.volume = None
         self.rate = None
+        self.is_speaking = False
 
     def say(self, text: str) -> None:
         self.said.append(text)
 
+    def prepare(self, text: str):
+        return lambda: self.say(text)
+
     def stop(self) -> None:
         self.stopped += 1
+
+    def speaking(self) -> bool:
+        return self.is_speaking
 
     def configure(self, volume: int, rate: float) -> None:
         self.volume, self.rate = volume, rate
@@ -37,8 +44,16 @@ class FakeSpeaker:
 class FakeListener:
     def __init__(self, heard: str) -> None:
         self.heard = heard
+        self.works = True
+        self.expected: tuple[str, ...] = ()
 
-    def listen_once(self) -> str:
+    def hears(self) -> bool:
+        return self.works
+
+    def listen_once(self, expected: tuple[str, ...]) -> str:
+        self.expected = expected
+        if not self.works:
+            raise MicrophoneUnavailableError
         return self.heard
 
 
@@ -57,10 +72,21 @@ def test_first_start_reads_the_disclaimer_once(tmp_path):
     speaker.said.clear()
     Runtime(runtime.package, FakeCamera(), speaker, None, tmp_path).start()
 
+    # In one go: the next thing said would cut this one short.
+    assert len(first) == 1
     assert "не є медичним виробом" in first[0]
-    assert "не є медичним виробом" not in " ".join(speaker.said)
-    assert speaker.said[-1] == "Готово. Режим: пошук речей."
+    assert first[0].endswith("Готово. Режим: пошук речей.")
+    assert speaker.said == ["Готово. Режим: пошук речей."]
     assert (speaker.volume, speaker.rate) == (80, 1.0)
+
+
+def test_a_damaged_note_about_the_disclaimer_does_not_stop_the_start(tmp_path):
+    runtime, _, speaker = make(tmp_path)
+    (tmp_path / "runtime.json").write_text("", encoding="utf-8")
+
+    runtime.start()
+
+    assert "не є медичним виробом" in speaker.said[0]
 
 
 def test_joystick_moves_between_modes_and_describes_around(tmp_path):
@@ -86,7 +112,7 @@ def test_find_mode_scrolls_through_classes_and_looks_for_one(tmp_path):
     assert speaker.said[-1] == "500 гривень праворуч."
     runtime.gesture("right")
     runtime.gesture("center")
-    assert speaker.said[-1] == "Ключі не бачу."
+    assert speaker.said[-1] == "Ключі не бачу. Повільно повертайтеся, я шукаю."
 
 
 def test_volume_repeat_cancel_status_and_power_off(tmp_path):
@@ -101,7 +127,56 @@ def test_volume_repeat_cancel_status_and_power_off(tmp_path):
     assert speaker.stopped == 1
     runtime.gesture("double-center")
     assert speaker.said[-1] == "Режим: пошук речей. Модель версії 3, налаштування версії 2."
+
+
+ASK_OFF = "Щоб вимкнути пристрій, повторіть команду."
+
+
+def test_one_long_press_does_not_leave_the_person_without_the_device(tmp_path):
+    runtime, _, speaker = make(tmp_path)
+
     runtime.gesture("long-center")
+    assert speaker.said[-1] == ASK_OFF
+    assert not runtime.stopped
+
+    runtime.gesture("long-center")
+    assert speaker.said[-1] == "Вимикаюсь."
+    assert runtime.stopped
+
+
+@pytest.mark.parametrize("gesture", ["center", "hold-up", "hold-left"])
+def test_another_press_takes_the_question_back(tmp_path, gesture):
+    runtime, camera, speaker = make(tmp_path)
+    camera.seen = []
+
+    for press in ("long-center", gesture, "long-center"):
+        runtime.gesture(press)
+
+    assert speaker.said[-1] == ASK_OFF
+    assert not runtime.stopped
+
+
+def test_the_question_is_forgotten_after_a_while(tmp_path):
+    now = 0.0
+    install_package(tmp_path)
+    speaker = FakeSpeaker()
+    runtime = Runtime(load_current(tmp_path), FakeCamera(), speaker, None, tmp_path, clock=lambda: now)
+
+    runtime.gesture("long-center")
+    now = 11.0
+    runtime.gesture("long-center")
+
+    assert speaker.said[-1] == ASK_OFF
+    assert not runtime.stopped
+
+
+def test_a_misheard_word_does_not_turn_the_device_off(tmp_path):
+    runtime, _, speaker = make(tmp_path, listener=FakeListener("вимкнись"))
+
+    runtime.gesture("hold-center")
+    assert not runtime.stopped
+    runtime.gesture("hold-center")
+
     assert speaker.said[-1] == "Вимикаюсь."
     assert runtime.stopped
 

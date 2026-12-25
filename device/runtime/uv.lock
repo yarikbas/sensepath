@@ -609,6 +609,11 @@ dependencies = [
 [package.optional-dependencies]
 oak = [
     { name = "depthai" },
+    { name = "onnxruntime" },
+]
+read = [
+    { name = "onnxruntime" },
+    { name = "opencv-python-headless" },
 ]
 voice = [
     { name = "sounddevice" },
@@ -621,6 +626,8 @@ webcam = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "onnxruntime" },
+    { name = "opencv-python-headless" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -629,16 +636,21 @@ dev = [
 requires-dist = [
     { name = "depthai", marker = "extra == 'oak'", specifier = ">=2.28,<3" },
     { name = "numpy", specifier = ">=2.1,<3" },
+    { name = "onnxruntime", marker = "extra == 'oak'", specifier = ">=1.20,<2" },
+    { name = "onnxruntime", marker = "extra == 'read'", specifier = ">=1.20,<2" },
     { name = "onnxruntime", marker = "extra == 'webcam'", specifier = ">=1.20,<2" },
+    { name = "opencv-python-headless", marker = "extra == 'read'", specifier = ">=4.10,<6" },
     { name = "opencv-python-headless", marker = "extra == 'webcam'", specifier = ">=4.10,<6" },
     { name = "pillow", specifier = ">=13,<14" },
     { name = "sounddevice", marker = "extra == 'voice'", specifier = ">=0.5,<0.6" },
     { name = "vosk", marker = "extra == 'voice'", specifier = ">=0.3.45,<0.4" },
 ]
-provides-extras = ["oak", "webcam", "voice"]
+provides-extras = ["oak", "webcam", "read", "voice"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "onnxruntime", specifier = ">=1.20,<2" },
+    { name = "opencv-python-headless", specifier = ">=4.10,<6" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "ruff", specifier = "==0.15.0" },
 ]

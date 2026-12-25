@@ -42,6 +42,14 @@ public interface IUserAccounts
     /// <summary>Sets the password, confirms the email and lifts a lockout, for somebody who has read the letter.</summary>
     Task<UserAccount?> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Takes the account's row lock for a block/unblock transition and returns whether the account exists. A
+    /// concurrent block and unblock serialize here, so the timestamp the caller reads next orders the two the way
+    /// they commit; without it a block could stamp a time older than an unblock that committed while it waited,
+    /// and every service would then treat the block as stale and keep the owner's device and computer keys usable.
+    /// </summary>
+    Task<bool> LockForTransitionAsync(Guid userId, CancellationToken cancellationToken);
+
     /// <summary>Blocks the account from <paramref name="since"/>, or unblocks it when null. False when there is no such account.</summary>
     Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken);
 

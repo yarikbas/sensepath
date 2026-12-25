@@ -26,6 +26,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<Delivery> Deliveries => Set<Delivery>();
 
+    public DbSet<BlockedOwner> BlockedOwners => Set<BlockedOwner>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ConfigVersion>(c =>
@@ -47,6 +49,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             p.ToTable("pairing_codes");
             p.HasKey(x => x.Code);
             p.Property(x => x.Code).HasMaxLength(6);
+            // Two devices may enter the same code at the same moment: only one of them is paired.
+            p.Property(x => x.UsedAt).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<Device>(d =>
@@ -68,6 +72,13 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             m.Property(x => x.OnnxKey).HasMaxLength(200);
             m.Property(x => x.BlobKey).HasMaxLength(200);
             m.PrimitiveCollection(x => x.Labels);
+            m.Property(x => x.Name).HasMaxLength(60);
+            m.Property(x => x.Purpose).HasMaxLength(20).HasDefaultValue("General");
+            m.Property(x => x.Author).HasMaxLength(50);
+            // Always read and written whole (immutable value).
+            m.Property(x => x.Quality).HasColumnType("jsonb").HasConversion(
+                q => JsonSerializer.Serialize(q, Json),
+                q => JsonSerializer.Deserialize<ModelQuality>(q, Json));
             m.Ignore(x => x.DisplayName);
         });
 
@@ -99,17 +110,26 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             c.HasIndex(x => x.OwnerId);
         });
 
+        modelBuilder.Entity<BlockedOwner>(b =>
+        {
+            b.ToTable("blocked_owners");
+            b.HasKey(x => x.UserId);
+            b.Property(x => x.UserId).ValueGeneratedNever();
+        });
+
         modelBuilder.Entity<DevicePackage>(p =>
         {
             p.ToTable("packages");
             p.HasKey(x => x.Id);
             p.Property(x => x.ModelName).HasMaxLength(200);
-            p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // A package may be built, given up and removed at the same moment: whoever comes second looks again.
+            p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             p.Property(x => x.Bucket).HasMaxLength(100);
             p.Property(x => x.Key).HasMaxLength(200);
             p.Property(x => x.Sha256).HasMaxLength(64);
             p.Property(x => x.Error).HasMaxLength(DevicePackage.MaxErrorLength);
             p.PrimitiveCollection(x => x.PersonalItemIds);
+            p.PrimitiveCollection(x => x.PersonalItemTimes);
             p.HasIndex(x => new { x.OwnerId, x.RequestedAt });
         });
 

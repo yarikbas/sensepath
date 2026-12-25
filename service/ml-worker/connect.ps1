@@ -35,14 +35,11 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { throw 'uv is missing.
 
 Push-Location $PSScriptRoot
 try {
-  $gpu = $settings.Device -ne 'cpu' -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)
-  $sync = 'sync', '--locked', '--no-dev', '--python', '3.13', '--extra', 'train', '--extra', 'oak'
-  if ($gpu) {
-    # PyPI has only the CPU build for Windows. CUDA 12.6 builds still support Pascal cards (GTX 10xx).
-    Run uv ($sync + '--inexact', '--no-install-package', 'torch', '--no-install-package', 'torchvision')
+  Run uv @('sync', '--locked', '--no-dev', '--python', '3.13', '--extra', 'train', '--extra', 'oak')
+  if ($settings.Device -ne 'cpu' -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+    # PyPI has only the CPU build for Windows. CUDA 12.6 builds still support Pascal cards (GTX 10xx). They replace
+    # the CPU one, which cannot be left out above: YOLOX is built against it.
     Run uv @('pip', 'install', '--index-url', 'https://download.pytorch.org/whl/cu126', 'torch==2.14.0+cu126', 'torchvision==0.29.0+cu126')
-  } else {
-    Run uv $sync
   }
 
   # Weights trained on everyday photos: far better results on small datasets than starting from nothing.

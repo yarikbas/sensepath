@@ -26,22 +26,36 @@
     {{ 'assistantSwitch.button' | transloco }}
   </button>
 
-  @if (assistant.asking()) {
+  @if (assistant.asking(); as question) {
     <section class="voice-panel assistant-panel" aria-labelledby="assistant-panel-title">
-      <h2 id="assistant-panel-title">{{ 'assistantSwitch.title' | transloco }}</h2>
+      <h2 id="assistant-panel-title">
+        {{
+          (question === 'reader' ? 'assistantSwitch.whoReads' : 'assistantSwitch.title') | transloco
+        }}
+      </h2>
       @if (assistant.mute()) {
         <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
       }
-      <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
-      <button mat-flat-button type="button" class="allow" (click)="assistant.turnOn()">
-        {{ 'assistantSwitch.allow' | transloco }}
-      </button>
-      <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
-        {{ 'assistantSwitch.without' | transloco }}
-      </button>
-      <button mat-stroked-button type="button" class="own" (click)="assistant.readWith(true)">
-        {{ 'assistantSwitch.ownReader' | transloco }}
-      </button>
+      @if (question === 'reader') {
+        <!-- First: for them the site is a second voice over their own. -->
+        <button mat-stroked-button type="button" class="own" (click)="assistant.readWith(true)">
+          {{ 'assistantSwitch.ownReader' | transloco }}
+        </button>
+        <button mat-flat-button type="button" class="site" (click)="assistant.readWith(false)">
+          {{ 'assistantSwitch.siteReads' | transloco }}
+        </button>
+        <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
+          {{ 'assistantSwitch.noReading' | transloco }}
+        </button>
+      } @else {
+        <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
+        <button mat-flat-button type="button" class="allow" (click)="assistant.readWith(false)">
+          {{ 'assistantSwitch.allow' | transloco }}
+        </button>
+        <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
+          {{ 'assistantSwitch.without' | transloco }}
+        </button>
+      }
     </section>
   }
   @if (assistant.blocked()) {
@@ -78,6 +92,16 @@
         'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
       }}</a>
     }
+    <button
+      mat-button
+      type="button"
+      class="language"
+      [lang]="language.other()"
+      [attr.aria-label]="'language.switch' | transloco"
+      (click)="language.change()"
+    >
+      {{ 'language.other' | transloco }}
+    </button>
   </mat-toolbar>
 </header>
 

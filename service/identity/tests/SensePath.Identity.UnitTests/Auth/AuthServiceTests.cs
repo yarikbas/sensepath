@@ -404,6 +404,7 @@ public class AuthServiceTests
     public async Task Blocking_an_account_ends_its_sessions_and_unblocking_starts_none()
     {
         _users.FindByCredentialsAsync("alice@example.com", "pw", Arg.Any<CancellationToken>()).Returns(Alice);
+        _users.LockForTransitionAsync(Alice.Id, Arg.Any<CancellationToken>()).Returns(true);
         _users.SetBlockedAsync(Alice.Id, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(true);
         await _sut.LoginAsync("alice@example.com", "pw", CancellationToken.None);
 
@@ -411,11 +412,14 @@ public class AuthServiceTests
 
         await _users.Received(1).SetBlockedAsync(Alice.Id, _clock.GetUtcNow(), Arg.Any<CancellationToken>());
         _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
+        // Services holding the person's long-lived credentials (devices, computers) are told to stop.
+        _events.Blocked.ShouldHaveSingleItem().ShouldBe(Alice.Id);
 
         (await _sut.UnblockAsync(Alice.Id, CancellationToken.None)).ShouldBe(AuthError.None);
 
         await _users.Received(1).SetBlockedAsync(Alice.Id, null, Arg.Any<CancellationToken>());
         _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
+        _events.Unblocked.ShouldHaveSingleItem().ShouldBe(Alice.Id);
     }
 
     [Fact]
@@ -429,8 +433,14 @@ public class AuthServiceTests
     [Fact]
     public async Task Blocking_an_unknown_account_is_reported()
     {
+        // LockForTransitionAsync is left returning false (no such row), so the transition stops before it changes
+        // anything or emits an event: the clock is read and the state written only once the row is locked.
         (await _sut.BlockAsync(Alice.Id, Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);
         (await _sut.UnblockAsync(Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);
+
+        await _users.DidNotReceive().SetBlockedAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>());
+        _events.Blocked.ShouldBeEmpty();
+        _events.Unblocked.ShouldBeEmpty();
     }
 
     [Fact]

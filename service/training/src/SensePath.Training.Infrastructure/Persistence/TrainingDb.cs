@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Messaging;
 using SensePath.Training.Domain;
@@ -15,6 +16,8 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
     public DbSet<TrainingComputer> Computers => Set<TrainingComputer>();
 
     public DbSet<TrainingPreference> Preferences => Set<TrainingPreference>();
+
+    public DbSet<BlockedOwner> BlockedOwners => Set<BlockedOwner>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -36,6 +39,8 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             j.Property(x => x.DatasetName).HasMaxLength(100);
             // Of a cancel and a worker report at the same moment only the first is saved.
             j.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            j.Property(x => x.ModelName).HasMaxLength(ModelCard.MaxNameLength);
+            j.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(20).HasDefaultValue(ModelPurpose.General);
             j.Property(x => x.Worker).HasMaxLength(100);
             j.Property(x => x.Place).HasConversion<string>().HasMaxLength(20).HasDefaultValue(TrainingPlace.RemoteServer);
             j.Property(x => x.Error).HasMaxLength(TrainingJob.MaxErrorLength);
@@ -78,14 +83,31 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             m.ToTable("model_versions");
             m.HasKey(x => x.Id);
             m.Property(x => x.DatasetName).HasMaxLength(100);
+            m.Property(x => x.Name).HasMaxLength(ModelCard.MaxNameLength);
+            m.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(20).HasDefaultValue(ModelPurpose.General);
+            m.Property(x => x.Author).HasMaxLength(ModelCard.MaxAuthorLength);
             m.Property(x => x.OnnxKey).HasMaxLength(200);
             m.Property(x => x.BlobKey).HasMaxLength(200);
             m.PrimitiveCollection(x => x.Labels);
             m.OwnsOne(x => x.Metrics, x => x.ToJson());
+            // Written once and read whole, never queried on its own.
+            m.Property(x => x.Evaluation).HasColumnType("jsonb").HasConversion(
+                e => JsonSerializer.Serialize(e, JsonSerializerOptions.Web),
+                json => JsonSerializer.Deserialize<ModelEvaluation>(json, JsonSerializerOptions.Web));
+            // Of two changes at the same moment only the first is saved; otherwise the news about the second could say
+            // that a model its owner has just stopped sharing is still for everyone.
+            m.Property<uint>("xmin").IsRowVersion();
             m.Ignore(x => x.IsPublished);
             m.Ignore(x => x.IsShared);
             m.HasIndex(x => new { x.DatasetId, x.Version }).IsUnique();
             m.HasIndex(x => new { x.OwnerId, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<BlockedOwner>(b =>
+        {
+            b.ToTable("blocked_owners");
+            b.HasKey(x => x.UserId);
+            b.Property(x => x.UserId).ValueGeneratedNever();
         });
 
         modelBuilder.AddOutbox();

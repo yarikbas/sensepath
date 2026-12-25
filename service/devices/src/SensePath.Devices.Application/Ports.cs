@@ -48,6 +48,8 @@ public interface IDevicesStore
 
     Task<DatasetClassNames?> FindClassNamesAsync(Guid datasetId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<DatasetClassNames>> ClassNamesAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
+
     void Add(DatasetClassNames names);
 
     void Remove(DatasetClassNames names);
@@ -78,6 +80,26 @@ public interface IDevicesStore
 
     /// <summary>Deletes every row that belongs to the user.</summary>
     Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Whether an admin has blocked the owner; then their devices are refused.</summary>
+    Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records the block as of <paramref name="at"/>, so the owner's devices are refused until unblocked.
+    /// Idempotent, and safe against out-of-order delivery: an event older than the last transition is ignored.
+    /// </summary>
+    Task ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records the unblock as of <paramref name="at"/>, so the owner's devices work again. Idempotent, and
+    /// safe against out-of-order delivery: an event older than the last transition is ignored.
+    /// </summary>
+    Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Drops the owner's block row on account deletion so nothing of them is left behind.
+    /// </summary>
+    Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
 
     Task SaveAsync(CancellationToken cancellationToken);
 

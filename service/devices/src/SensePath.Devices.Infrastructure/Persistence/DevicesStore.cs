@@ -86,6 +86,9 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     public Task<DatasetClassNames?> FindClassNamesAsync(Guid datasetId, CancellationToken cancellationToken) =>
         db.ClassNames.SingleOrDefaultAsync(c => c.DatasetId == datasetId, cancellationToken);
 
+    public async Task<IReadOnlyList<DatasetClassNames>> ClassNamesAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken) =>
+        await db.ClassNames.AsNoTracking().Where(c => datasetIds.Contains(c.DatasetId)).ToListAsync(cancellationToken);
+
     public void Add(DatasetClassNames names) => db.ClassNames.Add(names);
 
     public void Remove(DatasetClassNames names) => db.ClassNames.Remove(names);
@@ -128,6 +131,38 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
         await db.PersonalItems.Where(i => i.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.ClassNames.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Models.Where(m => m.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    public Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.AnyAsync(b => b.UserId == ownerId && b.Blocked, cancellationToken);
+
+    public Task ApplyBlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        ApplyAsync(ownerId, blocked: true, at, cancellationToken);
+
+    public Task ApplyUnblockAsync(Guid ownerId, DateTimeOffset at, CancellationToken cancellationToken) =>
+        ApplyAsync(ownerId, blocked: false, at, cancellationToken);
+
+    // A deleted account must leave nothing behind, so the block row goes too (like every other owner-scoped
+    // row, it is hard-deleted). As with the personal-item tombstones, a late event delayed past the deletion
+    // is not specially guarded: the account is gone from identity, so a resurrected row refuses nothing and
+    // protects nothing.
+    public Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
+
+    // One row per owner, kept after an unblock, so a late out-of-order event cannot flip the state back.
+    // The row is recorded even for an owner with no device yet: a block must still refuse a device paired
+    // later (through a pairing code issued before the block). The caller's SaveChanges commits the change.
+    private async Task ApplyAsync(Guid ownerId, bool blocked, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var row = await db.BlockedOwners.SingleOrDefaultAsync(b => b.UserId == ownerId, cancellationToken);
+        if (row is null)
+        {
+            db.BlockedOwners.Add(BlockedOwner.At(ownerId, blocked, at));
+        }
+        else
+        {
+            row.Apply(blocked, at);
+        }
     }
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);

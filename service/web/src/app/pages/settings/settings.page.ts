@@ -66,8 +66,10 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   async ngOnInit(): Promise<void> {
     try {
       const config = await this.api.config();
-      this.settings.set(config.settings);
-      this.saved.set(config.settings);
+      const volume = Math.max(config.settings.volume, LIMITS.volume.min);
+      const settings = { ...config.settings, volume };
+      this.settings.set(settings);
+      this.saved.set(settings);
       this.version.set(config.version);
     } catch (e) {
       this.loadError.set(devicesErrorKey(e));
@@ -127,7 +129,8 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
     this.busy.set(true);
     try {
       const saved = await this.api.saveConfig(s);
-      this.settings.set(saved.settings);
+      // Changed meanwhile, by voice for one: that is not saved yet and must not be lost.
+      this.settings.update((now) => (now === s ? saved.settings : now));
       this.saved.set(saved.settings);
       this.version.set(saved.version);
       this.status.set({ key: 'settings.saved', params: { version: saved.version } });

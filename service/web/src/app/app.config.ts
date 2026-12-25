@@ -12,33 +12,47 @@ import { provideTransloco } from '@jsverse/transloco';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
+import { libraryNamesInterceptor } from './core/i18n/library-names.interceptor';
+import { LANGUAGES, SiteLanguage, chosenLanguage } from './core/i18n/site-language';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { TranslatedTitleStrategy } from './core/i18n/translated-title.strategy';
 import { CanvasPhotoCheck } from './core/photos/canvas-photo-check';
 import { PHOTO_CHECK } from './core/photos/photo-check';
+import { PHRASE_VECTORS } from './core/voice/meaning/phrase-vectors';
+import { browserPhraseVectors } from './core/voice/meaning/worker-phrase-vectors';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from './core/voice/speech';
+import { RecordedSpeech } from './core/voice/recorded/recorded-speech';
+import { WebAudioPlayer, loadClips } from './core/voice/recorded/web-audio-player';
 import { WebSpeechInput, WebSpeechOutput } from './core/voice/web-speech';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([authInterceptor, libraryNamesInterceptor])),
     provideRouter(routes, withComponentInputBinding()),
     { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
     provideTransloco({
       config: {
-        availableLangs: ['uk', 'en'],
-        defaultLang: 'uk',
+        availableLangs: [...LANGUAGES],
+        defaultLang: chosenLanguage(),
         fallbackLang: 'uk',
         reRenderOnLangChange: true,
         prodMode: !isDevMode(),
       },
       loader: TranslocoHttpLoader,
     }),
-    // Speech adapters: swap these two lines to use another engine (e.g. a server-side ASR).
+    // Speech adapters: swap these lines to use another engine (e.g. a server-side ASR).
     { provide: PHOTO_CHECK, useFactory: () => new CanvasPhotoCheck() },
     { provide: SPEECH_INPUT, useFactory: () => new WebSpeechInput(window) },
-    { provide: SPEECH_OUTPUT, useFactory: () => new WebSpeechOutput(window) },
+    {
+      provide: SPEECH_OUTPUT,
+      useFactory: () =>
+        new RecordedSpeech(new WebSpeechOutput(window), new WebAudioPlayer(window), () =>
+          loadClips(window),
+        ),
+    },
+    { provide: PHRASE_VECTORS, useFactory: () => browserPhraseVectors(window) },
+    provideAppInitializer(() => inject(SiteLanguage).announce()),
     provideAppInitializer(() => inject(AuthService).restoreSession()),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),

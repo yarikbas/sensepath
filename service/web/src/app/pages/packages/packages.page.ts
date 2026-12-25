@@ -1,5 +1,4 @@
 import {
-  DOCUMENT,
   Component,
   DestroyRef,
   InjectionToken,
@@ -8,74 +7,26 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
-import { DevicePackage, isWaiting } from '../../core/devices/devices.models';
+import { DevicePackage, PersonalItem, isWaiting } from '../../core/devices/devices.models';
+import { leftOut } from '../../core/devices/own-items';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
 
 /** How often the list is fetched again while a package is being built. */
 export const PACKAGES_POLL_MS = new InjectionToken<number>('PACKAGES_POLL_MS', {
   factory: () => 3000,
 });
 
-/** Saves a blob as a file in the browser (a port, so tests need no real download). */
-export const SAVE_FILE = new InjectionToken<(blob: Blob, name: string) => void>('SAVE_FILE', {
-  factory: () => {
-    const document = inject(DOCUMENT);
-    return (blob: Blob, name: string) => {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    };
-  },
-});
-
-const TRANSLIT: Record<string, string> = {
-  а: 'a',
-  б: 'b',
-  в: 'v',
-  г: 'h',
-  ґ: 'g',
-  д: 'd',
-  е: 'e',
-  є: 'ie',
-  ж: 'zh',
-  з: 'z',
-  и: 'y',
-  і: 'i',
-  ї: 'i',
-  й: 'i',
-  к: 'k',
-  л: 'l',
-  м: 'm',
-  н: 'n',
-  о: 'o',
-  п: 'p',
-  р: 'r',
-  с: 's',
-  т: 't',
-  у: 'u',
-  ф: 'f',
-  х: 'kh',
-  ц: 'ts',
-  ч: 'ch',
-  ш: 'sh',
-  щ: 'shch',
-  ь: '',
-  ю: 'iu',
-  я: 'ia',
-};
-
 /** Build a package for the wearable from its model, and download it for offline install (`/packages`). */
 @Component({
   selector: 'app-packages-page',
-  imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './packages.page.html',
   styleUrl: './packages.page.scss',
 })
@@ -89,6 +40,12 @@ export class PackagesPage implements OnInit {
   private destroyed = false;
 
   protected readonly chosen = signal<ChosenModel | null>(null);
+  private readonly own = signal<readonly PersonalItem[]>([]);
+  /** The model does not know their kinds, so the packager leaves them out without a word. */
+  protected readonly missing = computed(() => {
+    const chosen = this.chosen();
+    return chosen ? leftOut(this.own(), chosen).map((i) => i.name) : [];
+  });
   protected readonly packages = signal<DevicePackage[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
@@ -105,7 +62,11 @@ export class PackagesPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const chosen = await this.device.load();
+      const [chosen, own] = await Promise.all([
+        this.device.load(),
+        this.api.personalItems().catch(() => []),
+      ]);
+      this.own.set(own);
       this.chosen.set(chosen);
       this.show([...chosen.packages]);
       // People come here right after they have changed the model or the items.
@@ -144,12 +105,7 @@ export class PackagesPage implements OnInit {
   }
 
   private fileName(p: DevicePackage): string {
-    const slug = [...this.nameOf(p).toLocaleLowerCase()]
-      .map((ch) => TRANSLIT[ch] ?? ch)
-      .join('')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    return `sensepath-${slug || 'model'}-v${p.modelVersion}-${p.id.slice(0, 8)}.zip`;
+    return `sensepath-${fileSlug(this.nameOf(p)) || 'model'}-v${p.modelVersion}-${p.id.slice(0, 8)}.zip`;
   }
 
   /** While a package is being built the list is fetched again; a failed refresh just tries later. */
@@ -168,11 +124,12 @@ export class PackagesPage implements OnInit {
     this.pollTimer = setTimeout(async () => {
       try {
         const fresh = await this.api.packages();
-        if (!this.destroyed) {
+        // A package requested meanwhile is not in this list; it has set its own timer.
+        if (!this.destroyed && this.packages() === packages) {
           this.show(fresh);
         }
       } catch {
-        if (!this.destroyed) {
+        if (!this.destroyed && this.packages() === packages) {
           this.show(packages);
         }
       }

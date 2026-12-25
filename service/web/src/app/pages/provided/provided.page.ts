@@ -95,9 +95,7 @@ export class ProvidedPage implements OnInit {
   /** What the person would get with another model. */
   protected readonly others = computed(() => {
     const c = this.chosen();
-    const known = c?.model?.labels ?? [];
-    const keys = new Set(c?.models.flatMap((m) => m.labels).filter((l) => !known.includes(l)));
-    return c && keys.size > 0 ? this.device.listOf([...keys], c.names, MOST_NAMES) : null;
+    return c ? this.device.listOf(this.device.newItems(c), MOST_NAMES) : '';
   });
 
   async ngOnInit(): Promise<void> {

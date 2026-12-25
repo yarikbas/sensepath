@@ -11,15 +11,63 @@ import numpy as np
 
 Box = tuple[float, float, float, float]
 
+#: Side of the square picture the detector takes.
+INPUT_SIZE = 416
+#: The lowest threshold a person can choose on the website. The phrases leave out what is below the chosen one.
+LOWEST_THRESHOLD = 0.2
+#: How little the detector must believe that there is anything at all, when another model says what it is.
+_LOWEST_OBJECTNESS = 0.03
+#: Each place costs the other model time.
+_MOST_PLACES = 12
+
 
 def decode_yolox(
     output: np.ndarray,
     input_size: int,
     strides: tuple[int, ...] = (8, 16, 32),
-    score_threshold: float = 0.3,
+    score_threshold: float = LOWEST_THRESHOLD,
     iou_threshold: float = 0.45,
 ) -> list[tuple[int, float, float, Box]]:
     """Returns (class index, score, x centre 0..1, box in input pixels) for every kept object."""
+    raw, centres, boxes = _decode(output, input_size, strides)
+    objectness = raw[:, 4]
+    class_scores = raw[:, 5:]
+    labels = class_scores.argmax(axis=1)
+    scores = objectness * class_scores[np.arange(len(labels)), labels]
+
+    keep = np.flatnonzero(scores >= score_threshold)
+    keep = keep[np.argsort(-scores[keep])]
+    chosen: list[int] = []
+    for i in keep:
+        if all(labels[j] != labels[i] or _iou(boxes[i], boxes[j]) < iou_threshold for j in chosen):
+            chosen.append(int(i))
+    return [
+        (int(labels[i]), float(scores[i]), float(centres[i, 0] / input_size), tuple(float(v) for v in boxes[i])) for i in chosen
+    ]
+
+
+def propose_yolox(output: np.ndarray, input_size: int, strides: tuple[int, ...] = (8, 16, 32)) -> list[tuple[float, float, Box]]:
+    """(objectness, x centre 0..1, box in input pixels) for the places where something is, whatever it may be."""
+    raw, centres, boxes = _decode(output, input_size, strides)
+    objectness = raw[:, 4]
+    chosen: list[int] = []
+    for i in np.argsort(-objectness):
+        if objectness[i] < _LOWEST_OBJECTNESS or len(chosen) == _MOST_PLACES:
+            break
+        if all(_iou(boxes[i], boxes[j]) < 0.45 for j in chosen):
+            chosen.append(int(i))
+    return [(float(objectness[i]), float(centres[i, 0] / input_size), tuple(float(v) for v in boxes[i])) for i in chosen]
+
+
+def read_yolox(output: np.ndarray, labels: tuple[str, ...], places: bool) -> list[tuple[str, float, float, Box]]:
+    """(label, certainty, x centre 0..1, box in input pixels). With ``places`` nothing has a label yet."""
+    if places:
+        return [("", *place) for place in propose_yolox(output, INPUT_SIZE)]
+    return [(labels[label], score, x, box) for label, score, x, box in decode_yolox(output, INPUT_SIZE)]
+
+
+def _decode(output: np.ndarray, input_size: int, strides: tuple[int, ...]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The rows as they are, their centres and their boxes in input pixels."""
     raw = np.asarray(output, dtype=np.float32).reshape(-1, output.shape[-1])
     grids, cell_strides = [], []
     for stride in strides:
@@ -32,21 +80,7 @@ def decode_yolox(
 
     centres = (raw[:, :2] + grid) * stride_col
     sizes = np.exp(raw[:, 2:4]) * stride_col
-    objectness = raw[:, 4]
-    class_scores = raw[:, 5:]
-    labels = class_scores.argmax(axis=1)
-    scores = objectness * class_scores[np.arange(len(labels)), labels]
-
-    keep = np.flatnonzero(scores >= score_threshold)
-    keep = keep[np.argsort(-scores[keep])]
-    boxes = np.concatenate((centres - sizes / 2, centres + sizes / 2), axis=1)
-    chosen: list[int] = []
-    for i in keep:
-        if all(labels[j] != labels[i] or _iou(boxes[i], boxes[j]) < iou_threshold for j in chosen):
-            chosen.append(int(i))
-    return [
-        (int(labels[i]), float(scores[i]), float(centres[i, 0] / input_size), tuple(float(v) for v in boxes[i])) for i in chosen
-    ]
+    return raw, centres, np.concatenate((centres - sizes / 2, centres + sizes / 2), axis=1)
 
 
 def _iou(a: np.ndarray, b: np.ndarray) -> float:

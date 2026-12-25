@@ -17,6 +17,7 @@ from urllib.parse import quote, urlsplit
 
 import urllib3
 
+from .metrics import evaluation_json
 from .ports import BlobCompiler, EpochReport, Metrics, Trainer
 from .runner import Job, JobRunner, Outcome
 
@@ -33,6 +34,10 @@ class SiteError(Exception):
 
 class KeyRefused(SiteError):
     """The key is wrong, or the computer was disconnected on the site."""
+
+
+class OwnerBlocked(SiteError):
+    """The account is blocked on the site. The key is still valid, so wait and retry until it is unblocked."""
 
 
 class SiteClient:
@@ -78,6 +83,8 @@ class SiteClient:
                 return answer
             if answer.status == 401:
                 raise KeyRefused("The site does not accept this computer's key. Connect the computer again in the settings.")
+            if answer.status == 403:
+                raise OwnerBlocked("This account is blocked on the site; waiting until it is unblocked.")
             if answer.status == 404:
                 raise FileNotFoundError(path)
             problem = f"HTTP {answer.status} {answer.data[:300].decode(errors='replace')}"
@@ -119,7 +126,8 @@ class _SiteReporter:
             "precision": metrics.precision,
             "recall": metrics.recall,
         }
-        self._client.post(f"/jobs/{job_id}/succeeded", {"metrics": body})
+        evaluation = evaluation_json(metrics.evaluation) if metrics.evaluation else None
+        self._client.post(f"/jobs/{job_id}/succeeded", {"metrics": body, "evaluation": evaluation})
 
     def failed(self, job_id: str, reason: str) -> None:
         self._client.post(f"/jobs/{job_id}/failed", {"reason": reason[:1000]})
@@ -189,6 +197,10 @@ class SiteWorker:
                 reachable = True
             except KeyRefused:
                 raise
+            except OwnerBlocked as error:
+                if reachable:
+                    log.warning("%s", error)
+                reachable = busy = False
             except (SiteError, FileNotFoundError) as error:
                 if reachable:
                     log.warning("The site does not answer, still trying: %s", error)

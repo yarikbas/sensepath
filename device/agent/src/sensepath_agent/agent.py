@@ -73,7 +73,11 @@ class Agent:
         if remote is None:
             return NothingNew()
         if current is not None and current.package_id == remote.package_id:
-            if not remote.already_installed:  # an earlier report was lost, or the package came from a USB stick
+            not_started = self.store.not_started()
+            if not_started is not None and not_started[0] == remote.package_id:
+                if remote.already_installed or self.store.refusal_told() != remote.package_id:
+                    self._tell_not_started(api, *not_started)
+            elif not remote.already_installed:  # an earlier report was lost, or the package came from a USB stick
                 self._report(api, remote.package_id, "installed")
             return NothingNew()
         if remote.package_id == self._refused:
@@ -106,15 +110,23 @@ class Agent:
             return Failed(str(error))
         return Installed(installed.package_id)
 
+    def _tell_not_started(self, api: ServiceApi, package_id: str, running: str) -> None:
+        """It was reported as installed when its files were in place; the device works with the one before it."""
+        reason = "The package did not start; the device went back to the one before it."
+        if self._report(api, package_id, "failed", reason) and self._report(api, running, "installed"):
+            self.store.save_refusal_told(package_id)
+
     def _fail(self, api: ServiceApi, package_id: str, reason: str) -> Failed:
         log.warning("package %s refused: %s", package_id, reason)
         self._report(api, package_id, "failed", reason[:500])
         return Failed(reason)
 
     @staticmethod
-    def _report(api: ServiceApi, package_id: str, kind: str, detail: str | None = None) -> None:
+    def _report(api: ServiceApi, package_id: str, kind: str, detail: str | None = None) -> bool:
         """Reports only inform the website: a lost one must not stop the installation. "installed" is repeated by sync."""
         try:
             api.report(package_id, kind, detail)
         except ServiceError as error:
             log.info("could not report %s for package %s: %s", kind, package_id, error)
+            return False
+        return True

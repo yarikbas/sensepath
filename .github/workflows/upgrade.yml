@@ -1,0 +1,64 @@
+name: upgrade
+
+# Installs `main`, fills it like a person would, upgrades it to this version and looks whether everything is still there.
+# Two builds of all the images take most of an hour, so it runs where data can get lost: before a release and when a
+# database or the packages change.
+on:
+  pull_request:
+    paths:
+      - "service/*/src/**/Migrations/**"
+      - "service/packager/src/**"
+      - "service/deploy/upgrade-test.sh"
+      - "service/deploy/photo-as-webcam.py"
+      - "service/deploy/helm/**"
+      - "service/*/chart/**"
+      - ".github/workflows/upgrade.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  from-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false # kind-action keeps its binaries there
+          large-packages: false
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: before
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: sensepath
+          config: service/deploy/kind/cluster.yaml
+      - uses: azure/setup-helm@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
+      - name: Install main
+        run: before/service/deploy/up.sh
+      - name: A person uses it
+        run: DEVICE="$PWD/before/device" service/deploy/upgrade-test.sh prepare "$RUNNER_TEMP/upgrade"
+      - name: Upgrade to this version
+        run: |
+          docker image prune -af >/dev/null
+          docker builder prune -af >/dev/null
+          service/deploy/up.sh
+      - name: The same person finds everything
+        # With the older device programs: devices are not updated together with the service.
+        run: DEVICE="$PWD/before/device" service/deploy/upgrade-test.sh check "$RUNNER_TEMP/upgrade"
+      - name: Diagnostics
+        if: failure() || cancelled()
+        run: |
+          kubectl -n sensepath get pods -o wide
+          kubectl -n sensepath get events --sort-by=.lastTimestamp | tail -n 60
+          for pod in $(kubectl -n sensepath get pods -o name); do
+            echo "================ $pod"
+            kubectl -n sensepath logs "$pod" --tail=80 || true
+            kubectl -n sensepath logs "$pod" --previous --tail=80 2>/dev/null || true
+          done

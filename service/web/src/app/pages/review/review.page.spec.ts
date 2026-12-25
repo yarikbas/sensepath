@@ -82,7 +82,7 @@ describe('ReviewPage', () => {
     const { fixture, el, router } = await setup();
     api.approve.mockResolvedValue({ ...dataset, status: 'Ready' });
 
-    el.querySelector<HTMLButtonElement>('button.approve')!.click();
+    el.querySelector<HTMLButtonElement>('button.approve[data-voice-confirm]')!.click();
     await settle(fixture);
 
     expect(api.approve).toHaveBeenCalledWith('d1');
@@ -93,7 +93,7 @@ describe('ReviewPage', () => {
     const { fixture, el, router } = await setup();
     api.reject.mockResolvedValue({ ...dataset, status: 'Labeling' });
 
-    el.querySelector<HTMLButtonElement>('button.reject')!.click();
+    el.querySelector<HTMLButtonElement>('button.reject[data-voice-confirm]')!.click();
     fixture.detectChanges();
     expect(api.reject).not.toHaveBeenCalled();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Напишіть, що виправити');

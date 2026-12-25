@@ -19,18 +19,21 @@ import logging
 import math
 import random
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+import onnxruntime
 import torch
+from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 from yolox.exp import Exp
-from yolox.utils import ModelEMA, load_ckpt, postprocess
+from yolox.utils import ModelEMA, demo_postprocess, load_ckpt, postprocess
 
 from ..dataset import PreparedDataset
-from ..metrics import precision_recall
+from ..metrics import SAME_THING, evaluate
 from ..ports import EpochReport, Metrics, TrainedModel
+from .naming import Eyes, NamedDetector, find_all, fit_head, read_head, write_head
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +59,8 @@ class _TinyExp(Exp):
         # Side of the training picture in steps of 32 pixels. The CPU keeps one size: bigger ones are too slow there.
         self.random_size = (10, 20) if multiscale else (13, 13)
         self.enable_mixup = False
+        # Doubles are dropped once and the way the device does it: a looser pass first would change the result.
+        self.nmsthre = SAME_THING
         # Our data.
         self.num_classes = len(dataset.labels)
         self.data_dir = str(dataset.root)
@@ -72,6 +77,9 @@ class _Scores:
 
     ap50_95: float = 0.0
     ap50: float = 0.0
+    ap75: float = 0.0
+    #: Average precision at IoU 0.5 of each class, in label order.
+    class_ap50: tuple[float, ...] = ()
     predictions: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -145,7 +153,7 @@ class YoloxTrainer:
 
             if not math.isfinite(total):
                 raise ValueError("Training diverged: the loss is not a number any more")
-            scores = self._evaluate(average.ema, exp, dataset, batch)
+            scores = _evaluate(average.ema, exp, dataset, batch, self._device)
             if best_weights is None or scores.ap50_95 >= best.ap50_95:
                 best = scores
                 best_weights = {name: value.detach().cpu().clone() for name, value in average.ema.state_dict().items()}
@@ -154,43 +162,7 @@ class YoloxTrainer:
         model.load_state_dict(best_weights)
         onnx_path = work_dir / "model.onnx"
         self._export(model.cpu(), onnx_path)
-        truth = json.loads(dataset.val_annotations.read_text())["annotations"]
-        precision, recall = precision_recall(best.predictions, truth)
-        return TrainedModel(onnx_path, Metrics(map50=best.ap50, map50_95=best.ap50_95, precision=precision, recall=recall))
-
-    @torch.no_grad()
-    def _evaluate(self, model: torch.nn.Module, exp: _TinyExp, dataset: PreparedDataset, batch: int) -> _Scores:
-        if dataset.val_count == 0:
-            return _Scores()
-        loader = exp.get_eval_loader(batch, is_distributed=False)
-        predictions: list[dict[str, Any]] = []
-        for photos, _, (heights, widths), ids in loader:
-            outputs = model(photos.to(self._device, torch.float32))
-            found = postprocess(outputs, exp.num_classes, exp.test_conf, exp.nmsthre)
-            for detections, height, width, photo_id in zip(found, heights, widths, ids, strict=True):
-                if detections is None:
-                    continue
-                scale = min(INPUT_SIZE[0] / float(height), INPUT_SIZE[1] / float(width))
-                for x1, y1, x2, y2, objectness, class_score, label in detections.cpu().tolist():
-                    predictions.append(
-                        {
-                            "image_id": int(photo_id),
-                            "category_id": int(label),
-                            "bbox": [x1 / scale, y1 / scale, (x2 - x1) / scale, (y2 - y1) / scale],
-                            "score": objectness * class_score,
-                        }
-                    )
-        if not predictions:
-            return _Scores()
-
-        with contextlib.redirect_stdout(io.StringIO()):  # pycocotools prints its tables
-            truth = loader.dataset.coco
-            result = COCOeval(truth, truth.loadRes(predictions), "bbox")
-            result.evaluate()
-            result.accumulate()
-            result.summarize()
-        # -1 means "nothing to measure", e.g. no boxes on the validation photos.
-        return _Scores(max(0.0, float(result.stats[0])), max(0.0, float(result.stats[1])), predictions)
+        return TrainedModel(onnx_path, add_names(onnx_path, dataset, _metrics(best, dataset)))
 
     @staticmethod
     def _export(model: torch.nn.Module, path: Path) -> None:
@@ -202,3 +174,102 @@ class YoloxTrainer:
         torch.onnx.export(
             model, (dummy,), str(path), input_names=["images"], output_names=["output"], opset_version=11, dynamo=False
         )
+
+
+@torch.no_grad()
+def _evaluate(
+    model: Callable[[torch.Tensor], torch.Tensor], exp: _TinyExp, dataset: PreparedDataset, batch: int, device: torch.device
+) -> _Scores:
+    if dataset.val_count == 0:
+        return _Scores()
+    loader = exp.get_eval_loader(batch, is_distributed=False)
+    predictions: list[dict[str, Any]] = []
+    for photos, _, (heights, widths), ids in loader:
+        outputs = model(photos.to(device, torch.float32))
+        found = postprocess(outputs, exp.num_classes, exp.test_conf, exp.nmsthre)
+        for detections, height, width, photo_id in zip(found, heights, widths, ids, strict=True):
+            if detections is None:
+                continue
+            scale = min(INPUT_SIZE[0] / float(height), INPUT_SIZE[1] / float(width))
+            for x1, y1, x2, y2, objectness, class_score, label in detections.cpu().tolist():
+                predictions.append(
+                    {
+                        "image_id": int(photo_id),
+                        "category_id": int(label),
+                        "bbox": [x1 / scale, y1 / scale, (x2 - x1) / scale, (y2 - y1) / scale],
+                        "score": objectness * class_score,
+                    }
+                )
+    return _score(predictions, dataset)
+
+
+def _score(predictions: list[dict[str, Any]], dataset: PreparedDataset) -> _Scores:
+    if not predictions:
+        return _Scores()
+    with contextlib.redirect_stdout(io.StringIO()):  # pycocotools prints its tables
+        truth = COCO(str(dataset.val_annotations))
+        result = COCOeval(truth, truth.loadRes(predictions), "bbox")
+        result.evaluate()
+        result.accumulate()
+        result.summarize()
+    # Overlap 0.5, every recall step, class, objects of any size, at most 100 boxes on a photo.
+    by_class = result.eval["precision"][0, :, :, 0, -1].mean(axis=0)
+    # -1 means "nothing to measure", e.g. no boxes on the validation photos.
+    ap50_95, ap50, ap75, *class_ap50 = (max(0.0, float(v)) for v in (*result.stats[:3], *by_class))
+    return _Scores(ap50_95, ap50, ap75, tuple(class_ap50), predictions)
+
+
+def _metrics(scores: _Scores, dataset: PreparedDataset) -> Metrics:
+    metrics = Metrics(map50=scores.ap50, map50_95=scores.ap50_95, precision=0.0, recall=0.0)
+    if dataset.val_count == 0:
+        return metrics
+    truth = json.loads(dataset.val_annotations.read_text())["annotations"]
+    class_ap50 = scores.class_ap50 or (0.0,) * len(dataset.labels)
+    result = evaluate(scores.predictions, truth, dataset.labels, dataset.val_count, scores.ap75, class_ap50)
+    return replace(metrics, precision=result.precision, recall=result.recall, evaluation=result)
+
+
+def add_names(model: Path, dataset: PreparedDataset, alone: Metrics) -> Metrics:
+    """Gives the exported detector a head for the eyes (``naming.py``) and measures the two together.
+
+    The detector stays as it was when there are no photos to compare them on or when it does better ``alone``.
+    """
+    if dataset.val_count == 0:
+        return alone
+    try:
+        eyes = Eyes()
+        head = fit_head(model, dataset, eyes)
+        together = _measure_named(NamedDetector(model, eyes, head), dataset)
+        if together.map50 < alone.map50:
+            log.info("The detector names things better itself: mAP50 %.3f against %.3f", alone.map50, together.map50)
+            return alone
+        write_head(model, head, eyes)
+    except Exception:  # hours of training must not be lost for what is only an addition
+        log.warning("The model stays without the head that names things", exc_info=True)
+        return alone
+    log.info("Named by the eyes: mAP50 %.3f, by the detector alone %.3f", together.map50, alone.map50)
+    return together
+
+
+def evaluate_onnx(model: Path, dataset: PreparedDataset) -> Metrics:
+    """Measures an exported model on the validation photos the same way as a training does."""
+    eyes = Eyes()
+    head = read_head(model, eyes)
+    return _measure_named(NamedDetector(model, eyes, head), dataset) if head else evaluate_alone(model, dataset)
+
+
+def _measure_named(detector: NamedDetector, dataset: PreparedDataset) -> Metrics:
+    return _metrics(_score(find_all(detector, dataset.root / "val2017", dataset.val_annotations), dataset), dataset)
+
+
+def evaluate_alone(model: Path, dataset: PreparedDataset) -> Metrics:
+    """How the detector does when nobody helps it with the names."""
+    session = onnxruntime.InferenceSession(str(model), providers=["CPUExecutionProvider"])
+
+    def run(photos: torch.Tensor) -> torch.Tensor:
+        (raw,) = session.run(["output"], {"images": photos.numpy()})
+        return torch.from_numpy(demo_postprocess(raw, INPUT_SIZE))
+
+    # The exported model takes one photo at a time.
+    scores = _evaluate(run, _TinyExp(dataset, epochs=1, multiscale=False), dataset, 1, torch.device("cpu"))
+    return _metrics(scores, dataset)

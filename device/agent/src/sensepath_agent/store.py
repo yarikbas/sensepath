@@ -7,10 +7,13 @@ keys/<key id>.pem    trusted package signing keys, taken once when the device wa
 packages/<id>/       unpacked packages: the current one and the one before it (to roll back)
 current.json         which package the runtime uses
 history.json         install order (to know which old package to remove)
+running.json         written by the runtime: the package it has loaded, which is never removed, and one that did not start
+refusal.json         the package that did not start, once the website knows about it
 ```
 
 A package is unpacked into a temporary folder and only then made current with an atomic rename,
-so a power cut never leaves the runtime with half a package.
+so a power cut never leaves the runtime with half a package. Every step is flushed to the disk before the
+next one: otherwise the new name could outlive a power cut and the bytes could not.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +30,9 @@ from pathlib import Path
 from .package import InvalidPackageError, OlderPackageError, VerifiedPackage, load_trusted_keys, verify_package
 
 KEEP_PACKAGES = 2
+
+#: An unpacking that began longer ago than this was cut off.
+STALE_SECONDS = 24 * 60 * 60
 
 
 @dataclass(frozen=True)
@@ -91,6 +98,8 @@ class AgentStore:
         data = self._read_json("current.json")
         if data is None or "createdAt" not in data:  # written by an agent that did not keep it yet
             return None
+        if not self.package_dir(data["packageId"]).is_dir():  # cut off while a damaged copy was being replaced
+            return None
         return InstalledPackage(
             data["packageId"],
             data["ownerId"],
@@ -120,7 +129,7 @@ class AgentStore:
                 f"({current.created_at:%Y-%m-%d %H:%M}); to go back, use `sensepath-agent import FILE --older`"
             )
         target = self.package_dir(verified.package_id)
-        if not target.exists():
+        if not _holds(target, verified):
             self._unpack(verified, target)
         installed = InstalledPackage(
             verified.package_id,
@@ -146,16 +155,27 @@ class AgentStore:
         return installed
 
     def _unpack(self, verified: VerifiedPackage, target: Path) -> None:
-        staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=self.root / "packages"))
+        packages = self.root / "packages"
+        staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=packages))
+        damaged = staging.with_name(staging.name + "-old")
         try:
             for name, content in verified.files.items():
                 path = staging / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(content)
+                _write_through(path, content)
+            for folder in sorted((p for p in staging.rglob("*") if p.is_dir()), reverse=True):
+                _flush_folder(folder)
+            _flush_folder(staging)
+            if target.exists():
+                os.replace(target, damaged)
             os.replace(staging, target)
+            _flush_folder(packages)
         except BaseException:
+            if damaged.exists() and not target.exists():
+                os.replace(damaged, target)  # some of it may still work
             shutil.rmtree(staging, ignore_errors=True)
             raise
+        shutil.rmtree(damaged, ignore_errors=True)
 
     def _remember(self, package_id: str) -> None:
         """Keeps the newest packages (install order is in history.json); older folders are removed."""
@@ -163,9 +183,31 @@ class AgentStore:
         history = [p for p in history if p != package_id] + [package_id]
         kept = history[-KEEP_PACKAGES:]
         self._write_json("history.json", kept)
+        running = self._read_json("running.json")
+        if isinstance(running, dict):
+            kept = [*kept, running.get("packageId")]
         for folder in (self.root / "packages").iterdir():
-            if folder.is_dir() and not folder.name.startswith(".") and folder.name not in kept:
+            unneeded = _is_stale(folder) if folder.name.startswith(".") else folder.name not in kept
+            if folder.is_dir() and unneeded:
                 shutil.rmtree(folder, ignore_errors=True)
+
+    def not_started(self) -> tuple[str, str] | None:
+        """The package that the runtime could not start, and the one that it runs instead."""
+        note = self._read_json("running.json")
+        if not isinstance(note, dict) or not note.get("refused") or not note.get("packageId"):
+            return None
+        return note["refused"], note["packageId"]
+
+    def refusal_told(self) -> str | None:
+        """Only what this pairing told: after a new one the website has a new record that knows nothing."""
+        note, pairing = self._read_json("refusal.json"), self.pairing()
+        if not isinstance(note, dict) or pairing is None or note.get("deviceId") != pairing.device_id:
+            return None
+        return note.get("packageId")
+
+    def save_refusal_told(self, package_id: str) -> None:
+        pairing = self.pairing()
+        self._write_json("refusal.json", {"packageId": package_id, "deviceId": pairing.device_id if pairing else None})
 
     def _read_json(self, name: str) -> dict | list | None:
         """None when the file is missing or damaged (a full disk, a power cut): the next sync writes it again."""
@@ -176,8 +218,38 @@ class AgentStore:
 
     def _write_json(self, name: str, value: dict | list) -> None:
         tmp = self.root / f".{name}.tmp"
-        tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+        _write_through(tmp, json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"))
         os.replace(tmp, self.root / name)
+        _flush_folder(self.root)
+
+
+def _holds(folder: Path, package: VerifiedPackage) -> bool:
+    try:
+        return all((folder / name).read_bytes() == content for name, content in package.files.items())
+    except OSError:
+        return False
+
+
+def _is_stale(folder: Path) -> bool:
+    return time.time() - folder.stat().st_mtime > STALE_SECONDS
+
+
+def _write_through(path: Path, content: bytes) -> None:
+    with path.open("wb") as f:
+        f.write(content)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _flush_folder(folder: Path) -> None:
+    """Which names are in the folder; the files are flushed on their own."""
+    if os.name != "posix":  # Windows cannot open a folder like this
+        return
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def _safe_name(value: str) -> bool:

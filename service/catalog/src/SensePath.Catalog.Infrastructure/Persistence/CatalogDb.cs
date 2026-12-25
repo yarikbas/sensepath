@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Catalog.Domain;
 using SensePath.Messaging;
@@ -14,6 +15,8 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
     public DbSet<Dataset> Datasets => Set<Dataset>();
 
     public DbSet<PhotoConsent> PhotoConsents => Set<PhotoConsent>();
+
+    public DbSet<RewardedPhoto> RewardedPhotos => Set<RewardedPhoto>();
 
     public DbSet<Leftover> Leftovers => Set<Leftover>();
 
@@ -62,6 +65,9 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             i.Property(x => x.Rejection).HasConversion<string>().HasMaxLength(20);
             // PostgreSQL has no unsigned 64-bit type: keep the same bits in a bigint.
             i.Property(x => x.PerceptualHash).HasConversion(h => h.HasValue ? (long?)unchecked((long)h.Value) : null, v => v.HasValue ? (ulong?)unchecked((ulong)v.Value) : null);
+            i.Property(x => x.Credit).HasColumnType("jsonb").HasConversion(
+                c => JsonSerializer.Serialize(c, JsonSerializerOptions.Web),
+                json => JsonSerializer.Deserialize<PhotoCredit>(json, JsonSerializerOptions.Web)!);
             i.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             i.HasIndex(x => new { x.DatasetId, x.CreatedAt });
         });
@@ -71,6 +77,14 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             c.ToTable("photo_consents");
             c.HasKey(x => x.UserId);
             c.Property(x => x.UserId).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<RewardedPhoto>(p =>
+        {
+            p.ToTable("rewarded_photos");
+            p.HasKey(x => new { x.OwnerId, x.Hash });
+            p.Property(x => x.OwnerId).ValueGeneratedNever();
+            p.Property(x => x.Hash).ValueGeneratedNever().HasConversion(h => unchecked((long)h), v => unchecked((ulong)v));
         });
 
         modelBuilder.Entity<Leftover>(l =>

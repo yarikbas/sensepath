@@ -109,6 +109,43 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task A_blocked_owners_device_is_refused_until_the_block_is_lifted()
+    {
+        var ownerId = Guid.NewGuid();
+        var (device, _) = await PairAsync(factory.CreateClientFor(ownerId));
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var blocked = new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        (await DeliverAsync(blocked, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        // An unblock that predates the block (events can arrive out of order) must not lift it.
+        var staleUnblock = new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(-5)) };
+        (await DeliverAsync(staleUnblock, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        var unblocked = new UserUnblocked { UserId = ownerId.ToString(), UnblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(5)) };
+        (await DeliverAsync(unblocked, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task A_block_that_arrives_before_pairing_still_refuses_the_device()
+    {
+        // The account is blocked while it has no device yet; a pairing code issued earlier is then redeemed.
+        // The block, recorded even with no device, must refuse the newly paired device.
+        var ownerId = Guid.NewGuid();
+        var blocked = new UserBlocked { UserId = ownerId.ToString(), BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        (await DeliverAsync(blocked, ownerId.ToString())).ShouldBe(InboxResult.Handled);
+
+        var (device, _) = await PairAsync(factory.CreateClientFor(ownerId));
+
+        (await device.GetAsync("/device/signing-keys", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task A_paired_device_gets_the_keys_that_sign_packages()
     {
         const string Pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n-----END PUBLIC KEY-----\n";
@@ -202,6 +239,45 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         anonymous.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Device", "not-a-token");
         (await anonymous.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task One_code_pairs_one_device_even_when_two_enter_it_at_the_same_moment()
+    {
+        var ownerId = Guid.NewGuid();
+        var code = await ReadAsync<PairingCodeResponse>(await factory.CreateClientFor(ownerId).PostAsync("/pairing-codes", null, Ct));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DevicesDb>();
+        var read = await db.PairingCodes.SingleAsync(c => c.Code == code.Code, Ct);
+        (await factory.CreateClient().PostAsJsonAsync("/device/pair", new PairRequest(code.Code, "Перший"), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        read.Use(DateTimeOffset.UtcNow);
+        db.Devices.Add(Device.Pair(ownerId, "Другий", "hash", DateTimeOffset.UtcNow));
+
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
+        (await db.Devices.AsNoTracking().Where(d => d.OwnerId == ownerId).Select(d => d.Name).ToListAsync(Ct)).ShouldBe(["Перший"]);
+    }
+
+    [Fact]
+    public async Task A_package_removed_while_its_file_arrives_does_not_keep_the_file()
+    {
+        var ownerId = Guid.NewGuid();
+        var model = await PublishModelAsync("keys");
+        var package = await ReadAsync<PackageResponse>(await factory.CreateClientFor(ownerId).PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DevicesDb>();
+        var read = await db.Packages.SingleAsync(p => p.Id == package.Id, Ct);
+        await using (var other = factory.Services.CreateAsyncScope())
+        {
+            var its = other.ServiceProvider.GetRequiredService<DevicesDb>();
+            (await its.Packages.SingleAsync(p => p.Id == package.Id, Ct)).Built("device-packages", "packages/a.zip", 1, "00", DateTimeOffset.UtcNow);
+            await its.SaveChangesAsync(Ct);
+        }
+
+        read.Remove(); // it has not seen the file, so nobody would delete it
+
+        // The event is handled again and then sees the file.
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
     }
 
     [Fact]
@@ -402,8 +478,17 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         var items = await ReadAsync<List<PersonalItemResponse>>(await owner.GetAsync("/personal-items", Ct));
         items.Select(i => i.Name).Order().ShouldBe(["мій гаманець", "мої ключі"]);
+        items.Single(i => i.Id == keys).ReadyAt.ShouldBe(now, TimeSpan.FromMilliseconds(1));
 
         var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
+        var inside = package.PersonalItems.ShouldHaveSingleItem();
+        inside.Id.ShouldBe(keys);
+        inside.ReadyAt.ShouldBe(items.Single(i => i.Id == keys).ReadyAt);
+
+        // Changed before the package was requested, but heard of only now: the site must see that the package has the old one.
+        await PersonalItemReadyAsync(ownerId, "мої ключі", "keys", now.AddMilliseconds(5), keys);
+        (await ReadAsync<List<PersonalItemResponse>>(await owner.GetAsync("/personal-items", Ct))).Single(i => i.Id == keys).ReadyAt.ShouldNotBe(inside.ReadyAt);
+        (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).Single().PersonalItems.ShouldBe([inside]);
         var request = await OutboxAsync<PackageRequested>("devices.package-requested", package.Id.ToString());
         var item = request.PersonalItems.ShouldHaveSingleItem();
         item.ItemId.ShouldBe(keys.ToString());
@@ -453,6 +538,71 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         var names = (await OutboxAsync<PackageRequested>("devices.package-requested", package.Id.ToString())).Model.ClassNames;
         names.ShouldBe(new Dictionary<string, string> { ["my-cup"] = "Моя чашка", ["keys"] = "Ключі" }, ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task A_shared_model_says_how_its_owner_calls_the_classes()
+    {
+        var (datasetId, ownerId) = (Guid.NewGuid(), Guid.NewGuid());
+        await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Моя чашка"), ("not-in-the-model", "Зайве"));
+        var named = await PublishModelAsync(Guid.NewGuid(), datasetId, ownerId, shared: true, ["my-cup", "keys"]);
+        var unnamed = await PublishModelAsync(Guid.NewGuid(), Guid.NewGuid(), ownerId, shared: true, ["keys"]);
+
+        var models = await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor().GetAsync("/models", Ct));
+
+        models.Single(m => m.Id == named).ClassNames.ShouldBe(new Dictionary<string, string> { ["my-cup"] = "Моя чашка" });
+        models.Single(m => m.Id == unnamed).ClassNames.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_model_tells_its_name_purpose_author_and_what_it_finds()
+    {
+        var (id, ownerId) = (Guid.NewGuid(), Guid.NewGuid());
+        var published = new ModelPublished
+        {
+            ModelId = id.ToString(),
+            DatasetId = Guid.NewGuid().ToString(),
+            OwnerId = ownerId.ToString(),
+            Shared = true,
+            Version = 2,
+            OnnxKey = "m.onnx",
+            Labels = { "cup", "plate" },
+            Name = "Моя кухня",
+            Purpose = "Kitchen",
+            Author = "Олена",
+            Evaluation = new ModelEvaluation
+            {
+                Threshold = 0.5,
+                Photos = 12,
+                Classes = { new ClassQuality { Label = "cup", Objects = 9, Found = 7, Named = 8 }, new ClassQuality { Label = "plate", Objects = 4 } },
+            },
+            PublishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+        };
+        await DeliverAsync(published, id.ToString());
+        var user = factory.CreateClientFor();
+
+        var model = (await ReadAsync<List<ModelResponse>>(await user.GetAsync("/models", Ct))).Single(m => m.Id == id);
+
+        (model.Title, model.Name, model.Purpose, model.Author, model.Mine).ShouldBe(("Моя кухня", "Моя кухня (v2)", "Kitchen", "Олена", false));
+        model.Quality!.Photos.ShouldBe(12);
+        model.Quality.Items.ShouldBe([new("cup", 9, 7, 8), new("plate", 4, 0, 0)]);
+        (await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor(ownerId).GetAsync("/models", Ct))).Single(m => m.Id == id).Mine.ShouldBeTrue();
+        (await ReadAsync<PackageResponse>(await user.PostAsJsonAsync("/packages", new RequestPackage(id), Ct))).ModelName.ShouldBe("Моя кухня (v2)");
+
+        // The owner took the model back for themselves; the news has no signature any more.
+        (published.Shared, published.Author) = (false, "");
+        await DeliverAsync(published, id.ToString());
+        (await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor(ownerId).GetAsync("/models", Ct))).Single(m => m.Id == id).Author.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_model_published_before_models_had_names_is_called_by_its_classes()
+    {
+        var id = await PublishModelAsync("cup", "keys");
+
+        var model = (await ReadAsync<List<ModelResponse>>(await factory.CreateClientFor().GetAsync("/models", Ct))).Single(m => m.Id == id);
+
+        (model.Title, model.Name, model.Purpose, model.Author, model.Quality).ShouldBe(("", "cup, keys (v3)", "General", null, null));
     }
 
     [Fact]

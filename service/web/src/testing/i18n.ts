@@ -1,10 +1,11 @@
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import en from '../../public/i18n/en.json';
 import uk from '../../public/i18n/uk.json';
 
-/** Real Ukrainian translations, loaded synchronously for tests. */
-export const translocoTesting = () =>
+/** The real translations, loaded synchronously for tests. */
+export const translocoTesting = (lang: 'uk' | 'en' = 'uk') =>
   TranslocoTestingModule.forRoot({
-    langs: { uk },
-    translocoConfig: { availableLangs: ['uk'], defaultLang: 'uk' },
+    langs: { uk, en },
+    translocoConfig: { availableLangs: ['uk', 'en'], defaultLang: lang },
     preloadLangs: true,
   });

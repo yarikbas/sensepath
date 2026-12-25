@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   AnnotatedImage,
+  Box,
   CATALOG_API,
   CopyStarter,
   CreateClass,
@@ -15,6 +16,7 @@ import {
   LabelingTask,
   ObjectClass,
   PhotoConsent,
+  PhotoCredit,
   SaveDataset,
   Starter,
   StarterPhoto,
@@ -109,6 +111,26 @@ export class CatalogApi {
       this.http.put(ticket.uploadUrl, file, { headers: { 'Content-Type': ticket.contentType } }),
     );
     return firstValueFrom(this.http.post<ImageItem>(`${images}/${ticket.id}/complete`, {}));
+  }
+
+  /** The cleaned photo itself, by the signed link from `listImages` or `annotations`. */
+  downloadPhoto(url: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(url, { responseType: 'blob' }));
+  }
+
+  /** The boxes and the credit of a photo that was labelled elsewhere; only in a draft. */
+  async saveLabels(
+    datasetId: string,
+    imageId: string,
+    boxes: Box[],
+    credit: PhotoCredit | null,
+  ): Promise<void> {
+    await firstValueFrom(
+      this.http.put(`${CATALOG_API}/datasets/${datasetId}/images/${imageId}/labels`, {
+        boxes,
+        credit,
+      }),
+    );
   }
 
   async deleteImage(datasetId: string, imageId: string): Promise<void> {

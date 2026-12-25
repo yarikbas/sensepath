@@ -5,6 +5,7 @@ import { App } from './app';
 import { Assistant } from './core/assistant/assistant';
 import { AssistantSwitch } from './core/assistant/assistant-switch';
 import { AuthService } from './core/auth/auth.service';
+import { SiteLanguage } from './core/i18n/site-language';
 import { Narrator } from './core/narrator/narrator';
 import { PageNarrator } from './core/narrator/page-narrator';
 import { News } from './core/news/news.service';
@@ -32,7 +33,7 @@ describe('App shell', () => {
   };
   const assistant = {
     on: signal(false),
-    asking: signal(false),
+    asking: signal<'reader' | 'microphone' | null>(null),
     blocked: signal(false),
     mute: signal(false),
     toggle: vi.fn(),
@@ -83,10 +84,21 @@ describe('App shell', () => {
     pageNarrator.mockClear();
     narrator.on.set(false);
     narrator.voiceMissing.set(false);
-    [assistant.on, assistant.asking, assistant.blocked, assistant.mute].forEach((f) =>
-      f.set(false),
-    );
+    [assistant.on, assistant.blocked, assistant.mute].forEach((f) => f.set(false));
+    assistant.asking.set(null);
     vi.clearAllMocks();
+  });
+
+  it('offers the other language on every page, in that language', async () => {
+    const { el } = await render();
+    const change = vi
+      .spyOn(TestBed.inject(SiteLanguage), 'change')
+      .mockImplementation(() => undefined);
+    const button = el.querySelector<HTMLButtonElement>('button.language')!;
+    expect([button.lang, button.textContent?.trim()]).toEqual(['en', 'English']);
+    expect(button.getAttribute('aria-label')).toBe('English: read the site in English');
+    button.click();
+    expect(change).toHaveBeenCalledTimes(1);
   });
 
   it('starts with the switch of the assistant, for the eye and for the keyboard', async () => {
@@ -109,28 +121,39 @@ describe('App shell', () => {
     expect(assistant.toggle).toHaveBeenCalledTimes(2);
   });
 
-  it('asks about the microphone right after the switch and takes three answers', async () => {
-    assistant.asking.set(true);
+  it('asks right after the switch, a screen reader of their own first, and takes three answers', async () => {
+    assistant.asking.set('reader');
     assistant.mute.set(true);
     const { el } = await render();
     const panel = el.querySelector('.assistant-panel')!;
-    expect(panel.textContent).toContain('Google');
+    expect(panel.querySelector('h2')!.textContent).toContain('Хто читатиме вам сайт?');
+    expect(panel.textContent).not.toContain('Google');
     expect(panel.textContent).toContain('Натисніть будь-яку клавішу');
-    expect(el.querySelectorAll('button, a')[1]).toBe(panel.querySelector('button.allow'));
-    panel.querySelector<HTMLButtonElement>('button.allow')!.click();
-    expect(assistant.turnOn).toHaveBeenCalledTimes(1);
+    expect(el.querySelectorAll('button, a')[1]).toBe(panel.querySelector('button.own'));
+    panel.querySelector<HTMLButtonElement>('button.site')!.click();
+    expect(assistant.readWith).toHaveBeenCalledWith(false);
     panel.querySelector<HTMLButtonElement>('button.without')!.click();
     expect(assistant.refuse).toHaveBeenCalledTimes(1);
     panel.querySelector<HTMLButtonElement>('button.own')!.click();
     expect(assistant.readWith).toHaveBeenCalledWith(true);
   });
 
+  it('asks only about the microphone when it knows who reads the site', async () => {
+    assistant.asking.set('microphone');
+    const { el } = await render();
+    const panel = el.querySelector('.assistant-panel')!;
+    expect(panel.textContent).toContain('Google');
+    expect(panel.querySelector('button.own')).toBeNull();
+    panel.querySelector<HTMLButtonElement>('button.allow')!.click();
+    expect(assistant.readWith).toHaveBeenCalledWith(false);
+  });
+
   it('gives the focus to the switch when the question goes away', async () => {
-    assistant.asking.set(true);
+    assistant.asking.set('reader');
     const { el, fixture } = await render();
     document.body.appendChild(el);
     el.querySelector<HTMLButtonElement>('button.without')!.focus();
-    assistant.asking.set(false);
+    assistant.asking.set(null);
     await fixture.whenStable();
     expect(el.querySelector('.assistant-panel')).toBeNull();
     expect(document.activeElement).toBe(el.querySelector('button.assistant-switch'));
@@ -233,6 +256,7 @@ describe('App shell', () => {
     const { el } = await render();
     const notice = el.querySelector('.voice-notice')!;
     expect(notice.textContent).toContain('Google');
+    expect(notice.querySelector('button.agree')!.textContent.trim()).toBe('Увімкнути мікрофон');
     notice.querySelector<HTMLButtonElement>('button.agree')!.click();
     expect(voice.agree).toHaveBeenCalledTimes(1);
     notice.querySelector<HTMLButtonElement>('button.refuse')!.click();
@@ -306,10 +330,10 @@ describe('App shell', () => {
     field.remove();
   });
 
-  it('says where to find a Ukrainian voice when the browser has none', async () => {
+  it('says what to do when there is no Ukrainian voice', async () => {
     narrator.voiceMissing.set(true);
     const { el } = await render();
-    expect(el.querySelector('.voice-missing')?.textContent).toContain('Microsoft Edge');
+    expect(el.querySelector('.voice-missing')?.textContent).toContain('Перевірте інтернет');
   });
 
   it('opens the prepared answers with Alt+Q on any layout', async () => {

@@ -40,11 +40,12 @@ approve → Ready + DatasetReady (outbox → catalog.dataset-events) for trainin
 | Endpoint | What |
 |---|---|
 | `GET /labeling` | Annotator or admin: all datasets that are being labelled, `{id, name, updatedAt, note}`, longest-waiting first |
+| `PUT /datasets/{id}/images/{imageId}/labels` | Owner, training draft only: `{boxes, credit}` of a photo labelled elsewhere, instead of those it had (`UnknownLabel`, `InvalidBox`, `TooManyBoxes`, `InvalidCredit`). Labeling then starts with these boxes as submitted; photos with a credit earn no discount |
 | `POST /datasets/{id}/labeling` | Owner: Draft → Labeling. Needs classes and cleaned photos, none still processing (`NoClasses`, `NoPhotos`, `PhotosProcessing`). Returns `{url, done, total}` |
 | `GET /datasets/{id}/labeling` | Owner, annotator or admin: link and progress |
 | `POST /datasets/{id}/labeling/submit` | Owner, annotator or admin: copies labels, Labeling → InReview; `409 LabelingIncomplete` with `done`/`total` while photos are left, `409 ClassWithoutPhotos` with `classes` when no box shows a class |
 | `GET /review` | Admin: datasets waiting for review |
-| `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes |
+| `GET /datasets/{id}/annotations` | Owner or admin: cleaned photos with their boxes, and whom to credit for ready-made ones. The site makes the export from it (see below) |
 | `POST /datasets/{id}/review/approve`, `…/reject {note}` | Admin: Ready, or back to Labeling with the note (`reviewNote` on the dataset) |
 
 If Label Studio fails, the answer is `502 LabelingUnavailable` and nothing changes (a half-made project is deleted).
@@ -67,6 +68,17 @@ person ──POST /starter/copy──► own Ready dataset, its photos point at 
   copies earn contributor credit.
 - Where the photos come from and how to add some: [starter/README.md](starter/README.md).
 
+## Export and import
+
+The browser puts the ZIP together itself (`service/web`, `dataset-export.ts`): files never pass through the
+services. Inside are `images/default/`, the boxes in `annotations/instances_default.json` (COCO, the layout CVAT opens,
+category name = class key), `sensepath.json` (`format`, `version`, kind, name, classes with their names, credits by file name) and, with
+ready-made photos, `CREDITS.txt` with their authors, which CC BY asks for.
+
+Import is done by the browser too (`dataset-archive.ts`, `dataset-import.ts`): it opens the ZIP, creates the missing
+classes and a draft, and uploads the photos as if they were added by hand, so the same checks and cleaning apply. Our
+own archive and any COCO archive with the photos inside will do.
+
 ## Files of deleted things
 
 Deleting a photo or a dataset writes its files, the manifest and the labeling project to the `leftovers` table in the
@@ -76,6 +88,9 @@ original is deleted once more an hour after the photo was started.
 
 Every deleted dataset emits `DatasetDeleted` (`catalog.dataset-events`), so other services delete what they made of it.
 `UserDeleted` (`identity.user-events`) deletes the person's datasets the same way, their own classes and photo consent.
+
+A photo earns a discount once. So when an approved dataset is deleted, the perceptual hashes of its photos stay in
+`rewarded_photos` (64 bits each, no picture can be made of them) until the account is deleted.
 
 An upload that was not cleaned within a day goes: if nobody finished it, without a trace; if media never answered, the
 photo is `Rejected` with `NotProcessed`.
@@ -89,7 +104,8 @@ media ──ImageProcessed / ImageRejected──► Kafka media.image-events ─
 - `ImageProcessed`: status `Processed`; the links now point at the clean copy (`<key>.clean`, no EXIF/GPS, faces
   blurred) and the 256 px preview (`<key>.thumb`). The perceptual hash is compared with the dataset's other photos;
   a distance of 5 bits or less marks the photo as a duplicate of the earliest look-alike (`duplicateOf`), shown to the
-  person but not deleted.
+  person but not deleted. When the earliest one is deleted, its copies are compared again.
+- A personal item needs three different pictures: one file sent three times counts once and goes to the device once.
 - `ImageRejected`: status `Rejected` with a reason (`Unreadable`, `TooSmall`, `TooLarge`, or catalog's own `NotProcessed`); nothing is downloadable.
 - A result for a photo that was deleted meanwhile removes the clean copy and the preview, so no file is orphaned.
 - Results only move a photo out of `Uploaded`, so a replayed or late event changes nothing.

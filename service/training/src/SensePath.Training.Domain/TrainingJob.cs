@@ -27,6 +27,11 @@ public sealed class TrainingJob
 
     public string DatasetName { get; private set; } = string.Empty;
 
+    /// <summary>Name and purpose of the model to come; the owner can change them on the model.</summary>
+    public string ModelName { get; private set; } = string.Empty;
+
+    public ModelPurpose Purpose { get; private set; }
+
     public IReadOnlyList<string> Labels { get; private set; } = [];
 
     public JobStatus Status { get; private set; }
@@ -74,7 +79,7 @@ public sealed class TrainingJob
 
     public static string ArtifactPrefixOf(Guid jobId) => $"jobs/{jobId}/";
 
-    public static TrainingJob Queue(TrainableDataset dataset, int epochs, DateTimeOffset now, TrainingPlace place = TrainingPlace.RemoteServer, bool waitsForComputer = false)
+    public static TrainingJob Queue(TrainableDataset dataset, int epochs, DateTimeOffset now, TrainingPlace place = TrainingPlace.RemoteServer, bool waitsForComputer = false, string? modelName = null, ModelPurpose purpose = ModelPurpose.General)
     {
         ArgumentNullException.ThrowIfNull(dataset);
         if (epochs is < 1 or > MaxEpochs)
@@ -88,6 +93,8 @@ public sealed class TrainingJob
             DatasetId = dataset.DatasetId,
             OwnerId = dataset.OwnerId,
             DatasetName = dataset.Name,
+            ModelName = string.IsNullOrWhiteSpace(modelName) ? DefaultName(dataset.Name) : ModelCard.Name(modelName),
+            Purpose = purpose,
             Labels = [.. dataset.Labels],
             Epochs = epochs,
             Place = place,
@@ -121,6 +128,18 @@ public sealed class TrainingJob
         return true;
     }
 
+    /// <summary>
+    /// Stop waiting for a server computer and run on the cluster instead: used when the last server computer
+    /// is blocked while this job is still queued. The caller submits it to the compute provider.
+    /// </summary>
+    public void SendToCluster()
+    {
+        if (Status == JobStatus.Queued && WaitsForComputer)
+        {
+            WaitsForComputer = false;
+        }
+    }
+
     /// <summary>A computer that crashed takes its own running job again and starts it over.</summary>
     public void TakenBy(TrainingComputer computer, DateTimeOffset now)
     {
@@ -150,7 +169,7 @@ public sealed class TrainingJob
     }
 
     /// <returns>The new model version, or <c>null</c> when the job already ended.</returns>
-    public ModelVersion? Succeed(ModelMetrics metrics, string onnxKey, string? blobKey, int version, DateTimeOffset now, string datasetName)
+    public ModelVersion? Succeed(ModelMetrics metrics, string onnxKey, string? blobKey, int version, DateTimeOffset now, string datasetName, ModelEvaluation? evaluation = null)
     {
         ArgumentNullException.ThrowIfNull(metrics);
         if (!IsActive)
@@ -158,11 +177,11 @@ public sealed class TrainingJob
             return null;
         }
 
-        Metrics = metrics.Validate();
+        Metrics = metrics.With(evaluation?.Validate(Labels)).Validate();
         Status = JobStatus.Succeeded;
         Epoch = Math.Max(Epoch, Epochs);
         FinishedAt = now;
-        var model = ModelVersion.Create(this, version, metrics, onnxKey, blobKey, datasetName, now);
+        var model = ModelVersion.Create(this, version, Metrics, evaluation, onnxKey, blobKey, datasetName, now);
         ModelId = model.Id;
         return model;
     }
@@ -190,6 +209,10 @@ public sealed class TrainingJob
         Status = JobStatus.Cancelled;
         FinishedAt = now;
     }
+
+    /// <summary>A dataset may be called longer than a model.</summary>
+    private static string DefaultName(string datasetName) =>
+        datasetName.Length <= ModelCard.MaxNameLength ? datasetName : datasetName[..ModelCard.MaxNameLength].TrimEnd();
 
     private void Sign(DateTimeOffset now)
     {

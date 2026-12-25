@@ -148,6 +148,9 @@ namespace SensePath.Catalog.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Credit")
+                        .HasColumnType("jsonb");
+
                     b.Property<Guid>("DatasetId")
                         .HasColumnType("uuid");
 
@@ -284,6 +287,19 @@ namespace SensePath.Catalog.Infrastructure.Persistence.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("photo_consents", (string)null);
+                });
+
+            modelBuilder.Entity("SensePath.Catalog.Domain.RewardedPhoto", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Hash")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("OwnerId", "Hash");
+
+                    b.ToTable("rewarded_photos", (string)null);
                 });
 
             modelBuilder.Entity("SensePath.Messaging.DeadLetter", b =>

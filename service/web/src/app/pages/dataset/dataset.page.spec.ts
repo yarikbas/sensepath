@@ -3,14 +3,21 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { DatasetPage } from './dataset.page';
 import { CatalogApi } from '../../core/catalog/catalog-api';
+import { Role } from '../../core/auth/auth.models';
 import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
+import { later } from '../../../testing/later';
 import { IMAGE_POLL_MS } from './dataset.page';
 import { SITE_HOST } from '../../core/catalog/labeling-tool';
 import { PHOTO_CHECK } from '../../core/photos/photo-check';
 import { News } from '../../core/news/news.service';
 import { Confirm } from '../../core/ui/confirm';
+import { DatasetExport } from '../../core/catalog/dataset-export';
+import { SAVE_FILE } from '../../core/ui/save-file';
 import { AuthService } from '../../core/auth/auth.service';
+import { DeviceModel } from '../../core/devices/device-model';
+import { PUBLISHED } from '../../../testing/devices';
+import { fakeAuth } from '../../../testing/auth';
 
 const draft: Dataset = {
   id: 'd1',
@@ -73,16 +80,21 @@ describe('DatasetPage', () => {
   const confirm = { ask: vi.fn() };
   const news = { refresh: vi.fn() };
   const photoCheck = { check: vi.fn() };
+  const device = { load: vi.fn() };
+  const exporter = { zip: vi.fn() };
+  const saveFile = vi.fn();
 
   async function setup(
     dataset: Dataset | HttpErrorResponse = draft,
     images: ImageItem[] = [photo('i1', 'чашка.jpg')],
     consentAt: string | null = '2026-12-01T10:00:00Z',
-    { site = 'localhost', admin = false } = {},
+    { site = 'localhost', mode = 'helper' as Role } = {},
   ) {
     Object.values(api).forEach((f) => f.mockReset());
     confirm.ask.mockReset().mockResolvedValue(true);
     news.refresh.mockReset();
+    exporter.zip.mockReset();
+    saveFile.mockReset();
     photoCheck.check.mockReset().mockResolvedValue(null);
     if (dataset instanceof HttpErrorResponse) {
       api.getDataset.mockRejectedValue(dataset);
@@ -102,7 +114,10 @@ describe('DatasetPage', () => {
         { provide: PHOTO_CHECK, useValue: photoCheck },
         { provide: News, useValue: news },
         { provide: SITE_HOST, useValue: site },
-        { provide: AuthService, useValue: { hasAnyRole: () => admin } },
+        { provide: DatasetExport, useValue: exporter },
+        { provide: SAVE_FILE, useValue: saveFile },
+        { provide: AuthService, useValue: fakeAuth(mode) },
+        { provide: DeviceModel, useValue: device },
       ],
     }).compileComponents();
     const router = TestBed.inject(Router);
@@ -252,6 +267,28 @@ describe('DatasetPage', () => {
     await settle(fixture);
     expect(document.activeElement).toBe(el.querySelector('.photos-title'));
     el.remove();
+  });
+
+  it('does not bring a deleted photo back with a list that was asked for before', async () => {
+    const { fixture, el } = await setup(draft, [photo('i1', 'a.jpg'), waiting('i2', 'b.jpg')]);
+    const old = later<ImageItem[]>();
+    const asked = api.listImages.mock.calls.length;
+    api.listImages.mockReturnValueOnce(old.promise).mockResolvedValue([photo('i2', 'b.jpg')]);
+    await vi.waitFor(() => expect(api.listImages.mock.calls.length).toBeGreaterThan(asked));
+
+    el.querySelector<HTMLButtonElement>('[data-photo="i1"] .delete-photo')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-photo="i1"]')).toBeNull();
+    });
+    old.resolve([photo('i1', 'a.jpg'), photo('i2', 'b.jpg')]);
+
+    // The photo that was being cleaned is still followed to its end.
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelector('[data-photo="i2"] img')?.getAttribute('src')).toContain('i2.thumb');
+    });
+    expect(el.querySelector('[data-photo="i1"]')).toBeNull();
   });
 
   it('changes nothing when the person says no', async () => {
@@ -404,7 +441,7 @@ describe('DatasetPage', () => {
     async (admin) => {
       const { el } = await setup({ ...draft, status: 'Labeling' }, undefined, undefined, {
         site: 'sensepath.example',
-        admin,
+        mode: admin ? 'admin' : 'helper',
       });
 
       expect(el.querySelector('.labeling-team')?.textContent).toContain('команда SensePath');
@@ -438,7 +475,7 @@ describe('DatasetPage', () => {
     document.body.append(el);
     api.submitLabeling.mockResolvedValue(undefined);
 
-    el.querySelector<HTMLButtonElement>('button.submit-labeling')!.click();
+    el.querySelector<HTMLButtonElement>('button.submit-labeling[data-voice-confirm]')!.click();
     await settle(fixture);
 
     expect(api.submitLabeling).toHaveBeenCalledWith('d1');
@@ -497,6 +534,13 @@ describe('DatasetPage', () => {
   });
 
   describe('personal item', () => {
+    const knowing = (labels: string[], active: string[], ...others: string[]) => {
+      const model = { ...PUBLISHED, labels };
+      return { model, models: [model, { ...PUBLISHED, id: 'm2', labels: others }], active };
+    };
+    beforeEach(() => {
+      device.load.mockReset().mockResolvedValue(knowing(['keys'], ['keys']));
+    });
     const keys: Dataset = {
       ...draft,
       name: 'Мої ключі',
@@ -517,6 +561,37 @@ describe('DatasetPage', () => {
       expect(el.querySelector('input[type="file"]')).toBeNull();
     });
 
+    it.each([
+      [knowing(['cup'], ['cup'], 'keys'), 'Установіть модель', '/device/community'],
+      [knowing(['cup'], ['cup']), 'Жодна модель', null],
+      [knowing(['keys', 'cup'], ['cup']), 'мовчатиме', '/device/model/add/provided'],
+    ])('does not promise what the model cannot do', async (chosen, words, link) => {
+      device.load.mockResolvedValue(chosen);
+      for (const status of ['Draft', 'Ready'] as const) {
+        const { fixture, el } = await setup({ ...keys, status }, [], null, { mode: 'user' });
+        const note = el.querySelector('.kind-note')!;
+        expect(note.textContent).toContain('«Ключі»');
+        expect(note.textContent).toContain(words);
+        expect(note.querySelector('a')?.getAttribute('href') ?? null).toBe(link);
+        expect(el.querySelector('.personal')!.textContent).not.toContain('Пристрій впізнає');
+        fixture.destroy();
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('promises it when the model knows the kind', async () => {
+      const { el } = await setup({ ...keys, status: 'Ready' }, [], null, { mode: 'user' });
+      expect(el.querySelector('.kind-note')).toBeNull();
+      expect(el.querySelector('.personal')!.textContent).toContain('Пристрій впізнає');
+    });
+
+    it('opens also when the model is not known', async () => {
+      device.load.mockRejectedValue(new Error('down'));
+      const { el } = await setup({ ...keys, status: 'Ready' }, [], null, { mode: 'user' });
+      expect(el.querySelector('[role="alert"]')).toBeNull();
+      expect(el.querySelector('.personal')!.textContent).toContain('якщо його модель знає');
+    });
+
     it('says how many photos it needs', async () => {
       const { fixture, el } = await setup(keys);
       api.markPersonalReady.mockRejectedValue(
@@ -526,7 +601,22 @@ describe('DatasetPage', () => {
       el.querySelector<HTMLButtonElement>('button.personal-ready')!.click();
       await settle(fixture);
 
-      expect(el.querySelector('[role="alert"]')?.textContent).toContain('щонайменше 3 фото');
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('щонайменше 3 різні фото');
+    });
+
+    it.each([
+      [2, false],
+      [3, true],
+      [5, true],
+      [6, false],
+    ])('with %i different photos advises more: %s', async (count, advises) => {
+      const photos = Array.from({ length: count }, (_, i) => photo(`i${i}`, `${i}.jpg`));
+      const same = { ...photo('again', 'again.jpg'), duplicateOf: 'i0' };
+      const { el } = await setup(keys, [...photos, same]);
+      expect(el.querySelector('.more-photos') !== null).toBe(advises);
+      if (advises) {
+        expect(el.querySelector('.more-photos')!.textContent).toContain(`Різних фото: ${count}`);
+      }
     });
 
     it('can be opened again to change the photos', async () => {
@@ -557,5 +647,63 @@ describe('DatasetPage', () => {
     choose(el, [jpeg('d.jpg')]);
     await settle(fixture);
     expect(el.querySelectorAll('.photo-hints li').length).toBe(0);
+  });
+
+  describe('export', () => {
+    const said = (el: HTMLElement) => el.querySelector('.export-status')!.textContent!.trim();
+    const start = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>('button.export-start')!.click();
+
+    it('saves the archive under the name of the dataset and tells each quarter only', async () => {
+      const { fixture, el } = await setup();
+      const zip = later<Blob | null>();
+      exporter.zip.mockReturnValue(zip.promise);
+
+      start(el);
+      start(el);
+      fixture.detectChanges();
+      expect(said(el)).toContain('Не закривайте сторінку');
+      expect(exporter.zip).toHaveBeenCalledTimes(1);
+
+      const progress = exporter.zip.mock.calls[0][1] as (done: number, total: number) => void;
+      progress(26, 100);
+      progress(27, 100);
+      fixture.detectChanges();
+      expect(said(el)).toContain('26 з 100');
+
+      const blob = new Blob(['zip']);
+      zip.resolve(blob);
+      await settle(fixture);
+      expect(saveFile).toHaveBeenCalledWith(blob, 'sensepath-kukhnia.zip');
+      expect(said(el)).toContain('готовий');
+    });
+
+    it('says when it did not work and can be tried again', async () => {
+      const { fixture, el } = await setup();
+      exporter.zip.mockRejectedValue(new Error('offline'));
+
+      start(el);
+      await settle(fixture);
+
+      expect(said(el)).toContain('Не вдалося');
+      expect(saveFile).not.toHaveBeenCalled();
+      start(el);
+      expect(exporter.zip).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops when the page is left', async () => {
+      const { fixture, el } = await setup();
+      exporter.zip.mockReturnValue(new Promise(() => undefined));
+      start(el);
+
+      fixture.destroy();
+
+      expect((exporter.zip.mock.calls[0][2] as AbortSignal).aborted).toBe(true);
+    });
+
+    it('is not offered while there is nothing to take', async () => {
+      const { el } = await setup(draft, [waiting('i1', 'чашка.jpg')]);
+      expect(el.querySelector('.export')).toBeNull();
+    });
   });
 });

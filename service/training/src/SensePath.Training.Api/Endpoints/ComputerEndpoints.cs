@@ -23,7 +23,9 @@ public sealed record ComputerJobStateResponse(bool Active);
 
 public sealed record ProgressRequest(int Epoch, int Epochs, double Loss, double Map50);
 
-public sealed record SucceededRequest(MetricsResponse? Metrics = null);
+public sealed record SucceededRequest(MetricsRequest? Metrics = null, ModelEvaluation? Evaluation = null);
+
+public sealed record MetricsRequest(double Map50, double Map50To95, double Precision, double Recall);
 
 public sealed record FailedRequest(string? Reason = null);
 
@@ -98,7 +100,7 @@ internal static class ComputerEndpoints
         api.MapPost("/jobs/{id:guid}/succeeded", async (Guid id, SucceededRequest request, HttpContext http, ComputerJobs jobs, CancellationToken ct) =>
         {
             var m = request.Metrics ?? throw new DomainException("InvalidMetrics", "Metrics are required.");
-            await jobs.SucceededAsync(http.Computer(), id, new ModelMetrics(m.Map50, m.Map50To95, m.Precision, m.Recall), ct);
+            await jobs.SucceededAsync(http.Computer(), id, new ModelMetrics(m.Map50, m.Map50To95, m.Precision, m.Recall), request.Evaluation, ct);
             return Results.NoContent();
         });
 
@@ -130,6 +132,13 @@ internal sealed class ComputerAuthFilter(ComputerJobs jobs) : IEndpointFilter
         if (await jobs.AuthenticateAsync(key, http.RequestAborted) is not { } computer)
         {
             return Results.Unauthorized();
+        }
+
+        // A blocked account is kept out, but its key is still valid: 403 (not 401) tells the connected
+        // computer the block is temporary, so it waits and retries instead of giving up and asking to reconnect.
+        if (await jobs.IsOwnerBlockedAsync(computer.OwnerId, http.RequestAborted))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
         http.Items[typeof(TrainingComputer)] = computer;

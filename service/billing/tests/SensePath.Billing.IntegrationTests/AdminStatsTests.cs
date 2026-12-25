@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using SensePath.Billing.Api.Endpoints;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.IntegrationTests;
 
@@ -19,7 +19,7 @@ public sealed class AdminStatsTests(BillingApiFactory factory)
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
         counters.Keys.ShouldBe(["accounts", "paying", "onTrial", "devicesSold", "revenueCents", "refundedCents", "creditsEarnedCents"], ignoreOrder: true);
-        stats.Daily["revenueCents"].Count.ShouldBe(StatsResponse.Days);
+        stats.Daily["revenueCents"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["revenueCents"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
 
     }

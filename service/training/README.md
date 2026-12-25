@@ -6,10 +6,13 @@ queues training jobs for workers, follows their progress and keeps every trained
 | Endpoint (through the gateway: `/api/training/...`) | What |
 |---|---|
 | `GET /datasets` | The caller's reviewed datasets (ready to train); an admin also gets the ready-made one |
-| `POST /jobs` `{datasetId, epochs?}` | Queue a training (default 100 epochs, 1–300). One active job per dataset (`409 AlreadyTraining`) |
+| `POST /jobs` `{datasetId, epochs?, name?, purpose?}` | Queue a training (default 100 epochs, 1–300) of a model with this name (else the dataset's) and purpose: `General`, `Kitchen`, `Home`, `Yard`, `Shop`. One active job per dataset (`409 AlreadyTraining`) |
 | `GET /jobs`, `GET /jobs/{id}` | Own jobs (admin: all) with status, progress, per-epoch curve, metrics, error |
 | `POST /jobs/{id}/cancel` | Stop a queued or running job |
 | `GET /models` | Own model versions (admin: all) with metrics |
+| `GET /models/{id}` | The same with the counts behind the metrics: per class, by certainty, what was taken for what |
+| `PUT /models/{id}` `{name, purpose}` | Owner: rename |
+| `POST /models/{id}/share` `{author?}`, `…/unshare` | Owner: let everyone use the model. It has to be signed (`400 AuthorRequired`); the name is up to the owner, need not be the one of the account, and leaves this service only while the model is shared |
 | `POST /models/{id}/publish`, `…/unpublish` | Admin: make a model available for device packages (`ModelPublished` / `ModelUnpublished`) |
 | `GET /preferences`, `PUT /preferences` `{place}` | Where the caller's models are trained: `RemoteServer` (default) or `OwnComputer` |
 | `GET /computers`, `POST /computers` `{name, place}`, `DELETE /computers/{id}` | Connected computers. The key is returned once, on creation. Only an admin connects a `RemoteServer` |
@@ -30,7 +33,7 @@ identity ──UserDeleted (identity.user-events)──► the same for everythi
   computer; else, when `Compute:ClusterWorkers` is on, to ml-worker in the cluster over Kafka (`IComputeProvider`,
   through the outbox). Without any of them it waits for a server computer.
 - Connected computers ask for work over HTTPS and never see Kafka or storage keys ([ADR-0009](../../docs/adr/0009-connected-training-computers.md)).
-  A computer gets one job at a time and only the photos of that job; after a crash it gets the same job again.
+  A computer gets one job at a time and only the photos of that job and the shared ones of the ready-made dataset, which its copies use; after a crash it gets the same job again.
 - Worker reports are handled through the inbox and are safe to repeat: duplicates are dropped by event id, and
   news about a job that already ended (cancelled, failed, succeeded) changes nothing.
 - A job ends by itself (`Failed`) when no epoch was finished for a day and its computer did not ask for work either

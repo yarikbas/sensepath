@@ -100,6 +100,11 @@ public sealed class DatasetImage
     /// </summary>
     public bool SharesFiles { get; private set; }
 
+    /// <summary>
+    /// For ready-made photos. Kept here because a copy lives on after a release that has left the photo out.
+    /// </summary>
+    public PhotoCredit? Credit { get; private set; }
+
     /// <summary>Where the photo's file is now: the clean copy, the upload while processing, nothing if rejected.</summary>
     public string? StoredKey => Status switch
     {
@@ -147,15 +152,22 @@ public sealed class DatasetImage
     }
 
     /// <summary>A photo that came with a release; media cleans it like any other.</summary>
-    public static DatasetImage ForStarter(Dataset starter, Guid id, string fileName, long sizeBytes, DateTimeOffset now)
+    public static DatasetImage ForStarter(Dataset starter, Guid id, string fileName, long sizeBytes, PhotoCredit credit, DateTimeOffset now)
     {
         var image = Start(starter, "image/jpeg", fileName, now);
         image.Id = id;
-        image.ObjectKey = $"datasets/{starter.Id}/{id}";
+        image.ObjectKey = StarterKey(starter.Id, id);
         image.SharesFiles = true;
+        image.Credit = credit;
         image.MarkUploaded(sizeBytes, now);
         return image;
     }
+
+    /// <summary>Where a photo of the ready-made dataset lies; every copy of the photo has the same key.</summary>
+    public static string StarterKey(Guid starterId, Guid photoId) => $"datasets/{starterId}/{photoId}";
+
+    /// <summary>For photos stored before credits were kept with them, and for photos that came with an archive.</summary>
+    public void AddCredit(PhotoCredit credit) => Credit ??= credit;
 
     /// <summary>The same cleaned photo in a person's copy of the ready-made dataset.</summary>
     public static DatasetImage CopyStarter(DatasetImage source, Dataset copy, DateTimeOffset now)

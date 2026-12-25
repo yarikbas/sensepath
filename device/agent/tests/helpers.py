@@ -34,6 +34,7 @@ def package(
     tamper: dict[str, bytes] | None = None,
     owner: str = OWNER,
     created_at: str = "2026-12-10T12:00:00Z",
+    package_format: int = 1,
 ) -> bytes:
     content = {
         "model/detector.onnx": b"onnx-bytes",
@@ -43,7 +44,7 @@ def package(
     if blob:
         content["model/detector.blob"] = b"blob-bytes"
     manifest = {
-        "format": 1,
+        "format": package_format,
         "packageId": package_id,
         "ownerId": owner,
         "createdAt": created_at,

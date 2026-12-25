@@ -10,6 +10,8 @@ names.json            what the device calls the classes: key -> name (only when 
 config.json           the user's device settings (language, voice, joystick, ...)
 personal.json         the user's own things ("мої ключі"): name, class and reference photos (only when there are any)
 personal/<id>/<n>.jpg reference photos the device compares a found object with (.png for a PNG)
+specialists/own-things.onnx  looks closer at what the detector has found (only when there are own things or a head for it)
+specialists/strangers/ other things of those kinds, to compare with, and their authors (only for kinds we have pictures of)
 ```
 
 The zip is built byte-for-byte the same for the same request, so a retry uploads an identical file.
@@ -31,8 +33,13 @@ from itertools import chain
 from typing import Any, BinaryIO, Protocol
 
 from .signing import Signer, verify
+from .specialists import Specialist
 
 FORMAT = 1
+# The detector is not YOLOX but describes itself. A device that knows only format 1 refuses it and keeps the package it has.
+FORMAT_WITH_DESCRIBED_DETECTOR = 2
+# The key of that description in the metadata of the model (device/runtime, ready_boxes.py).
+_DESCRIBED = b"sensepath.detector"
 MANIFEST = "manifest.json"
 SIGNATURE = "manifest.sig"
 ONNX_PATH = "model/detector.onnx"
@@ -110,8 +117,10 @@ class _PackageWriter:
         self._archive.writestr(_entry(SIGNATURE), base64.b64encode(signer.sign(content)))
 
 
-def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, out: BinaryIO) -> None:
-    """Writes the zip to ``out``."""
+def build_package(
+    request: PackageRequest, files: SourceFiles, signer: Signer, out: BinaryIO, own_things: Specialist | None = None
+) -> None:
+    """Writes the zip to ``out``. ``own_things`` is the model that recognises the personal items, if there are any."""
     if not request.labels:
         raise ValueError("The model has no labels")
     config = _config(request.config_json)
@@ -121,14 +130,24 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, o
         package.add("labels.json", [_json(list(request.labels))])
         if request.class_names:
             package.add(NAMES_PATH, [_json(dict(sorted(request.class_names.items())))])
-        package.add(ONNX_PATH, files.read(request.bucket, request.onnx_key))
+        # A detector whose head was fitted to this very model leaves the names to it (ml-worker writes the head).
+        detector = _Search(files.read(request.bucket, request.onnx_key), own_things.digest().encode() if own_things else None)
+        described = _Search(detector, _DESCRIBED)
+        package.add(ONNX_PATH, described)
         if request.blob_key:
             package.add(BLOB_PATH, files.read(request.bucket, request.blob_key))
         if request.personal_items:
             package.add(PERSONAL_PATH, [_json(_add_personal(request.personal_items, files, package))])
+        specialists = []
+        if own_things and (detector.found or request.personal_items):
+            package.add(own_things.packed_path, own_things.read())
+        if own_things and detector.found:
+            specialists.append(own_things.describe_naming())
+        if own_things and request.personal_items:
+            specialists.append(_add_own_things(own_things, {item.class_key for item in request.personal_items}, package))
 
         manifest = {
-            "format": FORMAT,
+            "format": FORMAT_WITH_DESCRIBED_DETECTOR if described.found else FORMAT,
             "packageId": request.package_id,
             "ownerId": request.owner_id,
             # The device compares it to refuse an older package, and it does not change when the zip is built again.
@@ -143,6 +162,7 @@ def build_package(request: PackageRequest, files: SourceFiles, signer: Signer, o
             },
             "configVersion": request.config_version,
             "personal": PERSONAL_PATH if request.personal_items else None,
+            "specialists": specialists,
             "files": sorted(package.files, key=lambda f: f["path"]),
         }
         package.sign(manifest, signer)
@@ -188,6 +208,33 @@ def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, package: 
             photos.append(path)
         listed.append({"id": item.item_id, "name": item.name, "classKey": item.class_key, "photos": photos})
     return listed
+
+
+def _add_own_things(model: Specialist, kinds: set[str], package: _PackageWriter) -> dict[str, Any]:
+    described = model.describe()
+    if model.strangers and (listed := model.strangers.of(kinds)):
+        for path, content in model.strangers.files(listed):
+            package.add(path, [content])
+        described["strangers"] = model.strangers.describe()
+    return described
+
+
+class _Search:
+    """Hands the pieces of a file on and says afterwards whether some bytes were in it."""
+
+    def __init__(self, pieces: Iterable[bytes], wanted: bytes | None) -> None:
+        self._pieces = pieces
+        self._wanted = wanted
+        self.found = False
+
+    def __iter__(self) -> Iterator[bytes]:
+        end = b""
+        for piece in self._pieces:
+            if self._wanted and not self.found:
+                seen = end + piece
+                self.found = self._wanted in seen
+                end = seen[-len(self._wanted) :]
+            yield piece
 
 
 def _entry(path: str) -> zipfile.ZipInfo:

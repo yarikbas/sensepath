@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from ..ports import Detection
+import numpy as np
+
+from ..ports import Banknote, Detection, PageText, Word
+
+WIDTH, HEIGHT = 640, 480
 
 
 class FakeCamera:
@@ -12,3 +16,18 @@ class FakeCamera:
 
     def latest(self) -> list[Detection]:
         return list(self._scene)
+
+    def picture(self) -> np.ndarray:
+        return np.zeros((HEIGHT, WIDTH, 3), np.uint8)
+
+    def close(self) -> None:
+        pass
+
+
+def fake_reader(_picture: np.ndarray) -> PageText:
+    rows = ("Молоко 2,5 %", "Вжити до 24.12.2026")
+    return PageText(tuple(tuple(Word(word, 0.95) for word in row.split()) for row in rows))
+
+
+def fake_money(_picture: np.ndarray) -> list[Banknote]:
+    return [Banknote(200, 0.2), Banknote(50, 0.8)]

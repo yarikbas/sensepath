@@ -1,3 +1,6 @@
+import { ItemCounts } from '../training/model-quality';
+import { ModelPurpose } from '../training/training.models';
+
 /** Shapes of the devices service API (through the gateway at /api/devices). */
 
 export const DEVICES_API = '/api/devices';
@@ -46,13 +49,29 @@ export interface Device {
   installedPackageId: string | null;
 }
 
+/** How a model did on photos it did not learn from. */
+export interface ModelQuality {
+  photos: number;
+  items: ItemCounts[];
+}
+
 /** A model an admin published for devices. */
 export interface PublishedModel {
   id: string;
+  /** With the version, as packages call the model; without a title it is made of class keys. */
   name: string;
+  /** What the owner calls the model; empty for models published before models had names. */
+  title: string;
+  purpose: ModelPurpose;
+  /** Who made it; `null` when nobody signed it. */
+  author: string | null;
+  mine: boolean;
+  /** `null`: nobody counted. */
+  quality: ModelQuality | null;
   version: number;
   labels: string[];
-  map50: number;
+  /** Class key → how the owner of the model calls it. */
+  classNames?: Record<string, string>;
   hasBlob: boolean;
   publishedAt: string;
   /** Trained on the ready-made dataset: the model everyone can start with. */
@@ -65,6 +84,8 @@ export interface DevicePackage {
   modelName: string;
   modelVersion: number;
   configVersion: number;
+  /** Own items whose photos are inside, each with the `readyAt` it had then. */
+  personalItems: { id: string; readyAt: string }[];
   status: PackageStatus;
   sizeBytes: number | null;
   sha256: string | null;
@@ -72,6 +93,16 @@ export interface DevicePackage {
   error: string | null;
   requestedAt: string;
   readyAt: string | null;
+}
+
+/** A ready personal item, as the devices service knows it. */
+export interface PersonalItem {
+  id: string;
+  name: string;
+  classKey: string;
+  photos: number;
+  /** The last time it was marked ready. */
+  readyAt: string;
 }
 
 export interface Delivery {
@@ -85,7 +116,8 @@ export interface Delivery {
 /** Limits of DeviceSettings.Validate in the devices service. */
 export const LIMITS = {
   speechRate: { min: 0.5, max: 2, step: 0.25 },
-  volume: { min: 0, max: 100, step: 10 },
+  /** The device never speaks more quietly (MIN_VOLUME in its runtime): speech is the only way out of silence. */
+  volume: { min: 20, max: 100, step: 10 },
   confidenceThreshold: { min: 0.2, max: 0.95, step: 0.05 },
 } as const;
 

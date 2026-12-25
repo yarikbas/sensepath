@@ -8,7 +8,7 @@ on:
       - "service/contracts/proto/**"
       - ".github/workflows/packager.yml"
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["service/packager/**", "service/building-blocks/python/contracts/**", "service/contracts/proto/**"]
 
 jobs:
@@ -20,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with: { version: "0.11.32" }
       - name: Install
         run: uv sync --locked
       - name: Lint

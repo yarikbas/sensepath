@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import {
   Computer,
   ConnectedComputer,
+  ModelDetails,
+  ModelPurpose,
   TRAINING_API,
   TrainableDataset,
   TrainedModel,
@@ -20,9 +22,12 @@ export class TrainingApi {
     return firstValueFrom(this.http.get<TrainableDataset[]>(`${TRAINING_API}/datasets`));
   }
 
-  start(datasetId: string, epochs: number): Promise<TrainingJob> {
+  start(
+    datasetId: string,
+    model: { epochs: number; name: string; purpose: ModelPurpose },
+  ): Promise<TrainingJob> {
     return firstValueFrom(
-      this.http.post<TrainingJob>(`${TRAINING_API}/jobs`, { datasetId, epochs }),
+      this.http.post<TrainingJob>(`${TRAINING_API}/jobs`, { datasetId, ...model }),
     );
   }
 
@@ -42,18 +47,38 @@ export class TrainingApi {
     return firstValueFrom(this.http.get<TrainedModel[]>(`${TRAINING_API}/models`));
   }
 
+  /** Admin: how many models are not published yet; the list of models has only the last ones. */
+  async waitingModels(): Promise<number> {
+    const { count } = await firstValueFrom(
+      this.http.get<{ count: number }>(`${TRAINING_API}/models/waiting`),
+    );
+    return count;
+  }
+
+  model(id: string): Promise<ModelDetails> {
+    return firstValueFrom(this.http.get<ModelDetails>(`${TRAINING_API}/models/${id}`));
+  }
+
+  rename(id: string, name: string, purpose: ModelPurpose): Promise<TrainedModel> {
+    return firstValueFrom(
+      this.http.put<TrainedModel>(`${TRAINING_API}/models/${id}`, { name, purpose }),
+    );
+  }
+
   publish(id: string): Promise<TrainedModel> {
     return firstValueFrom(this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/publish`, {}));
   }
 
-  /** The owner lets everyone use the model, or only themselves again. */
-  share(id: string, shared: boolean): Promise<TrainedModel> {
+  /** The owner lets everyone use the model and see who made it. */
+  share(id: string, author: string): Promise<TrainedModel> {
     return firstValueFrom(
-      this.http.post<TrainedModel>(
-        `${TRAINING_API}/models/${id}/${shared ? 'share' : 'unshare'}`,
-        {},
-      ),
+      this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/share`, { author }),
     );
+  }
+
+  /** Only the owner may use the model again. */
+  unshare(id: string): Promise<TrainedModel> {
+    return firstValueFrom(this.http.post<TrainedModel>(`${TRAINING_API}/models/${id}/unshare`, {}));
   }
 
   unpublish(id: string): Promise<TrainedModel> {

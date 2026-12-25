@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { CONFIG, PUBLISHED, SETTINGS } from '../../../testing/devices';
+import { CONFIG, DEVICE, PUBLISHED, SETTINGS } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { ClassNameList, ClassNames } from '../../core/catalog/class-names';
 import { DevicesApi } from '../../core/devices/devices-api';
@@ -21,6 +21,8 @@ describe('ProvidedPage', () => {
   const api = {
     models: vi.fn(),
     packages: async () => [],
+    devices: async () => [DEVICE],
+    deliveries: async () => [],
     config: async () => ({ ...CONFIG, settings }),
     saveConfig: vi.fn(async (s: DeviceSettings) => ({ ...CONFIG, settings: s })),
   };
@@ -69,7 +71,9 @@ describe('ProvidedPage', () => {
   it('leads to other models when everything is on already', async () => {
     const { el } = await setup([], [HOME, { ...PUBLISHED, id: 'm2' }]);
     expect(el.querySelector('form')).toBeNull();
-    expect(el.querySelector('.all-on')).not.toBeNull();
+    // Whether the device says them already depends on its last package.
+    expect(el.querySelector('.all-on')!.textContent).toContain('Усі предмети');
+    expect(el.textContent).not.toContain('Пристрій уже називає');
     expect(el.querySelector('.others')!.textContent).toContain('uah-100, uah-500');
     expect(el.querySelector('a[href="/device/community"]')).not.toBeNull();
   });

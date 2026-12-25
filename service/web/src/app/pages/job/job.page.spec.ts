@@ -4,10 +4,12 @@ import { JobPage, TRAINING_POLL_MS } from './job.page';
 import { TrainingApi } from '../../core/training/training-api';
 import { TrainingJob } from '../../core/training/training.models';
 import { JOB } from '../../../testing/training';
+import { Confirm } from '../../core/ui/confirm';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('JobPage', () => {
   const api = { job: vi.fn(), cancel: vi.fn() };
+  const confirm = { ask: vi.fn() };
 
   async function setup(...answers: TrainingJob[]) {
     api.job.mockReset();
@@ -16,11 +18,13 @@ describe('JobPage', () => {
     }
     api.job.mockResolvedValue(answers[answers.length - 1]);
     api.cancel.mockReset();
+    confirm.ask.mockReset().mockResolvedValue(true);
     await TestBed.configureTestingModule({
       imports: [JobPage, translocoTesting()],
       providers: [
         provideRouter([]),
         { provide: TrainingApi, useValue: api },
+        { provide: Confirm, useValue: confirm },
         { provide: TRAINING_POLL_MS, useValue: 10 },
       ],
     }).compileComponents();
@@ -35,7 +39,7 @@ describe('JobPage', () => {
     const { fixture, el } = await setup(JOB);
     fixture.destroy();
 
-    expect(el.querySelector('h1')!.textContent).toContain('Гроші');
+    expect(el.querySelector('h1')!.textContent).toContain('Гривні');
     const bar = el.querySelector('progress')!;
     expect(bar.value).toBeCloseTo(0.2);
     expect(el.textContent).toContain('local-gtx1050');
@@ -52,7 +56,7 @@ describe('JobPage', () => {
       epoch: 10,
       progress: 1,
       modelId: 'm1',
-      metrics: { map50: 0.82, map50To95: 0.51, precision: 0.9, recall: 0.75 },
+      metrics: { map50: 0.82, map50To95: 0.51, precision: 0.9, recall: 0.75, f1: 0.82 },
     };
     const { fixture, el } = await setup(JOB, done);
 
@@ -61,9 +65,8 @@ describe('JobPage', () => {
     fixture.detectChanges();
 
     expect(api.job).toHaveBeenCalledTimes(2);
-    expect(el.textContent).toContain('Загальна оцінка: 82%');
-    expect(el.textContent).toContain('Точність: 90%');
-    expect(el.querySelector<HTMLAnchorElement>('a.models')!.getAttribute('href')).toBe('/models');
+    expect(el.textContent).toContain('F1: 82%, точність: 90%, повнота: 75%');
+    expect(el.querySelector<HTMLAnchorElement>('a.model')!.getAttribute('href')).toBe('/models/m1');
     expect(el.querySelector('button.cancel')).toBeNull();
   });
 
@@ -78,6 +81,18 @@ describe('JobPage', () => {
 
     expect(api.cancel).toHaveBeenCalledWith('j1');
     expect(el.textContent).toContain('Скасовано');
+  });
+
+  it('keeps training when the second question is answered with no', async () => {
+    const { fixture, el } = await setup(JOB);
+    confirm.ask.mockResolvedValue(false);
+
+    el.querySelector<HTMLButtonElement>('button.cancel')!.click();
+    await fixture.whenStable();
+    fixture.destroy();
+
+    expect(confirm.ask).toHaveBeenCalledOnce();
+    expect(api.cancel).not.toHaveBeenCalled();
   });
 
   it('shows why a job failed', async () => {

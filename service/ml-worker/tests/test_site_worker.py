@@ -2,13 +2,14 @@
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from helpers import LABELS, jpeg, manifest_bytes
 
-from sensepath_ml_worker.site_worker import KeyRefused, SiteClient, SiteWorker
+from sensepath_ml_worker.site_worker import KeyRefused, OwnerBlocked, SiteClient, SiteWorker
 from sensepath_ml_worker.trainers.fake import FakeTrainer
 
 KEY = "secret-key"
@@ -23,6 +24,7 @@ class FakeSite:
         self.reports: list[tuple[str, dict]] = []
         self.files: dict[str, bytes] = {}
         self.active = True
+        self.blocked = False  # the account is blocked on the site: refuse with 403 while set
         self.asked_state = threading.Event()
         self.broken = 0  # how many requests are answered with an error first
         self.error = 503
@@ -52,6 +54,8 @@ class FakeSite:
         self.calls.append((method, path))
         if authorization != f"Computer {KEY}":
             return 401, b""
+        if self.blocked:
+            return 403, b""
         if self.broken > 0:
             self.broken -= 1
             return self.error, b""
@@ -100,6 +104,15 @@ def test_a_job_goes_from_the_site_and_back_as_a_model(site, tmp_path):
     assert worker(site, tmp_path).run_once() is None
 
 
+def test_the_site_gets_the_counts_behind_the_metrics(site, tmp_path):
+    assert worker(site, tmp_path).run_once() == "succeeded"
+
+    evaluation = site.reports[-1][1]["evaluation"]
+    assert evaluation.keys() == {"threshold", "photos", "map75", "classes", "curve", "confusions"}
+    assert evaluation["classes"][0].keys() == {"label", "objects", "found", "named", "ap50"}
+    assert evaluation["curve"][0].keys() == {"threshold", "found", "named"}
+
+
 def test_a_cancel_on_the_site_stops_the_training(site, tmp_path):
     site.active = False
 
@@ -134,6 +147,34 @@ def test_a_short_outage_or_a_request_limit_does_not_ruin_the_training(site, tmp_
 def test_a_wrong_or_disconnected_key_stops_the_program(site, tmp_path):
     with pytest.raises(KeyRefused):
         worker(site, tmp_path, key="old").run_forever(threading.Event())
+
+
+def test_a_blocked_account_is_told_apart_from_a_bad_key(site, tmp_path):
+    # The key is valid; the account is blocked. That is a temporary 403, not a key refusal.
+    site.blocked = True
+    with pytest.raises(OwnerBlocked):
+        worker(site, tmp_path).run_once()
+
+
+def test_a_blocked_account_waits_and_resumes_instead_of_stopping(site, tmp_path):
+    site.blocked = True
+    client = SiteClient(site.url, KEY, retry_wait=0.01)
+    program = SiteWorker(client, FakeTrainer(), None, tmp_path, ask_every=0.02, state_every=0.05)
+    stop = threading.Event()
+    thread = threading.Thread(target=program.run_forever, args=(stop,))
+    thread.start()
+    thread.join(0.3)
+    assert thread.is_alive()  # a block does not stop the program the way a refused key does
+    assert not site.reports  # and nothing is trained while blocked
+
+    site.blocked = False
+    deadline = time.time() + 5
+    while not any(name == "succeeded" for name, _ in site.reports) and time.time() < deadline:
+        time.sleep(0.02)
+    stop.set()
+    thread.join(5)
+    assert not thread.is_alive()
+    assert any(name == "succeeded" for name, _ in site.reports)  # it resumed once unblocked
 
 
 def test_the_program_keeps_waiting_while_the_site_is_down(tmp_path):

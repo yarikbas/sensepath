@@ -15,8 +15,10 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { keepsOnlyItems } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
+import { DatasetExport } from '../../core/catalog/dataset-export';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import {
+  ENOUGH_PERSONAL_PHOTOS,
   MIN_PERSONAL_PHOTOS,
   Dataset,
   IMAGE_TYPES,
@@ -25,11 +27,15 @@ import {
   MAX_IMAGE_BYTES,
 } from '../../core/catalog/catalog.models';
 import { SITE_HOST, isTeamOnly, submitProblem } from '../../core/catalog/labeling-tool';
+import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
+import { kindFit } from '../../core/devices/own-items';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { News } from '../../core/news/news.service';
 import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
+import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
+import { PhotoConsentPanel } from '../photo-consent/photo-consent';
 
 /** How often the list is refreshed while photos are being cleaned. */
 export const IMAGE_POLL_MS = new InjectionToken<number>('IMAGE_POLL_MS', {
@@ -44,7 +50,14 @@ interface Message {
 /** One dataset: details, classes, photos and photo upload (`/datasets/:id`). */
 @Component({
   selector: 'app-dataset-page',
-  imports: [RouterLink, MatButtonModule, MatIconModule, TranslocoPipe, LocalDatePipe],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    TranslocoPipe,
+    LocalDatePipe,
+    PhotoConsentPanel,
+  ],
   templateUrl: './dataset.page.html',
   styleUrl: './dataset.page.scss',
 })
@@ -56,12 +69,19 @@ export class DatasetPage implements OnInit {
   private readonly siteHost = inject(SITE_HOST);
   private readonly confirm = inject(Confirm);
   private readonly news = inject(News);
+  private readonly exporter = inject(DatasetExport);
+  private readonly saveFile = inject(SAVE_FILE);
+  /** Signalled when the page is left: nobody waits for the archive any more. */
+  private readonly leaving = new AbortController();
   private readonly photoCheck = inject(PHOTO_CHECK);
   private readonly focus = injectFocusAfterRender();
   /** Photos sent or found waiting on this page whose cleaning has not been reported yet. */
   private readonly unreported = new Set<string>();
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
+
+  protected readonly exporting = signal(false);
+  protected readonly exportStatus = signal<Message | null>(null);
 
   readonly id = input.required<string>();
 
@@ -78,7 +98,6 @@ export class DatasetPage implements OnInit {
   protected readonly uploading = signal(false);
   /** When the person agreed to the processing of their photos; without it catalog refuses uploads. */
   protected readonly consentAt = signal<string | null>(null);
-  protected readonly consentBusy = signal(false);
   protected readonly hasCleanPhotos = computed(() =>
     this.images().some((i) => i.status === 'Processed'),
   );
@@ -90,10 +109,24 @@ export class DatasetPage implements OnInit {
   protected readonly isAdmin = this.auth.hasAnyRole(['admin']);
   protected readonly itemsOnly = keepsOnlyItems(this.auth);
   protected readonly personal = computed(() => this.dataset()?.kind === 'personal');
+  /** How many different photos the item has, if it can be ready but more would help; otherwise null. */
+  protected readonly fewPhotos = computed(() => {
+    const count = this.images().filter((i) => i.status === 'Processed' && !i.duplicateOf).length;
+    return count >= MIN_PERSONAL_PHOTOS && count < ENOUGH_PERSONAL_PHOTOS ? count : null;
+  });
+  private readonly device = inject(DeviceModel);
+  private readonly chosen = signal<ChosenModel | null>(null);
+  /** Whether the device can recognise a personal item at all; null while that is not known. */
+  protected readonly fit = computed(() => {
+    const chosen = this.chosen();
+    const kind = this.dataset()?.classes[0];
+    return chosen && kind ? kindFit(kind.key, chosen) : null;
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      this.leaving.abort();
       clearTimeout(this.pollTimer);
     });
   }
@@ -112,6 +145,10 @@ export class DatasetPage implements OnInit {
       this.consentAt.set(consentAt);
       this.dataset.set(dataset);
       this.showImages(images);
+      if (this.personal() && this.itemsOnly) {
+        // The photos are useful without it, so a failure is not shown.
+        this.chosen.set(await this.device.load().catch(() => null));
+      }
       if (dataset.status === 'Labeling') {
         await this.refreshLabeling();
       }
@@ -120,22 +157,11 @@ export class DatasetPage implements OnInit {
     }
   }
 
-  protected async giveConsent(): Promise<void> {
-    if (this.consentBusy()) {
-      return;
-    }
-    this.problems.set([]);
-    this.consentBusy.set(true);
-    try {
-      this.consentAt.set(await this.api.givePhotoConsent());
-      this.status.set({ key: 'consent.saved' });
-      // The pressed button is gone: continue from the one that took its place.
-      this.focus('.add-photos');
-    } catch (e) {
-      this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
-    } finally {
-      this.consentBusy.set(false);
-    }
+  protected consentGiven(at: string | null): void {
+    this.consentAt.set(at);
+    this.status.set({ key: 'consent.saved' });
+    // The pressed button is gone: continue from the one that took its place.
+    this.focus('.add-photos');
   }
 
   /** The button stays focusable while photos are sent, so it still gets clicks. */
@@ -214,6 +240,35 @@ export class DatasetPage implements OnInit {
       this.status.set({ key: 'dataset.photoDeleted' });
     } catch (e) {
       this.problems.set([this.i18n.translate(catalogErrorKey(e))]);
+    }
+  }
+
+  /** The archive is put together here from the photos in the storage, so it takes a while. */
+  protected async exportDataset(dataset: Dataset): Promise<void> {
+    if (this.exporting()) {
+      return;
+    }
+    this.exporting.set(true);
+    this.exportStatus.set({ key: 'export.started' });
+    let said = 0;
+    // A screen reader reads every change, so only each quarter is told.
+    const progress = (done: number, total: number) => {
+      const quarter = Math.floor((done / total) * 4);
+      if (quarter > said && quarter < 4) {
+        said = quarter;
+        this.exportStatus.set({ key: 'export.progress', params: { done, total } });
+      }
+    };
+    try {
+      const zip = await this.exporter.zip(dataset, progress, this.leaving.signal);
+      if (zip) {
+        this.saveFile(zip, `sensepath-${fileSlug(dataset.name) || 'dataset'}.zip`);
+        this.exportStatus.set({ key: 'export.done' });
+      }
+    } catch {
+      this.exportStatus.set({ key: 'export.failed' });
+    } finally {
+      this.exporting.set(false);
     }
   }
 
@@ -346,7 +401,8 @@ export class DatasetPage implements OnInit {
       try {
         const fresh = await this.api.listImages(this.id());
         if (!this.destroyed) {
-          this.showImages(fresh);
+          // A photo deleted meanwhile is still in this list, so it is asked for again.
+          this.showImages(this.images() === images ? fresh : this.images());
         }
       } catch {
         if (!this.destroyed) {

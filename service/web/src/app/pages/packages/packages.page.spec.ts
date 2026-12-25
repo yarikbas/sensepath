@@ -1,20 +1,29 @@
 import { TestBed } from '@angular/core/testing';
-import { PACKAGES_POLL_MS, PackagesPage, SAVE_FILE } from './packages.page';
+import { provideRouter } from '@angular/router';
+import { PACKAGES_POLL_MS, PackagesPage } from './packages.page';
+import { SAVE_FILE } from '../../core/ui/save-file';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { DevicePackage } from '../../core/devices/devices.models';
-import { CONFIG, PACKAGE, PUBLISHED } from '../../../testing/devices';
+import { CONFIG, DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
+import { later } from '../../../testing/later';
 
 describe('PackagesPage', () => {
   const api = {
     models: vi.fn(),
     packages: vi.fn(),
+    devices: async () => [DEVICE],
+    deliveries: async () => [],
     config: async () => CONFIG,
+    personalItems: vi.fn(),
     requestPackage: vi.fn(),
     packageFile: vi.fn(),
   };
   const saveFile = vi.fn();
+  beforeEach(() => {
+    api.personalItems.mockReset().mockResolvedValue([]);
+  });
   let models = [PUBLISHED];
   beforeEach(() => (models = [PUBLISHED]));
   const waiting: DevicePackage = {
@@ -39,10 +48,13 @@ describe('PackagesPage', () => {
     await TestBed.configureTestingModule({
       imports: [PackagesPage, translocoTesting()],
       providers: [
+        provideRouter([]),
         { provide: DevicesApi, useValue: api },
         {
           provide: CatalogApi,
-          useValue: { listClasses: async () => [{ id: 'c1', key: 'keys', name: 'Ключі' }] },
+          useValue: {
+            listClasses: async () => [{ id: 'c1', key: 'keys', name: 'Ключі', library: true }],
+          },
         },
         { provide: PACKAGES_POLL_MS, useValue: 10 },
         { provide: SAVE_FILE, useValue: saveFile },
@@ -63,6 +75,40 @@ describe('PackagesPage', () => {
     expect(row.textContent).toContain('v3');
     expect(row.textContent).toContain('Готовий');
     expect(row.textContent).toContain('2,4 МБ');
+  });
+
+  it('names the own items that the package will not have', async () => {
+    api.personalItems.mockResolvedValue([
+      {
+        id: 'i1',
+        name: 'Мій термос',
+        classKey: 'thermos',
+        photos: 3,
+        readyAt: '2026-12-10T09:00:00Z',
+      },
+      {
+        id: 'i2',
+        name: 'Моя сотня',
+        classKey: 'uah-100',
+        photos: 3,
+        readyAt: '2026-12-10T09:00:00Z',
+      },
+    ]);
+    const { fixture, el } = await setup([PACKAGE]);
+    fixture.destroy();
+    const note = el.querySelector('.left-out')!;
+    expect(note.textContent).toContain('Не потраплять: Мій термос.');
+    expect(note.textContent).not.toContain('Моя сотня');
+    expect(note.querySelector('a')!.getAttribute('href')).toBe('/device/model/items');
+  });
+
+  it('works without the list of own items', async () => {
+    api.personalItems.mockRejectedValue(new Error('down'));
+    const { fixture, el } = await setup([PACKAGE]);
+    fixture.destroy();
+    expect(el.querySelector('button.build')).not.toBeNull();
+    expect(el.querySelector('.left-out')).toBeNull();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('says so when there is no model to build from', async () => {
@@ -102,6 +148,29 @@ describe('PackagesPage', () => {
     expect(el.querySelector('table.packages')!.textContent).toContain('Готовий');
   });
 
+  it('follows a new package also when an older list comes after it', async () => {
+    const { fixture, el } = await setup([{ ...waiting, id: 'p1' }]);
+    const old = later<DevicePackage[]>();
+    const asked = api.packages.mock.calls.length;
+    api.packages
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue([{ ...PACKAGE, id: 'p2' }, PACKAGE]);
+    await vi.waitFor(() => expect(api.packages.mock.calls.length).toBeGreaterThan(asked));
+
+    api.requestPackage.mockImplementation(async () => {
+      setTimeout(() => old.resolve([PACKAGE]));
+      return waiting;
+    });
+    el.querySelector<HTMLButtonElement>('button.build')!.click();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const rows = [...el.querySelectorAll('table.packages tbody tr')];
+      expect(rows.map((r) => r.textContent!.includes('Готовий'))).toEqual([true, true]);
+    });
+    fixture.destroy();
+  });
+
   it('downloads a ready package as a named zip', async () => {
     const { fixture, el } = await setup([PACKAGE]);
     const zip = new Blob(['zip']);
@@ -116,6 +185,7 @@ describe('PackagesPage', () => {
   });
 
   it('shows names of classes instead of their keys, and the version once', async () => {
+    models = [{ ...PUBLISHED, title: '' }];
     const { fixture, el } = await setup([
       { ...PACKAGE, modelName: 'keys, my-mug (v1)', modelVersion: 1 },
     ]);

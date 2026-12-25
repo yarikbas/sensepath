@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SensePath.Catalog.Application;
+using SensePath.Catalog.Domain;
 using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
@@ -13,7 +14,14 @@ public sealed record RejectRequest(string Note);
 
 public sealed record BoxResponse(Guid ClassId, double X, double Y, double Width, double Height);
 
-public sealed record AnnotatedImageResponse(Guid Id, string? FileName, Uri? DownloadUrl, int? Width, int? Height, IReadOnlyList<BoxResponse> Boxes);
+/// <summary>Whom the licence of a ready-made photo tells to name.</summary>
+public sealed record PhotoCreditResponse(string Source, string? Author, Uri Page, string License, Uri LicenseUrl);
+
+public sealed record AnnotatedImageResponse(
+    Guid Id, string? FileName, Uri? DownloadUrl, int? Width, int? Height, IReadOnlyList<BoxResponse> Boxes, PhotoCreditResponse? Credit = null);
+
+/// <summary>What another tool knows about a photo; replaces the boxes it had.</summary>
+public sealed record SaveLabelsRequest(IReadOnlyList<BoxResponse> Boxes, PhotoCreditResponse? Credit = null);
 
 /// <summary>Labeling in the labeling tool, then admin review (see <see cref="LabelingService"/>).</summary>
 internal static class LabelingEndpoints
@@ -43,6 +51,13 @@ internal static class LabelingEndpoints
             .RequireAnyRole(SiteRoles.Annotator, SiteRoles.Admin)
             .WithTags("Labeling");
 
+        dataset.MapPut("/images/{imageId:guid}/labels", async (Guid id, Guid imageId, SaveLabelsRequest request, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
+        {
+            var credit = request.Credit is { } c ? PhotoCredit.Checked(c.Source, c.Author, c.Page, c.License, c.LicenseUrl) : null;
+            await labeling.SaveLabelsAsync(user.ToCaller(), id, imageId, [.. (request.Boxes ?? []).Select(b => (b.ClassId, b.X, b.Y, b.Width, b.Height))], credit, ct);
+            return Results.NoContent();
+        }).RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin);
+
         dataset.MapGet("/annotations", async (Guid id, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
             (await labeling.AnnotatedImagesAsync(user.ToCaller(), id, ct))
                 .Select(i => new AnnotatedImageResponse(
@@ -51,7 +66,8 @@ internal static class LabelingEndpoints
                     i.DownloadUrl,
                     i.Image.Width,
                     i.Image.Height,
-                    [.. i.Boxes.Select(b => new BoxResponse(b.ClassId, b.X, b.Y, b.Width, b.Height))]))
+                    [.. i.Boxes.Select(b => new BoxResponse(b.ClassId, b.X, b.Y, b.Width, b.Height))],
+                    i.Image.Credit is { } c ? new PhotoCreditResponse(c.Source, c.Author, c.Page, c.License, c.LicenseUrl) : null))
                 .ToList())
             .RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin);
 
