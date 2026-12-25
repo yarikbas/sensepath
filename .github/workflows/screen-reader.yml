@@ -1,30 +1,58 @@
 name: screen-reader
 
+# What NVDA says while a person with a device goes through the site with Tab and Enter. Run it by hand
+# after a change of the pages and read the log: whether the words make sense is for a person to judge.
 on:
+  workflow_dispatch:
   push:
     branches: [claude/project-thread-vfm3dg]
 
+permissions:
+  contents: read
+
 jobs:
-  nvda:
-    runs-on: windows-2025
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3]
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci && npm install --no-save @guidepup/guidepup@0.41.1 @guidepup/setup@0.30.0 && npx playwright install chromium ; npx @guidepup/setup setup --ci ; npx @guidepup/setup install nvda
-        working-directory: service/e2e
-        shell: bash
-      - run: node usability/nvda-mockup.mjs ${{ matrix.part }} 4
-        working-directory: service/e2e
-        shell: bash
+          cache: npm
+          cache-dependency-path: service/web/package-lock.json
+      - run: npm ci && npx ng build --configuration development
+        working-directory: service/web
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: nvda-${{ matrix.part }}
-          path: service/e2e/out
+          name: site
+          path: |
+            service/web/dist/web/browser
+            !service/web/dist/web/browser/voice
+          retention-days: 1
+
+  nvda:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        shell: bash
+        working-directory: service/e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: service/e2e/site
+      - run: npm ci && npm install --no-save @guidepup/guidepup@0.41.1 @guidepup/setup@0.30.0
+      - run: npx playwright install chromium
+      - run: npx @guidepup/setup setup --ci && npx @guidepup/setup install nvda
+      - run: node usability/walk.mjs site --nvda --part=${{ matrix.part }}/4

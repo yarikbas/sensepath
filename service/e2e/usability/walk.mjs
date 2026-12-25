@@ -1,11 +1,13 @@
 /**
  * Walks through what a person with a device does, on the built site with made-up answers:
- *   node usability/walk.mjs <folder with the build> [task] [--say]
+ *   node usability/walk.mjs <folder with the build> [task] [--say] [--nvda] [--part=1/4]
  *
  * Every task is done twice. With the voice of the site the person presses only the key that the site
  * names (Enter or a digit). With an own screen reader the person goes on with Tab and Enter. Typed
  * letters and the file window of the system are not counted. `--say` prints what the site says too.
  * It fails when something cannot be reached or when the site is silent after a key.
+ * `--nvda` does the walk with an own reader through NVDA (Windows) and prints what NVDA says, and
+ * `--part` takes every fourth task, so that several machines can share them.
  */
 import { createRequire } from 'node:module';
 import { startSite } from './mock-site.mjs';
@@ -85,14 +87,21 @@ async function walk(browser, folder, task, ownReader) {
     }, ownReader);
   }
   const page = await context.newPage();
+  await nvda?.start();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await fetch(`${site.url}/mock/reset?${GUEST.includes(task) || task === 'install a model' ? 'packages=0&devices=0' : task.startsWith('pair') ? 'devices=0' : ''}`);
   await page.goto(site.url);
   await page.locator('main a, .welcome button').first().waitFor();
+  if (nvda) await page.bringToFront();
   const lines = [];
   const listen = async () => {
     // The site speaks when the page is drawn; with an own reader it is silent, so there is no sign of that.
+    if (nvda) {
+      await pause(2000);
+      lines.push(...nvda.said().map((x) => `      ${x}`));
+      return true;
+    }
     if (ownReader) await pause(500);
     else await page.waitForFunction(() => window.said.length, null, { timeout: 4000 }).catch(() => {});
     for (let before = -1, now = 0; before !== now && !ownReader; ) {
@@ -106,8 +115,12 @@ async function walk(browser, folder, task, ownReader) {
   await listen();
   let presses = 0;
   const press = async (key) => {
-    await page.keyboard.press(key);
+    await (nvda ?? page.keyboard).press(key);
     presses++;
+    if (nvda) {
+      await pause(300);
+      lines.push(`   ${key}`, ...nvda.said().map((x) => `      ${x}`));
+    }
   };
   try {
     for (const [i, step] of TASKS[task].entries()) {
@@ -173,6 +186,7 @@ async function walk(browser, folder, task, ownReader) {
     presses = null;
   }
   lines.push(`   ends on ${page.url().replace(site.url, '')}`);
+  await nvda?.stop();
   await context.close();
   site.close();
   return { presses, lines };
@@ -180,17 +194,33 @@ async function walk(browser, folder, task, ownReader) {
 
 const [folder, ...rest] = process.argv.slice(2);
 const only = rest.find((x) => !x.startsWith('--'));
-const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-const tasks = Object.keys(TASKS).filter((task) => !only || task.includes(only));
-const queue = tasks.flatMap((task) => [[task, false], [task, true]]);
+const [part, parts] = (rest.find((x) => x.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number);
+const nvda = rest.includes('--nvda') ? await import('./nvda.mjs') : null;
+const browser = await chromium.launch({
+  headless: !nvda,
+  args: [
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+    ...(nvda ? ['--force-renderer-accessibility'] : []),
+  ],
+});
+const tasks = Object.keys(TASKS)
+  .filter((task) => !only || task.includes(only))
+  .filter((_, i) => i % parts === part - 1);
+const queue = tasks.flatMap((task) => (nvda ? [[task, true]] : [[task, false], [task, true]]));
 const results = {};
 await Promise.all(
-  [1, 2, 3].map(async () => {
+  (nvda ? [1] : [1, 2, 3]).map(async () => {
     for (let job; (job = queue.shift()); ) results[job.join()] = await walk(browser, folder, ...job);
   }),
 );
 await browser.close();
-for (const task of tasks) {
+for (const task of nvda ? tasks : []) {
+  const { presses, lines } = results[`${task},true`];
+  console.log(`${task}: ${presses ?? 'FAILED'}\n${lines.join('\n')}`);
+  if (presses === null) process.exitCode = 1;
+}
+for (const task of nvda ? [] : tasks) {
   const [voice, reader] = [results[`${task},false`], results[`${task},true`]];
   console.log(`${task}: with the voice of the site ${voice.presses ?? 'FAILED'}, with an own reader ${reader.presses ?? 'FAILED'}`);
   if (rest.includes('--say') || voice.presses === null) console.log(voice.lines.join('\n'));
