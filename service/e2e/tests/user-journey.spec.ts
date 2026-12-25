@@ -4,7 +4,7 @@ import { wordsFromLetter } from './mailpit';
 
 /**
  * One new user goes through the main flows in the browser, in order: register, confirm the device
- * with the three words from the letter, set a password, find the way in the menu, create a dataset,
+ * with the three words from the letter, set a password, find the way in the menu, create datasets,
  * pay for a month with the test payment page, connect a training computer, ask support, delete the
  * account. The words are typed here: a test has no voice, and the site takes them both ways.
  */
@@ -103,7 +103,7 @@ test.describe('a new user', () => {
 
     await page.getByRole('link', { name: 'Головна', exact: true }).click();
     await choices.filter({ hasText: 'Профіль' }).click();
-    await choices.filter({ hasText: 'Режим сайту' }).click();
+    await choices.filter({ hasText: 'Режим на сайті' }).click();
     await page.getByRole('button', { name: 'Перейти в режим «Помічник»' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Увімкнено режим «Помічник»' })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Навчання моделей' })).toBeVisible();
@@ -111,67 +111,72 @@ test.describe('a new user', () => {
     await keepTokens(page);
   });
 
-  test('creates a dataset', async ({ browser }) => {
+  test('creates a dataset of an own thing', async ({ browser }) => {
     const page = await signedIn(browser);
     await page.goto('/datasets/new');
-    await page.getByLabel('Назва', { exact: true }).fill('E2E: мої речі');
-    await page.getByRole('button', { name: 'Зберегти' }).click();
+    await page.getByLabel('Назва датасету').fill('E2E: мої речі');
+    await page.getByLabel('Назва речі').fill('Парасоля');
+    await page.getByRole('button', { name: 'Додати річ' }).click();
+    await page.getByRole('button', { name: 'Створити датасет' }).click();
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: мої речі');
+    // Nothing to check before there is a photo.
+    await expect(page.getByText('Ще немає фото: Парасоля.')).toBeVisible();
+    await expect(page.locator('button.send')).toHaveAttribute('aria-disabled', 'true');
     await keepTokens(page);
   });
 
-  test('takes one class of the ready-made dataset, ready for training', async ({ browser }) => {
+  test('takes one thing of the catalogue, ready for training at once', async ({ browser }) => {
     test.setTimeout(330_000);
     const page = await signedIn(browser);
     // After the first start the service still cleans the photos that came with the release.
     await expect(async () => {
-      await page.goto('/datasets/starter');
-      await expect(page.locator('.classes li')).toHaveCount(13, { timeout: 3_000 });
+      await page.goto('/datasets/new');
+      await expect(page.locator('.things li')).toHaveCount(13, { timeout: 3_000 });
     }).toPass({ timeout: 300_000 });
-    for (const box of await page.locator('.classes').getByRole('checkbox').all()) {
-      await box.uncheck();
-    }
+    await page.getByLabel('Назва датасету').fill('E2E: ключі');
     await page.getByRole('checkbox', { name: 'Ключі' }).check();
-    await page.getByRole('textbox', { name: 'Назва вашого датасету' }).fill('E2E: ключі');
-    await page.getByRole('button', { name: 'Створити мій датасет' }).click();
+    await page.getByRole('button', { name: 'Створити датасет' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: ключі');
-    await expect(page.getByText('готовий до навчання моделі')).toBeVisible();
-    await expect(page.locator('ul.photos img').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Завершити датасет' }).click();
+    await expect(page.getByRole('heading', { name: 'Датасет готовий, навчіть модель' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Навчити модель' })).toBeVisible();
     await keepTokens(page);
   });
 
-  test('downloads the dataset and brings it back with its boxes', async ({ browser }, info) => {
+  test('downloads the dataset, brings it back and sends it to an annotator', async ({ browser }, info) => {
     test.setTimeout(420_000);
     const page = await signedIn(browser);
     await page.goto('/datasets');
     await page.getByRole('link', { name: 'E2E: ключі' }).click();
-    const photos = page.locator('ul.photos img');
-    await expect(photos.first()).toBeVisible();
-    const count = await photos.count();
     const saved = page.waitForEvent('download', { timeout: 120_000 });
     await page.getByRole('button', { name: 'Завантажити архів' }).click();
     const archive = info.outputPath('keys.zip');
     await (await saved).saveAs(archive);
 
     await page.goto('/datasets/new');
+    await page.getByText('Маю архів із фото й рамками').click();
     await page.getByRole('button', { name: 'Вибрати архів' }).click();
     await page.getByRole('button', { name: 'Погоджуюся на обробку фото' }).click();
     await page.locator('app-dataset-import input[type=file]').setInputFiles(archive);
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/, { timeout: 180_000 });
     await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: ключі');
 
-    // Labeling can start when every photo is cleaned, and every photo came with its boxes.
-    const start = page.getByRole('button', { name: 'Почати розмітку', exact: true });
+    // The photos can be sent when every one of them is cleaned.
     await expect(async () => {
       await page.reload();
-      await expect(photos).toHaveCount(count, { timeout: 5_000 });
-      await start.click();
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Почати розмітку' }).click();
-      await expect(page.locator('.labeling-progress')).toContainText(`Розмічено ${count} з ${count}`, {
-        timeout: 20_000,
-      });
+      await page.getByRole('button', { name: 'Надіслати на перевірку' }).click();
+      await expect(page.getByRole('heading', { name: 'Розмітник перевіряє ваші фото' })).toBeVisible({ timeout: 5_000 });
     }).toPass({ timeout: 120_000 });
+    await expect(page.locator('.next .progress')).toContainText(/Перевірено 0 з [1-9]\d* фото/);
+    await keepTokens(page);
+  });
+
+  test('asks to become an annotator', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/settings/mode');
+    await page.locator('button.send-request').click();
+    await expect(page.locator('button.take-back')).toBeVisible();
     await keepTokens(page);
   });
 

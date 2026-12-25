@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> words from the letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
-# -> labeling project in Label Studio -> training, ml-worker and packager up
+# -> dataset sent to an annotator -> training, ml-worker and packager up
 # -> a copy of the ready-made dataset trained on "this computer" -> a package installed by the real agent -> the real runtime
 #    names the user's own keys on a photo -> traces in Tempo
 # -> everything comes back from a backup -> a deleted account leaves nothing behind.
@@ -99,20 +99,11 @@ curl -sf "$(jq -r .downloadUrl <<<"$p")" -o /tmp/clean.jpg
 ! grep -q TestCam /tmp/clean.jpg || { echo "metadata survived cleaning" >&2; exit 1; }
 [[ $(curl -sf "$(jq -r .thumbnailUrl <<<"$p")" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "no JPEG preview" >&2; exit 1; }
 
-echo "9. Labeling starts: catalog creates a Label Studio project that can show the cleaned photo"
-labeling=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/labeling" -H "Authorization: Bearer $access")
-[[ $(jq -r '"\(.done)/\(.total)"' <<<"$labeling") == 0/1 ]] || { echo "unexpected labeling state: $labeling" >&2; exit 1; }
-project=$(jq -r .url <<<"$labeling" | sed -E 's#.*/projects/([0-9]+)/.*#\1#')
-kubectl -n "$NAMESPACE" port-forward svc/label-studio 18090:8080 >/dev/null 2>&1 &
-ls_pf=$!
-ls_token=$(kubectl -n "$NAMESPACE" get secret labelstudio-api -o jsonpath='{.data.LabelStudio__Token}' | base64 -d)
-ls_api() { curl -sf "http://localhost:18090$1" -H "Authorization: Token $ls_token"; }
-retry 30 ls_api /health >/dev/null
-task=$(ls_api "/api/tasks?project=$project" | jq -r '.tasks[0].id')
-# Label Studio prefixes its public address (LABEL_STUDIO_HOST); we reach it through the port-forward.
-link=$(ls_api "/api/tasks/$task" | jq -r .data.image | sed -E 's#^https?://[^/]+##')
-[[ $(ls_api "$link" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "Label Studio cannot read the photo" >&2; exit 1; }
-kill $ls_pf 2>/dev/null || true
+echo "9. The dataset goes to an annotator, and only an annotator sees the queue"
+curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/send" -H "Authorization: Bearer $access" | jq -e '.status == "Labeling"' >/dev/null \
+  || { echo "the dataset did not go to an annotator" >&2; exit 1; }
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/catalog/labeling" -H "Authorization: Bearer $access") == 403 ]] \
+  || { echo "a helper could open the annotators' queue" >&2; exit 1; }
 
 echo "9a. Label Studio's own storage key reads photos and cannot change them"
 kubectl -n "$NAMESPACE" port-forward svc/seaweedfs 18333:8333 >/dev/null 2>&1 &
@@ -129,7 +120,7 @@ retry 30 reads_photo
 [[ $(storage "$label_studio" "$photo_path" -X DELETE) == 403 && $(storage "$label_studio" /catalog-images/smoke.txt -X PUT -d x) == 403 ]] \
   || { echo "Label Studio could change photos" >&2; exit 1; }
 
-echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
+echo "10. training answers through the gateway (nothing trained yet, so no models)"
 [[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
 
 echo "10a. devices: default settings, pair a wearable in the same network, the wearable asks for a package"
@@ -199,13 +190,15 @@ echo "10h. admin statistics are for admins only"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/admin/stats" -H "Authorization: Bearer $access") == 403 ]] \
   || { echo "a regular user could read admin statistics" >&2; exit 1; }
 
-echo "10i. A copy of the ready-made dataset is trained on this computer"
+echo "10i. A dataset of the catalogue's photos is ready at once and is trained on this computer"
 starter() { curl -sf "$WEB/api/catalog/starter" -H "Authorization: Bearer $access"; }
 starter_ready() { starter | jq -e .ready >/dev/null; }
 retry 300 starter_ready
 keys_class=$(starter | jq -r '.classes[] | select(.key == "keys") | .id')
-copy_id=$(curl -sf -X POST "$WEB/api/catalog/starter/copy" "${auth[@]}" \
+copy_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
   -d "$(jq -n --arg c "$keys_class" '{name:"Ключі", classIds:[$c]}')" | jq -r .id)
+curl -sf -X POST "$WEB/api/catalog/datasets/$copy_id/send" -H "Authorization: Bearer $access" | jq -e '.status == "Ready"' >/dev/null \
+  || { echo "a dataset of catalogue photos has to be ready at once" >&2; exit 1; }
 training_knows_copy() {
   curl -sf "$WEB/api/training/datasets" -H "Authorization: Bearer $access" | jq -e --arg id "$copy_id" 'any(.[]; .id == $id)' >/dev/null
 }
