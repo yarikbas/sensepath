@@ -94,8 +94,7 @@ internal static class DevicesEndpoints
         });
 
         api.MapGet("/devices", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            (await devices.DevicesAsync(user.ToCaller(), ct))
-                .Select(d => new DeviceResponse(d.Id, d.Name, d.PairedAt, d.LastSeenAt, !d.IsActive, d.InstalledPackageId)).ToList());
+            (await devices.DevicesAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
 
         api.MapDelete("/devices/{id:guid}", async (Guid id, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
@@ -129,7 +128,11 @@ internal static class DevicesEndpoints
             (await devices.DeliveriesAsync(user.ToCaller(), ct))
                 .Select(d => new DeliveryResponse(d.DeviceId, d.PackageId, d.Kind.ToString(), d.Detail, d.At)).ToList());
 
+        api.MapVisibleDevices();
+
         // ---- Called by the wearable ----
+        app.MapShowing();
+
         app.MapPost("/device/pair", async (PairRequest request, DevicesService devices, CancellationToken ct) =>
             {
                 var pairing = await devices.PairAsync(request.Code, request.Name, ct);
@@ -165,6 +168,8 @@ internal static class DevicesEndpoints
     }
 
     private static string FileName(DevicePackage package) => $"sensepath-package-{package.Id:N}.zip";
+
+    internal static DeviceResponse ToResponse(Device d) => new(d.Id, d.Name, d.PairedAt, d.LastSeenAt, !d.IsActive, d.InstalledPackageId);
 
     private static ConfigResponse ToResponse(ConfigVersion c) => new(c.Version, c.Settings, c.CreatedAt);
 

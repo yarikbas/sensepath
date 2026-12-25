@@ -47,6 +47,7 @@ public static class DependencyInjection
             .Handle<UserBlocked, BlockHandler>()
             .Handle<UserUnblocked, BlockHandler>();
         services.AddPeriodicJob<PackageResults>(TimeSpan.FromMinutes(10), (results, ct) => results.GiveUpAsync(ct));
+        services.AddPeriodicJob<DevicesService>(TimeSpan.FromMinutes(10), (devices, ct) => devices.ForgetVisibleAsync(ct));
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
