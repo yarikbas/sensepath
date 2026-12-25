@@ -37,9 +37,9 @@ const BUSY = 'input:not([type=checkbox], [type=radio], [type=range]), textarea, 
     <p role="status">
       @if (shown(); as n) {
         {{ n.key | transloco: n.params }}.
-        @if (hasKeys()) {
-          <span class="cdk-visually-hidden">{{ 'news.how' | transloco }}</span>
-        }
+        <span class="cdk-visually-hidden">{{
+          (hasKeys() ? 'news.how' : 'news.where') | transloco
+        }}</span>
       }
     </p>
     @if (shown(); as n) {

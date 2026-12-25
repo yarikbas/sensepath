@@ -2155,6 +2155,7 @@
     "returned": "The ticket is back in the common queue.",
     "asked": "The question is sent to the admins.",
     "questionSaved": "The question is added to the frequent ones.",
+    "missed": "The action on the ticket “{{subject}}” did not go through. Open it and try again.",
     "hand": "Give to somebody else",
     "toWhom": "To whom",
     "toEverybody": "Anybody who is free",
@@ -2762,6 +2763,7 @@
     "open": "Open",
     "later": "Later",
     "how": "To open it, say “open the news” or press 0.",
+    "where": "The “Open” button stands before the heading of the page.",
     "none": "There is no news."
   }
 }

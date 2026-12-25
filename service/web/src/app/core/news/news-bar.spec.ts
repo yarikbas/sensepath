@@ -65,9 +65,10 @@ describe('NewsBar', () => {
 
     all.set([ANSWER]);
     await settle();
-    expect(el.querySelector('[role=status]')!.textContent.trim()).toBe(
-      'Підтримка відповіла на звернення «Пристрій мовчить».',
-    );
+    const said = el.querySelector('[role=status]')!.textContent.replace(/\s+/g, ' ').trim();
+    expect(said).toMatch(/^Підтримка відповіла на звернення «Пристрій мовчить»\. /);
+    // Who has an own screen reader stands at the heading and would go down the page, away from it.
+    expect(said).toContain('перед заголовком сторінки');
     expect(el.querySelector('a')!.getAttribute('href')).toBe('/support/t1');
     expect(el.querySelector('[data-key]')).toBeNull();
   });
@@ -77,6 +78,7 @@ describe('NewsBar', () => {
     all.set([ANSWER]);
     const { el } = await setup();
     expect(el.querySelector('[role=status]')!.textContent).toContain('натисніть 0');
+    expect(el.querySelector('[role=status]')!.textContent).not.toContain('перед заголовком');
     expect(el.querySelector('a')!.getAttribute('data-key')).toBe('0');
   });
 

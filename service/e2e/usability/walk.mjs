@@ -26,7 +26,7 @@ const PNG = Buffer.from(
 const PHOTOS = ['1', '2', '3', '4', '5', '6'].map((x) => ({ name: `${x}.png`, mimeType: 'image/png', buffer: PNG }));
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** What the person looks for, in order. `=text` is typed, `>` changes a slider, `wait` is for what the site says by itself, `photos` answers the file window. */
+/** What the person looks for, in order. `=text` is typed, `>` changes a slider, `wait` is for what the site says by itself, `<` stands above (Shift+Tab), `photos` answers the file window. */
 const TASKS = {
   'create an account': ['з голосовим', 'Ні, зареєструватися', '=Олена', 'Далі', '=olena@example.com', 'Далі', 'Погоджуюся', '=яблуко річка вікно', 'Увійти'],
   'sign in': ['з голосовим', 'Так, увійти', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Увійти'],
@@ -39,7 +39,7 @@ const TASKS = {
   'find the umbrella': ['конфігурації', 'Дім', 'Додати річ', '=парасоля', 'Додати', 'Зберегти'],
   'be silent about the phone': ['конфігурації', 'Дім', 'Переглянути', 'Телефон', 'Зберегти'],
   'own keys': ['Додати свій предмет', '=Мої ключі', 'Далі', 'Саме моя', 'Так', 'photos:Додати фото', 'Додати в конфігурацію', 'Зберегти'],
-  'hear the answer of support': ['Мій пристрій', 'wait', '^Відкрити$'],
+  'hear the answer of support': ['Мій пристрій', 'wait', '<^Відкрити$'],
   'ask for help': ['Підтримка', 'Нове', '=Пристрій не вмикається', 'Надіслати', 'На головну'],
   'read a frequent question': ['Підтримка', 'Часті питання', 'без інтернету'],
   'say that the answer helped': ['Підтримка', 'Мої звернення', 'Не приходить лист', 'Так, допомогла'],
@@ -151,7 +151,8 @@ async function walk(browser, folder, task, ownReader) {
         continue;
       }
       const isPhotos = step.startsWith('photos:');
-      const wanted = isPhotos ? step.slice(7) : i === 0 && ownReader && GUEST.includes(task) ? 'без голосового' : step;
+      const isAbove = step.startsWith('<');
+      const wanted = isPhotos ? step.slice(7) : isAbove ? step.slice(1) : i === 0 && ownReader && GUEST.includes(task) ? 'без голосового' : step;
       const chooser = isPhotos ? page.waitForEvent('filechooser') : null;
       if (ownReader) {
         const reached = () => page.evaluate(([source, name]) => {
@@ -160,7 +161,7 @@ async function walk(browser, folder, task, ownReader) {
         }, [wanted, nameOf.toString()]);
         for (let n = 0; !(await reached()); n++) {
           if (n === 40) throw new Error(`Tab does not reach "${wanted}" on ${page.url()}`);
-          await press('Tab');
+          await press(isAbove ? 'Shift+Tab' : 'Tab');
         }
         await press((await page.evaluate(() => document.activeElement.type === 'checkbox')) ? 'Space' : 'Enter');
         lines.push(`   ${wanted}`);
@@ -212,6 +213,8 @@ const browser = await chromium.launch({
   args: [
     '--use-fake-device-for-media-stream',
     '--use-fake-ui-for-media-stream',
+    // The browser of a Ukrainian: an English one offers to translate every page, and that window keeps the Tab key.
+    '--lang=uk',
     ...(nvda ? ['--force-renderer-accessibility'] : []),
   ],
 });
