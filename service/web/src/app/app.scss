@@ -7,7 +7,6 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 1rem;
   max-width: 45rem;
   min-height: 100dvh;
   margin: 0 auto;
@@ -18,8 +17,8 @@
     box-shadow: none;
   }
 
-  p {
-    margin: 0;
+  .logo {
+    margin-bottom: 1.5rem;
   }
 }
 
@@ -38,94 +37,191 @@
   }
 }
 
-/* The assistant is in the left corner and the name of the site in the right one. */
+/* Three places of one line: the way back, the home page in the middle, the assistant in the corner. */
 header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.625rem 1rem;
-  background: var(--site-band);
-  color: #fff;
+  gap: 0.25rem 1.25rem;
+  box-sizing: border-box;
+  min-height: 4.5rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--site-line);
+  background: var(--mat-sys-surface);
+  font-weight: 600;
+}
+
+:host-context(.simple) header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.5rem;
+
+  .back {
+    justify-self: start;
+  }
+
+  .brand,
+  .home {
+    grid-column: 2;
+  }
+
+  .assistant-switch {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
+
+.brand,
+.home,
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand {
+  font-size: 1.25rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.home,
+.back {
+  box-sizing: border-box;
+  padding: 0 0.75rem;
+  border-radius: 10px;
+
+  &:hover {
+    background: var(--site-soft);
+  }
+}
+
+.back {
+  gap: 0.25rem;
+  margin-left: -0.5rem;
+  padding-left: 0.25rem;
+}
+
+.way .back {
+  margin: 0.75rem 0 -1rem 0.75rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 500;
 }
 
 .assistant-switch {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
   min-height: 48px;
-  padding: 0.375rem 1rem;
-  border: 2px solid #fff;
+  margin-left: auto;
+  padding: 0.375rem 1.125rem 0.375rem 0.75rem;
+  border: 1.5px solid var(--mat-sys-outline);
   border-radius: 24px;
-  background: transparent;
-  color: #fff;
+  background: var(--mat-sys-surface);
+  color: inherit;
   font: inherit;
   cursor: pointer;
 
+  &:hover {
+    border-color: var(--mat-sys-primary);
+  }
+
   &[aria-pressed='true'] {
-    border-color: var(--site-mark);
-    background: var(--site-mark);
-    color: var(--site-mark-ink);
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary);
+    color: var(--mat-sys-on-primary);
   }
 }
 
 nav {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 1.25rem;
+  gap: 0.125rem;
 
   a {
     display: inline-flex;
     align-items: center;
+    box-sizing: border-box;
     min-height: 44px;
-    color: inherit;
+    padding: 0 0.75rem;
+    border-radius: 10px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
     text-decoration: none;
+
+    &:hover {
+      background: var(--site-soft);
+      color: var(--mat-sys-on-surface);
+    }
   }
 
-  [aria-current]:not(.brand) {
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  [aria-current] {
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
   }
-}
 
-/* On the blue band the ring of the page would not be seen. */
-header :focus-visible {
-  outline-color: #fff;
+  .mode {
+    margin-left: auto;
+  }
 }
 
 .count {
   display: inline-block;
   min-width: 1.25rem;
-  margin-left: 0.25rem;
+  margin-left: 0.375rem;
   padding: 0 0.25rem;
   box-sizing: border-box;
   border-radius: 1rem;
-  background: var(--site-mark);
-  color: var(--site-mark-ink);
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
   font-size: 0.75rem;
   line-height: 1.25rem;
   text-align: center;
 }
 
+@media (max-width: 45rem) {
+  header {
+    padding: 0.5rem 0.75rem;
+  }
+
+  :host-context(.simple) header {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 0;
+    font-size: 1rem;
+  }
+
+  .home {
+    gap: 0.375rem;
+    padding: 0 0.375rem;
+  }
+
+  .assistant-switch {
+    gap: 0.125rem;
+    padding-inline: 0.5rem 0.75rem;
+  }
+
+  /* The menu takes its own line under the name and the assistant. */
+  header nav {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 .voice-panel {
   box-sizing: border-box;
-  width: 100%;
+  width: calc(100% - 2rem);
   max-width: 45rem;
-  margin: 0.5rem auto;
-  padding: 1rem;
-  border: 2px solid var(--mat-sys-primary);
-  border-radius: 8px;
+  margin: 1rem auto 0;
+  padding: 1.25rem;
+  border: 1.5px solid var(--mat-sys-primary);
+  border-radius: var(--site-radius);
   background: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font-weight: 400;
-
-  /* The question of the assistant comes under the band. */
-  header & {
-    order: 1;
-  }
+  box-shadow: var(--site-shadow);
 
   h2,
   p {
@@ -134,41 +230,40 @@ header :focus-visible {
 }
 
 .press-key {
+  margin-block: 1rem 0;
   font-weight: 700;
 }
 
 main {
   box-sizing: border-box;
-  max-width: 60rem;
   margin: 0 auto;
-  padding: 1.375rem 1.25rem;
   outline: none;
 }
 
 footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.25rem 0.5rem;
   margin-top: auto;
   padding: 0.75rem 1.25rem;
-  background: var(--mat-sys-surface-container);
+  border-top: 1px solid var(--site-line);
+  color: var(--mat-sys-on-surface-variant);
   font-size: 1rem;
 
-  a,
   button {
-    display: inline-flex;
-    align-items: center;
-    box-sizing: border-box;
     min-height: 44px;
     padding: 0.25rem 0.875rem;
-    border: 2px solid var(--mat-sys-outline);
-    border-radius: 8px;
-    background: var(--mat-sys-surface);
-    color: var(--mat-sys-on-surface);
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
     font: inherit;
-    font-weight: 700;
-    text-decoration: none;
+    font-weight: 600;
     cursor: pointer;
+
+    &:hover {
+      background: var(--site-soft);
+    }
   }
 
   .keys {

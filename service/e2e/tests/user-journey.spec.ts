@@ -33,8 +33,15 @@ test.describe('a new user', () => {
     const assistant = page.getByRole('button', { name: 'Голосовий асистент' });
     await expect(assistant).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('button', { name: 'Продовжити без голосового асистента' })).toHaveCount(0);
-    await page.keyboard.press('Tab');
-    await expect(assistant).toBeFocused();
+    // The top line for the keyboard: past it to the page, the way back, the assistant.
+    for (const next of [
+      page.getByRole('link', { name: 'Перейти до основного вмісту' }),
+      page.getByRole('link', { name: 'Назад: Головна сторінка' }),
+      assistant,
+    ]) {
+      await page.keyboard.press('Tab');
+      await expect(next).toBeFocused();
+    }
 
     // One question at a time, each answered with Enter.
     await page.getByRole('textbox', { name: "Ім'я" }).fill('Тест E2E');
@@ -82,8 +89,8 @@ test.describe('a new user', () => {
     const menu = page.getByRole('navigation');
     const choices = page.getByRole('main').getByRole('link');
     await page.goto('/');
-    // The pages themselves lead on; the header keeps only the way home.
-    await expect(menu.getByRole('link')).toHaveText([/SensePath/]);
+    // The pages themselves lead on: no menu, and the header keeps the way back and home.
+    await expect(menu).toHaveCount(0);
 
     await choices.filter({ hasText: 'Конфігурація пристрою' }).click();
     await expect(choices).toHaveText(['Моделі ком’юніті', 'Моя модель', 'Голос і керування', 'Мої пристрої', 'Пакети']);
@@ -94,7 +101,7 @@ test.describe('a new user', () => {
     await choices.filter({ hasText: 'Додати предмети для розпізнавання' }).click();
     await expect(choices).toHaveText(['Завантажити власний предмет', 'Вибрати з наданих предметів']);
 
-    await menu.getByRole('link', { name: /SensePath/ }).click();
+    await page.getByRole('link', { name: 'Головна', exact: true }).click();
     await choices.filter({ hasText: 'Профіль' }).click();
     await choices.filter({ hasText: 'Режим сайту' }).click();
     await page.getByRole('button', { name: 'Перейти в режим «Помічник»' }).click();

@@ -8,7 +8,7 @@
   <!-- A person with a device is asked one thing at a time; others see the whole form. -->
   <app-parts steps [whole]="!itemsOnly">
     <div appPart="name" partTitle="datasetForm.name" [partControl]="form.controls.name">
-      <mat-form-field>
+      <mat-form-field appearance="outline">
         <mat-label>{{ 'datasetForm.name' | transloco }}</mat-label>
         <input
           matInput
@@ -28,7 +28,7 @@
     <!-- A new item needs only a name and a kind; its description is among the changes. -->
     @if (id() || !itemsOnly) {
       <div appPart="description" partTitle="datasetForm.description">
-        <mat-form-field>
+        <mat-form-field appearance="outline">
           <mat-label>{{ 'datasetForm.description' | transloco }}</mat-label>
           <textarea
             #descriptionField
@@ -79,7 +79,7 @@
       @if (!itemsOnly) {
         <fieldset class="new-class" formGroupName="newClass">
           <legend>{{ 'datasetForm.newClass' | transloco }}</legend>
-          <mat-form-field>
+          <mat-form-field appearance="outline">
             <mat-label>{{ 'datasetForm.className' | transloco }}</mat-label>
             <input
               #classField
@@ -91,7 +91,7 @@
             />
             <app-dictate matSuffix [for]="classField" />
           </mat-form-field>
-          <mat-form-field>
+          <mat-form-field appearance="outline">
             <mat-label>{{ 'datasetForm.classKey' | transloco }}</mat-label>
             <input
               matInput
