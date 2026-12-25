@@ -175,6 +175,18 @@ describe('AuthService', () => {
     expect(letter.sent()).toBeNull();
   });
 
+  it('remembers that the account of a letter is new, also after another letter to it', async () => {
+    const ask = async (asked: Promise<void>, path: string) => {
+      http.expectOne(`/api/identity/auth/${path}`).flush({ codeId: path });
+      await asked;
+      return letter.sent();
+    };
+    const person = { email: 'a@example.com', displayName: 'A', preferredLanguage: 'uk' };
+    expect(await ask(auth.register(person), 'register')).toMatchObject({ isNew: true });
+    expect(await ask(auth.askForCode('a@example.com'), 'code')).toMatchObject({ isNew: true });
+    expect(await ask(auth.askForCode('b@example.com'), 'code')).toMatchObject({ isNew: false });
+  });
+
   it('sets a password with the words from the letter and signs in', async () => {
     letter.keep('code-1', 'a@example.com');
     const done = auth.setPassword('яблуко море літак', 'Secret123');

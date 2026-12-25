@@ -2224,6 +2224,7 @@
   "code": {
     "label": "Spoken password, three words from the letter",
     "sent": "We have sent you a letter. There are three words in its subject: this is your spoken password. Read the letter, come back here and say these words or type them with spaces between them. They work for 15 minutes. If there is no letter after a few minutes, check the spam folder.",
+    "onlyKnown": "If there is no account with this address yet, no letter will come. Then register first.",
     "noLetter": "To get a letter with the spoken password, enter your email on the login page first.",
     "otherEmail": "Enter another email",
     "again": "Send a new letter",

@@ -6,6 +6,8 @@ export interface SentLetter {
   codeId: string;
   email: string;
   sentAt: number;
+  /** The account was made with this letter, so there is one. Else a letter may have gone to nobody. */
+  isNew?: boolean;
 }
 
 const KEY = 'sensepath.letter';
@@ -21,8 +23,8 @@ export class Letter {
   private readonly last = signal(load());
   readonly sent = this.last.asReadonly();
 
-  keep(codeId: string, email: string): void {
-    const letter = { codeId, email, sentAt: Date.now() };
+  keep(codeId: string, email: string, isNew = false): void {
+    const letter = { codeId, email, sentAt: Date.now(), isNew };
     this.last.set(letter);
     try {
       localStorage.setItem(KEY, JSON.stringify(letter));

@@ -8,10 +8,15 @@ import { TranslocoPipe } from '@jsverse/transloco';
   template: `
     <p id="letter-sent">
       {{ 'code.sent' | transloco }}
+      @if (!known()) {
+        {{ 'code.onlyKnown' | transloco }}
+      }
       <span data-unsaid>{{ 'code.address' | transloco: { email: email() } }}</span>
     </p>
   `,
 })
 export class LetterSent {
   readonly email = input.required<string>();
+  /** There is an account with this address. The server does not say so to a guest. */
+  readonly known = input(false);
 }
