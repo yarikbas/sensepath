@@ -1,11 +1,19 @@
 name: screen-reader
 
-# What NVDA says while a person with a device goes through the site with Tab and Enter. Run it by hand
-# after a change of the pages and read the log: whether the words make sense is for a person to judge.
+# A person with a device goes through the site with NVDA, Tab and Enter. It fails when something cannot be
+# reached. Whether the words make sense is for a person to judge: the log has all that NVDA has said.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-vfm3dg]
+  pull_request:
+    paths:
+      - service/web/src/**
+      - service/web/public/i18n/**
+      - service/e2e/usability/**
+      - .github/workflows/screen-reader.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -28,4 +28,4 @@ node usability/walk.mjs ../web/dist/web/browser              # all tasks, about 
 node usability/walk.mjs ../web/dist/web/browser pay --say    # one task and all that the site says
 ```
 
-With `--nvda` the keys go through NVDA (Windows) and its words are printed; the `screen-reader` workflow does it.
+With `--nvda` the keys go through NVDA (Windows) and its words are printed; the `screen-reader` workflow does it for pull requests that change the pages.
