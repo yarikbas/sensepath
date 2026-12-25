@@ -1,0 +1,49 @@
+[project]
+name = "sensepath-speech"
+version = "0.1.0"
+description = "Says any Ukrainian text with the voice of the site: HolosTTS on the processor, over HTTP."
+requires-python = ">=3.12"
+dependencies = [
+  "numpy>=2.3,<3",
+  "onnxruntime>=1.23,<2",
+  "pyjwt[crypto]>=2.10,<3",
+  "soundfile>=0.13,<0.15",
+  "starlette>=1,<2",
+  "ukrainian-word-stress>=2.1,<3",
+  "uvicorn>=0.38,<1",
+]
+
+[project.scripts]
+speech = "sensepath_speech.main:main"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2,<3",
+    "pytest==9.2.0",
+    "ruff==0.15.0",
+]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sensepath_speech"]
+
+[tool.uv]
+# The stress of a word comes from a dictionary. Telling "за́мок" from "замо́к" by the sentence would need Stanza
+# with PyTorch, gigabytes for a few words.
+override-dependencies = ["stanza ; sys_platform == 'never'"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["model: needs the files of HolosTTS in the folder SPEECH_MODEL (see README)"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "N"]
+# Settings use the .NET "Section__Key" names.  Exceptions are named after what happened.
+ignore = ["SIM112", "N818"]

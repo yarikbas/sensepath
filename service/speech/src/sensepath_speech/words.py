@@ -1,12 +1,10 @@
 """Ukrainian text to the phonemes HolosTTS knows. Stress is a "+" after the vowel."""
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
-STRESS = {
-    word.replace("+", ""): word
-    for word in (Path(__file__).parent / "stress.txt").read_text(encoding="utf-8").split()
-}
+STRESS = {word.replace("+", ""): word for word in (Path(__file__).parent / "stress.txt").read_text(encoding="utf-8").split()}
 
 # What is not written with Ukrainian letters, as it is said.
 SAID = {
@@ -74,6 +72,24 @@ HUNDREDS = [
 ]
 
 
+# Longer numbers are codes and telephones, and so are those that start with a zero.
+MOST_DIGITS = 6
+
+# Names in other letters, about as they sound.
+LATIN = {
+    "sh": "ш", "ch": "ч", "zh": "ж", "kh": "х", "ts": "ц", "ph": "ф", "th": "т", "ck": "к", "oo": "у", "ee": "і",
+    "qu": "кв", "a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "ґ", "h": "г", "i": "і", "j": "дж",
+    "k": "к", "l": "л", "m": "м", "n": "н", "o": "о", "p": "п", "q": "к", "r": "р", "s": "с", "t": "т", "u": "у",
+    "v": "в", "w": "в", "x": "кс", "y": "і", "z": "з", "ы": "и", "э": "е", "ё": "йо", "ъ": "",
+}  # fmt: skip
+
+
+def digits(written: str) -> str:
+    if len(written) > MOST_DIGITS or (len(written) > 1 and written.startswith("0")):
+        return " ".join(ONES[int(digit)] for digit in written)
+    return number(int(written))
+
+
 def number(value: int) -> str:
     if value >= 1000:
         thousands, rest = divmod(value, 1000)
@@ -88,6 +104,49 @@ def number(value: int) -> str:
         tens, rest = divmod(value, 10)
         return f"{TENS[tens]} {ONES[rest]}" if rest else TENS[tens]
     return ONES[value]
+
+
+# "Of the first", for days and years.
+ORDINALS = {
+    1: "пе+ршого", 2: "дру+гого", 3: "тре+тього", 4: "четве+ртого", 5: "п'я+того", 6: "шо+стого", 7: "сьо+мого",
+    8: "во+сьмого", 9: "дев'я+того", 10: "деся+того", 11: "одина+дцятого", 12: "двана+дцятого",
+    13: "трина+дцятого", 14: "чотирна+дцятого", 15: "п'ятна+дцятого", 16: "шістна+дцятого", 17: "сімна+дцятого",
+    18: "вісімна+дцятого", 19: "дев'ятна+дцятого", 20: "двадця+того", 30: "тридця+того", 40: "сороко+вого",
+    50: "п'ятдеся+того", 60: "шістдеся+того", 70: "сімдеся+того", 80: "вісімдеся+того", 90: "дев'яно+стого",
+}  # fmt: skip
+# As the browser writes them, whole and short.
+MONTHS = {
+    "січня": "сі+чня", "лютого": "лю+того", "березня": "бе+резня", "квітня": "кві+тня", "травня": "тра+вня",
+    "червня": "че+рвня", "липня": "ли+пня", "серпня": "се+рпня", "вересня": "ве+ресня", "жовтня": "жо+втня",
+    "листопада": "листопа+да", "грудня": "гру+дня",
+    "січ.": "сі+чня", "лют.": "лю+того", "бер.": "бе+резня", "квіт.": "кві+тня", "трав.": "тра+вня",
+    "черв.": "че+рвня", "лип.": "ли+пня", "серп.": "се+рпня", "вер.": "ве+ресня", "жовт.": "жо+втня",
+    "лист.": "листопа+да", "груд.": "гру+дня",
+}  # fmt: skip
+DAY = re.compile(rf"\b([1-9]|[12]\d|3[01]) ({'|'.join(map(re.escape, MONTHS))})(?!\w)")
+# A year at the end of a sentence keeps its dot.
+YEAR = re.compile(r"\b20(?!00)(\d\d) (?:року\b|р\b(?:\.(?!\s*$|\s+[«А-ЯІЇЄҐ]))?)")
+HOUR = re.compile(r"\bо (\d|1\d|2[0-3]):(\d\d)\b")
+TIME = re.compile(r"\b(\d\d?):(\d\d)\b")
+
+
+def ordinal(value: int) -> str:
+    return ORDINALS.get(value) or f"{TENS[value // 10]} {ORDINALS[value % 10]}"
+
+
+def _at(hour: int, minutes: str) -> str:
+    said = re.sub("ь?ого$", "ій", ordinal(hour)) if hour else "нульо+вій"
+    return f"о {said}" if minutes == "00" else f"о {said} {minutes}"
+
+
+def dates(text: str) -> str:
+    """Days, years and times the way people say them."""
+    text = re.sub(r"(?<=\d)[\u00a0\u202f](?=\d{3}(?!\d))", "", text)
+    text = re.sub("[\u00a0\u202f]", " ", text)
+    text = DAY.sub(lambda m: f"{ordinal(int(m[1]))} {MONTHS[m[2]]}", text)
+    text = YEAR.sub(lambda m: f"дві ти+сячі {ordinal(int(m[1]))} ро+ку", text)
+    text = HOUR.sub(lambda m: _at(int(m[1]), m[2]), text)
+    return TIME.sub(r"\1 \2", text)
 
 
 # The same letters with another stress, by the words around them.
@@ -106,9 +165,12 @@ CONTEXT = [
 ]  # fmt: skip
 
 
-def stressed(text: str) -> str:
-    """The text as it is said, with the stress in every word of two syllables and more."""
-    text = re.sub("[’ʼ`]", "'", text.lower())
+def stressed(text: str, guess: Callable[[str], str] | None = None) -> str:
+    """
+    The text as it is said, with the stress in every word of two syllables and more. A word that is not in our own
+    list is left without it, or with `guess` gets the one that is found there; then other letters are read, too.
+    """
+    text = re.sub("[’ʼ`]", "'", dates(text).lower())
     text = re.sub('[«»"“”„]', "", text)
     text = re.sub(r"\s*[(;]\s*|\s+[–—-]\s+|\s*·\s*", ", ", text).replace(")", "")
     text = re.sub(r"(\d+)[–-](\d+)", r"від \1 до \2", text)
@@ -116,11 +178,16 @@ def stressed(text: str) -> str:
         edge = r"(?<![\w@])" if written[0].isalnum() else ""
         end = r"(?![\w@+])" if written[-1].isalnum() else ""
         text = re.sub(edge + re.escape(written) + end, f" {SAID[written]} ", text)
-    text = re.sub(r"\d+", lambda m: number(int(m[0])), text)
+    text = re.sub(r"\d+", lambda m: digits(m[0]), text)
+    if guess:
+        text = re.sub("|".join(LATIN), lambda m: LATIN[m[0]], text)
     for pattern, said in CONTEXT:
         text = re.sub(pattern, said, text)
     text = re.sub(
-        r"[а-яіїєґ'+]+", lambda m: m[0] if "+" in m[0] else STRESS.get(m[0], m[0]), text, flags=re.IGNORECASE
+        r"[а-яіїєґ'+]+",
+        lambda m: m[0] if "+" in m[0] else STRESS.get(m[0]) or (guess(m[0]) if guess else m[0]),
+        text,
+        flags=re.IGNORECASE,
     )
     text = re.sub(r"\s+([,.!?:…])", r"\1", re.sub(r"\s+", " ", text)).strip().lower()
     text = re.sub(r"^[\s,.:!?…]+", "", text)
@@ -128,11 +195,7 @@ def stressed(text: str) -> str:
 
 
 def unstressed_words(text: str) -> list[str]:
-    return [
-        w
-        for w in re.findall(r"[а-яіїєґ'+]+", text)
-        if "+" not in w and len(re.findall("[аеиіоуяюєї]", w)) > 1
-    ]
+    return [w for w in re.findall(r"[а-яіїєґ'+]+", text) if "+" not in w and len(re.findall("[аеиіоуяюєї]", w)) > 1]
 
 
 VOWELS = {"а": "a", "е": "ɛ", "и": "ɪ", "і": "i", "о": "ɔ", "у": "u"}
@@ -141,6 +204,7 @@ SOFTENING = {"я": "а", "ю": "у", "є": "е", "ї": "і"}
 CONSONANTS = dict(zip(
     "бвгґджзйклмнпрстфхцчшщ",
     ["b", "ʋ", "ɦ", "ɡ", "d", "ʒ", "z", "j", "k", "ɫ", "m", "n", "p", "r", "s", "t", "f", "x", "t͡s", "t͡ʃ", "ʃ", "ʃt͡ʃ"],
+    strict=True,
 ))  # fmt: skip
 PAIRS = {"дж": "d͡ʒ", "дз": "d͡z"}
 

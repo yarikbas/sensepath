@@ -112,6 +112,18 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
         factory.Identity.Requests.ShouldNotContain(r => r.Path == "/tickets");
     }
 
+    [Fact]
+    public async Task The_voice_speaks_only_for_people_who_are_signed_in()
+    {
+        var client = factory.CreateClient();
+        var anonymous = await client.PostAsync("/api/speech/say", null, Ct);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.Identity.IssueToken("user"));
+        await client.PostAsync("/api/speech/say", null, Ct);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        factory.Identity.Requests.Count(r => r.Path == "/say").ShouldBe(1);
+    }
+
     [Theory]
     [InlineData("/api/devices/config", "user")]
     [InlineData("/api/devices/support/people/1", "support", "admin")]
@@ -119,6 +131,7 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
     [InlineData("/api/billing/account", "user", "helper", "admin")]
     [InlineData("/api/catalog/datasets", "user", "helper", "annotator", "admin")]
     [InlineData("/api/support/roles-check", "user", "helper", "annotator", "support", "admin")]
+    [InlineData("/api/speech/roles-check", "user", "helper", "annotator", "support", "admin")]
     public async Task Each_service_is_open_only_to_the_roles_that_use_it(string path, params string[] allowed)
     {
         foreach (var role in new[] { "user", "helper", "annotator", "support", "admin" })
