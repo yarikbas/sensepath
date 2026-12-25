@@ -104,7 +104,7 @@ function createProto(root, options = {}) {
       if (!allowed()) return;
       s[key] += by; changed();
       el('#text').textContent = levels();
-      news([level(key), s.trouble === 'offline' ? 'Збережено на сайті.' : 'Збережено.']);
+      news([level(key), 'Збережено на сайті.']);
     },
   });
   const level = (key) => (key === 'volume' ? `Гучність: ${TENS[s.volume / 10]}.` : `Швидкість: ${SPEEDS[s.speed]}.`);
@@ -360,7 +360,7 @@ focus: 'title', how: howToSwitch(),
     el('form').innerHTML = `
       <div class="about">
         ${v.step ? `<p class="step" id="step">${v.step}</p>` : ''}
-        <h1 tabindex="-1" id="title" aria-describedby="text note">${v.field ? `<label for="field">${v.title}</label>` : text(v.title)}</h1>
+        <h1 tabindex="-1" id="title" aria-describedby="step text note">${v.field ? `<label for="field">${v.title}</label>` : text(v.title)}</h1>
         ${v.status ? `<div class="status ${tone()}">${picture()}<p id="text">${status().join(' ')}</p></div>${v.facts ? `<dl>${facts().map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}` : v.text ? `<p id="text">${text([...(before ?? []), v.text].join(' '))}</p>` : ''}
         ${v.code ? `<p class="code" aria-hidden="true">${v.code}</p>` : ''}${next}
       </div>
@@ -436,7 +436,7 @@ focus: 'title', how: howToSwitch(),
     const v = view(), x = v.items[i];
     if (v.field && i === 0) {
       const value = el('#field').value, result = v.field.check(value);
-      if (result !== true) { el('#error').textContent = result; el('#field').setAttribute('aria-invalid', 'true'); el('#field').focus(); say([result]); return; }
+      if (result !== true) { el('#error').textContent = result; el('#field').setAttribute('aria-invalid', 'true'); el('#field').setAttribute('aria-describedby', 'error'); el('#field').focus(); say([result]); return; }
       x.act(value); return;
     }
     if (x.act) x.act(); else go(x.go);
