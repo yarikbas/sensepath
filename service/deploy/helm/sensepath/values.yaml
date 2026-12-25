@@ -28,9 +28,6 @@ catalog:
   env:
     # Signed photo links point at the web origin; its nginx forwards /catalog-images/ to SeaweedFS.
     Storage__PublicUrl: http://localhost:8080
-    LabelStudio__Url: http://label-studio:8080
-    LabelStudio__PublicUrl: http://localhost:8090
-    LabelStudio__StorageUrl: http://seaweedfs:8333
 
 training:
   image:
@@ -125,7 +122,6 @@ postgres:
     - devices
     - billing
     - support
-    - labelstudio
 
 kafka:
   enabled: true
@@ -142,14 +138,6 @@ mailpit:
   image: axllent/mailpit:v1.34
   # Web UI with all letters: http://localhost:8025
   nodePort: 30025
-
-labelStudio:
-  enabled: true
-  image: heartexlabs/label-studio:1.23.2 # same version as catalog's adapter tests (LabelStudioTool.Image)
-  # Labeling UI: http://localhost:8090
-  nodePort: 30090
-  publicUrl: http://localhost:8090
-  adminEmail: admin@sensepath.local
 
 observability:
   enabled: true

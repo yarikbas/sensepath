@@ -1,5 +1,5 @@
 // One small AKS cluster for SensePath (Azure for Students) and a storage account for its backups.
-// Everything else (PostgreSQL, Kafka, storage, Label Studio) runs inside the cluster from the same
+// Everything else (PostgreSQL, Kafka, storage) runs inside the cluster from the same
 // Helm chart as on kind. The public entry (Traefik) is installed by up.sh.
 
 @description('Azure region; defaults to the resource group\'s region.')

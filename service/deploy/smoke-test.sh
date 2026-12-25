@@ -107,7 +107,7 @@ sent=$(curl -s -X POST "$WEB/api/catalog/datasets/$dataset_id/send" -H "Authoriz
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/catalog/labeling" -H "Authorization: Bearer $access") == 403 ]] \
   || { echo "a helper could open the annotators' queue" >&2; exit 1; }
 
-echo "9a. Label Studio's own storage key reads photos and cannot change them"
+echo "9a. Storage gives photos only to its own key"
 kubectl -n "$NAMESPACE" port-forward svc/seaweedfs 18333:8333 >/dev/null 2>&1 &
 pids=($!)
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
@@ -115,12 +115,12 @@ secret() { kubectl -n "$NAMESPACE" get secret "$1" -o jsonpath="{.data.$2}" | ba
 storage() { # storage <user:key> <path> [curl arguments...] -> HTTP status
   curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 --user "$1" "http://localhost:18333$2" "${@:3}"
 }
-label_studio="$(secret labelstudio-storage LabelStudio__StorageAccessKey):$(secret labelstudio-storage LabelStudio__StorageSecretKey)"
+main_key="$(secret storage-credentials Storage__AccessKey):$(secret storage-credentials Storage__SecretKey)"
 photo_path=$(jq -r .downloadUrl <<<"$p" | sed -E 's#^https?://[^/]+##; s#[?].*##')
-reads_photo() { [[ $(storage "$label_studio" "$photo_path") == 200 ]]; }
+reads_photo() { [[ $(storage "$main_key" "$photo_path") == 200 ]]; }
 retry 30 reads_photo
-[[ $(storage "$label_studio" "$photo_path" -X DELETE) == 403 && $(storage "$label_studio" /catalog-images/smoke.txt -X PUT -d x) == 403 ]] \
-  || { echo "Label Studio could change photos" >&2; exit 1; }
+[[ $(curl -s -o /dev/null -w '%{http_code}' "http://localhost:18333$photo_path") == 403 && $(storage "sensepath:wrong" "$photo_path") == 403 ]] \
+  || { echo "storage shows a photo without its key" >&2; exit 1; }
 
 echo "10. training answers through the gateway (nothing trained yet, so no models)"
 [[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
@@ -325,7 +325,6 @@ for svc in identity catalog training devices billing support; do
 done
 
 echo "12. The nightly backup brings lost data back (here it goes to another bucket of the same storage)"
-main_key="$(secret storage-credentials Storage__AccessKey):$(secret storage-credentials Storage__SecretKey)"
 kubectl -n "$NAMESPACE" apply -f - <<YAML
 apiVersion: v1
 kind: Secret

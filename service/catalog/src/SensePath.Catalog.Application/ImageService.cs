@@ -109,7 +109,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         var image = await store.FindImageAsync(datasetId, imageId, ct);
         if (image is null or { Status: ImageStatus.Rejected })
         {
-            store.AddRange([Leftover.File(result.CleanKey, now), Leftover.File(result.ThumbnailKey, now)]);
+            store.AddRange([Leftover.Of(result.CleanKey, now), Leftover.Of(result.ThumbnailKey, now)]);
             return;
         }
 
@@ -131,7 +131,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
 
     /// <summary>media deletes the upload itself, but the upload link still works and could bring the file back.</summary>
     private void ForgetUpload(DatasetImage image) =>
-        store.AddRange([Leftover.File(image.ObjectKey, image.UploadCanComeBackUntil)]);
+        store.AddRange([Leftover.Of(image.ObjectKey, image.UploadCanComeBackUntil)]);
 
     private async Task<DatasetImage> OwnImageAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)
     {

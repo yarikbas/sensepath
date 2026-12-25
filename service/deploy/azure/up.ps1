@@ -129,6 +129,5 @@ if ($mailChanged) { Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deplo
 
 Write-Host ''
 Write-Host "SensePath:     https://$hostName  (the certificate can take a few minutes)"
-Write-Host "Label Studio:  kubectl -n $namespace port-forward svc/label-studio 8090:8080   -> http://localhost:8090"
 Write-Host "Backup now:    kubectl -n $namespace create job backup-now --from=cronjob/backup"
 Write-Host "Save money:    az aks stop -g $resourceGroup -n $cluster   (az aks start ... to continue)"

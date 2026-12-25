@@ -9,7 +9,7 @@ The student credit pays for one node with 8 GB. The first cloud set-up reused th
 - **The chart refuses stand-ins.** With `ingress.enabled` it does not install with Mailpit, unencrypted mail, the pretend trainer, a public Label Studio, mixed image versions or without backups. A mistake stops the installation instead of showing up later.
 - **Traefik** as the entry, installed from its own chart, `externalTrafficPolicy: Local`. Only ordinary Ingress objects are used, so another controller can replace it.
 - **Letters through an existing mailbox** (SMTP with STARTTLS). The person who installs types the password; it lives only in a Kubernetes Secret.
-- **Label Studio is internal.** The team reaches it with `kubectl port-forward`; its storage key can read the photos and nothing else.
+- **Label Studio is internal.** The team reaches it with `kubectl port-forward`; its storage key can read the photos and nothing else. (Removed on 25.12.2026: people draw the boxes on the site.)
 - **Backups leave the cluster every night:** `pg_dump` of each database and `rclone` copies of the files to a separate storage account. The key cannot delete, a rule in Azure removes copies after 14 days. The smoke test restores a real copy.
 - **One version for all services:** a commit on `main`. The `images` workflow builds the whole set for every commit.
 - **Less memory:** no Valkey (nothing used it), no Grafana by default, no trainer in the cluster, `maxPods: 50`.

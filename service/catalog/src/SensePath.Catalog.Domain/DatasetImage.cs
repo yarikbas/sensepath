@@ -180,7 +180,7 @@ public sealed class DatasetImage
     public DateTimeOffset UploadCanComeBackUntil => CreatedAt.AddHours(1);
 
     /// <summary>Everything to delete from storage once the photo is gone.</summary>
-    public IEnumerable<Leftover> Leftovers(DateTimeOffset now) => SharesFiles ? [] : AllKeys.Select(key => Leftover.File(key, now, UploadCanComeBackUntil));
+    public IEnumerable<Leftover> Leftovers(DateTimeOffset now) => SharesFiles ? [] : AllKeys.Select(key => Leftover.Of(key, now, UploadCanComeBackUntil));
 
     /// <summary>At most this many differing hash bits count as the same picture.</summary>
     public const int DuplicateDistance = 5;

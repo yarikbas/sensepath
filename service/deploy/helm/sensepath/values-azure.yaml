@@ -67,10 +67,6 @@ backup:
 mailpit:
   enabled: false
 
-labelStudio:
-  # Only for the team: kubectl -n sensepath port-forward svc/label-studio 8090:8080, then http://localhost:8090.
-  nodePort: null
-
 observability:
   # Grafana with its databases may take 2 GB, a quarter of the server. To look into a problem:
   # --set observability.enabled=true --set global.otelEndpoint=http://lgtm:4317, then port-forward svc/lgtm 3000.

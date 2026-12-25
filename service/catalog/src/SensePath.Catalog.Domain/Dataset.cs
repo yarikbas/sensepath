@@ -52,9 +52,6 @@ public sealed class Dataset
 
     public IReadOnlyCollection<DatasetClass> Classes => _classes;
 
-    /// <summary>The project in the labeling tool, for datasets labelled before the boxes were drawn on the site.</summary>
-    public string? LabelingProjectId { get; private set; }
-
     /// <summary>The owner agreed that checked photos go to the catalogue, where everybody sees them. Asked at each sending.</summary>
     public bool PublishesPhotos { get; private set; }
 

@@ -34,7 +34,6 @@ echo "ok: storage frees memory at $soft MiB, before the limit of $hard MiB"
 refuses "the test mailbox" --set mailpit.enabled=true
 refuses "letters without encryption" --set identity.env.Email__Security=None
 refuses "the pretend trainer" --set ml-worker.enabled=true
-refuses "a public Label Studio" --set labelStudio.nodePort=30090
 refuses "a floating version" --set-string global.imageTag=
 refuses "no backups" --set backup.enabled=false
 
