@@ -25,6 +25,33 @@ public enum PhotoRejection
     NotProcessed = 4,
 }
 
+/// <summary>What an annotator said about a photo. Catalogue photos were checked before the release.</summary>
+public enum PhotoCheck
+{
+    Waiting = 0,
+    Accepted = 1,
+    Refused = 2,
+}
+
+/// <summary>Why an annotator refused a photo.</summary>
+public enum PhotoRefusal
+{
+    /// <summary>The thing is not on the photo.</summary>
+    NotThere = 1,
+
+    /// <summary>Too dark, blurred or far away to learn from.</summary>
+    Unclear = 2,
+
+    /// <summary>Nothing that belongs in a dataset, e.g. private or offensive.</summary>
+    Unsuitable = 3,
+
+    /// <summary>Too small on the photo or cut off by its edge.</summary>
+    TooSmall = 4,
+
+    /// <summary>Something else; <see cref="DatasetImage.RefusalNote"/> says what.</summary>
+    Other = 5,
+}
+
 /// <summary>What media reports about a cleaned photo.</summary>
 public sealed record ProcessedPhoto(
     string CleanKey,
@@ -44,6 +71,7 @@ public sealed class DatasetImage
 {
     public const long MaxSizeBytes = 15 * 1024 * 1024;
     public const int MaxFileNameLength = 200;
+    public const int MaxRefusalNoteLength = 300;
 
     private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase) { "image/jpeg", "image/png", "image/webp" };
 
@@ -105,6 +133,35 @@ public sealed class DatasetImage
     /// </summary>
     public PhotoCredit? Credit { get; private set; }
 
+    /// <summary>The class the owner says is on the photo; <c>null</c> for photos that came with an archive.</summary>
+    public Guid? ClassId { get; private set; }
+
+    public PhotoCheck Check { get; private set; }
+
+    public PhotoRefusal? Refusal { get; private set; }
+
+    /// <summary>The annotator's own words, only for <see cref="PhotoRefusal.Other"/>.</summary>
+    public string? RefusalNote { get; private set; }
+
+    /// <summary>The annotator who decided. Not told to the owner, and the owner is not told to them.</summary>
+    public Guid? CheckedById { get; private set; }
+
+    public DateTimeOffset? CheckedAt { get; private set; }
+
+    /// <summary>An annotator is looking at the photo; until <see cref="HeldUntil"/> nobody else gets it.</summary>
+    public Guid? HeldById { get; private set; }
+
+    public DateTimeOffset? HeldUntil { get; private set; }
+
+    /// <summary>Since when the photo is in the catalogue: checked, and its owner agreed that everybody may see it.</summary>
+    public DateTimeOffset? PublishedAt { get; private set; }
+
+    /// <summary>One of the photos other people's datasets may point at.</summary>
+    public bool IsInCatalogue => SharesFiles || PublishedAt is not null;
+
+    /// <summary>A model learns from it once it is checked: cleaned and not refused.</summary>
+    public bool IsUsable => Status == ImageStatus.Processed && CleanKey is not null && Check != PhotoCheck.Refused;
+
     /// <summary>Where the photo's file is now: the clean copy, the upload while processing, nothing if rejected.</summary>
     public string? StoredKey => Status switch
     {
@@ -128,10 +185,15 @@ public sealed class DatasetImage
     /// <summary>At most this many differing hash bits count as the same picture.</summary>
     public const int DuplicateDistance = 5;
 
-    public static DatasetImage Start(Dataset dataset, string contentType, string? fileName, DateTimeOffset now)
+    public static DatasetImage Start(Dataset dataset, string contentType, string? fileName, DateTimeOffset now, Guid? classId = null)
     {
         ArgumentNullException.ThrowIfNull(dataset);
         dataset.EnsureAcceptsPhotos();
+        if (classId is { } shown && !dataset.ClassIds.Contains(shown))
+        {
+            throw new DomainException("ClassNotFound", "The class is not in this dataset.");
+        }
+
         if (string.IsNullOrEmpty(contentType) || !AllowedContentTypes.Contains(contentType))
         {
             throw new DomainException("UnsupportedImageType", "Only JPEG, PNG and WebP photos are accepted.");
@@ -148,6 +210,7 @@ public sealed class DatasetImage
             FileName = CleanFileName(fileName),
             Status = ImageStatus.AwaitingUpload,
             CreatedAt = now,
+            ClassId = classId,
         };
     }
 
@@ -169,22 +232,25 @@ public sealed class DatasetImage
     /// <summary>For photos stored before credits were kept with them, and for photos that came with an archive.</summary>
     public void AddCredit(PhotoCredit credit) => Credit ??= credit;
 
-    /// <summary>The same cleaned photo in a person's copy of the ready-made dataset.</summary>
-    public static DatasetImage CopyStarter(DatasetImage source, Dataset copy, DateTimeOffset now)
+    /// <summary>The same cleaned photo in another dataset.</summary>
+    public static DatasetImage CopyFromCatalogue(DatasetImage source, Dataset target, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(copy);
-        if (source is not { SharesFiles: true, Status: ImageStatus.Processed })
+        ArgumentNullException.ThrowIfNull(target);
+        if (source is not { IsInCatalogue: true, Status: ImageStatus.Processed })
         {
-            throw new InvalidOperationException("Only cleaned photos of the ready-made dataset are copied this way.");
+            throw new InvalidOperationException("Only cleaned photos of the catalogue are copied this way.");
         }
 
         var image = (DatasetImage)source.MemberwiseClone();
         image.Id = Guid.CreateVersion7(now);
-        image.DatasetId = copy.Id;
-        image.OwnerId = copy.OwnerId;
+        image.DatasetId = target.Id;
+        image.OwnerId = target.OwnerId;
         image.CreatedAt = now;
         image.DuplicateOfId = null;
+        image.Check = PhotoCheck.Accepted;
+        image.SharesFiles = true;
+        (image.FileName, image.ClassId, image.CheckedById, image.CheckedAt, image.PublishedAt) = (null, null, null, null, null);
         return image;
     }
 
@@ -238,6 +304,50 @@ public sealed class DatasetImage
         Status = ImageStatus.Rejected;
         ProcessedAt = now;
         return true;
+    }
+
+    /// <summary>The thing is there and has its boxes.</summary>
+    public void Accept(Guid annotatorId, DateTimeOffset now)
+    {
+        Decide(annotatorId, now);
+        (Check, Refusal, RefusalNote) = (PhotoCheck.Accepted, null, null);
+    }
+
+    public void Refuse(PhotoRefusal reason, string? note, Guid annotatorId, DateTimeOffset now)
+    {
+        var words = reason == PhotoRefusal.Other ? Text.Required(note, MaxRefusalNoteLength, "InvalidNote") : null;
+        Decide(annotatorId, now);
+        (Check, Refusal, RefusalNote) = (PhotoCheck.Refused, reason, words);
+    }
+
+    /// <summary>Everybody may take the photo into a dataset from now on.</summary>
+    public void Publish(DateTimeOffset now)
+    {
+        if (SharesFiles || Check != PhotoCheck.Accepted)
+        {
+            throw new InvalidOperationException("Only an accepted photo of the owner is published.");
+        }
+
+        PublishedAt ??= now;
+    }
+
+    public void Unpublish() => PublishedAt = null;
+
+    public void ReplaceClass(Guid classId, Guid replacement) => ClassId = ClassId == classId ? replacement : ClassId;
+
+    private void Decide(Guid annotatorId, DateTimeOffset now)
+    {
+        if (SharesFiles || Status != ImageStatus.Processed)
+        {
+            throw new DomainException("PhotoNotChecked", "Only a cleaned photo of the owner is checked.");
+        }
+
+        if (Check != PhotoCheck.Waiting && CheckedById != annotatorId)
+        {
+            throw new DomainException("PhotoTaken", "Another annotator has decided about this photo already.");
+        }
+
+        (CheckedById, CheckedAt, HeldById, HeldUntil) = (annotatorId, now, null, null);
     }
 
     public static bool LooksAlike(ulong a, ulong b) => System.Numerics.BitOperations.PopCount(a ^ b) <= DuplicateDistance;

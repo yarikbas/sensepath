@@ -28,7 +28,7 @@ class ImageUploaded(_message.Message):
     def __init__(self, image_id: _Optional[str] = ..., dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., object_key: _Optional[str] = ..., content_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., uploaded_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class DatasetReady(_message.Message):
-    __slots__ = ("dataset_id", "owner_id", "name", "classes", "image_count", "annotation_count", "approved_at", "manifest_key", "bucket", "approved_by", "labeled_image_count", "starter")
+    __slots__ = ("dataset_id", "owner_id", "name", "classes", "image_count", "annotation_count", "approved_at", "manifest_key", "bucket", "approved_by", "labeled_image_count", "starter", "checked_by")
     DATASET_ID_FIELD_NUMBER: _ClassVar[int]
     OWNER_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -41,6 +41,7 @@ class DatasetReady(_message.Message):
     APPROVED_BY_FIELD_NUMBER: _ClassVar[int]
     LABELED_IMAGE_COUNT_FIELD_NUMBER: _ClassVar[int]
     STARTER_FIELD_NUMBER: _ClassVar[int]
+    CHECKED_BY_FIELD_NUMBER: _ClassVar[int]
     dataset_id: str
     owner_id: str
     name: str
@@ -53,7 +54,16 @@ class DatasetReady(_message.Message):
     approved_by: str
     labeled_image_count: int
     starter: bool
-    def __init__(self, dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., name: _Optional[str] = ..., classes: _Optional[_Iterable[_Union[DatasetClass, _Mapping]]] = ..., image_count: _Optional[int] = ..., annotation_count: _Optional[int] = ..., approved_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., manifest_key: _Optional[str] = ..., bucket: _Optional[str] = ..., approved_by: _Optional[str] = ..., labeled_image_count: _Optional[int] = ..., starter: _Optional[bool] = ...) -> None: ...
+    checked_by: _containers.RepeatedCompositeFieldContainer[CheckedBoxes]
+    def __init__(self, dataset_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., name: _Optional[str] = ..., classes: _Optional[_Iterable[_Union[DatasetClass, _Mapping]]] = ..., image_count: _Optional[int] = ..., annotation_count: _Optional[int] = ..., approved_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., manifest_key: _Optional[str] = ..., bucket: _Optional[str] = ..., approved_by: _Optional[str] = ..., labeled_image_count: _Optional[int] = ..., starter: _Optional[bool] = ..., checked_by: _Optional[_Iterable[_Union[CheckedBoxes, _Mapping]]] = ...) -> None: ...
+
+class CheckedBoxes(_message.Message):
+    __slots__ = ("annotator_id", "box_count")
+    ANNOTATOR_ID_FIELD_NUMBER: _ClassVar[int]
+    BOX_COUNT_FIELD_NUMBER: _ClassVar[int]
+    annotator_id: str
+    box_count: int
+    def __init__(self, annotator_id: _Optional[str] = ..., box_count: _Optional[int] = ...) -> None: ...
 
 class DatasetClass(_message.Message):
     __slots__ = ("class_id", "key", "name")

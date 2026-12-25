@@ -24,7 +24,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         return await ConsentAsync(caller, ct);
     }
 
-    public async Task<StartedUpload> StartUploadAsync(Caller caller, Guid datasetId, string contentType, string? fileName, CancellationToken ct)
+    public async Task<StartedUpload> StartUploadAsync(Caller caller, Guid datasetId, string contentType, string? fileName, Guid? classId, CancellationToken ct)
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
         if (await ConsentAsync(caller, ct) is null)
@@ -33,7 +33,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         }
 
         var now = clock.GetUtcNow();
-        var image = DatasetImage.Start(dataset, contentType, fileName, now);
+        var image = DatasetImage.Start(dataset, contentType, fileName, now, classId);
         store.Add(image);
         await store.SaveChangesAsync(ct);
         return new StartedUpload(image, blobs.CreateUploadUrl(image.ObjectKey, image.ContentType, UploadLinkLifetime), now + UploadLinkLifetime);
@@ -88,8 +88,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         }
 
         var image = await OwnImageAsync(caller, datasetId, imageId, ct);
-        store.Remove(image);
-        store.AddRange(image.Leftovers(clock.GetUtcNow()));
+        await catalog.RemovePhotosAsync([image], clock.GetUtcNow(), ct);
         var rest = (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Id != imageId).ToList();
         foreach (var copy in rest.Where(i => i.DuplicateOfId == imageId))
         {

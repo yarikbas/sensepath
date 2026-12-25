@@ -5,12 +5,28 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
-public sealed record LabelingResponse(Uri Url, int Done, int Total);
+/// <param name="Publish">The owner agrees that everybody will see the checked photos in the catalogue.</param>
+public sealed record SendDatasetRequest(bool Publish = false);
 
-/// <summary>A dataset whose photos wait for boxes. <paramref name="Note"/>: why an admin sent it back.</summary>
-public sealed record LabelingTaskResponse(Guid Id, string Name, DateTimeOffset UpdatedAt, string? Note);
+/// <summary>What waits for the annotator and what they have done. <paramref name="OwnWaiting"/>: their own photos, which others check.</summary>
+public sealed record CheckSummaryResponse(int Waiting, int OwnWaiting, int Accepted, int Refused);
 
-public sealed record RejectRequest(string Note);
+/// <summary>A photo to decide about. Every one of <paramref name="Classes"/> that is on it gets a box.</summary>
+/// <param name="ClassId">What the owner says is on the photo.</param>
+/// <param name="Check"><c>Waiting</c>, or <c>Accepted</c>/<c>Refused</c> when the annotator decides again.</param>
+public sealed record CheckPhotoResponse(
+    Guid Id, Uri? DownloadUrl, int? Width, int? Height, Guid? ClassId, IReadOnlyList<ClassResponse> Classes, IReadOnlyList<BoxResponse> Boxes, string Check, string? Refusal, string? RefusalNote);
+
+public sealed record PastDecisionResponse(
+    Guid Id, Uri? ThumbnailUrl, IReadOnlyList<string> Classes, string Check, string? Refusal, string? RefusalNote, DateTimeOffset CheckedAt, bool CanChange);
+
+public sealed record PastDecisionPage(IReadOnlyList<PastDecisionResponse> Items, int Total, int Page, int PageSize);
+
+/// <summary>
+/// Boxes accept the photo; a <paramref name="Refusal"/> (<c>NotThere</c>, <c>Unclear</c>, <c>TooSmall</c>,
+/// <c>Unsuitable</c>, <c>Other</c> with a <paramref name="Note"/>) turns it down.
+/// </summary>
+public sealed record DecidePhotoRequest(IReadOnlyList<BoxResponse>? Boxes = null, string? Refusal = null, string? Note = null);
 
 public sealed record BoxResponse(Guid ClassId, double X, double Y, double Width, double Height);
 
@@ -23,69 +39,104 @@ public sealed record AnnotatedImageResponse(
 /// <summary>What another tool knows about a photo; replaces the boxes it had.</summary>
 public sealed record SaveLabelsRequest(IReadOnlyList<BoxResponse> Boxes, PhotoCreditResponse? Credit = null);
 
-/// <summary>Labeling in the labeling tool, then admin review (see <see cref="LabelingService"/>).</summary>
+/// <summary>The owner sends a dataset (<see cref="CheckingService"/>), annotators check its photos (<see cref="AnnotatorService"/>).</summary>
 internal static class LabelingEndpoints
 {
     public static void MapLabelingEndpoints(this IEndpointRouteBuilder app)
     {
         var dataset = app.MapGroup("/datasets/{id:guid}").WithTags("Labeling");
 
-        dataset.MapPost("/labeling", async (Guid id, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
-            ToResponse(await labeling.StartAsync(user.ToCaller(), id, ct)))
+        dataset.MapPost("/send", async (Guid id, SendDatasetRequest? request, ClaimsPrincipal user, CheckingService checking, CatalogService catalog, CancellationToken ct) =>
+            await DatasetEndpoints.ToResponseAsync(await checking.SendAsync(user.ToCaller(), id, request?.Publish ?? false, ct), catalog, ct))
             .RequireAnyRole(SiteRoles.Helper);
 
-        dataset.MapGet("/labeling", async (Guid id, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
-            ToResponse(await labeling.ProgressAsync(user.ToCaller(), id, ct)))
-            .RequireAnyRole(SiteRoles.Helper, SiteRoles.Annotator, SiteRoles.Admin);
+        dataset.MapPost("/reopen", async (Guid id, ClaimsPrincipal user, CheckingService checking, CatalogService catalog, CancellationToken ct) =>
+            await DatasetEndpoints.ToResponseAsync(await checking.ReopenAsync(user.ToCaller(), id, ct), catalog, ct))
+            .RequireAnyRole(SiteRoles.Helper);
 
-        dataset.MapPost("/labeling/submit", async (Guid id, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
-        {
-            await labeling.SubmitAsync(user.ToCaller(), id, ct);
-            return Results.NoContent();
-        }).RequireAnyRole(SiteRoles.Helper, SiteRoles.Annotator, SiteRoles.Admin);
-
-        app.MapGet("/labeling", async (ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
-            (await labeling.LabelingQueueAsync(user.ToCaller(), ct))
-                .Select(d => new LabelingTaskResponse(d.Id, d.Name, d.UpdatedAt, d.ReviewNote))
-                .ToList())
-            .RequireAnyRole(SiteRoles.Annotator, SiteRoles.Admin)
-            .WithTags("Labeling");
-
-        dataset.MapPut("/images/{imageId:guid}/labels", async (Guid id, Guid imageId, SaveLabelsRequest request, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
+        dataset.MapPut("/images/{imageId:guid}/labels", async (Guid id, Guid imageId, SaveLabelsRequest request, ClaimsPrincipal user, CheckingService checking, CancellationToken ct) =>
         {
             var credit = request.Credit is { } c ? PhotoCredit.Checked(c.Source, c.Author, c.Page, c.License, c.LicenseUrl) : null;
-            await labeling.SaveLabelsAsync(user.ToCaller(), id, imageId, [.. (request.Boxes ?? []).Select(b => (b.ClassId, b.X, b.Y, b.Width, b.Height))], credit, ct);
+            await checking.SaveLabelsAsync(user.ToCaller(), id, imageId, ToBoxes(request.Boxes), credit, ct);
             return Results.NoContent();
         }).RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin);
 
-        dataset.MapGet("/annotations", async (Guid id, ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
-            (await labeling.AnnotatedImagesAsync(user.ToCaller(), id, ct))
+        dataset.MapGet("/annotations", async (Guid id, ClaimsPrincipal user, CheckingService checking, CancellationToken ct) =>
+            (await checking.AnnotatedImagesAsync(user.ToCaller(), id, ct))
                 .Select(i => new AnnotatedImageResponse(
                     i.Image.Id,
                     i.Image.FileName,
                     i.DownloadUrl,
                     i.Image.Width,
                     i.Image.Height,
-                    [.. i.Boxes.Select(b => new BoxResponse(b.ClassId, b.X, b.Y, b.Width, b.Height))],
+                    ToResponse(i.Boxes),
                     i.Image.Credit is { } c ? new PhotoCreditResponse(c.Source, c.Author, c.Page, c.License, c.LicenseUrl) : null))
                 .ToList())
             .RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin);
 
-        dataset.MapPost("/review/approve", async (Guid id, ClaimsPrincipal user, LabelingService labeling, CatalogService catalog, CancellationToken ct) =>
-            await DatasetEndpoints.ToResponseAsync(await labeling.ApproveAsync(user.ToCaller(), id, ct), catalog, ct))
-            .RequireAnyRole(SiteRoles.Admin);
+        var tasks = app.MapGroup("/labeling").RequireAnyRole(SiteRoles.Annotator).WithTags("Labeling");
 
-        dataset.MapPost("/review/reject", async (Guid id, RejectRequest request, ClaimsPrincipal user, LabelingService labeling, CatalogService catalog, CancellationToken ct) =>
-            await DatasetEndpoints.ToResponseAsync(await labeling.RejectAsync(user.ToCaller(), id, request.Note, ct), catalog, ct))
-            .RequireAnyRole(SiteRoles.Admin);
+        tasks.MapGet("/", async (ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
+        {
+            var summary = await annotator.SummaryAsync(user.ToCaller(), ct);
+            return new CheckSummaryResponse(summary.Waiting, summary.OwnWaiting, summary.Accepted, summary.Refused);
+        });
 
-        app.MapGet("/review", async (ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
-            (await labeling.ReviewQueueAsync(user.ToCaller(), ct))
-                .Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt))
-                .ToList())
-            .RequireAnyRole(SiteRoles.Admin)
-            .WithTags("Labeling");
+        tasks.MapPost("/next", async (Guid? insteadOf, ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
+            await annotator.NextAsync(user.ToCaller(), insteadOf, ct) is { } photo ? Results.Ok(ToResponse(photo)) : Results.NoContent())
+            .Produces<CheckPhotoResponse>();
+
+        tasks.MapGet("/history", async (int? page, ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
+        {
+            var number = Math.Max(1, page ?? 1);
+            var found = await annotator.HistoryAsync(user.ToCaller(), number, ct);
+            return new PastDecisionPage(
+                [.. found.Items.Select(d => new PastDecisionResponse(
+                    d.Image.Id, d.ThumbnailUrl, d.Classes, d.Image.Check.ToString(), d.Image.Refusal?.ToString(), d.Image.RefusalNote, d.Image.CheckedAt!.Value, d.CanChange))],
+                found.Total,
+                number,
+                AnnotatorService.HistoryPageSize);
+        });
+
+        tasks.MapGet("/photos/{id:guid}", async (Guid id, ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
+            ToResponse(await annotator.PhotoAsync(user.ToCaller(), id, ct)));
+
+        tasks.MapPut("/photos/{id:guid}", async (Guid id, DecidePhotoRequest request, ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
+        {
+            if (request.Refusal is null)
+            {
+                await annotator.AcceptAsync(user.ToCaller(), id, ToBoxes(request.Boxes), ct);
+            }
+            else
+            {
+                await annotator.RefuseAsync(user.ToCaller(), id, ParseRefusal(request.Refusal), request.Note, ct);
+            }
+
+            return Results.NoContent();
+        });
+
+        tasks.MapPut("/photos/{id:guid}/classes/{classId:guid}", async (Guid id, Guid classId, CreateClassRequest request, ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
+            ClassEndpoints.ToResponse(await annotator.CorrectClassAsync(user.ToCaller(), id, classId, request.Key, request.Name, ct)));
     }
 
-    private static LabelingResponse ToResponse(LabelingProgress progress) => new(progress.ProjectUrl, progress.Done, progress.Total);
+    private static CheckPhotoResponse ToResponse(PhotoToCheck p) => new(
+        p.Image.Id,
+        p.DownloadUrl,
+        p.Image.Width,
+        p.Image.Height,
+        p.Image.ClassId,
+        [.. p.Classes.Select(ClassEndpoints.ToResponse)],
+        ToResponse(p.Boxes),
+        p.Image.Check.ToString(),
+        p.Image.Refusal?.ToString(),
+        p.Image.RefusalNote);
+
+    private static IReadOnlyList<NewBox> ToBoxes(IReadOnlyList<BoxResponse>? boxes) => [.. (boxes ?? []).Select(b => new NewBox(b.ClassId, b.X, b.Y, b.Width, b.Height))];
+
+    private static IReadOnlyList<BoxResponse> ToResponse(IReadOnlyList<Annotation> boxes) => [.. boxes.Select(b => new BoxResponse(b.ClassId, b.X, b.Y, b.Width, b.Height))];
+
+    private static PhotoRefusal ParseRefusal(string text) =>
+        Enum.GetNames<PhotoRefusal>().Contains(text, StringComparer.Ordinal)
+            ? Enum.Parse<PhotoRefusal>(text)
+            : throw new DomainException("InvalidRefusal", $"Reason must be one of: {string.Join(", ", Enum.GetNames<PhotoRefusal>())}.");
 }

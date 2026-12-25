@@ -4,7 +4,7 @@ namespace SensePath.Catalog.Domain;
 
 /// <summary>
 /// Something the device can recognise, e.g. "keys" or "500 UAH". Library classes (no owner)
-/// come with the photos of the ready-made dataset and are shared by everyone; personal classes belong to one user.
+/// come with the photos of the catalogue and are shared by everyone; personal classes belong to one user.
 /// </summary>
 public sealed partial class ObjectClass
 {
@@ -34,6 +34,19 @@ public sealed partial class ObjectClass
     public static ObjectClass CreatePersonal(Guid ownerId, string key, string name, DateTimeOffset now) => Create(ownerId, key, name, now);
 
     public bool IsVisibleTo(Guid userId) => OwnerId is null || OwnerId == userId;
+
+    public void Rename(string name)
+    {
+        if (IsLibrary)
+        {
+            throw new DomainException("LibraryClass", "Classes of the catalogue keep their names.");
+        }
+
+        Name = Text.Required(name, MaxNameLength, "InvalidName");
+    }
+
+    /// <summary>Photos of it were published in the catalogue: from now on everybody can choose it.</summary>
+    public void Publish() => OwnerId = null;
 
     private static ObjectClass Create(Guid? ownerId, string key, string name, DateTimeOffset now)
     {

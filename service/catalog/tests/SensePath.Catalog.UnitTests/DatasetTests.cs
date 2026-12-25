@@ -66,7 +66,6 @@ public sealed class DatasetTests
 
     [Theory]
     [InlineData(DatasetStatus.Labeling)]
-    [InlineData(DatasetStatus.InReview)]
     [InlineData(DatasetStatus.Ready)]
     public void Only_a_draft_can_be_edited(DatasetStatus status)
     {
@@ -93,7 +92,7 @@ public sealed class DatasetTests
     {
         var item = Dataset.Create(Owner, "Мої ключі", null, [Keys()], Now, DatasetKind.Personal);
 
-        Should.Throw<DomainException>(() => item.EnsureCanStartLabeling(5, 0)).Code.ShouldBe("PersonalItem");
+        Should.Throw<DomainException>(() => item.EnsureCanBeSent()).Code.ShouldBe("PersonalItem");
         Should.Throw<DomainException>(() => item.MarkPersonalReady(Dataset.MinPersonalPhotos - 1, 0, Now)).Code.ShouldBe("TooFewPhotos");
         Should.Throw<DomainException>(() => item.MarkPersonalReady(5, 1, Now)).Code.ShouldBe("PhotosProcessing");
 

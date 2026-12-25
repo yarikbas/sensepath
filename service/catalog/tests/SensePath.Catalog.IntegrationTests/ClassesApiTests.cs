@@ -56,7 +56,7 @@ public sealed class ClassesApiTests(CatalogApiFactory factory)
     {
         var library = (await factory.CreateClientFor().GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.Where(c => c.Library).ToList();
 
-        library.Select(c => c.Key).ShouldBe(["cup", "keys"], ignoreOrder: true, "banknotes and other classes without photos are gone");
+        library.Select(c => c.Key).Where(k => !k.StartsWith("thing-", StringComparison.Ordinal)).ShouldBe(["cup", "keys"], ignoreOrder: true, "banknotes and other classes without photos are gone");
         library.Single(c => c.Key == "keys").Name.ShouldBe("Ключі");
     }
 

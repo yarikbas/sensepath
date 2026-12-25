@@ -31,7 +31,8 @@ public sealed class ImagesApiTests(CatalogApiFactory factory)
     private async Task<(HttpClient User, DatasetResponse Dataset)> UserWithDatasetAsync()
     {
         var user = await factory.CreateUploaderAsync();
-        var created = await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Фото", null, []), Ct);
+        var keys = await (await user.PostAsJsonAsync("/classes", new CreateClassRequest($"keys-{Guid.NewGuid():N}"[..20], "Ключі"), Ct)).Content.ReadFromJsonAsync<ClassResponse>(Ct);
+        var created = await user.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Фото", null, [keys!.Id]), Ct);
         return (user, (await created.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!);
     }
 
@@ -146,12 +147,12 @@ public sealed class ImagesApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
-    public async Task A_photo_finished_after_labeling_started_is_refused_and_its_file_deleted()
+    public async Task A_photo_finished_after_the_dataset_was_sent_is_refused_and_its_file_deleted()
     {
         var (user, dataset) = await UserWithDatasetAsync();
         var upload = await StartAsync(user, dataset.Id);
         await PutFileAsync(upload.UploadUrl, Png, "image/png");
-        await SetAsync<Dataset>(dataset.Id, d => d.StartLabeling("p-late", DateTimeOffset.UtcNow));
+        await SetAsync<Dataset>(dataset.Id, d => d.SendToCheck(publish: false, DateTimeOffset.UtcNow));
 
         var response = await user.PostAsync($"/datasets/{dataset.Id}/images/{upload.Id}/complete", null, Ct);
 
@@ -162,13 +163,13 @@ public sealed class ImagesApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
-    public async Task A_photo_and_the_start_of_labeling_at_the_same_moment_do_not_both_pass()
+    public async Task A_photo_and_sending_the_dataset_at_the_same_moment_do_not_both_pass()
     {
         var (_, dataset) = await UserWithDatasetAsync();
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
         var read = await db.Datasets.SingleAsync(d => d.Id == dataset.Id, Ct);
-        await SetAsync<Dataset>(dataset.Id, d => d.StartLabeling("p-race", DateTimeOffset.UtcNow));
+        await SetAsync<Dataset>(dataset.Id, d => d.SendToCheck(publish: false, DateTimeOffset.UtcNow));
 
         read.AddPhoto(DateTimeOffset.UtcNow);
 

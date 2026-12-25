@@ -8,8 +8,11 @@ namespace SensePath.Catalog.Api.Endpoints;
 /// <summary><paramref name="Kind"/>: "training" (default) or "personal"; fixed at creation.</summary>
 public sealed record SaveDatasetRequest(string Name, string? Description = null, IReadOnlyCollection<Guid>? ClassIds = null, string? Kind = null);
 
-public sealed record DatasetClassResponse(Guid Id, string Key, string Name);
+/// <summary><paramref name="Library"/>: a class of the catalogue, it needs no photos of the owner's.</summary>
+public sealed record DatasetClassResponse(Guid Id, string Key, string Name, bool Library);
 
+/// <param name="ReviewNote">After the check these classes (their names) had no usable photo; the owner adds some and sends again.</param>
+/// <param name="PublishesPhotos">The owner agreed that checked photos are in the catalogue.</param>
 public sealed record DatasetResponse(
     Guid Id,
     string Name,
@@ -19,10 +22,14 @@ public sealed record DatasetResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string? ReviewNote = null,
-    string Kind = "training");
+    string Kind = "training",
+    bool PublishesPhotos = false);
 
-/// <summary><paramref name="Returned"/>: an admin sent the dataset back to labeling with a note.</summary>
-public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, string Kind = "training", bool Returned = false);
+/// <summary>
+/// <paramref name="Returned"/>: the check left a class without photos. <paramref name="Photos"/>: the owner's
+/// cleaned photos, of which an annotator has decided about <paramref name="Checked"/>.
+/// </summary>
+public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, string Kind, bool Returned, IReadOnlyList<string> Classes, int Photos, int Checked);
 
 public sealed record DatasetPage(IReadOnlyList<DatasetSummary> Items, int Total, int Page, int PageSize);
 
@@ -81,7 +88,9 @@ internal static class DatasetEndpoints
             }
 
             var result = await catalog.ListDatasetsAsync(user.ToCaller(), new DatasetQuery(search, statusFilter, order, pageNumber, size, string.IsNullOrWhiteSpace(kind) ? null : ParseKind(kind)), ct);
-            var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, KindName(d.Kind), d.IsReturned)).ToList();
+            var (names, progress) = await catalog.OverviewAsync(result.Items, ct);
+            var items = result.Items.Select(d => new DatasetSummary(
+                d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, KindName(d.Kind), d.IsReturned, names[d.Id], progress[d.Id].Total, progress[d.Id].Done)).ToList();
             return Results.Ok(new DatasetPage(items, result.Total, pageNumber, size));
         });
 
@@ -115,8 +124,8 @@ internal static class DatasetEndpoints
 
     internal static async Task<DatasetResponse> ToResponseAsync(Dataset dataset, CatalogService catalog, CancellationToken ct)
     {
-        var chosen = (await catalog.ClassesOfAsync(dataset, ct)).Select(c => new DatasetClassResponse(c.Id, c.Key, c.Name)).ToList();
-        return new DatasetResponse(dataset.Id, dataset.Name, dataset.Description, dataset.Status.ToString(), chosen, dataset.CreatedAt, dataset.UpdatedAt, dataset.ReviewNote, KindName(dataset.Kind));
+        var chosen = (await catalog.ClassesOfAsync(dataset, ct)).Select(c => new DatasetClassResponse(c.Id, c.Key, c.Name, c.IsLibrary)).ToList();
+        return new DatasetResponse(dataset.Id, dataset.Name, dataset.Description, dataset.Status.ToString(), chosen, dataset.CreatedAt, dataset.UpdatedAt, dataset.ReviewNote, KindName(dataset.Kind), dataset.PublishesPhotos);
     }
 
     private static string KindName(DatasetKind kind) => kind == DatasetKind.Personal ? "personal" : "training";

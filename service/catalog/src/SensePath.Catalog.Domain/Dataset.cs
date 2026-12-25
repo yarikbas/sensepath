@@ -46,17 +46,20 @@ public sealed class Dataset
 
     public IReadOnlyCollection<DatasetClass> Classes => _classes;
 
-    /// <summary>The project in the labeling tool, once labeling has started.</summary>
+    /// <summary>The project in the labeling tool, for datasets labelled before the boxes were drawn on the site.</summary>
     public string? LabelingProjectId { get; private set; }
 
-    /// <summary>Why the admin sent the dataset back to labeling; cleared on approval.</summary>
+    /// <summary>The owner agreed that checked photos go to the catalogue, where everybody sees them. Asked at each sending.</summary>
+    public bool PublishesPhotos { get; private set; }
+
+    /// <summary>After the check these classes had no usable photo (their names); cleared when the dataset is sent again.</summary>
     public string? ReviewNote { get; private set; }
 
     /// <summary>The ready-made dataset (<see cref="StarterLibrary"/>).</summary>
     public bool IsStarter => OwnerId == StarterLibrary.OwnerId;
 
-    /// <summary>An admin sent the dataset back, and the owner has not submitted it again yet.</summary>
-    public bool IsReturned => Status == DatasetStatus.Labeling && ReviewNote is not null;
+    /// <summary>The check left a class without photos, and the owner has not sent the dataset again yet.</summary>
+    public bool IsReturned => Status == DatasetStatus.Draft && ReviewNote is not null;
 
     public IReadOnlyList<Guid> ClassIds => [.. _classes.Select(c => c.ClassId)];
 
@@ -90,32 +93,6 @@ public sealed class Dataset
         Move(DatasetStatus.Draft, DatasetStatus.Ready, now);
     }
 
-    /// <summary>A person's own dataset made of the ready-made one: labelled and checked already, so it can be trained at once.</summary>
-    public static Dataset CopyStarter(Dataset starter, Guid ownerId, string name, IReadOnlyCollection<ObjectClass> classes, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(starter);
-        ArgumentNullException.ThrowIfNull(classes);
-        starter.EnsureStarter();
-        if (starter.Status != DatasetStatus.Ready)
-        {
-            throw new DomainException("StarterNotReady", "The ready-made dataset is still being prepared.");
-        }
-
-        if (classes.Count == 0)
-        {
-            throw new DomainException("NoClasses", "Choose at least one class.");
-        }
-
-        if (classes.Any(c => !starter.ClassIds.Contains(c.Id)))
-        {
-            throw new DomainException("ClassNotFound", "One of the classes is not in the ready-made dataset.");
-        }
-
-        var copy = Create(ownerId, name, starter.Description, classes, now);
-        copy.Status = DatasetStatus.Ready;
-        return copy;
-    }
-
     public void Update(string name, string? description, IEnumerable<ObjectClass> classes, DateTimeOffset now)
     {
         if (Status != DatasetStatus.Draft)
@@ -144,7 +121,7 @@ public sealed class Dataset
         }
     }
 
-    /// <summary>Boxes drawn elsewhere come only into a draft: from then on the labeling tool has them.</summary>
+    /// <summary>Boxes drawn elsewhere come only into a draft: from then on an annotator changes them.</summary>
     public void AcceptLabels(DateTimeOffset now)
     {
         if (Kind == DatasetKind.Personal)
@@ -154,14 +131,29 @@ public sealed class Dataset
 
         if (Status != DatasetStatus.Draft)
         {
-            throw new DomainException("DatasetLocked", "Labeling has already started.");
+            throw new DomainException("DatasetLocked", "The dataset has been sent already.");
         }
 
         UpdatedAt = now;
     }
 
-    /// <summary>Checks before anything is created in the labeling tool.</summary>
-    public void EnsureCanStartLabeling(int photos, int processing)
+    /// <summary>The owner's photos go to an annotator.</summary>
+    public void SendToCheck(bool publish, DateTimeOffset now)
+    {
+        EnsureCanBeSent();
+        Move(DatasetStatus.Draft, DatasetStatus.Labeling, now);
+        (ReviewNote, PublishesPhotos) = (null, publish);
+    }
+
+    /// <summary>Every photo is checked already: they all come from the catalogue or were accepted before.</summary>
+    public void MarkReady(bool publish, DateTimeOffset now)
+    {
+        EnsureCanBeSent();
+        Move(DatasetStatus.Draft, DatasetStatus.Ready, now);
+        (ReviewNote, PublishesPhotos) = (null, publish);
+    }
+
+    public void EnsureCanBeSent()
     {
         if (Kind == DatasetKind.Personal)
         {
@@ -170,44 +162,62 @@ public sealed class Dataset
 
         if (Status != DatasetStatus.Draft)
         {
-            throw new DomainException("DatasetLocked", "Labeling has already started.");
+            throw new DomainException("DatasetLocked", "The dataset has been sent already.");
         }
 
         if (_classes.Count == 0)
         {
-            throw new DomainException("NoClasses", "Choose at least one class before labeling.");
+            throw new DomainException("NoClasses", "Choose at least one class first.");
         }
+    }
 
-        if (processing > 0)
+    /// <summary>Every photo is decided about. One decision per photo is enough.</summary>
+    public void Approve(DateTimeOffset now) => Move(DatasetStatus.Labeling, DatasetStatus.Ready, now);
+
+    /// <summary>Every photo is decided about, but nothing usable shows these classes: only the owner can add photos.</summary>
+    public void Return(IReadOnlyList<string> emptyClasses, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(emptyClasses);
+        Move(DatasetStatus.Labeling, DatasetStatus.Draft, now);
+        var names = string.Join(", ", emptyClasses);
+        ReviewNote = names.Length > MaxReviewNoteLength ? $"{names[..(MaxReviewNoteLength - 1)]}…" : names;
+    }
+
+    /// <summary>The owner wants to change a dataset that is being checked or is ready. Models made of it stay.</summary>
+    public void Reopen(DateTimeOffset now)
+    {
+        if (Kind == DatasetKind.Personal || Status == DatasetStatus.Draft)
         {
-            throw new DomainException("PhotosProcessing", "Some photos are still being processed.");
+            throw new DomainException("WrongStatus", "Only a dataset that was sent can be reopened.");
         }
 
-        if (photos == 0)
+        Move(Status, DatasetStatus.Draft, now);
+    }
+
+    /// <summary>
+    /// The annotator calls things by another name ("мобілка" is a phone). Only this dataset changes: the owner's other
+    /// datasets keep their class.
+    /// </summary>
+    public void ReplaceClass(Guid classId, ObjectClass replacement, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        if (Status == DatasetStatus.Ready)
         {
-            throw new DomainException("NoPhotos", "Add at least one photo before labeling.");
+            throw new DomainException("WrongStatus", "The dataset is checked already.");
         }
-    }
 
-    public void StartLabeling(string projectId, DateTimeOffset now)
-    {
-        Move(DatasetStatus.Draft, DatasetStatus.Labeling, now);
-        LabelingProjectId = projectId;
-    }
+        if (!ClassIds.Contains(classId) || !replacement.IsVisibleTo(OwnerId))
+        {
+            throw new DomainException("ClassNotFound", "The class does not exist.");
+        }
 
-    public void SubmitForReview(DateTimeOffset now) => Move(DatasetStatus.Labeling, DatasetStatus.InReview, now);
+        _classes.RemoveAll(c => c.ClassId == classId);
+        if (!ClassIds.Contains(replacement.Id))
+        {
+            _classes.Add(new DatasetClass(Id, replacement.Id));
+        }
 
-    public void Approve(DateTimeOffset now)
-    {
-        Move(DatasetStatus.InReview, DatasetStatus.Ready, now);
-        ReviewNote = null;
-    }
-
-    public void Reject(string note, DateTimeOffset now)
-    {
-        var reason = Text.Required(note, MaxReviewNoteLength, "InvalidNote");
-        Move(DatasetStatus.InReview, DatasetStatus.Labeling, now);
-        ReviewNote = reason;
+        UpdatedAt = now;
     }
 
     /// <summary>The personal item has enough cleaned photos; devices may use them as references.</summary>
@@ -270,6 +280,12 @@ public sealed class Dataset
         if (Kind == DatasetKind.Personal && chosen.Count != 1)
         {
             throw new DomainException("PersonalItemNeedsOneClass", "A personal item belongs to exactly one class, e.g. keys.");
+        }
+
+        if (chosen.DistinctBy(c => c.Key).Count() < chosen.Count)
+        {
+            // Somebody published a class the owner has too. A model cannot tell two labels of one name apart.
+            throw new DomainException("SameClassTwice", "Two of the classes are the same thing.");
         }
 
         if (chosen.Any(c => !c.IsVisibleTo(OwnerId)))
