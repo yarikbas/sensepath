@@ -81,7 +81,7 @@ internal static class LabelingEndpoints
 
         app.MapGet("/review", async (ClaimsPrincipal user, LabelingService labeling, CancellationToken ct) =>
             (await labeling.ReviewQueueAsync(user.ToCaller(), ct))
-                .Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt))
+                .Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, d.ClassIds))
                 .ToList())
             .RequireAnyRole(SiteRoles.Admin)
             .WithTags("Labeling");

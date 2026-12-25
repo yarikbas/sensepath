@@ -6,9 +6,10 @@ Object classes ("keys", "500 UAH") and datasets (a user's collection of photos f
 |---|---|
 | `GET /classes` | Library classes (each has ready photos) plus the caller's own, ordered by name |
 | `POST /classes` `{key, name}` | Personal class |
+| `GET /classes/wanted` | Annotators and admins: kinds of things people want recognised and the catalogue does not have (`name`, `people`, `since`), the most wanted first |
 | `DELETE /classes/{id}` | Only if no dataset uses it (`409 ClassInUse`) |
-| `GET /datasets?search=&status=&sort=&page=&pageSize=` | Caller's datasets; `returned` marks one an admin sent back. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
-| `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
+| `GET /datasets?kind=&search=&status=&sort=&page=&pageSize=` | Caller's datasets. `kind`: `training` (a helper's), `personal` (photos of one own thing) or `wanted` (any thing of a kind; its photos are collected for the person, who adds none); `returned` marks one an admin sent back. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
+| `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds, kind?}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
 | `GET /starter`, `GET /starter/photos` | The ready-made dataset: classes with photo counts and previews; every photo with its author and licence |
 | `POST /starter/copy` `{name, classIds}` | The caller's own `Ready` dataset with the ready photos and boxes of these classes |
 | `POST /datasets/{id}/images` `{contentType, fileName?}` | Starts a photo upload: returns a signed `uploadUrl` (15 min) |

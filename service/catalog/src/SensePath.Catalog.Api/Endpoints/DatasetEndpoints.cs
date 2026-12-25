@@ -5,7 +5,7 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Api.Endpoints;
 
-/// <summary><paramref name="Kind"/>: "training" (default) or "personal"; fixed at creation.</summary>
+/// <summary><paramref name="Kind"/>: "training" (default), "personal" (photos of one own thing) or "wanted" (any thing of a kind, its photos are collected for the person); fixed at creation.</summary>
 public sealed record SaveDatasetRequest(string Name, string? Description = null, IReadOnlyCollection<Guid>? ClassIds = null, string? Kind = null);
 
 public sealed record DatasetClassResponse(Guid Id, string Key, string Name);
@@ -22,7 +22,7 @@ public sealed record DatasetResponse(
     string Kind = "training");
 
 /// <summary><paramref name="Returned"/>: an admin sent the dataset back to labeling with a note.</summary>
-public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, string Kind = "training", bool Returned = false);
+public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, IReadOnlyList<Guid> ClassIds, string Kind = "training", bool Returned = false);
 
 public sealed record DatasetPage(IReadOnlyList<DatasetSummary> Items, int Total, int Page, int PageSize);
 
@@ -81,7 +81,7 @@ internal static class DatasetEndpoints
             }
 
             var result = await catalog.ListDatasetsAsync(user.ToCaller(), new DatasetQuery(search, statusFilter, order, pageNumber, size, string.IsNullOrWhiteSpace(kind) ? null : ParseKind(kind)), ct);
-            var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, KindName(d.Kind), d.IsReturned)).ToList();
+            var items = result.Items.Select(d => new DatasetSummary(d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, d.ClassIds, KindName(d.Kind), d.IsReturned)).ToList();
             return Results.Ok(new DatasetPage(items, result.Total, pageNumber, size));
         });
 
@@ -119,12 +119,13 @@ internal static class DatasetEndpoints
         return new DatasetResponse(dataset.Id, dataset.Name, dataset.Description, dataset.Status.ToString(), chosen, dataset.CreatedAt, dataset.UpdatedAt, dataset.ReviewNote, KindName(dataset.Kind));
     }
 
-    private static string KindName(DatasetKind kind) => kind == DatasetKind.Personal ? "personal" : "training";
+    private static string KindName(DatasetKind kind) => kind.ToString().ToLowerInvariant();
 
     private static DatasetKind ParseKind(string? kind) => kind?.Trim().ToLowerInvariant() switch
     {
         null or "" or "training" => DatasetKind.Training,
         "personal" => DatasetKind.Personal,
-        _ => throw new DomainException("InvalidKind", "Kind must be 'training' or 'personal'."),
+        "wanted" => DatasetKind.Wanted,
+        _ => throw new DomainException("InvalidKind", "Kind must be 'training', 'personal' or 'wanted'."),
     };
 }
