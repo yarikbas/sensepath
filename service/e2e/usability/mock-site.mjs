@@ -53,15 +53,15 @@ const MODEL = {
   mine: false,
   quality: { photos: 40, items: [{ label: 'keys', objects: 40, found: 36, named: 38 }] },
   version: 3,
-  labels: ['keys', 'cup', 'phone'],
+  labels: ['keys', 'phone', 'cup'],
   hasBlob: true,
   publishedAt: NOW,
   starter: true,
 };
 const CLASSES = [
   ['c1', 'keys', 'Ключі'],
-  ['c2', 'cup', 'Чашка'],
   ['c3', 'phone', 'Телефон'],
+  ['c2', 'cup', 'Чашка'],
 ].map(([id, key, name]) => ({ id, key, name, library: true }));
 
 function newState(options = {}) {
@@ -73,6 +73,9 @@ function newState(options = {}) {
     settings: { language: 'uk', voice: 'uk_UA-ukrainian_tts-medium', speechRate: 1, volume: 80, uncertainty: 'words', confidenceThreshold: 0.5, direction: 'sides', activeClasses: [], joystick: JOYSTICK },
     version: 1,
     tickets: [],
+    consentAt: null,
+    images: [],
+    item: null,
   };
 }
 
@@ -108,10 +111,18 @@ export function startSite(folder, port = 0) {
     },
     'GET /catalog/classes': () => CLASSES,
     'GET /catalog/datasets': () => ({ items: [], total: 0, page: 1, pageSize: 100 }),
-    'POST /catalog/datasets': (body) => dataset(body),
-    'GET /catalog/datasets/i1': () => dataset({ name: 'Мої ключі', classIds: ['c1'] }),
-    'GET /catalog/datasets/i1/images': () => [],
-    'GET /catalog/photo-consent': () => ({ givenAt: null }),
+    'POST /catalog/datasets': (body) => (state.item = dataset(body)),
+    'GET /catalog/datasets/i1': () => (state.item ??= dataset({ name: 'Мої ключі', classIds: ['c1'] })),
+    'GET /catalog/datasets/i1/images': () => state.images,
+    'POST /catalog/datasets/i1/images': (body) => {
+      const id = `f${state.images.length + 1}`;
+      state.images = [...state.images, { id, fileName: body.fileName, contentType: body.contentType, sizeBytes: 100, status: 'Processed', downloadUrl: null, thumbnailUrl: null, width: 640, height: 480, facesBlurred: 0, duplicateOf: null, rejection: null, createdAt: NOW }];
+      return { id, uploadUrl: '/api/storage', contentType: body.contentType, expiresAt: LATER };
+    },
+    'PUT /storage': () => ({}),
+    'POST /catalog/datasets/i1/personal/ready': () => (state.item = { ...state.item, status: 'Ready' }),
+    'GET /catalog/photo-consent': () => ({ givenAt: state.consentAt }),
+    'POST /catalog/photo-consent': () => ({ givenAt: (state.consentAt = NOW) }),
     'GET /support/tickets': () => state.tickets,
     'POST /support/tickets': (body) => {
       const ticket = { id: 't1', subject: body.subject, status: 'Open', createdAt: NOW, updatedAt: NOW, unread: false, messages: [] };
@@ -129,12 +140,16 @@ export function startSite(folder, port = 0) {
       return;
     }
     if (url.pathname.startsWith('/api/')) {
-      const answer = answers[`${request.method} ${url.pathname.slice(4)}`];
+      const path = url.pathname.slice(4);
+      const answer = /\/images\/f\d\/complete$/.test(path)
+        ? () => state.images.at(-1)
+        : answers[`${request.method} ${path}`];
       const chunks = [];
       for await (const chunk of request) {
         chunks.push(chunk);
       }
-      const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString() || 'null') : null;
+      const json = request.headers['content-type']?.startsWith('application/json');
+      const body = json && chunks.length ? JSON.parse(Buffer.concat(chunks).toString() || 'null') : null;
       if (!answer) {
         console.error('No answer for', request.method, url.pathname);
       }

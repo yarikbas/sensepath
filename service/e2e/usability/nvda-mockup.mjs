@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 const { nvda } = require('@guidepup/guidepup');
-const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };
 const folder = new URL('./mockup', import.meta.url);
 const server = createServer((request, response) => {
   try {
@@ -22,7 +22,11 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const log = [];
 const note = (x) => { log.push(x); console.log(JSON.stringify(x)); };
 
+// node usability/nvda-mockup.mjs [part] [parts]: the walks can be shared between machines.
+const [part = 0, parts = 1] = process.argv.slice(2).map(Number);
+let walks = 0;
 async function walk(name, state, keys, query = '') {
+  if (walks++ % parts !== part) return;
   const browser = await chromium.launch({ headless: false, args: ['--force-renderer-accessibility'] });
   const page = await browser.newPage();
   await nvda.start();
@@ -35,6 +39,7 @@ async function walk(name, state, keys, query = '') {
     for (const key of keys) {
       const before = (await nvda.spokenPhraseLog()).length;
       if (key === 'answered') await page.evaluate(() => window.proto.answered());
+      else if (key.startsWith('wait:')) await pause(Number(key.slice(5)));
       else if (nvda.keyboardCommands[key]) await nvda.perform(nvda.keyboardCommands[key]);
       else if (key.startsWith('type:')) await nvda.type(key.slice(5));
       else await nvda.press(key);
@@ -46,8 +51,18 @@ async function walk(name, state, keys, query = '') {
 }
 const inside = { signedIn: true, paired: true };
 const F = 'reportCurrentFocus';
-await walk('first', null, ['Tab', 'Enter', F, 'type:olena@example.com', 'Enter', F, 'type:one two three', 'Enter', 'Tab', 'Enter', 'answered', F]);
-await walk('switch-off', inside, ['Tab', 'Tab', 'Enter', 'moveToNextButton', 'moveToNextButton', 'Enter', F]);
+const wait = 'wait:7000';
+const toItem = (n) => [...Array(n).fill('Tab'), 'Enter'];
+// The six tasks, then what goes wrong. The letters after `wait` are what NVDA says without being asked.
+await walk('sign-in-and-pair', null, ['Tab', 'Enter', F, 'type:olena@example.com', 'Enter', F, 'type:one two three', 'Enter', 'Tab', 'Enter', 'answered', wait, F]);
+await walk('wrong-address', null, ['Tab', 'Enter', 'type:olena', 'Enter', F]);
+await walk('louder', inside, [...toItem(3), ...toItem(1), wait, 'Escape', F]);
+await walk('switch-off-and-on', inside, [...toItem(1), ...toItem(2), wait, 'Enter', F]);
+await walk('switch-off-device-silent', { ...inside, trouble: 'offline' }, ['Tab', ...toItem(1), ...toItem(2), wait]);
+await walk('keys-blurred-photo', { ...inside, trouble: 'blur' }, [...toItem(2), ...toItem(1), 'Enter', ...toItem(1), ...toItem(1), F, 'moveToNextButton', 'Enter', wait]);
+await walk('update-refused', { ...inside, trouble: 'refused' }, [...toItem(3), ...toItem(1), wait]);
+await walk('no-internet', { ...inside, trouble: 'net' }, [...toItem(2)]);
+await walk('help', inside, [...toItem(5), 'type:my device is silent', 'Enter', F]);
 mkdirSync('out', { recursive: true });
 writeFileSync('out/nvda-mockup.json', JSON.stringify(log, null, 1));
 server.close();

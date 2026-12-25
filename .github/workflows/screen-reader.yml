@@ -8,6 +8,10 @@ jobs:
   nvda:
     runs-on: windows-2025
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,11 +20,11 @@ jobs:
       - run: npm ci && npm install --no-save @guidepup/guidepup@0.41.1 @guidepup/setup@0.30.0 && npx playwright install chromium ; npx @guidepup/setup setup --ci ; npx @guidepup/setup install nvda
         working-directory: service/e2e
         shell: bash
-      - run: node usability/nvda-mockup.mjs
+      - run: node usability/nvda-mockup.mjs ${{ matrix.part }} 4
         working-directory: service/e2e
         shell: bash
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: nvda
+          name: nvda-${{ matrix.part }}
           path: service/e2e/out
