@@ -6,7 +6,7 @@ namespace SensePath.Catalog.Domain;
 /// </summary>
 public sealed class Annotation
 {
-    // Labeling tools round coordinates; this much over the edge is clipped instead of refused.
+    // Other programs round coordinates; this much over the edge is clipped instead of refused.
     private const double Tolerance = 1e-3;
 
     private Annotation()

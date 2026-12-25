@@ -45,7 +45,6 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             d.Ignore(x => x.IsStarter);
             d.HasMany(x => x.Classes).WithOne().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             d.Navigation(x => x.Classes).HasField("_classes").UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
-            d.Property(x => x.LabelingProjectId).HasMaxLength(50);
             d.Property(x => x.ReviewNote).HasMaxLength(Dataset.MaxReviewNoteLength);
             d.HasIndex(x => new { x.OwnerId, x.UpdatedAt });
             d.HasIndex(x => new { x.Status, x.UpdatedAt });
@@ -98,8 +97,7 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
         {
             l.ToTable("leftovers");
             l.HasKey(x => x.Id);
-            l.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
-            l.Property(x => x.Target).HasMaxLength(Leftover.MaxTargetLength);
+            l.Property(x => x.Key).HasMaxLength(Leftover.MaxKeyLength);
             l.HasIndex(x => x.NextTryAt);
         });
 

@@ -7,7 +7,6 @@ by the `images` workflow. Why it looks like this: [ADR-0010](../../../docs/adr/0
 ```
 Internet ──HTTPS──> Traefik (<name>.<region>.cloudapp.azure.com, certificate from Let's Encrypt)
                       └─> web (nginx: app, /api -> gateway, photo links -> storage) -> services
-team     ──kubectl port-forward──> Label Studio (not public)
 every night: databases and files ──> a storage account outside the cluster
 ```
 
@@ -44,17 +43,17 @@ Running it again is safe and renews the key for the backups, which is valid for 
 - **Back to an older version:** `TAG=<commit on main>`. The database keeps its newer tables, so go back only over
   commits without migrations.
 
-## Save the keys
+## Save the key
 
-After the first run put these secrets into a password manager. They are not in the backups on purpose:
-whoever steals a copy of the data must not get the keys too. Without `packager-signing` wearables refuse
-packages from a new cluster until they are paired again; without the `labelstudio-*` ones labeling does not work after a restore.
+After the first run put this secret into a password manager. It is not in the backups on purpose:
+whoever steals a copy of the data must not get the key too. Without `packager-signing` wearables refuse
+packages from a new cluster until they are paired again.
 
 ```bash
-kubectl -n sensepath get secret packager-signing labelstudio-admin labelstudio-api labelstudio-storage -o yaml
+kubectl -n sensepath get secret packager-signing -o yaml
 ```
 
-To use them in a new cluster, delete the `resourceVersion`, `uid` and `creationTimestamp` lines, then
+To use it in a new cluster, delete the `resourceVersion`, `uid` and `creationTimestamp` lines, then
 `kubectl create namespace sensepath` and `kubectl apply -f <file>` before you run `up.sh`.
 
 ## Backups
@@ -94,17 +93,6 @@ and delete them again after it, before the services start (`scale … --replicas
 kubectl -n sensepath exec -i postgres-0 -- psql -U postgres identity -v ON_ERROR_STOP=1 -c 'create temp table d (like identity.outbox_messages)' -c 'copy d from stdin' -c 'insert into identity.outbox_messages select "Id","Topic","Key","Payload","OccurredAt",null,0,null from d on conflict do nothing' -c 'delete from identity."AspNetUsers" where "Id"::text in (select "Key" from d)' < deleted-accounts.tsv
 ```
 
-## Label Studio
-
-It shows the photos of all users, so it has no public address. The team opens it through the cluster:
-
-```bash
-kubectl -n sensepath port-forward svc/label-studio 8090:8080      # then http://localhost:8090
-kubectl -n sensepath get secret labelstudio-admin -o jsonpath='{.data.password}' | base64 -d
-```
-
-Sign in as `admin@sensepath.local`. Owners of datasets see on the site how many photos are labelled.
-
 ## Training models
 
 The cloud has no GPU and no pretend trainer: trainings wait for a connected computer. As an admin open
@@ -130,7 +118,7 @@ Grafana is off because it may take 2 GB. To look into a problem, run the last `h
 ## Checks without a cloud
 
 `service/deploy/azure/check.sh` renders the chart as the script does. The chart itself refuses to install a
-public site with the test mailbox, the pretend trainer, a public Label Studio, mixed versions or no backups
+public site with the test mailbox, the pretend trainer, mixed versions or no backups
 (`helm/sensepath/templates/public-site-checks.yaml`).
 
 ## Not done yet (on purpose)

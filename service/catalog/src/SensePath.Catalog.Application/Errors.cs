@@ -17,9 +17,6 @@ public sealed record Caller(Guid UserId, bool IsAdmin = false, bool IsUser = fal
     public bool Keeps(DatasetKind kind) => kind == DatasetKind.Training ? IsHelper : IsUser;
 }
 
-/// <summary>The labeling tool failed or could not be reached; the action can be tried again.</summary>
-public sealed class LabelingUnavailableException(string message) : Exception(message);
-
 /// <summary>No box shows these classes: the model would list them and never find them.</summary>
 /// <param name="names">Their names, for the user.</param>
 public sealed class ClassWithoutPhotosException(IReadOnlyList<string> names) : Exception($"No photo shows: {string.Join(", ", names)}.")
