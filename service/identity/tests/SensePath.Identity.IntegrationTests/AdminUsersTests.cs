@@ -45,6 +45,72 @@ public class AdminUsersTests(IdentityApiFactory factory)
     }
 
     [Fact]
+    public async Task A_person_asks_to_become_an_annotator_and_an_admin_says_yes_or_no()
+    {
+        var person = await factory.CreateClientWithRoleAsync("helper");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+        var me = (await person.GetFromJsonAsync<UserResponse>("/users/me", Ct))!;
+        me.AnnotatorRequest.ShouldBeNull();
+        me.RegisteredAt.ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-5));
+
+        (await person.PutAsync("/users/me/annotator-request", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await admin.GetFromJsonAsync<UserPageResponse>("/admin/users?annotatorRequests=true&pageSize=100", Ct))!.Items.ShouldContain(u => u.Id == me.Id && u.AnnotatorRequest == "Waiting");
+        (await person.DeleteAsync($"/admin/users/{me.Id}/annotator-request", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await admin.DeleteAsync($"/admin/users/{me.Id}/annotator-request", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await admin.DeleteAsync($"/admin/users/{me.Id}/annotator-request", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound, "there is nothing to answer any more");
+        (await person.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.AnnotatorRequest.ShouldBe("Declined");
+
+        (await person.PutAsync("/users/me/annotator-request", null, Ct)).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/admin/users/{me.Id}/roles", new SetRolesRequest(["helper", "annotator"]), Ct)).EnsureSuccessStatusCode();
+        var now = (await person.GetFromJsonAsync<UserResponse>("/users/me", Ct))!;
+        now.Roles.ShouldContain("annotator");
+        now.AnnotatorRequest.ShouldBeNull();
+        (await person.PutAsync("/users/me/annotator-request", null, Ct)).EnsureSuccessStatusCode();
+        (await person.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.AnnotatorRequest.ShouldBeNull("they are an annotator already");
+        (await admin.GetFromJsonAsync<UserPageResponse>("/admin/users?role=annotator&pageSize=100", Ct))!.Items.ShouldAllBe(u => u.Roles.Contains("annotator"));
+    }
+
+    [Fact]
+    public async Task A_request_can_be_taken_back()
+    {
+        var person = await factory.CreateClientWithRoleAsync("user");
+        (await person.PutAsync("/users/me/annotator-request", null, Ct)).EnsureSuccessStatusCode();
+
+        (await person.DeleteAsync("/users/me/annotator-request", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await person.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.AnnotatorRequest.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task The_journal_remembers_what_admins_did()
+    {
+        var target = await RegisterTargetAsync("in-journal");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+        var me = (await admin.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.Id;
+
+        await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["annotator", "helper"]), Ct);
+        await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["annotator", "helper"]), Ct);
+        await admin.PutAsync($"/admin/users/{target}/block", null, Ct);
+        await admin.DeleteAsync($"/admin/users/{target}/block", Ct);
+
+        var actions = (await admin.GetFromJsonAsync<SensePath.ServiceDefaults.AdminActionResponse[]>("/admin/journal", Ct))!.Where(a => a.AdminId == me).ToList();
+        actions.Select(a => a.Kind).ShouldBe(["unblocked", "blocked", "rolesChanged"], "newest first, and what changes nothing is not there");
+        actions.ShouldAllBe(a => a.Subject.StartsWith("in-journal"));
+        actions[2].Details.ShouldBe("+annotator +helper -user");
+        (await (await factory.CreateClientWithRoleAsync("support")).GetAsync("/admin/journal", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Search_takes_an_underscore_for_what_it_is()
+    {
+        await RegisterTargetAsync("under_score");
+        await RegisterTargetAsync("underXscore");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+
+        (await admin.GetFromJsonAsync<UserPageResponse>("/admin/users?search=under_score", Ct))!.Items.ShouldAllBe(u => u.Email.Contains("under_score"));
+    }
+
+    [Fact]
     public async Task Admin_cannot_give_up_the_own_admin_role_so_the_site_always_has_an_admin()
     {
         var admin = await factory.CreateClientWithRoleAsync("admin");

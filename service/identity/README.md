@@ -16,7 +16,10 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 | GET | `/users/me` | bearer | Current user profile and roles |
 | PUT | `/users/me/roles` | bearer | `{roles}`: choose `user` and/or `helper` → `204`; staff roles stay as they are; another role → `400 UnknownRole`, no role at all → `400 NoRole`. New tokens carry the change |
 | POST | `/users/me/delete` | bearer | `{codeId, code}`: delete the account for good → `204`; wrong words → `400 errors.code`; an admin → `400 errors.roles`: hand the role over first |
-| GET | `/admin/users?search=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked |
+| PUT, DELETE | `/users/me/annotator-request` | bearer | Ask an admin for the role `annotator`, or take the request back |
+| GET | `/admin/users?search=&role=&annotatorRequests=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked, `annotatorRequests=true` leaves those who asked to be annotators |
+| DELETE | `/admin/users/{id}/annotator-request` | admin | Turn the request down; giving the role closes it too |
+| GET | `/admin/journal` | admin | What admins did with accounts, newest first |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |
 | PUT, DELETE | `/admin/users/{id}/block` | admin | Block an account, take the block back → `204`; the own account → `400 errors.user` |
 | GET | `/.well-known/jwks.json` | — | Public signing key for other services |

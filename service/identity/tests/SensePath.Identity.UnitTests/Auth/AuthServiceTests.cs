@@ -446,7 +446,7 @@ public class AuthServiceTests
         // Services holding the person's long-lived credentials (devices, computers) are told to stop.
         _events.Blocked.ShouldHaveSingleItem().ShouldBe(Alice.Id);
 
-        (await _sut.UnblockAsync(Alice.Id, CancellationToken.None)).ShouldBe(AuthError.None);
+        (await _sut.UnblockAsync(Guid.NewGuid(), Alice.Id, CancellationToken.None)).ShouldBe(AuthError.None);
 
         await _users.Received(1).SetBlockedAsync(Alice.Id, null, Arg.Any<CancellationToken>());
         _refreshTokens.Items.ShouldHaveSingleItem().IsRevoked.ShouldBeTrue();
@@ -467,7 +467,7 @@ public class AuthServiceTests
         // LockForTransitionAsync is left returning false (no such row), so the transition stops before it changes
         // anything or emits an event: the clock is read and the state written only once the row is locked.
         (await _sut.BlockAsync(Alice.Id, Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);
-        (await _sut.UnblockAsync(Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);
+        (await _sut.UnblockAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);
 
         await _users.DidNotReceive().SetBlockedAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>());
         _events.Blocked.ShouldBeEmpty();

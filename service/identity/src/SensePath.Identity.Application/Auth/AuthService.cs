@@ -208,12 +208,13 @@ public sealed partial class AuthService(
         await refreshTokens.RevokeAllAsync(userId, now, cancellationToken);
         // Tell services that hold the person's long-lived credentials (devices, training computers) to stop.
         events.UserBlocked(userId, now);
+        await users.RecordAsync(callerId, "blocked", userId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return AuthError.None;
     }
 
-    public async Task<AuthError> UnblockAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<AuthError> UnblockAsync(Guid callerId, Guid userId, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         // Same ordering as BlockAsync: lock, then read the clock, so a block and an unblock that race order by
@@ -226,6 +227,7 @@ public sealed partial class AuthService(
         var now = clock.GetUtcNow();
         await users.SetBlockedAsync(userId, null, cancellationToken);
         events.UserUnblocked(userId, now);
+        await users.RecordAsync(callerId, "unblocked", userId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return AuthError.None;
