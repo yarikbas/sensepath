@@ -1,6 +1,8 @@
 // Pages of those who use a device, and of guests: one column, one thing on the screen, big buttons
 // that take the whole line and show the key that presses them.
 
+@use '@angular/material' as mat;
+
 @mixin big-button {
   box-sizing: border-box;
   display: flex;
@@ -8,25 +10,37 @@
   gap: 0.75rem;
   width: 100%;
   height: auto;
-  min-height: 58px;
+  min-height: 64px;
   margin: 0;
-  padding: 0.5rem 1.125rem;
-  border: 2px solid var(--mat-sys-outline);
-  border-radius: 8px;
+  padding: 0.625rem 1.25rem;
+  border: 1.5px solid var(--mat-sys-outline);
+  border-radius: var(--site-radius);
   background: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: inherit;
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: normal;
   text-align: start;
   text-decoration: none;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
   cursor: pointer;
+
+  &:hover {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+  }
 }
 
 @mixin main-button {
   border-color: var(--mat-sys-primary);
   background: var(--mat-sys-primary);
   color: var(--mat-sys-on-primary);
+
+  &:hover {
+    background: color-mix(in srgb, var(--mat-sys-primary) 88%, var(--mat-sys-on-surface));
+  }
 }
 
 // The key is only for the eye: it is said with the name of the button.
@@ -36,22 +50,20 @@
   order: 3;
   flex: none;
   box-sizing: border-box;
-  min-width: 34px;
+  min-width: 36px;
   margin-inline-start: auto;
-  padding: 2px 10px;
-  border-radius: 6px;
-  background: var(--site-mark);
-  color: var(--site-mark-ink);
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.5;
+  padding: 3px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.4;
   text-align: center;
 }
 
 // A phone has no such keys.
 @media (hover: none) and (pointer: coarse) {
-  [data-key]::after,
-  footer .keys {
+  [data-key]::after {
     display: none !important;
   }
 }
@@ -73,12 +85,14 @@
   li {
     @include big-button;
 
-    display: block;
     padding-block: 0.625rem;
   }
 
-  > :is(a, button) {
-    display: flex;
+  li {
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    gap: 0;
   }
 
   li :is(a, button) {
@@ -109,25 +123,51 @@
   }
 
   li:has(:focus-visible) {
-    outline: 4px solid var(--mat-sys-on-surface);
+    outline: 3px solid var(--mat-sys-primary);
     outline-offset: 3px;
-    box-shadow: 0 0 0 3px var(--site-mark);
   }
 
   li p {
     margin: 0.125rem 0 0 !important;
-    font-size: 1rem;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 1.05rem;
     font-weight: 400;
   }
 
   &.leading li:first-child {
     @include main-button;
+
+    p {
+      color: inherit;
+    }
   }
 }
 
 .simple {
+  @include mat.theme-overrides(
+    (
+      body-large: 400 1.25rem / 1.5 var(--mat-sys-body-large-font),
+      body-large-size: 1.25rem,
+      body-medium-size: 1.125rem,
+      body-small-size: 1rem,
+      label-large-size: 1.125rem,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      container-height: 64px,
+      container-vertical-padding: 16px,
+      container-text-size: 1.5rem,
+      outlined-label-text-size: 1.25rem,
+      outlined-container-shape: 14px,
+      outlined-outline-width: 1.5px,
+      outlined-focus-outline-width: 3px,
+    )
+  );
+
   main {
-    max-width: 45rem;
+    max-width: 46.5rem;
+    padding: 2.25rem 1.25rem 3rem;
   }
 
   main,
@@ -137,15 +177,15 @@
     h2 {
       margin: 0 0 0.625rem;
       font: inherit;
-      font-size: 1.7rem;
-      font-weight: 700;
+      font-size: clamp(1.9rem, 1.5rem + 1.8vw, 2.6rem);
+      font-weight: 750;
       line-height: 1.12;
       outline: none;
     }
 
     h2 {
-      font-size: 1.3rem;
-      line-height: 1.25;
+      font-size: 1.5rem;
+      line-height: 1.2;
     }
 
     p {
@@ -171,7 +211,7 @@
   }
 
   main app-parts.open h2 {
-    font-size: 1.7rem;
+    font-size: clamp(1.9rem, 1.5rem + 1.8vw, 2.6rem);
     line-height: 1.12;
   }
 
@@ -182,9 +222,10 @@
 
   .cards > li {
     box-sizing: border-box;
-    padding: 0.75rem 1.125rem;
-    border: 2px solid var(--mat-sys-outline);
-    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    border: 1.5px solid var(--site-line);
+    border-radius: var(--site-radius);
+    background: var(--site-soft);
 
     h3 {
       margin: 0 0 0.25rem;
@@ -249,8 +290,8 @@
     min-height: 60px;
     margin-top: 0.375rem;
     padding: 0.5rem 0.875rem;
-    border: 2px solid var(--mat-sys-outline);
-    border-radius: 8px;
+    border: 1.5px solid var(--mat-sys-outline);
+    border-radius: var(--site-radius);
     background: var(--mat-sys-surface);
     color: var(--mat-sys-on-surface);
     font: inherit;
@@ -302,7 +343,7 @@
 
     &:has(:checked) {
       border-color: var(--mat-sys-primary);
-      background: var(--mat-sys-surface-container);
+      background: var(--mat-sys-primary-container);
     }
 
     input {
@@ -372,7 +413,7 @@
 
     &:has(:checked) {
       border-color: var(--mat-sys-primary);
-      background: var(--mat-sys-surface-container);
+      background: var(--mat-sys-primary-container);
     }
 
     .mdc-form-field {

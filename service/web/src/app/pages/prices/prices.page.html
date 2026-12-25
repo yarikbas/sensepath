@@ -8,7 +8,7 @@
 @if (current(); as now) {
   <form #formEl [formGroup]="form" (ngSubmit)="save()" novalidate>
     @for (field of sums; track field.name) {
-      <mat-form-field>
+      <mat-form-field appearance="outline">
         <mat-label>{{ field.label | transloco: { currency: now.currency } }}</mat-label>
         <input
           matInput
@@ -26,7 +26,7 @@
       </mat-form-field>
     }
 
-    <mat-form-field>
+    <mat-form-field appearance="outline">
       <mat-label>{{ 'prices.trial' | transloco }}</mat-label>
       <input
         matInput

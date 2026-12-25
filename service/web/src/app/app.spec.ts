@@ -59,6 +59,7 @@ describe('App shell', () => {
       providers: [
         provideRouter([
           { path: '', title: 'pages.home', component: Blank },
+          { path: 'login', title: 'pages.login', component: Blank },
           { path: 'device', title: 'pages.device', component: Blank },
           { path: 'device/model', title: 'pages.model', component: Blank },
           { path: 'device/model/items', title: 'pages.items', component: Blank },
@@ -104,17 +105,17 @@ describe('App shell', () => {
     expect(change).toHaveBeenCalledTimes(1);
   });
 
-  it('starts with the switch of the assistant, for the eye and for the keyboard', async () => {
+  it('has the switch of the assistant last in the top line, in the right corner', async () => {
     const { el, fixture } = await render();
-    const first = el.querySelector<HTMLButtonElement>('button, a, input')!;
-    expect(first.textContent).toContain('Асистент');
-    expect(first.getAttribute('aria-label')).toBe('Голосовий асистент');
-    expect(first.getAttribute('aria-pressed')).toBe('false');
-    first.click();
+    const last = [...el.querySelectorAll<HTMLButtonElement>('header button, header a')].at(-1)!;
+    expect(last.textContent).toContain('Асистент');
+    expect(last.getAttribute('aria-label')).toBe('Голосовий асистент');
+    expect(last.getAttribute('aria-pressed')).toBe('false');
+    last.click();
     expect(assistant.toggle).toHaveBeenCalledTimes(1);
     assistant.on.set(true);
     fixture.detectChanges();
-    expect(first.getAttribute('aria-pressed')).toBe('true');
+    expect(last.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('turns the assistant on and off with Alt+V on any layout', async () => {
@@ -214,26 +215,35 @@ describe('App shell', () => {
   });
 
   const pages = (el: HTMLElement) =>
-    [...el.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
+    [...el.querySelectorAll('header nav a')].map((a) => a.getAttribute('href'));
 
   it('leaves the ways of guests and of those with a device to the home page', async () => {
     const { el, fixture } = await render();
-    expect(pages(el)).toEqual(['/']);
-    expect(document.body.classList.contains('simple')).toBe(true);
+    expect(el.querySelector('header nav')).toBeNull();
+    expect([...document.body.classList]).toEqual(['simple']);
     auth.isAuthenticated.set(true);
     auth.roles.set(['user']);
     await fixture.whenStable();
-    expect(pages(el)).toEqual(['/']);
+    expect(el.querySelector('header nav')).toBeNull();
     auth.roles.set(['helper']);
     await fixture.whenStable();
-    expect(document.body.classList.contains('simple')).toBe(false);
+    expect([...document.body.classList]).toEqual(['workspace']);
   });
 
-  it('has one link home: the logo, called the home page', async () => {
-    const { el } = await render();
-    const home = el.querySelectorAll('nav a[href="/"]');
-    expect(home).toHaveLength(1);
-    expect(home[0].getAttribute('aria-label')).toBe('SensePath, головна сторінка');
+  it('shows the name of the site as a picture until the person is past the first steps', async () => {
+    const { el, fixture } = await render();
+    const top = async (url: string) => {
+      await TestBed.inject(Router).navigateByUrl(url);
+      await fixture.whenStable();
+      const [picture, home] = ['.brand', 'a.home'].map((s) => el.querySelector(`header ${s}`));
+      return [picture?.getAttribute('aria-hidden') ?? null, home?.textContent?.trim() ?? null];
+    };
+    expect(await top('/login')).toEqual(['true', null]);
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['user']);
+    expect(await top('/')).toEqual(['true', null]);
+    expect(await top('/device')).toEqual([null, 'Головна']);
+    expect(el.querySelector('header a.home')!.getAttribute('href')).toBe('/');
   });
 
   it.each([
@@ -247,19 +257,23 @@ describe('App shell', () => {
     expect(pages(el)).toEqual(expected);
   });
 
-  it('leads one level up at the bottom of every page but the home page', async () => {
+  it('leads one level up in the left corner of every page but the home page', async () => {
     auth.isAuthenticated.set(true);
     auth.roles.set(['user']);
     const { el, fixture } = await render();
     const go = async (url: string) => {
       await TestBed.inject(Router).navigateByUrl(url);
       await fixture.whenStable();
-      const up = el.querySelector('footer a.up');
-      return up && [up.textContent!.trim(), up.getAttribute('href')];
+      const up = el.querySelector('a.back');
+      return up && [up.getAttribute('aria-label'), up.getAttribute('href')];
     };
     expect(await go('/')).toBeNull();
     expect(await go('/device')).toEqual(['Назад: Головна сторінка', '/']);
+    expect(el.querySelector('header a:not(.skip-link)')).toBe(el.querySelector('a.back'));
     expect(await go('/device/model/items')).toEqual(['Назад: Моя модель', '/device/model']);
+    auth.roles.set(['helper']);
+    expect(await go('/datasets/new')).toEqual(['Назад: Датасети', '/datasets']);
+    expect(await go('/datasets')).toBeNull();
   });
 
   it('shows in the menu where the person is', async () => {
@@ -354,10 +368,10 @@ describe('App shell', () => {
     refuse.click();
     expect(document.activeElement).toBe(el.querySelector('button.assistant-switch'));
 
-    const brand = el.querySelector<HTMLElement>('a.brand')!;
-    brand.focus();
+    const elsewhere = el.querySelector<HTMLElement>('a.skip-link')!;
+    elsewhere.focus();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(document.activeElement).toBe(brand);
+    expect(document.activeElement).toBe(elsewhere);
     el.remove();
   });
 

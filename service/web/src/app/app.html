@@ -8,6 +8,7 @@
     aria-labelledby="welcome-title"
     aria-describedby="welcome-about welcome-how"
   >
+    <img class="logo" src="icons/mark.svg" alt="" width="72" height="72" />
     <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
     <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
     <p id="welcome-how">{{ 'assistantSwitch.' + assistant.howToChoose | transloco }}</p>
@@ -22,8 +23,41 @@
     }
   </section>
 }
+<!-- One line in this order for the eye and for the Tab key: back, the home page, the menu, the assistant. -->
 <header [hidden]="welcoming()">
-  <!-- Always the first thing on the site, for the eye and for the Tab key. -->
+  <a class="skip-link" href="#main-content">{{ 'app.skipToContent' | transloco }}</a>
+
+  @if (simple()) {
+    <ng-container [ngTemplateOutlet]="wayBack" />
+    @if (firstSteps()) {
+      <ng-container [ngTemplateOutlet]="brand" />
+    } @else {
+      <a class="home" routerLink="/">
+        <img src="icons/mark.svg" alt="" width="28" height="28" />
+        {{ 'nav.home' | transloco }}
+      </a>
+    }
+  } @else {
+    <ng-container [ngTemplateOutlet]="brand" />
+    <nav [attr.aria-label]="'app.menu' | transloco">
+      <a routerLink="/" [attr.aria-current]="currentIn('home')">{{ 'nav.home' | transloco }}</a>
+      @for (item of menu(); track item.id) {
+        <a [routerLink]="item.path" [attr.aria-current]="currentIn(item.id)">
+          {{ 'pages.' + item.id | transloco }}
+          @if (waiting(item.id); as w) {
+            <span class="count" aria-hidden="true">{{ w.count }}</span>
+            <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
+          }
+        </a>
+      }
+      @if (auth.isAuthenticated() && auth.mode() !== 'user' && auth.roles().length > 1) {
+        <a class="mode" routerLink="/settings/mode">{{
+          'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
+        }}</a>
+      }
+    </nav>
+  }
+
   <button
     type="button"
     #assistantButton
@@ -48,55 +82,72 @@
     </mat-icon>
     {{ 'assistantSwitch.button' | transloco }}
   </button>
-
-  @if (assistant.asking() === 'microphone') {
-    <section class="voice-panel assistant-panel" aria-labelledby="assistant-panel-title">
-      <h2 id="assistant-panel-title">{{ 'assistantSwitch.title' | transloco }}</h2>
-      @if (assistant.mute()) {
-        <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
-      }
-      <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
-      <button mat-flat-button type="button" class="allow" (click)="assistant.readWith(false)">
-        {{ 'assistantSwitch.allow' | transloco }}
-      </button>
-      <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
-        {{ 'assistantSwitch.without' | transloco }}
-      </button>
-    </section>
-  }
-  @if (assistant.blocked()) {
-    <p class="voice-panel" role="alert">{{ 'assistantSwitch.denied' | transloco }}</p>
-  }
-  @if (narrator.voiceMissing()) {
-    <p class="voice-panel voice-missing" role="alert">{{ 'narrator.voiceMissing' | transloco }}</p>
-  }
-
-  <a class="skip-link" href="#main-content">{{ 'app.skipToContent' | transloco }}</a>
-
-  <nav [attr.aria-label]="'app.menu' | transloco">
-    <a
-      class="brand"
-      routerLink="/"
-      [attr.aria-label]="'nav.home' | transloco: { name: 'app.name' | transloco }"
-      [attr.aria-current]="page.id() === 'home' ? 'page' : null"
-      >{{ 'app.name' | transloco }}</a
-    >
-    @for (item of menu(); track item.id) {
-      <a [routerLink]="item.path" [attr.aria-current]="currentIn(item.id)">
-        {{ 'pages.' + item.id | transloco }}
-        @if (waiting(item.id); as w) {
-          <span class="count" aria-hidden="true">{{ w.count }}</span>
-          <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
-        }
-      </a>
-    }
-    @if (auth.isAuthenticated() && auth.mode() !== 'user' && auth.roles().length > 1) {
-      <a class="mode" routerLink="/settings/mode">{{
-        'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
-      }}</a>
-    }
-  </nav>
 </header>
+
+@if (!simple()) {
+  <div class="way">
+    <ng-container [ngTemplateOutlet]="wayBack" />
+  </div>
+}
+
+<!-- Only a picture: a person who listens has nothing to do with it. -->
+<ng-template #brand>
+  <span class="brand" aria-hidden="true">
+    <img src="icons/mark.svg" alt="" width="28" height="28" />
+    {{ 'app.name' | transloco }}
+  </span>
+</ng-template>
+
+<ng-template #wayBack>
+  @if (way(); as way) {
+    @let name =
+      way.title
+        ? ('nav.up' | transloco: { page: way.title | transloco })
+        : ('nav.back' | transloco);
+    <a
+      class="back"
+      [routerLink]="way.path"
+      [queryParams]="{ part: way.part }"
+      [attr.aria-label]="name"
+    >
+      <mat-icon aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M15 5l-7 7 7 7"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.25"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </mat-icon>
+      {{ simple() ? ('nav.back' | transloco) : name }}
+    </a>
+  }
+</ng-template>
+
+@if (assistant.asking() === 'microphone') {
+  <section class="voice-panel assistant-panel" aria-labelledby="assistant-panel-title">
+    <h2 id="assistant-panel-title">{{ 'assistantSwitch.title' | transloco }}</h2>
+    @if (assistant.mute()) {
+      <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
+    }
+    <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
+    <button mat-flat-button type="button" class="allow" (click)="assistant.readWith(false)">
+      {{ 'assistantSwitch.allow' | transloco }}
+    </button>
+    <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
+      {{ 'assistantSwitch.without' | transloco }}
+    </button>
+  </section>
+}
+@if (assistant.blocked()) {
+  <p class="voice-panel" role="alert">{{ 'assistantSwitch.denied' | transloco }}</p>
+}
+@if (narrator.voiceMissing()) {
+  <p class="voice-panel voice-missing" role="alert">{{ 'narrator.voiceMissing' | transloco }}</p>
+}
 
 @if (voice.notice()) {
   <section class="voice-panel voice-notice" aria-labelledby="voice-notice-title">
@@ -115,17 +166,8 @@
   <router-outlet />
 </main>
 
-<!-- The same on every page: a step back, the screen once more, help and the language. -->
+<!-- The same on every page: the screen once more, help and the language. -->
 <footer [hidden]="welcoming()">
-  @if (back.way(); as way) {
-    <a class="up" [routerLink]="way.path" [queryParams]="{ part: way.part }">
-      @if (way.title; as title) {
-        {{ 'nav.up' | transloco: { page: title | transloco } }}
-      } @else {
-        {{ 'nav.back' | transloco }}
-      }
-    </a>
-  }
   @if (voice.reading() && !voice.notice()) {
     <button
       type="button"

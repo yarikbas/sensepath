@@ -6,8 +6,9 @@
 @use '@angular/material' as mat;
 @use '@angular/cdk' as cdk;
 // Our own copy of the font: no request to another company, and it works offline.
-@use '@fontsource-variable/roboto/wght.css';
+@use '@fontsource-variable/inter/wght.css';
 @use 'styles/simple';
+@use 'styles/workspace';
 
 // Hides the aria-live announcer visually while keeping it for screen readers.
 @include cdk.a11y-visually-hidden();
@@ -22,54 +23,56 @@ html {
   @include mat.theme(
     (
       color: (
-        primary: mat.$azure-palette,
+        primary: mat.$violet-palette,
         tertiary: mat.$blue-palette,
       ),
-      // Verdana was drawn for reading on a screen: wide open letters, and every system has it or its copy.
-      typography: 'Verdana, DejaVu Sans, Roboto Variable, Roboto, sans-serif',
+      typography: 'Inter Variable, Inter, Verdana, sans-serif',
       density: 0,
     )
   );
   @include mat.theme-overrides(
     (
-      primary: light-dark(#0b57d0, #a8c7fa),
-      on-primary: light-dark(#fff, #062e6f),
-      surface: light-dark(#fff, #101418),
-      on-surface: light-dark(#101418, #eef1f4),
-      on-surface-variant: light-dark(#3c4650, #c5ccd4),
-      outline: light-dark(#5f6b7a, #97a3b0),
-      surface-container: light-dark(#e8effb, #1c2836),
-      surface-container-high: light-dark(#fff, #1c2836),
-      corner-extra-small: 8px,
-      corner-extra-large: 12px,
-      body-large: 400 1.25rem / 1.45 var(--mat-sys-body-large-font),
-      body-large-size: 1.25rem,
-      body-medium-size: 1.125rem,
-      body-small-size: 1rem,
-      label-large-size: 1.125rem,
+      primary: light-dark(#4f2bdc, #b9adff),
+      on-primary: light-dark(#fff, #160a4a),
+      primary-container: light-dark(#ece8ff, #2b2160),
+      on-primary-container: light-dark(#2d1596, #e4deff),
+      secondary-container: light-dark(#ece8ff, #2b2160),
+      on-secondary-container: light-dark(#2d1596, #e4deff),
+      surface: light-dark(#fff, #0c0c12),
+      background: light-dark(#fff, #0c0c12),
+      on-surface: light-dark(#12121a, #f3f3f7),
+      on-background: light-dark(#12121a, #f3f3f7),
+      on-surface-variant: light-dark(#4a4a5a, #b9b9c8),
+      outline: light-dark(#74748a, #8f8fa6),
+      outline-variant: light-dark(#e3e3ec, #2b2b3a),
+      surface-container-lowest: light-dark(#fff, #0c0c12),
+      surface-container-low: light-dark(#f7f7fb, #14141d),
+      surface-container: light-dark(#f7f7fb, #16161f),
+      surface-container-high: light-dark(#fff, #1c1c28),
+      surface-container-highest: light-dark(#f1f1f7, #232331),
+      error: light-dark(#b42318, #ff9d94),
+      on-error: light-dark(#fff, #4a0a05),
+      corner-extra-small: 10px,
+      corner-extra-large: 16px,
     )
   );
-  @include mat.form-field-overrides(
-    (
-      container-height: 60px,
-      container-vertical-padding: 14px,
-      container-text-size: 1.5rem,
-      outlined-label-text-size: 1.25rem,
-      outlined-container-shape: 8px,
-      outlined-outline-width: 2px,
-      outlined-focus-outline-width: 4px,
-    )
-  );
-  // The band at the top and the marks with the names of keys are the same in both themes.
-  --site-band: #0b57d0;
-  --site-mark: #ffd400;
-  --site-mark-ink: #101418;
+  // What Material has no name for. The same names work in both themes.
+  --site-line: light-dark(#e3e3ec, #2b2b3a);
+  --site-soft: light-dark(#f7f7fb, #14141d);
+  --site-ok: light-dark(#05603a, #7ee2b0);
+  --site-ok-soft: light-dark(#e3f8ed, #0f2f22);
+  --site-warn: light-dark(#8a3b00, #ffc27a);
+  --site-warn-soft: light-dark(#fff1de, #3a2508);
+  --site-bad: light-dark(#a01b11, #ff9d94);
+  --site-bad-soft: light-dark(#feeceb, #3f1512);
+  --site-radius: 14px;
+  --site-shadow:
+    0 1px 2px light-dark(rgb(18 18 26 / 0.05), rgb(0 0 0 / 0.4)),
+    0 4px 12px -4px light-dark(rgb(18 18 26 / 0.08), rgb(0 0 0 / 0.5));
 }
 
 body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
+  // Light or dark, as the system of the person is set.
   color-scheme: light dark;
 
   // Set a default background, font and text colors for the application using
@@ -84,7 +87,6 @@ body {
   height: 100%;
 }
 
-// The bar with "back" stays at the bottom of a short page.
 app-root {
   display: flex;
   flex-direction: column;
@@ -95,11 +97,19 @@ main {
   width: 100%;
 }
 
-// The line height of the text is a fixed size, too small for a heading of two lines.
 h1,
 h2,
 h3 {
-  line-height: 1.25;
+  letter-spacing: -0.02em;
+  // The line height of the text is a fixed size, too small for a heading of two lines.
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+// The list of a native select is drawn by the browser and does not take the colours of the field.
+option {
+  background: Canvas;
+  color: CanvasText;
 }
 
 // Icons are drawn in the page (no icon font to download) and take the size of their place.
@@ -111,9 +121,9 @@ h3 {
 
 // Visible focus everywhere: many of our users navigate only by keyboard or screen reader.
 :focus-visible {
-  outline: 4px solid var(--mat-sys-on-surface);
+  outline: 3px solid var(--mat-sys-primary);
   outline-offset: 3px;
-  box-shadow: 0 0 0 3px var(--site-mark);
+  box-shadow: 0 0 0 3px var(--mat-sys-surface);
 }
 
 @media (prefers-reduced-motion: reduce) {

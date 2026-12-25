@@ -28,9 +28,9 @@
   "nav": {
     "answersCount": "new answers: {{count}}",
     "returnedCount": "sent back for changes: {{count}}",
-    "home": "{{name}}, home page",
-    "up": "Back: {{page}}",
-    "back": "Back"
+    "home": "Home",
+    "back": "Back",
+    "up": "Back: {{page}}"
   },
   "pages": {
     "home": "Home page",
@@ -84,7 +84,7 @@
     "answers": "Support has answered: {{subject}}",
     "returned": "A dataset was sent back for changes: {{name}}",
     "newsTitle": "Waiting for you",
-    "voiceHint": "The voice assistant is turned on by the first button at the top left or with Alt+V.",
+    "voiceHint": "The voice assistant is turned on by the button at the top right or with Alt+V.",
     "closed": "This page is in another mode of the site: {{modes}}.",
     "notYours": "This page is only for people who got the role from an admin."
   },
@@ -1537,7 +1537,7 @@
       },
       "voice": {
         "title": "How do I control the site by voice?",
-        "answer": "Turn on the assistant: it is the first button at the top left, or Alt+V. Say “press” and the name of a button, “fill in the form”, “what is here” or “help”. To hear more, say “more about” and a name. Speech recognition works in Chrome and Edge.",
+        "answer": "Turn on the assistant: it is the button at the top right, or Alt+V. Say “press” and the name of a button, “fill in the form”, “what is here” or “help”. To hear more, say “more about” and a name. Speech recognition works in Chrome and Edge.",
         "ask": [
           "turn on voice control",
           "turn on the microphone",
@@ -1553,7 +1553,7 @@
       },
       "readAloud": {
         "title": "How do I turn on reading the site aloud?",
-        "answer": "Turn on the assistant: it is the first button at the top left, or Alt+V. It tells about every page and names buttons when you press Tab. Alt with the down arrow reads the page on, and Escape stops the voice. Alt with the letter O turns on only the reading, without the microphone.",
+        "answer": "Turn on the assistant: it is the button at the top right, or Alt+V. It tells about every page and names buttons when you press Tab. Alt with the down arrow reads the page on, and Escape stops the voice. Alt with the letter O turns on only the reading, without the microphone.",
         "ask": ["listen to the page", "turn off reading aloud", "read aloud"]
       },
       "noVoice": {
@@ -2152,16 +2152,16 @@
     "ownReader": "I have my own screen reader",
     "thanks": "Thank you!",
     "welcomeBack": "Welcome back!",
-    "rules": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. When something has to be written, speak: I will write it down and read what I have written. Then say “next” or press Enter. A button can be pressed by voice as well: say “press” and its name. I will tell the rules again if you say “repeat the rules”. Turn me off and on with Alt+V or with the very first button of the site.",
+    "rules": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. When something has to be written, speak: I will write it down and read what I have written. Then say “next” or press Enter. A button can be pressed by voice as well: say “press” and its name. I will tell the rules again if you say “repeat the rules”. Turn me off and on with Alt+V or with the button at the top right.",
     "noMicrophone": "I have not found a microphone, so I can only speak.",
     "cannotListen": "This browser cannot recognise speech, so I can only speak. To talk to me, open the site in Chrome or Edge.",
-    "rulesKeys": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. Turn me off and on with Alt+V or with the very first button of the site.",
-    "off": "The assistant is off. To turn it on, press Alt+V or the very first button of the site.",
+    "rulesKeys": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. Turn me off and on with Alt+V or with the button at the top right.",
+    "off": "The assistant is off. To turn it on, press Alt+V or the button at the top right.",
     "denied": "The assistant needs the microphone, but the browser does not allow it. Press the icon to the left of the site address, allow the microphone and turn the assistant on again.",
     "ownReaderChosen": "All right, the site will be silent. To control it by voice, turn the assistant on with Alt+V.",
     "listening": "I am listening.",
     "howToChooseTouch": "There are two buttons on the screen. The upper one turns the voice assistant on: the browser will ask at once for permission to use the microphone, allow it so that the assistant can hear you. The lower one leaves the site without the assistant.",
-    "rulesTouch": "How to work with me. I say what is on the screen. To press a button, say “press” and its name. When something has to be written, speak: I will write it down and read what I have written, and then say “next”. To hear the screen again, say “what is on the screen”. I will tell the rules again if you say “repeat the rules”. Turn me off and on with the very first button of the site."
+    "rulesTouch": "How to work with me. I say what is on the screen. To press a button, say “press” and its name. When something has to be written, speak: I will write it down and read what I have written, and then say “next”. To hear the screen again, say “what is on the screen”. I will tell the rules again if you say “repeat the rules”. Turn me off and on with the button at the top right."
   },
   "parts": {
     "step": "Step {{number}} of {{count}}",

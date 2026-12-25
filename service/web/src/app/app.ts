@@ -10,6 +10,7 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -26,7 +27,14 @@ import { VoiceControlService } from './core/voice/voice-control.service';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, MatButtonModule, MatIconModule, TranslocoPipe],
+  imports: [
+    NgTemplateOutlet,
+    RouterOutlet,
+    RouterLink,
+    MatButtonModule,
+    MatIconModule,
+    TranslocoPipe,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: {
@@ -43,7 +51,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
 export class App {
   protected readonly auth = inject(AuthService);
   protected readonly answers = inject(Assistant);
-  protected readonly back = inject(Back);
+  private readonly back = inject(Back);
   protected readonly assistant = inject(AssistantSwitch);
   protected readonly language = inject(SiteLanguage);
   protected readonly news = inject(News);
@@ -62,7 +70,7 @@ export class App {
   );
 
   /** Those who only use a device, and guests: one thing at a time, all the ways are on the home page. */
-  private readonly simple = computed(
+  protected readonly simple = computed(
     () => !this.auth.isAuthenticated() || this.auth.mode() === 'user',
   );
   protected readonly menu = computed(() =>
@@ -73,6 +81,15 @@ export class App {
           path: PAGES[id].path,
         })),
   );
+  /** Before the person has signed in there is nowhere to go home to, and on the home page they are there. */
+  protected readonly firstSteps = computed(
+    () => !this.auth.isAuthenticated() || this.page.id() === 'home',
+  );
+  /** The menu of a workspace leads home already. */
+  protected readonly way = computed(() => {
+    const way = this.back.way();
+    return this.simple() || way?.title !== 'pages.home' ? way : null;
+  });
   private readonly section = computed(() => sectionOf(this.auth, this.page.id()));
 
   constructor() {
@@ -92,7 +109,11 @@ export class App {
       }
     });
     // Dialogs are outside of this component and look the same.
-    effect(() => this.document.body.classList.toggle('simple', this.simple()));
+    effect(() => {
+      const { classList } = this.document.body;
+      classList.toggle('simple', this.simple());
+      classList.toggle('workspace', !this.simple());
+    });
     effect(() => {
       if (this.welcoming()) {
         afterNextRender(() => this.welcome()?.nativeElement.focus(), { injector });
