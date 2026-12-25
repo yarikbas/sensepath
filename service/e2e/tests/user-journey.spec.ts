@@ -109,7 +109,7 @@ test.describe('a new user', () => {
     await choices.filter({ hasText: 'Режим на сайті' }).click();
     await page.getByRole('button', { name: 'Перейти в режим «Помічник»' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Увімкнено режим «Помічник»' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: 'Навчання моделей' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Навчання', exact: true })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Конфігурація пристрою' })).toHaveCount(0);
     await keepTokens(page);
   });
