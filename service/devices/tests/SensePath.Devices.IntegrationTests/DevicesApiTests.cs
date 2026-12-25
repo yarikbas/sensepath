@@ -746,6 +746,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         (await db.Devices.CountAsync(d => d.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Configs.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.PairingCodes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.VisibleDevices.CountAsync(v => v.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.PersonalItems.CountAsync(i => i.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Models.CountAsync(m => m.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.ClassNames.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);

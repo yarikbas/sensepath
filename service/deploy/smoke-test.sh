@@ -132,11 +132,12 @@ retry 30 reads_photo
 echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
 [[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
 
-echo "10a. devices: default settings, pair a wearable with a code, the wearable asks for a package"
+echo "10a. devices: default settings, pair a wearable in the same network, the wearable asks for a package"
 [[ $(curl -sf "$WEB/api/devices/config" -H "Authorization: Bearer $access" | jq -r .settings.language) == uk ]] || { echo "devices is not reachable" >&2; exit 1; }
-pair_code=$(curl -sf -X POST "$WEB/api/devices/pairing-codes" -H "Authorization: Bearer $access" | jq -r .code)
-device_token=$(curl -sf -X POST "$WEB/api/devices/device/pair" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg c "$pair_code" '{code:$c, name:"smoke-wearable"}')" | jq -r .token)
+device_token=$(curl -sf -X POST "$WEB/api/devices/device/visible" -H 'Content-Type: application/json' -d '{"name":"smoke-wearable"}' | jq -r .token)
+visible_id=$(curl -sf "$WEB/api/devices/visible-devices" -H "Authorization: Bearer $access" | jq -r '.[] | select(.name == "smoke-wearable") | .id')
+[[ -n $visible_id ]] || { echo "the website does not see the wearable next to it" >&2; exit 1; }
+curl -sf -X POST "$WEB/api/devices/visible-devices/$visible_id/pair" -H "Authorization: Bearer $access" -o /dev/null
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/devices/device/package" -H "Authorization: Device $device_token") == 204 ]] \
   || { echo "paired device was not accepted" >&2; exit 1; }
 

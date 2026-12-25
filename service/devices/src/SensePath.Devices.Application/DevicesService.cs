@@ -13,10 +13,15 @@ public sealed record PackageForDevice(DevicePackage Package, bool AlreadyInstall
 /// <summary>Result of pairing: the device keeps the token; the service only keeps its hash.</summary>
 public sealed record Pairing(Device Device, string Token);
 
+/// <summary>A device that has just become visible, and the secret only it knows.</summary>
+public sealed record Showing(VisibleDevice Device, string Token);
+
 /// <summary>Device settings, pairing, packages and the delivery log.</summary>
 public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IPackageFiles files, IEntitlements entitlements, TimeProvider clock)
 {
     private const int MaxCodeAttempts = 20;
+
+    private static readonly TimeSpan ForgetVisibleAfter = TimeSpan.FromHours(1);
 
     // ---- Settings ----
 
@@ -64,12 +69,68 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
         var pairing = await store.FindCodeAsync(code?.Trim() ?? string.Empty, ct)
             ?? throw new DomainException("PairingCodeInvalid", "The pairing code is wrong, used or expired.");
         pairing.Use(now);
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var token = NewToken();
         var device = Device.Pair(pairing.OwnerId, deviceName, Hash(token), now);
         store.Add(device);
         await store.SaveAsync(ct);
         return new Pairing(device, token);
     }
+
+    /// <summary>The person has pressed "connect" on the device: people in the same network see it on the website for a while.</summary>
+    /// <param name="currentToken">The token of a device that is paired already; its old record goes when somebody takes it.</param>
+    public async Task<Showing> ShowAsync(string name, string network, string? currentToken, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var around = await store.VisibleDevicesAsync(network, now, ct);
+        var previous = string.IsNullOrWhiteSpace(currentToken) ? null : await store.FindDeviceByTokenAsync(Hash(currentToken), ct);
+        var token = NewToken();
+        var visible = VisibleDevice.Show(name, [.. around.Select(d => d.Name)], network, Hash(token), previous?.Id, now);
+        store.Add(visible);
+        await store.SaveAsync(ct);
+        return new Showing(visible, token);
+    }
+
+    /// <summary>The device asks whether somebody has taken it. Null: the secret is unknown.</summary>
+    public Task<VisibleDevice?> ShownAsync(string token, CancellationToken ct) => store.FindVisibleDeviceByTokenAsync(Hash(token), ct);
+
+    /// <summary>The device does not want to be seen any more. One that somebody has taken in the meantime stays taken.</summary>
+    public async Task<VisibleDevice?> HideAsync(string token, CancellationToken ct)
+    {
+        var visible = await store.FindVisibleDeviceByTokenAsync(Hash(token), ct);
+        if (visible is not { DeviceId: null })
+        {
+            return visible;
+        }
+
+        store.Remove(visible);
+        return await store.TrySaveAsync(ct) ? null : await store.FindVisibleDeviceByTokenAsync(Hash(token), ct);
+    }
+
+    public Task<IReadOnlyList<VisibleDevice>> VisibleDevicesAsync(string network, CancellationToken ct) =>
+        store.VisibleDevicesAsync(network, clock.GetUtcNow(), ct);
+
+    /// <summary>Pairs a visible device with the caller. Whoever comes second, or calls from another network, finds nothing.</summary>
+    public async Task<Device> TakeAsync(Caller caller, Guid visibleDeviceId, string network, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var visible = await store.FindVisibleDeviceAsync(visibleDeviceId, ct);
+        if (visible is null || visible.Network != network || !visible.IsVisible(now))
+        {
+            throw new NotFoundException("The device is no longer visible.");
+        }
+
+        var device = visible.Take(caller.UserId, now);
+        store.Add(device);
+        if (visible.PreviousDeviceId is { } previousId)
+        {
+            (await store.FindDeviceAsync(previousId, ct))?.Revoke(now);
+        }
+
+        return await store.TrySaveAsync(ct) ? device : throw new NotFoundException("The device is no longer visible.");
+    }
+
+    /// <summary>A device that was cut off has some time to learn that it was taken; then its row is of no use.</summary>
+    public Task ForgetVisibleAsync(CancellationToken ct) => store.DeleteVisibleDevicesAsync(clock.GetUtcNow() - ForgetVisibleAfter, ct);
 
     /// <summary>Checks a device token. Unknown or revoked devices get null.</summary>
     public async Task<DeviceCaller?> AuthenticateAsync(string token, CancellationToken ct)
@@ -220,6 +281,9 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
         return await files.OpenAsync(package.Bucket, package.Key, ct);
     }
+
+    private static string NewToken() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private static string Hash(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 

@@ -14,6 +14,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<PairingCode> PairingCodes => Set<PairingCode>();
 
+    public DbSet<VisibleDevice> VisibleDevices => Set<VisibleDevice>();
+
     public DbSet<Device> Devices => Set<Device>();
 
     public DbSet<PublishedModel> Models => Set<PublishedModel>();
@@ -51,6 +53,19 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             p.Property(x => x.Code).HasMaxLength(6);
             // Two devices may enter the same code at the same moment: only one of them is paired.
             p.Property(x => x.UsedAt).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<VisibleDevice>(v =>
+        {
+            v.ToTable("visible_devices");
+            v.HasKey(x => x.Id);
+            v.Property(x => x.Name).HasMaxLength(Device.MaxNameLength);
+            v.Property(x => x.Network).HasMaxLength(64);
+            v.Property(x => x.TokenHash).HasMaxLength(64);
+            v.HasIndex(x => x.TokenHash).IsUnique();
+            v.HasIndex(x => new { x.Network, x.VisibleUntil });
+            // Two people in one network may take it at the same moment: only one of them gets it.
+            v.Property(x => x.DeviceId).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<Device>(d =>

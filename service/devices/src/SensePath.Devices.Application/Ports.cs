@@ -21,6 +21,21 @@ public interface IDevicesStore
 
     void Add(PairingCode code);
 
+    /// <summary>Devices in the network that wait to be paired, in the order they appeared.</summary>
+    Task<IReadOnlyList<VisibleDevice>> VisibleDevicesAsync(string network, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Also one that is taken or no longer visible.</summary>
+    Task<VisibleDevice?> FindVisibleDeviceAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<VisibleDevice?> FindVisibleDeviceByTokenAsync(string tokenHash, CancellationToken cancellationToken);
+
+    void Add(VisibleDevice device);
+
+    void Remove(VisibleDevice device);
+
+    /// <summary>Deletes those that stopped being visible before the moment, with the addresses of their networks.</summary>
+    Task DeleteVisibleDevicesAsync(DateTimeOffset before, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<Device>> DevicesAsync(Guid ownerId, CancellationToken cancellationToken);
 
     Task<Device?> FindDeviceAsync(Guid id, CancellationToken cancellationToken);
@@ -102,6 +117,9 @@ public interface IDevicesStore
     Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
 
     Task SaveAsync(CancellationToken cancellationToken);
+
+    /// <summary>False, and nothing is saved, when somebody else has changed the same rows since they were read.</summary>
+    Task<bool> TrySaveAsync(CancellationToken cancellationToken);
 
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
     Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
