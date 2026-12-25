@@ -83,7 +83,8 @@ listed=$(curl -sfG "$WEB/api/catalog/datasets" --data-urlencode "search=дім" 
 echo "8. Upload a photo with a signed link through the web origin; media cleans it"
 # 80x40 JPEG with EXIF "rotate 90°", camera "TestCam" and a GPS position (service/media/tests/fixtures/gps-rotated.jpg).
 base64 -d > /tmp/smoke.jpg <<<'/9j/4AAQSkZJRgABAQAAAQABAAD/4QCoRXhpZgAATU0AKgAAAAgAAwEPAAIAAAAIAAAAMgESAAMAAAABAAYAAIglAAQAAAABAAAAOgAAAABUZXN0Q2FtAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAABwAAMAAgAAAAJFAAAAAAQABQAAAAMAAACIAAAAAAAAADEAAAABAAAAMgAAAAEAAAAeAAAAAQAAABgAAAABAAAAAQAAAAEAAAAtAAAAAf/bAEMAAgEBAQEBAgEBAQICAgICBAMCAgICBQQEAwQGBQYGBgUGBgYHCQgGBwkHBgYICwgJCgoKCgoGCAsMCwoMCQoKCv/bAEMBAgICAgICBQMDBQoHBgcKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCv/AABEIACgAUAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APi+iiiv5TP9/AooooAK+Q6+vK+Q6/1U/Zl/81X/ANyP/u4f5r/tDP8Ammf+53/3UCiiiv8AVQ/zXCiiigD68ooor/lXP+lAKKKKACvkOvryvkOv9VP2Zf8AzVf/AHI/+7h/mv8AtDP+aZ/7nf8A3UCiiiv9VD/NcKKKKAPryiiiv+Vc/wClAKKKKACvkOiiv9VP2Zf/ADVf/cj/AO7h/mv+0M/5pn/ud/8AdQKKKK/1UP8ANcKKKKAP/9k='
-start_upload() { curl -s -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"smoke.jpg"}'; }
+start_upload() { curl -s -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" \
+  -d "$(jq -n --arg c "$class_id" '{contentType:"image/jpeg", fileName:"smoke.jpg", classId:$c}')"; }
 [[ $(start_upload | jq -r .code) == ConsentRequired ]] || { echo "a photo was accepted without consent" >&2; exit 1; }
 curl -sf -X POST "$WEB/api/catalog/photo-consent" -H "Authorization: Bearer $access" -o /dev/null
 upload=$(start_upload)
@@ -100,8 +101,9 @@ curl -sf "$(jq -r .downloadUrl <<<"$p")" -o /tmp/clean.jpg
 [[ $(curl -sf "$(jq -r .thumbnailUrl <<<"$p")" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "no JPEG preview" >&2; exit 1; }
 
 echo "9. The dataset goes to an annotator, and only an annotator sees the queue"
-curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/send" -H "Authorization: Bearer $access" | jq -e '.status == "Labeling"' >/dev/null \
-  || { echo "the dataset did not go to an annotator" >&2; exit 1; }
+sent=$(curl -s -X POST "$WEB/api/catalog/datasets/$dataset_id/send" -H "Authorization: Bearer $access")
+[[ $(jq -r .status <<<"$sent") == Labeling ]] \
+  || { echo "the dataset did not go to an annotator: $sent" >&2; exit 1; }
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/catalog/labeling" -H "Authorization: Bearer $access") == 403 ]] \
   || { echo "a helper could open the annotators' queue" >&2; exit 1; }
 
