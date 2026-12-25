@@ -93,7 +93,6 @@
     "password": "Password",
     "displayName": "Name",
     "submitLogin": "Log in",
-    "submitRegister": "Sign up",
     "noAccount": "No account yet? Sign up",
     "haveAccount": "Already have an account? Log in",
     "blocked": "An administrator of the site has blocked this account. If this is a mistake, contact them.",
