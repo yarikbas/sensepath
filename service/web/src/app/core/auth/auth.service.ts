@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { SELF_CHOSEN } from './access';
 import {
   IDENTITY_API,
@@ -36,6 +36,15 @@ export class AuthService {
    * session does not adopt it on the next 401. Cleared only on explicit sign-out or a dead session.
    */
   private sessionAccount: string | null = null;
+
+  private readonly ended = new Subject<void>();
+  /**
+   * The session of a signed-in person ended on its own — a refresh the server refused, or another
+   * tab that signed a different account into this browser — not an explicit sign-out. Something must
+   * take the person to the login page and tell them, or a blind person is left on a dead page with
+   * no sign that anything happened.
+   */
+  readonly sessionEnded: Observable<void> = this.ended.asObservable();
 
   readonly accessToken = this.token.asReadonly();
   readonly user = this.profile.asReadonly();
@@ -175,12 +184,16 @@ export class AuthService {
     if (!refreshToken) {
       return false;
     }
+    // Whether a live session is ending here: a start-up restore (no access token yet) that fails is
+    // not an interruption and must not bounce a fresh visitor to the login page.
+    const wasActive = this.isAuthenticated();
     // The refresh token is shared across tabs of the browser. If another tab has signed a
     // different account into this browser, do not silently adopt its session: sign this tab
     // out and keep it out (sessionAccount survives this), leaving the other account untouched.
     const owner = this.storage.getAccountId();
     if (this.sessionAccount && owner && owner !== this.sessionAccount) {
       this.forget(false);
+      this.endSession(wasActive);
       return false;
     }
     try {
@@ -193,8 +206,16 @@ export class AuthService {
       // A busy or unreachable server says nothing about the session: keep it and try again later.
       if (isRefusal(error)) {
         this.forget(this.storage.getRefreshToken() === refreshToken);
+        this.endSession(wasActive);
       }
       return false;
+    }
+  }
+
+  /** Announces that a live session just ended on its own, so a listener can take the person to login. */
+  private endSession(wasActive: boolean): void {
+    if (wasActive) {
+      this.ended.next();
     }
   }
 
