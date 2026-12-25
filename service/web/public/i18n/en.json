@@ -2154,5 +2154,8 @@
     "denied": "The assistant needs the microphone, but the browser does not allow it. Press the icon to the left of the site address, allow the microphone and turn the assistant on again.",
     "ownReaderChosen": "All right, the site will be silent. To control it by voice, turn the assistant on with Alt+V.",
     "listening": "I am listening."
+  },
+  "parts": {
+    "step": "Step {{number}} of {{count}}"
   }
 }
