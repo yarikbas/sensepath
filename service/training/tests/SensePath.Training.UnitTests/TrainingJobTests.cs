@@ -125,7 +125,7 @@ public sealed class TrainingJobTests
     }
 
     [Fact]
-    public void Model_is_published_and_unpublished_by_an_admin_decision()
+    public void An_admin_publishes_a_model_and_takes_it_down_with_a_reason()
     {
         var model = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
 
@@ -134,8 +134,12 @@ public sealed class TrainingJobTests
         model.IsPublished.ShouldBeTrue();
         model.PublishedAt.ShouldBe(Now);
 
-        model.Unpublish().ShouldBeTrue();
-        model.IsPublished.ShouldBeFalse();
+        Should.Throw<DomainException>(() => model.TakeDown(" ")).Code.ShouldBe("InvalidReason");
+        model.TakeDown(" Плутає купюри ").ShouldBeTrue();
+        model.TakeDown("ще раз").ShouldBeFalse();
+        (model.IsPublished, model.TakenDownReason).ShouldBe((false, "Плутає купюри"));
+        model.Publish(Now);
+        model.TakenDownReason.ShouldBeNull();
     }
 
     [Fact]
@@ -217,21 +221,52 @@ public sealed class TrainingJobTests
     }
 
     [Fact]
-    public void Model_is_shared_only_with_a_signature_and_the_signature_can_be_changed()
+    public void Model_is_released_only_with_a_signature_and_the_signature_can_be_changed()
     {
-        var model = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
+        var model = Measured(objects: 10, found: 8, named: 10);
 
-        Should.Throw<DomainException>(() => model.Share(null, Now)).Code.ShouldBe("AuthorRequired");
-        model.IsShared.ShouldBeFalse();
-        model.Share(" Олена ", Now).ShouldBeTrue();
-        model.Share("Олена", Now.AddDays(1)).ShouldBeFalse();
-        model.Share("Олена К.", Now.AddDays(1)).ShouldBeTrue();
-        (model.Author, model.SharedAt).ShouldBe(("Олена К.", Now));
+        Should.Throw<DomainException>(() => model.Release(null, Now)).Code.ShouldBe("AuthorRequired");
+        (model.IsShared, model.IsPublished).ShouldBe((false, false));
+        model.Release(" Олена ", Now).ShouldBeTrue();
+        (model.IsShared, model.IsPublished).ShouldBe((true, true));
+        model.Release("Олена", Now.AddDays(1)).ShouldBeFalse();
+        model.Release("Олена К.", Now.AddDays(1)).ShouldBeTrue();
+        (model.Author, model.SharedAt, model.PublishedAt).ShouldBe(("Олена К.", Now, Now));
 
-        model.Unshare().ShouldBeTrue();
-        model.Unshare().ShouldBeFalse();
-        model.Share(null, Now.AddDays(2)).ShouldBeTrue();
-        (model.Author, model.SharedAt).ShouldBe(("Олена К.", Now.AddDays(2)));
+        model.Withdraw().ShouldBeTrue();
+        (model.IsShared, model.IsPublished).ShouldBe((false, false));
+        model.Withdraw().ShouldBeFalse();
+        model.Release(null, Now.AddDays(2)).ShouldBeTrue();
+        (model.Author, model.SharedAt, model.PublishedAt).ShouldBe(("Олена К.", Now.AddDays(2), Now.AddDays(2)));
+    }
+
+    [Theory]
+    [InlineData(10, 5, 7, true)] // finds half, right in 5 of 7
+    [InlineData(100, 70, 100, true)] // exactly 70 % right
+    [InlineData(100, 69, 100, false)] // wrong too often
+    [InlineData(100, 50, 50, true)] // exactly half found
+    [InlineData(100, 49, 49, false)] // misses too much
+    [InlineData(10, 0, 0, false)]
+    public void Model_is_good_enough_when_it_is_right_and_finds_things(int objects, int found, int named, bool enough)
+    {
+        var model = Measured(objects, found, named);
+
+        model.IsGoodEnough.ShouldBe(enough);
+        if (!enough)
+        {
+            Should.Throw<DomainException>(() => model.Release("Олена", Now)).Code.ShouldBe("QualityTooLow");
+            model.IsPublished.ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public void Model_nobody_checked_on_unseen_photos_is_not_released()
+    {
+        var unmeasured = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
+        var noPhotos = Measured(objects: 10, found: 10, named: 10, photos: 0);
+
+        Should.Throw<DomainException>(() => unmeasured.Release("Олена", Now)).Code.ShouldBe("QualityTooLow");
+        Should.Throw<DomainException>(() => noPhotos.Release("Олена", Now)).Code.ShouldBe("QualityTooLow");
     }
 
     [Theory]
@@ -241,6 +276,9 @@ public sealed class TrainingJobTests
     [InlineData("a\u0007b")]
     public void Address_or_the_name_of_the_service_is_no_signature(string author) =>
         Should.Throw<DomainException>(() => ModelCard.Author(author)).Code.ShouldBe("InvalidAuthor");
+
+    private static ModelVersion Measured(int objects, int found, int named, int photos = 8) =>
+        Running().Succeed(Good, "a", null, 1, Now, "Дім", new(0.5, photos, 0.4, [new("keys", objects, found, named, 0.8), new("uah-500", 0, 0, 0, 0)], [], []))!;
 
     private static ModelEvaluation Evaluation(int found, int named) => new(
         0.5,

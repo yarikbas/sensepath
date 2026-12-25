@@ -2,7 +2,7 @@ using SensePath.Training.Domain;
 
 namespace SensePath.Training.Application;
 
-/// <summary>Use cases of people: start and follow trainings, see and publish models.</summary>
+/// <summary>Use cases of people: start and follow trainings, see, name and release models.</summary>
 public sealed class TrainingService(ITrainingStore store, IComputeProvider compute, ITrainingEvents events, IEntitlements entitlements, TimeProvider clock)
 {
     public const int DefaultEpochs = 100;
@@ -67,16 +67,13 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
     }
 
     public Task<IReadOnlyList<ModelVersion>> ModelsAsync(Caller caller, CancellationToken ct) =>
-        store.ModelsAsync(caller.IsAdmin ? null : caller.UserId, ct);
-
-    /// <summary>Models that no device can get until an admin publishes them.</summary>
-    public Task<int> WaitingModelsAsync(Caller caller, CancellationToken ct) =>
-        caller.IsAdmin ? store.WaitingModelsAsync(ct) : throw new ForbiddenException("Only an admin publishes models.");
+        store.ModelsAsync(caller.UserId, caller.IsAdmin, ct);
 
     public async Task<ModelVersion> ModelAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var model = await store.FindModelAsync(id, ct);
-        return model is not null && (model.OwnerId == caller.UserId || caller.IsAdmin)
+        // An admin looks after what everybody can use; a model nobody released is its owner's business.
+        return model is not null && (model.OwnerId == caller.UserId || (caller.IsAdmin && model.ConcernsAdmin))
             ? model
             : throw new NotFoundException("Model not found.");
     }
@@ -93,35 +90,48 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         if (model.Publish(clock.GetUtcNow()))
         {
             events.ModelPublished(model);
+            store.Record(caller.UserId, "modelPublished", model.Name, null);
             await store.SaveChangesAsync(ct);
         }
 
         return model;
     }
 
-    public async Task<ModelVersion> UnpublishAsync(Caller caller, Guid id, CancellationToken ct)
+    public async Task<ModelVersion> TakeDownAsync(Caller caller, Guid id, string? reason, CancellationToken ct)
     {
         var model = await AdminModelAsync(caller, id, ct);
-        if (model.Unpublish())
+        if (model.TakeDown(reason))
         {
             events.ModelUnpublished(model, clock.GetUtcNow());
+            store.Record(caller.UserId, "modelTakenDown", model.Name, model.TakenDownReason);
             await store.SaveChangesAsync(ct);
         }
 
         return model;
     }
 
-    /// <summary>The owner lets everyone use the model or takes that back. Packages built before keep working.</summary>
-    public async Task<ModelVersion> ShareAsync(Caller caller, Guid id, string? author, CancellationToken ct)
+    /// <summary>The owner gives the model to everyone, or takes that back. Packages built before keep working.</summary>
+    public async Task<ModelVersion> ReleaseAsync(Caller caller, Guid id, string? author, CancellationToken ct)
     {
         var model = await OwnModelAsync(caller, id, ct);
-        return await SaveAsync(model, model.Share(author, clock.GetUtcNow()), ct);
+        return await SaveAsync(model, model.Release(author, clock.GetUtcNow()), ct);
     }
 
-    public async Task<ModelVersion> UnshareAsync(Caller caller, Guid id, CancellationToken ct)
+    public async Task<ModelVersion> WithdrawAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var model = await OwnModelAsync(caller, id, ct);
-        return await SaveAsync(model, model.Unshare(), ct);
+        var published = model.IsPublished;
+        if (model.Withdraw())
+        {
+            if (published)
+            {
+                events.ModelUnpublished(model, clock.GetUtcNow());
+            }
+
+            await store.SaveChangesAsync(ct);
+        }
+
+        return model;
     }
 
     /// <summary>

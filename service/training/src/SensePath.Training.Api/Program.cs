@@ -3,6 +3,7 @@ using SensePath.Training.Api;
 using SensePath.Training.Api.Endpoints;
 using SensePath.Training.Application;
 using SensePath.Training.Infrastructure;
+using SensePath.Training.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +24,7 @@ app.UseAuthorization();
 app.MapOpenApi();
 app.MapTrainingEndpoints();
 app.MapComputerEndpoints();
+app.MapAdminJournal<TrainingDb>();
 app.MapAdminStats<ITrainingStore>(async (store, since, ct) =>
 {
     var stats = await store.StatsAsync(since, ct);

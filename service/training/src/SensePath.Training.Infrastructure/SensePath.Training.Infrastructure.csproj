@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SensePath.Training.Application\SensePath.Training.Application.csproj" />
     <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.Messaging\SensePath.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.ServiceDefaults\SensePath.ServiceDefaults.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SensePath.Training.IntegrationTests" />
