@@ -158,18 +158,21 @@ function createProto(root, options = {}) {
       return `<button type="${v.field && i === 0 ? 'submit' : 'button'}" data-i="${i}"${state}><span>${x.t}${x.hint ? `<small>${x.hint}</small>` : ''}</span>${s.voice && !s.phone && now !== 'start' && !v.field && v.items.length > 1 ? `<kbd aria-hidden="true">${i ? i + 1 : 'Enter'}</kbd>` : ''}${x.on ? `<b aria-hidden="true">${x.on() ? 'увімкнено' : 'вимкнено'}</b>` : ''}</button>`;
     };
     const items = v.items.map(item);
-    root.innerHTML = `
-      <header><button type="button" class="voice" aria-pressed="${s.voice}">Голос сайту</button><span aria-hidden="true">SensePath</span></header>
-      <main><form novalidate role="presentation">
+    // The frame of the page stays: a screen reader then says only what is new.
+    if (!el('form')) root.innerHTML = `
+      <header><button type="button" class="voice">Голос сайту</button><span aria-hidden="true">SensePath</span></header>
+      <main><form novalidate role="presentation"></form></main>
+      <footer aria-hidden="true"></footer>`;
+    el('.voice').setAttribute('aria-pressed', s.voice);
+    el('footer').textContent = keysLine(v);
+    el('form').innerHTML = `
         ${v.step ? `<p class="step" id="step">${v.step}</p>` : ''}
         <h1 tabindex="-1" id="title"${v.text ? ' aria-describedby="text"' : ''}>${v.field ? `<label for="field">${v.title}</label>` : v.title}</h1>
         ${v.text ? `<p id="text"></p>` : ''}
         ${v.code ? `<p class="code" aria-hidden="true">${v.code}</p>` : ''}
         ${v.field ? `<input id="field" type="${v.field.type}" autocomplete="${v.field.auto ?? 'off'}" enterkeyhint="next" aria-describedby="${v.step ? 'step ' : ''}text error"><p id="error" role="alert"></p>` : ''}
         ${items.length > 3 || (v.items[0].on ?? false) ? `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>` : `<div class="few">${items.join('')}</div>`}
-        ${v.note ? `<p class="note" aria-hidden="true">${v.note}</p>` : ''}
-      </form></main>
-      <footer aria-hidden="true">${keysLine(v)}</footer>`;
+        ${v.note ? `<p class="note" aria-hidden="true">${v.note}</p>` : ''}`;
     if (v.text) el('#text').textContent = v.text;
     if (options.document) document.title = `${v.step ? v.step + '. ' : ''}${v.title} | SensePath`;
     if (kept !== null && kept !== undefined) all()[kept]?.focus();

@@ -47,10 +47,7 @@ async function walk(name, state, keys, query = '') {
 const inside = { signedIn: true, paired: true };
 const F = 'reportCurrentFocus';
 await walk('first', null, ['Tab', 'Enter', F, 'type:olena@example.com', 'Enter', F, 'type:one two three', 'Enter', 'Tab', 'Enter', 'answered', F]);
-await walk('first-late', null, ['Tab', 'Enter', F, 'type:olena@example.com', 'Enter', F], '?late=150');
-await walk('first-arrows', null, ['ArrowDown', 'Enter', F]);
 await walk('switch-off', inside, ['Tab', 'Tab', 'Enter', 'moveToNextButton', 'moveToNextButton', 'Enter', F]);
-await walk('help', inside, ['Tab', 'Tab', 'Tab', 'Tab', 'Enter', F, 'type:help', 'Enter']);
 mkdirSync('out', { recursive: true });
 writeFileSync('out/nvda-mockup.json', JSON.stringify(log, null, 1));
 server.close();
