@@ -642,6 +642,8 @@ class Runtime:
                         time.sleep(CHECK_SECONDS)
                         checks -= 1
                         picture = self._camera.latest()
+                    if _same_picture(picture, before):
+                        break  # judged already, and by now the pictures before it may be forgotten
                     newer = self._with_names(picture)
                     if not _missed(newer, seen, closely):
                         seen = newer

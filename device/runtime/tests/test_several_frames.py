@@ -179,3 +179,14 @@ def test_a_camera_without_another_picture_does_not_hold_the_answer_for_long(tmp_
 
     assert said == "Мої ключі ліворуч."
     assert sum(paused) <= 2.0 + 2 * runtime_module.FRAME_SECONDS
+
+
+def test_the_same_picture_is_not_judged_anew_when_no_other_comes(tmp_path, monkeypatch):
+    """By then the pictures before are forgotten, and one lucky picture alone would give the name."""
+    judged: list[int] = []
+    identify = PersonalItems.identify
+    monkeypatch.setattr(PersonalItems, "identify", lambda *given: judged.append(1) or identify(*given))
+
+    ask(tmp_path, monkeypatch, [thing(GOOD, 0.9, 0.1)])
+
+    assert len(judged) == 1
