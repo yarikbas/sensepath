@@ -107,7 +107,9 @@ public class AdminUsersTests(IdentityApiFactory factory)
         await RegisterTargetAsync("underXscore");
         var admin = await factory.CreateClientWithRoleAsync("admin");
 
-        (await admin.GetFromJsonAsync<UserPageResponse>("/admin/users?search=under_score", Ct))!.Items.ShouldAllBe(u => u.Email.Contains("under_score"));
+        var found = (await admin.GetFromJsonAsync<UserPageResponse>("/admin/users?search=under_score", Ct))!.Items;
+
+        found.ShouldHaveSingleItem().Email.ShouldContain("under_score");
     }
 
     [Fact]
