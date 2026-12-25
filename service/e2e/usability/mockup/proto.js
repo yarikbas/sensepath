@@ -49,7 +49,7 @@ function createProto(root, options = {}) {
     signedIn: false, paired: false, setup: 0, walk: false, after: null, update: 'done', about: null, consent: false,
     volume: 60, speed: 1, dev: { language: 0, doubt: 0, side: 0, unsure: 0 }, joy: { ...JOYSTICK }, move: 'Угору', model: 0, wanted: 1,
     modes: { 'Пошук речей': true, 'Що навколо': true, 'Читання тексту': true, Купюри: true },
-    ready: Object.fromEntries(Object.values(READY).flat().map((x) => [x, true])), own: [], gone: null, draft: null, photos: 0, goal: 3, tried: false, silent: false,
+    ready: Object.fromEntries(Object.values(READY).flat().map((x) => [x, true])), own: [], gone: null, extra: null, draft: null, photos: 0, goal: 3, tried: false, silent: false,
     lesson: 'find', part: 0, answer: ['faq', 0],
   });
   let s = fresh(), now = 'start', trail = [], said = [], timers = [], moving = false, typed = {}, aside = null;
@@ -271,10 +271,11 @@ function createProto(root, options = {}) {
     own: () => ({
       title: 'Мої особисті речі', menu: true, why: ['Це речі, які пристрій упізнає за вашими фото.'], tell: s.own.length ? [] : ['Своїх речей ще немає.'],
       blocks: [
-        { items: [to('Додати власну річ', 'kind'), { t: 'Видалити річ', about: 'Назавжди, разом із фото.', act: () => (s.own.length ? open('remove') : news(['Видаляти ще нічого.'])) }] },
+        { items: [to('Додати власну річ', 'kind'), { t: 'Додати фото до речі', about: 'Що більше фото, то рідше пристрій помиляється.', act: () => (s.own.length ? open('extra') : news(['Спершу додайте річ.'])) }, { t: 'Видалити річ', about: 'Назавжди, разом із фото.', act: () => (s.own.length ? open('remove') : news(['Видаляти ще нічого.'])) }] },
         ...(s.own.length ? [{ title: 'Ваші речі', items: s.own.map((o) => thing(o.name, () => o.on, (on) => { o.on = on; })) }] : []),
       ],
     }),
+    extra: () => ({ title: 'До якої речі додати фото?', menu: true, items: s.own.map((o, i) => ({ t: o.name, own: true, act: () => morePhotos(i) })) }),
     remove: () => ({ title: 'Яку річ видалити?', menu: true, items: s.own.map((o, i) => ({ t: o.name, own: true, act() { s.gone = i; open('removeSure'); } })) }),
     removeSure: () => ({
       title: `Видалити назавжди: ${s.own[s.gone]?.name}?`, titleSaid: ['Видалити цю річ назавжди?'], tell: ['Фото зникнуть із сайту. Повернути їх не можна.'], careful: true,
@@ -365,11 +366,11 @@ function createProto(root, options = {}) {
 
     kind: () => ({
       step: [1, 4], title: 'Яку річ додати?', menu: true, why: ['Ви можете навчити пристрій відрізняти ваші речі від інших схожих предметів. Здебільшого він їх відрізняє, але інколи помиляється.'],
-      items: [...Object.keys(KINDS).map((t) => ({ t, act() { s.draft = { kind: t, name: KINDS[t].name }; s.photos = 0; s.goal = 3; open(s.trouble === 'unknown' ? 'unknown' : 'name'); } })), { t: 'Інша річ', go: 'other' }],
+      items: [...Object.keys(KINDS).map((t) => ({ t, act() { s.draft = { kind: t, name: KINDS[t].name }; s.photos = 0; s.goal = 3; s.extra = null; open(s.trouble === 'unknown' ? 'unknown' : 'name'); } })), { t: 'Інша річ', go: 'other' }],
     }),
     other: () => ({
       step: [1, 4], title: 'Що це за річ?', what: ['Одним словом, наприклад: парасолька.'], field: { type: 'text', check: (v) => v.trim() !== '' || 'Напишіть, що це за річ.' },
-      items: [{ t: 'Далі', act(v) { s.draft = { kind: v, name: v }; s.photos = 0; s.goal = 3; open('unknown'); } }],
+      items: [{ t: 'Далі', act(v) { s.draft = { kind: v, name: v }; s.photos = 0; s.goal = 3; s.extra = null; open('unknown'); } }],
     }),
     unknown: () => ({
       title: 'Пристрій ще не знає таких речей', tell: ['Фото можна зберегти, але називати цю річ пристрій поки не буде.'],
@@ -402,11 +403,11 @@ function createProto(root, options = {}) {
       ? { step: [4, 4], title: 'Фотографії збережено', root: true, tell: ['Називати цю річ пристрій поки не буде. Він почне, коли вийде новіша модель.'], items: [{ t: 'На головну', act: () => home() }, to('Додати ще одну річ', 'kind')] }
       : {
         step: [4, 4], title: 'Фотографії збережено', root: true,
-        tell: [both(`Ви додали предмет «${s.own.at(-1)?.name}».`, `Ви додали предмет: ${named(s.own.at(-1)?.name).toLowerCase()}.`), 'Щоб пристрій почав його розпізнавати, потрібно встановити оновлення.'],
+        tell: [s.goal === 6 ? 'Тепер цю річ пристрій знатиме з шести фото.' : both(`Ви додали предмет «${s.own.at(-1)?.name}».`, `Ви додали предмет: ${named(s.own.at(-1)?.name).toLowerCase()}.`), s.goal === 6 ? 'Щоб він їх отримав, потрібно встановити оновлення.' : 'Щоб пристрій почав його розпізнавати, потрібно встановити оновлення.'],
         then: ['Якщо додаєте кілька речей, оновіть пристрій один раз наприкінці.'],
         items: [
           { t: 'Оновити пристрій зараз', act: () => go('update') }, to('Додати ще одну річ', 'kind'), { t: 'Зробити це пізніше', act: () => home() },
-          ...(s.goal === 3 ? [{ t: 'Додати ще три фото', about: 'Із шістьма фото пристрій помиляється рідше.', act() { const own = s.own.pop(); s.draft = { kind: own.kind, name: own.name }; s.goal = 6; open('photo'); } }] : []),
+          ...(s.goal === 3 ? [{ t: 'Додати ще три фото', about: 'Із шістьма фото пристрій помиляється рідше.', act: () => morePhotos(s.extra ?? s.own.length - 1) }] : []),
         ],
       }),
 
@@ -485,6 +486,7 @@ function createProto(root, options = {}) {
   };
   function chosen(on) { return both(`Увімкнено ${on} із 13.`, `Увімкнено ${UNITS[on]} із тринадцяти.`); }
   function works() { if (s.walk) onward(['Чудово, пристрій працює.']); else home(['Чудово, пристрій працює.']); }
+  function morePhotos(i) { if (!allowed()) return; s.extra = i; s.draft = { kind: s.own[i].kind, name: s.own[i].name }; s.photos = 3; s.goal = 6; s.tried = false; open(s.consent ? 'photo' : 'consent'); }
   function signOut() { const { phone, trouble } = s; s = { ...fresh(), phone, trouble }; trail = []; typed = {}; open('start', { back: true }); }
   function takePhoto() {
     if (!allowed()) return;
@@ -497,7 +499,7 @@ function createProto(root, options = {}) {
     s.photos = s.phone ? s.photos + 1 : s.goal;
     if (s.photos < s.goal) { open('photo', { replace: true, before: s.photos - base === 1 ? ['Перше фото прийнято.', 'Залишилося два.'] : ['Друге фото прийнято.', 'Залишилося одне.'] }); return; }
     s.silent = s.trouble === 'unknown' || !(s.draft.kind in KINDS);
-    s.own.push({ kind: s.draft.kind, name: s.draft.name, on: !s.silent });
+    if (s.extra === null) s.own.push({ kind: s.draft.kind, name: s.draft.name, on: !s.silent });
     s.draft = null; trail = [];
     if (!s.silent) { s.update = 'later'; s.about = 'Пристрій підтвердив: тепер він знає вашу річ.'; }
     open('saved', { replace: true });
@@ -612,8 +614,10 @@ function createProto(root, options = {}) {
     const n = s.keys && !s.phone ? digit(v, x) : 0, hint = x.hint ?? (s.level === 0 && x.about);
     return `<button type="${v.field && i === 0 ? 'submit' : 'button'}" data-i="${i}"${x.on ? ` role="switch" aria-checked="${x.on()}"` : ''}${x === v.next ? ' class="next"' : ''}>${n ? `<kbd aria-hidden="true">${n}</kbd>` : ''}<span><em>${text(x.t)}</em>${hint ? `<small>${text(hint)}</small>` : ''}</span>${x.on ? `<b aria-hidden="true">${x.on() ? 'увімкнено' : 'вимкнено'}</b>` : ''}</button>`;
   }
+  let shown = '';
   function render(before) {
     const v = view(), [n, all, extra, word] = v.step ?? [];
+    shown = told(v);
     frame();
     let i = v.next ? 1 : 0;
     const blocks = blocksOf(v).map((b, k) => {
@@ -642,7 +646,8 @@ function createProto(root, options = {}) {
   function refresh() {
     const v = view();
     if (now === 'update') el('#title').textContent = v.title;
-    el('#text').innerHTML = told(v);
+    // Text that is only written again would make a screen reader read the whole title anew.
+    if (told(v) !== shown) { shown = told(v); el('#text').innerHTML = shown; }
     if (el('dl')) el('dl').innerHTML = factRows();
     if (el('.status')) el('.status').className = `status ${tone()}`;
   }
@@ -752,7 +757,7 @@ function createProto(root, options = {}) {
     else if (has('онов')) go('update');
     else if (has('що') && has('впізна', 'розпізна')) open('current');
     else if (has('вимкни', 'прибери') && Object.keys(s.ready).some((x) => w.includes(x.toLowerCase().slice(0, 4)))) { open('current'); const x = itemsOf(view()).find((y) => w.includes(y.t.toLowerCase().slice(0, 4))); if (x.on()) x.act(); }
-    else if (has('дода')) { const kind = Object.keys(KINDS).find((k) => w.includes(k.toLowerCase().slice(0, 4))); if (!allowed()) return; if (kind) { s.draft = { kind, name: KINDS[kind].name }; s.photos = 0; s.goal = 3; s.tried = false; open(s.trouble === 'unknown' ? 'unknown' : s.consent ? 'photo' : 'consent'); } else open('kind'); }
+    else if (has('дода')) { const kind = Object.keys(KINDS).find((k) => w.includes(k.toLowerCase().slice(0, 4))); if (!allowed()) return; if (kind) { s.draft = { kind, name: KINDS[kind].name }; s.photos = 0; s.goal = 3; s.extra = null; s.tried = false; open(s.trouble === 'unknown' ? 'unknown' : s.consent ? 'photo' : 'consent'); } else open('kind'); }
     else if (has("під'єдна", 'підʼєдна', 'підключ')) go('pair');
     else if (has('навчи', 'урок', 'як ')) open('learn');
     else if (has('підтримк')) open('support');
