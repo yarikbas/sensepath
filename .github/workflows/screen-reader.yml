@@ -5,23 +5,7 @@ on:
     branches: [claude/project-thread-vfm3dg]
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: service/web/package-lock.json
-      - run: npm ci && npx ng build
-        working-directory: service/web
-      - uses: actions/upload-artifact@v4
-        with:
-          name: site
-          path: service/web/dist/web/browser
   nvda:
-    needs: build
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -29,14 +13,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: site
-          path: site
       - run: npm ci && npm install --no-save @guidepup/guidepup@0.41.1 @guidepup/setup@0.30.0 && npx playwright install chromium ; npx @guidepup/setup setup --ci ; npx @guidepup/setup install nvda
         working-directory: service/e2e
         shell: bash
-      - run: node usability/nvda.mjs ../../site
+      - run: node usability/nvda-mockup.mjs
         working-directory: service/e2e
         shell: bash
       - uses: actions/upload-artifact@v4

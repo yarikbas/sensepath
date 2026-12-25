@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><title>SensePath</title>
+<meta name="claude:search" content="Клікабельний макет сайту на весь екран: питання по одному, одна клавіша на дію, голос сайту. Прототип інтерфейсу для незрячих людей.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="proto.css">
+<style>body{margin:0;background:#fff}.app{min-height:100vh}.app main{width:min(100%,720px);margin:0 auto}</style></head>
+<body><div class="app" id="app"></div>
+<script src="proto.js"></script><script src="voice.js"></script>
+<script>{
+const phone = matchMedia('(pointer: coarse)').matches, voice = createVoice();
+window.pressed = [];
+window.proto = createProto(document.getElementById('app'), { document: true, phone, touch: phone, press: (k) => pressed.push(k), say: (t, kind, speed) => voice.say(t, speed) });
+proto.focusStart();
+// Any key works before the person has found the page: the focus is then on the body, outside of it.
+document.addEventListener('keydown', (e) => { if (!document.getElementById('app').contains(e.target)) proto.key(e); });
+}</script></body></html>
