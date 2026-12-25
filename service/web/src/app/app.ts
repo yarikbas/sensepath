@@ -26,13 +26,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
 
 @Component({
   selector: 'app-root',
-  imports: [
-    RouterOutlet,
-    RouterLink,
-    MatButtonModule,
-    MatIconModule,
-    TranslocoPipe,
-  ],
+  imports: [RouterOutlet, RouterLink, MatButtonModule, MatIconModule, TranslocoPipe],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: {
