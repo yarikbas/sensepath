@@ -108,9 +108,15 @@ export class PageKeys {
     if (event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey) {
       return;
     }
-    if (!event.ctrlKey && this.act(event.key)) {
+    if (!event.ctrlKey && (this.isHeld(event) || this.act(event.key))) {
       event.preventDefault();
     }
+  }
+
+  /** A finger that stays on the key must not press the next screen as well. Text is written as usual. */
+  private isHeld({ repeat, key }: KeyboardEvent): boolean {
+    const isTyping = isTextField(this.document.activeElement ?? this.document.body);
+    return repeat && (key === 'Enter' || key === 'Escape' || (!isTyping && /^[1-9 ]$/.test(key)));
   }
 
   /** Returns false for a key that has its usual meaning here. */

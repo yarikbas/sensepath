@@ -67,6 +67,20 @@ describe('PageKeys', () => {
     expect(press('4')).toBe(false);
   });
 
+  it('takes a key that is held down for one press', async () => {
+    await show(three + '<input id="d">');
+    page.querySelector<HTMLElement>('main')?.focus();
+    for (const key of ['Enter', '2', 'Escape']) {
+      expect(press(key, { repeat: true })).toBe(true);
+    }
+    expect(clicked).toEqual([]);
+    expect(back.go).not.toHaveBeenCalled();
+    page.querySelector<HTMLElement>('#d')!.focus();
+    expect(press('2', { repeat: true })).toBe(false);
+    expect(press('Enter', { repeat: true })).toBe(true);
+    expect(clicked).toEqual([]);
+  });
+
   it('leaves the keyboard alone after its end', async () => {
     await show(three);
     TestBed.resetTestingModule();
