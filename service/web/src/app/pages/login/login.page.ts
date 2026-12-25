@@ -75,6 +75,11 @@ export class LoginPage {
     if (!this.parts().next()) {
       return;
     }
+    if (this.form.invalid) {
+      // Enter came before the question about the password was drawn: it is asked, not sent empty.
+      this.parts().open('password');
+      return;
+    }
     this.busy.set(true);
     const { email, password } = this.form.getRawValue();
     try {

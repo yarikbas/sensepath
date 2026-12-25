@@ -232,7 +232,9 @@ test.describe('a new user', () => {
     await page.getByRole('button', { name: 'Увійти зі звичайним паролем' }).click();
     await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
     await page.keyboard.press('Enter');
-    await page.getByLabel('Пароль', { exact: true }).fill(password);
+    const secret = page.getByLabel('Пароль', { exact: true });
+    await expect(secret).toBeFocused();
+    await secret.fill(password);
     await page.getByRole('button', { name: 'Увійти', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('Неправильна пошта або пароль');
   });

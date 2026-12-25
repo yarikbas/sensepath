@@ -93,6 +93,17 @@ describe('LoginPage', () => {
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('заблокував адміністратор');
   });
 
+  it('asks for the password also when Enter comes before that question is on the screen', async () => {
+    const { fixture, el } = await setup();
+    el.querySelector<HTMLButtonElement>('button.way')!.click();
+    fill(el, 'email', 'olena@example.com');
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(el.querySelector<HTMLElement>('#part-password')?.hidden).toBe(false);
+    expect(document.activeElement?.getAttribute('formControlName')).toBe('password');
+  });
+
   it('shows an alert for wrong credentials', async () => {
     const { fixture, el } = await setupWithPassword();
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 401 }));

@@ -103,6 +103,9 @@ jobs:
           npx playwright install chromium
           npm run typecheck
           npm test
+      - name: What the page showed when a browser test failed
+        if: failure()
+        run: find service/e2e/test-results -name error-context.md -exec cat {} + || true
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
