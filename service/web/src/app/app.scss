@@ -8,35 +8,25 @@
   flex-direction: column;
   justify-content: center;
   gap: 1rem;
-  max-width: 44rem;
+  max-width: 45rem;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 2rem 1rem;
-  font-size: 1.25rem;
+  padding: 2rem 1.25rem;
 
   &:focus {
     outline: none;
+    box-shadow: none;
   }
 
   p {
     margin: 0;
-  }
-
-  button {
-    min-height: 64px;
-    font-size: 1.25rem;
-
-    &:focus-visible {
-      outline: 4px solid var(--mat-sys-on-surface);
-      outline-offset: 3px;
-    }
   }
 }
 
 .skip-link {
   position: absolute;
   left: 1rem;
-  top: -4rem;
+  top: -12rem;
   z-index: 1000;
   padding: 0.75rem 1rem;
   background: var(--mat-sys-surface);
@@ -48,58 +38,62 @@
   }
 }
 
-/* The assistant is on the left of the menu; its questions open under both of them. */
+/* The assistant is in the left corner and the name of the site in the right one. */
 header {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: stretch;
-  background: var(--mat-sys-surface-container);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 1rem;
+  background: var(--site-band);
+  color: #fff;
+  font-weight: 700;
 }
 
 .assistant-switch {
-  grid-area: 1 / 1;
-  /* On a phone the menu takes several lines; the button stays in the corner. */
-  align-self: start;
-  margin: 0.5rem 0 0.5rem 0.75rem;
-  min-height: 48px;
-}
-
-mat-toolbar {
-  grid-area: 1 / 2;
+  display: inline-flex;
+  align-items: center;
   gap: 0.5rem;
-  flex-wrap: wrap;
-  height: auto;
-  min-height: 64px;
+  min-height: 48px;
+  padding: 0.375rem 1rem;
+  border: 2px solid #fff;
+  border-radius: 24px;
   background: transparent;
-}
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
 
-.voice-panel {
-  grid-column: 1 / -1;
+  &[aria-pressed='true'] {
+    border-color: var(--site-mark);
+    background: var(--site-mark);
+    color: var(--site-mark-ink);
+  }
 }
 
 nav {
   display: flex;
-  flex: 1;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0 1.25rem;
 
   a {
+    display: inline-flex;
+    align-items: center;
     min-height: 44px;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  [aria-current]:not(.brand) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
 }
 
-nav [aria-current] {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  margin-right: 0.5rem;
-  color: inherit;
-  font-weight: 700;
-  text-decoration: none;
+/* On the blue band the ring of the page would not be seen. */
+header :focus-visible {
+  outline-color: #fff;
 }
 
 .count {
@@ -109,8 +103,8 @@ nav [aria-current] {
   padding: 0 0.25rem;
   box-sizing: border-box;
   border-radius: 1rem;
-  background: var(--mat-sys-error);
-  color: var(--mat-sys-on-error);
+  background: var(--site-mark);
+  color: var(--site-mark-ink);
   font-size: 0.75rem;
   line-height: 1.25rem;
   text-align: center;
@@ -118,50 +112,67 @@ nav [aria-current] {
 
 .voice-panel {
   box-sizing: border-box;
-  width: calc(100% - 2rem);
-  max-width: 60rem;
-  margin: 1rem auto;
-  padding: 0 1rem 1rem;
+  width: 100%;
+  max-width: 45rem;
+  margin: 0.5rem auto;
+  padding: 1rem;
   border: 2px solid var(--mat-sys-primary);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+  font-weight: 400;
 
-  h2 {
-    font-size: 1.25rem;
+  /* The question of the assistant comes under the band. */
+  header & {
+    order: 1;
   }
 
-  button {
-    height: auto;
-    min-height: 44px;
-    margin: 0 0.5rem 0.5rem 0;
-    padding-block: 0.5rem;
-  }
-
-  &[role='alert'] {
-    padding-top: 1rem;
+  h2,
+  p {
+    margin: 0 0 0.625rem;
   }
 }
 
 .press-key {
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.stop-reading {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 10;
+  font-weight: 700;
 }
 
 main {
+  box-sizing: border-box;
   max-width: 60rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 1.375rem 1.25rem;
   outline: none;
 }
 
-.up {
-  display: inline-block;
-  padding: 0.5rem 0;
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 0.75rem 1.25rem;
+  background: var(--mat-sys-surface-container);
+  font-size: 1rem;
+
+  a,
+  button {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 0.25rem 0.875rem;
+    border: 2px solid var(--mat-sys-outline);
+    border-radius: 8px;
+    background: var(--mat-sys-surface);
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .keys {
+    flex-basis: 100%;
+    margin: 0.25rem 0 0;
+  }
 }

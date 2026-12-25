@@ -10,6 +10,7 @@ import { PUBLISHED } from '../../../testing/devices';
 import { fakeAuth } from '../../../testing/auth';
 import { Role } from '../../core/auth/auth.models';
 import { translocoTesting } from '../../../testing/i18n';
+import { sendForm } from '../../../testing/steps';
 
 const classes: ObjectClass[] = [
   { id: 'c1', key: 'cup', name: 'Чашка', library: true },
@@ -115,7 +116,7 @@ describe('DatasetFormPage', () => {
       classIds: ['c2', 'c3'],
       kind: 'training',
     });
-    expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd9']);
+    expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd9'], { queryParams: {} });
   });
 
   it('edits an existing dataset', async () => {
@@ -137,7 +138,7 @@ describe('DatasetFormPage', () => {
       description: 'Посуд удома',
       classIds: [],
     });
-    expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd1']);
+    expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd1'], { queryParams: {} });
   });
 
   it('adds a personal class on the spot and selects it', async () => {
@@ -233,8 +234,7 @@ describe('DatasetFormPage', () => {
     fill(el, 'name', 'Мої ключі');
     checkbox(el, 'Мої ключі').click();
     fixture.detectChanges();
-    el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
+    await sendForm(fixture);
 
     expect(api.createDataset).toHaveBeenCalledWith({
       name: 'Мої ключі',
@@ -242,6 +242,8 @@ describe('DatasetFormPage', () => {
       classIds: ['c3'],
       kind: 'personal',
     });
-    expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd7']);
+    expect(router.navigate).toHaveBeenCalledWith(['/datasets', 'd7'], {
+      queryParams: { part: 'photos' },
+    });
   });
 });

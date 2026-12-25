@@ -30,6 +30,8 @@ interface Choice {
 
 /** Buttons that pay, publish or send, and ask nothing themselves. */
 const FINAL = '[data-voice-confirm]';
+/** The button that only opens the next question of a form. */
+const NEXT = '[data-next]';
 /** More names than this are not remembered by ear. */
 const MOST_CHOICES = 9;
 /** Commands that may be guessed from a similar phrase: a wrong guess changes nothing on the page. */
@@ -440,6 +442,11 @@ export class PageVoice {
     const submit = now.form?.querySelector<HTMLElement>('button[type=submit], [type=submit]');
     if (!submit) {
       return this.t('last');
+    }
+    if (submit.matches(NEXT)) {
+      // Another question of the same form comes after this one; it asks for itself.
+      submit.click();
+      return '';
     }
     this.focus(submit);
     return this.t('lastButton', { button: nameOf(submit) });

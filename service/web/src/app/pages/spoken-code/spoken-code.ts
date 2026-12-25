@@ -32,7 +32,8 @@ type CodeCommand = 'again' | 'clear';
 
 /**
  * The field for the three words from the letter. With the microphone on, the words can just be said,
- * at once or one by one, without going to the field first.
+ * at once or one by one, without going to the field first. The page says above it, in `#letter-sent`,
+ * where the letter went; that is read together with the field.
  */
 @Component({
   selector: 'app-spoken-code',
@@ -53,6 +54,8 @@ type CodeCommand = 'again' | 'clear';
         [formControl]="control()"
         autocomplete="off"
         autocapitalize="none"
+        data-own-voice
+        aria-describedby="letter-sent"
         required
       />
       <app-dictate matSuffix [for]="field" />

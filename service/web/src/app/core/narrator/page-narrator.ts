@@ -3,6 +3,8 @@ import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription, filter } from 'rxjs';
 import { Words, describe, describeGroup, groupsOf, sentence, signNames, valueOf } from './describe';
+import { Screen } from '../screens/screen';
+import { screenOf } from '../site-map/site-map';
 import { NarrationMode, Narrator } from './narrator';
 import { piecesOf, textOf } from './reading-order';
 
@@ -11,6 +13,7 @@ const SETTLE_MS = 60;
 
 const LIVE = '[role=alert], [role=status], [aria-live=polite], [aria-live=assertive]';
 const APPEARING = '[role=alert], [role=status]';
+const BOXES = 'input[type=checkbox], input[type=radio]';
 const DIALOGS = '[role=dialog], [role=alertdialog]';
 
 /**
@@ -24,6 +27,7 @@ export class PageNarrator {
   private readonly i18n = inject(TranslocoService);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
+  private readonly screen = inject(Screen);
 
   private readonly observer = new MutationObserver((changes) => this.onMutations(changes));
   private listeners: AbortController | null = null;
@@ -178,7 +182,7 @@ export class PageNarrator {
   }
 
   private addMessage(message: Element | null | undefined): void {
-    if (message) {
+    if (message && !(this.screen.isSettling() && message.closest('main'))) {
       this.messages.add(message);
     }
   }
@@ -197,12 +201,23 @@ export class PageNarrator {
     this.polite = false;
 
     if (focused?.isConnected) {
-      this.lastFocusText = sentence(this.enter(focused), describe(focused, this.words));
+      const dialog = focused.closest(DIALOGS);
+      const isNewDialog = dialog !== null && !this.groups.includes(dialog);
+      const entered = this.enter(focused);
+      // A dialog is told whole, with the keys of its answers.
+      // The focus on a title means that a pressed button has changed what is below it.
+      const isTitle = focused.matches('h1, h2') && this.narrator.mode() === 'all';
+      this.lastFocusText =
+        isNewDialog || isTitle
+          ? this.screen.read(isNewDialog)
+          : sentence(entered, describe(focused, this.words));
       // A click moves the focus and is answered at once: the answer must not be cut.
       const answered = this.narrator.urgentCount !== this.urgentBefore;
       void this.narrator.say(this.lastFocusText, { wait: polite || answered });
     } else if (changed?.isConnected) {
-      void this.narrator.say(valueOf(changed, this.words));
+      // A box marked with its digit is not where the person is, so it is named as well.
+      const isElsewhere = changed.matches(BOXES) && changed !== this.document.activeElement;
+      void this.narrator.say((isElsewhere ? describe : valueOf)(changed, this.words));
     }
 
     const messages = [...this.messages].filter(
@@ -285,7 +300,7 @@ export class PageNarrator {
   }
 
   private path(): string {
-    return this.router.url.split(/[?#]/)[0];
+    return screenOf(this.router.url);
   }
 }
 

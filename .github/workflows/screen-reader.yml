@@ -1,0 +1,66 @@
+name: screen-reader
+
+# A person with a device goes through the site with NVDA, Tab and Enter. It fails when something cannot be
+# reached. Whether the words make sense is for a person to judge: the log has all that NVDA has said.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - service/web/src/**
+      - service/web/public/i18n/**
+      - service/e2e/usability/**
+      - .github/workflows/screen-reader.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: service/web/package-lock.json
+      - run: npm ci && npx ng build --configuration development
+        working-directory: service/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: |
+            service/web/dist/web/browser
+            !service/web/dist/web/browser/voice
+          retention-days: 1
+
+  nvda:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        shell: bash
+        working-directory: service/e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: service/e2e/site
+      - run: npm ci && npm install --no-save @guidepup/guidepup@0.41.1 @guidepup/setup@0.30.0
+      - run: npx playwright install chromium
+      - run: npx @guidepup/setup setup --ci && npx @guidepup/setup install nvda
+      - run: node usability/walk.mjs site --nvda --part=${{ matrix.part }}/4

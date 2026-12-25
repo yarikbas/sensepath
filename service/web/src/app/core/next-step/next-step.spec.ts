@@ -69,7 +69,7 @@ describe('NextStep', () => {
   it('starts with the subscription, without which nothing else works', async () => {
     billing.account.mockResolvedValue({ status: 'expired' });
     devices.packages.mockResolvedValue([]);
-    expect(await find()).toEqual({ step: 'expired', page: 'billing', path: '/billing' });
+    expect(await find()).toEqual({ step: 'expired', page: 'billing', path: '/billing?part=pay' });
   });
 
   it('leads to the first package', async () => {
@@ -114,7 +114,7 @@ describe('NextStep', () => {
   });
 
   it('then to a new package when the device has not got the last changes', async () => {
-    const update = { step: 'update', page: 'items', path: '/device/model/items' };
+    const update = { step: 'update', page: 'items', path: '/device/model/items?part=update' };
     devices.personalItems.mockResolvedValue([ready, { ...ready, id: 'new' }]);
     expect(await find()).toEqual(update);
     devices.personalItems.mockResolvedValue([ready]);
@@ -150,7 +150,11 @@ describe('NextStep', () => {
     devices.deliveries.mockResolvedValue([
       { deviceId: 'dev1', packageId: 'p2', kind: 'Failed', detail: null, at: '' },
     ]);
-    expect(await find()).toEqual({ step: 'refused', page: 'items', path: '/device/model/items' });
+    expect(await find()).toEqual({
+      step: 'refused',
+      page: 'items',
+      path: '/device/model/items?part=update',
+    });
 
     // One device that works with the newest package is enough here, too.
     const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p2' };

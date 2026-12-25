@@ -1,32 +1,12 @@
-section {
-  margin-block: 24px;
-}
-
 .code {
-  font-size: 2.5rem;
+  margin: 0.5rem 0 1rem;
+  font-size: 2.6rem;
   font-weight: 700;
-  letter-spacing: 0.3em;
+  line-height: 1;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-  margin: 8px 0;
-}
-
-.scroll {
-  overflow-x: auto;
-}
-
-table {
-  border-collapse: collapse;
-  min-width: 100%;
-
-  th,
-  td {
-    padding: 8px 12px;
-    text-align: left;
-    border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd);
-    vertical-align: middle;
-  }
 }
 
 .error {
-  color: var(--mat-sys-error, #b3261e);
+  color: var(--mat-sys-error);
 }

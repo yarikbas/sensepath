@@ -10,7 +10,7 @@
   >
     <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
     <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
-    <p id="welcome-how">{{ 'assistantSwitch.howToChoose' | transloco }}</p>
+    <p id="welcome-how">{{ 'assistantSwitch.' + assistant.howToChoose | transloco }}</p>
     <button mat-flat-button type="button" class="with" (click)="assistant.readWith(false)">
       {{ 'assistantSwitch.withAssistant' | transloco }}
     </button>
@@ -25,7 +25,6 @@
 <header [hidden]="welcoming()">
   <!-- Always the first thing on the site, for the eye and for the Tab key. -->
   <button
-    [matButton]="assistant.on() ? 'filled' : 'outlined'"
     type="button"
     #assistantButton
     class="assistant-switch"
@@ -74,42 +73,29 @@
 
   <a class="skip-link" href="#main-content">{{ 'app.skipToContent' | transloco }}</a>
 
-  <mat-toolbar color="primary">
-    <nav [attr.aria-label]="'app.menu' | transloco">
-      <a
-        class="brand"
-        routerLink="/"
-        [attr.aria-label]="'nav.home' | transloco: { name: 'app.name' | transloco }"
-        [attr.aria-current]="page.id() === 'home' ? 'page' : null"
-        >{{ 'app.name' | transloco }}</a
-      >
-      @for (item of menu(); track item.id) {
-        <a mat-button [routerLink]="item.path" [attr.aria-current]="currentIn(item.id)">
-          {{ 'pages.' + item.id | transloco }}
-          @if (waiting(item.id); as w) {
-            <span class="count" aria-hidden="true">{{ w.count }}</span>
-            <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
-          }
-        </a>
-      }
-    </nav>
-
+  <nav [attr.aria-label]="'app.menu' | transloco">
+    <a
+      class="brand"
+      routerLink="/"
+      [attr.aria-label]="'nav.home' | transloco: { name: 'app.name' | transloco }"
+      [attr.aria-current]="page.id() === 'home' ? 'page' : null"
+      >{{ 'app.name' | transloco }}</a
+    >
+    @for (item of menu(); track item.id) {
+      <a [routerLink]="item.path" [attr.aria-current]="currentIn(item.id)">
+        {{ 'pages.' + item.id | transloco }}
+        @if (waiting(item.id); as w) {
+          <span class="count" aria-hidden="true">{{ w.count }}</span>
+          <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
+        }
+      </a>
+    }
     @if (auth.isAuthenticated() && auth.mode() !== 'user' && auth.roles().length > 1) {
-      <a mat-button class="mode" routerLink="/settings/mode">{{
+      <a class="mode" routerLink="/settings/mode">{{
         'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
       }}</a>
     }
-    <button
-      mat-button
-      type="button"
-      class="language"
-      [lang]="language.other()"
-      [attr.aria-label]="'language.switch' | transloco"
-      (click)="language.change()"
-    >
-      {{ 'language.other' | transloco }}
-    </button>
-  </mat-toolbar>
+  </nav>
 </header>
 
 @if (voice.notice()) {
@@ -124,23 +110,50 @@
     </button>
   </section>
 }
-@if (voice.reading() && !voice.notice()) {
-  <button
-    mat-flat-button
-    type="button"
-    class="stop-reading"
-    aria-keyshortcuts="Escape"
-    (click)="silence()"
-  >
-    {{ 'voice.stopReading' | transloco }}
-  </button>
-}
 
 <main id="main-content" tabindex="-1" [hidden]="welcoming()">
-  @if (parent(); as up) {
-    <a class="up" [routerLink]="up.path">{{
-      'nav.up' | transloco: { page: 'pages.' + up.id | transloco }
-    }}</a>
-  }
   <router-outlet />
 </main>
+
+<!-- The same on every page: a step back, the screen once more, help and the language. -->
+<footer [hidden]="welcoming()">
+  @if (back.way(); as way) {
+    <a class="up" [routerLink]="way.path" [queryParams]="{ part: way.part }">
+      @if (way.title; as title) {
+        {{ 'nav.up' | transloco: { page: title | transloco } }}
+      } @else {
+        {{ 'nav.back' | transloco }}
+      }
+    </a>
+  }
+  @if (voice.reading() && !voice.notice()) {
+    <button
+      type="button"
+      class="stop-reading"
+      [attr.aria-keyshortcuts]="narrator.on() ? 'Control' : 'Escape'"
+      (click)="silence()"
+    >
+      {{ 'voice.stopReading' | transloco }}
+    </button>
+  }
+  @if (narrator.on()) {
+    <button type="button" class="again" (click)="assistant.readAgain()">
+      {{ 'keys.repeat' | transloco }}
+    </button>
+  }
+  <button type="button" class="answers" aria-keyshortcuts="Alt+Q" (click)="answers.open()">
+    {{ 'assistant.open' | transloco }}
+  </button>
+  <button
+    type="button"
+    class="language"
+    [lang]="language.other()"
+    [attr.aria-label]="'language.switch' | transloco"
+    (click)="language.change()"
+  >
+    {{ 'language.other' | transloco }}
+  </button>
+  @if (narrator.on()) {
+    <p class="keys" aria-hidden="true">{{ 'keys.help' | transloco }}</p>
+  }
+</footer>

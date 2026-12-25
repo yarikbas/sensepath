@@ -10,6 +10,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
 import { Dictate } from '../../core/dictation/dictate';
+import { Part, Parts } from '../../core/screens/parts';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
 import { SpokenCode } from '../spoken-code/spoken-code';
@@ -23,6 +24,8 @@ import { SpokenCode } from '../spoken-code/spoken-code';
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    Part,
+    Parts,
     SpokenCode,
     TranslocoPipe,
   ],
@@ -38,6 +41,7 @@ export class SetPasswordPage {
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly letter = inject(Letter);
   private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
+  protected readonly parts = viewChild(Parts);
   private readonly words = viewChild(SpokenCode);
 
   protected readonly ask = this.fb.group({
@@ -59,14 +63,12 @@ export class SetPasswordPage {
     await this.run(async () => {
       await this.auth.askForCode(this.ask.getRawValue().email.trim());
       // The form with the pressed button is gone.
-      this.focus('.letter-sent');
+      this.focus('app-spoken-code input');
     });
   }
 
   protected async submit(): Promise<void> {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      this.focusInvalid();
+    if (!this.parts()?.next()) {
       return;
     }
     await this.run(async () => {
@@ -105,6 +107,8 @@ export class SetPasswordPage {
       this.form.markAllAsTouched();
       this.focus('input[type="password"]');
     } else {
+      this.parts()?.open('code');
+      this.focus('app-spoken-code input');
       this.words()?.refuse();
     }
   }

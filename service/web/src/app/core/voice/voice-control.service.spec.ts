@@ -141,7 +141,7 @@ describe('VoiceControlService', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith('/device/model');
   });
 
-  it('tells the rules again and what can be chosen here', () => {
+  it('tells the rules again, what can be chosen here and what is on the screen', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('повтори правила');
@@ -151,8 +151,11 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toContain(
       'Можна вибрати: Конфігурація пристрою, Підтримка, Профіль.',
     );
+    const main = pageWith('');
+    main.innerHTML = '<h1>Головна сторінка</h1><a href="/device">Конфігурація пристрою</a>';
     input.heard.next('що на екрані');
-    expect(output.said.at(-1)).toMatch(/^Головна сторінка\. .*Можна вибрати: Конфігурація/);
+    expect(output.said.at(-1)).toBe('Головна сторінка. Конфігурація пристрою: Enter.');
+    main.remove();
   });
 
   it('tells more about anything after two key words', () => {
@@ -676,7 +679,7 @@ describe('VoiceControlService', () => {
       input.heard.next('так');
       expect(router.navigateByUrl).not.toHaveBeenCalled();
       await answerTo('внести гривні');
-      goesTo(`${router.url}?part=2`);
+      goesTo(`${router.url}?x=2`);
       input.heard.next('так');
       expect(router.navigateByUrl).toHaveBeenLastCalledWith('/billing');
     });

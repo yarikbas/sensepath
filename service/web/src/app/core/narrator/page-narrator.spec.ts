@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { FakeSpeech } from '../../../testing/speech';
 import { translocoTesting } from '../../../testing/i18n';
 import { SPEECH_OUTPUT } from '../voice/speech';
+import { Screen } from '../screens/screen';
 import { Narrator } from './narrator';
 import { PageNarrator } from './page-narrator';
 
@@ -109,7 +110,7 @@ describe('PageNarrator', () => {
         page.insertAdjacentHTML('beforeend', dialog);
         $('[role=alertdialog] button').focus();
       }),
-    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати, кнопка.']);
+    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати: Enter.']);
   });
 
   it('says typed characters, but never those of a password', async () => {
@@ -131,7 +132,9 @@ describe('PageNarrator', () => {
   });
 
   it('says the new value of a control', async () => {
-    await show('<input type="range" value="80" aria-label="Гучність"><input type="checkbox">');
+    await show(
+      '<input type="range" value="80" aria-label="Гучність"><input type="checkbox" aria-label="Ключі">',
+    );
     const [range, box] = page.querySelectorAll<HTMLInputElement>('input');
     const change = (el: HTMLElement) => el.dispatchEvent(new Event('input', { bubbles: true }));
     expect(
@@ -140,7 +143,23 @@ describe('PageNarrator', () => {
         change(range);
       }),
     ).toEqual(['90%']);
-    expect(await said(() => box.click())).toContain('не позначено'.replace('не ', ''));
+    expect(await said(() => box.click())).toEqual(['Ключі, прапорець, позначено.']);
+    await said(() => box.focus());
+    expect(await said(() => box.click())).toEqual(['не позначено']);
+  });
+
+  it('reads the screen anew when a pressed button has changed it and leads to its title', async () => {
+    await show('<h2 tabindex="-1">Фото</h2><p>Готово.</p><button>Оновити</button>');
+    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Оновити: Enter.']);
+  });
+
+  it('leaves messages of a page that is being drawn to the one who tells the page', async () => {
+    await show('<div class="s"></div>');
+    const add = () => $('.s').insertAdjacentHTML('beforeend', '<p role="status">Збираємо</p>');
+    const settled = TestBed.inject(Screen).settled();
+    expect(await said(add)).toEqual([]);
+    await settled;
+    expect(await said(add)).toEqual(['Збираємо']);
   });
 
   it('says messages after the new focus, errors first, and codes by digits', async () => {

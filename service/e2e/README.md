@@ -14,3 +14,18 @@ npx playwright install chromium   # once
 npm test                          # E2E_BASE_URL=http://localhost:8080 E2E_MAILPIT_URL=http://localhost:8025 by default
 npm run typecheck
 ```
+
+## Walks without a cluster
+
+`usability/walk.mjs` goes through what a person with a device does (sign in, own keys, a louder voice, pay…)
+on the built site with made-up answers of the services. Every task is done with the keys the site names and
+with Tab and Enter, as with an own screen reader. It counts the presses and fails when something cannot be
+reached or when the site stays silent.
+
+```bash
+(cd ../web && npx ng build --configuration development)
+node usability/walk.mjs ../web/dist/web/browser              # all tasks, about a minute
+node usability/walk.mjs ../web/dist/web/browser pay --say    # one task and all that the site says
+```
+
+With `--nvda` the keys go through NVDA (Windows) and its words are printed; the `screen-reader` workflow does it for pull requests that change the pages.

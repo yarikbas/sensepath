@@ -37,7 +37,7 @@ export class DeleteAccountPage {
       await this.auth.askForCode(this.email);
       this.state.set('asking');
       // The pressed button is gone, so the focus goes to what replaced it.
-      this.focus('.letter-sent');
+      this.focus('app-spoken-code input');
     });
   }
 

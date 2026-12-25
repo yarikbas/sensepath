@@ -36,10 +36,15 @@ test.describe('a new user', () => {
     await page.keyboard.press('Tab');
     await expect(assistant).toBeFocused();
 
+    // One question at a time, each answered with Enter.
     await page.getByRole('textbox', { name: "Ім'я" }).fill('Тест E2E');
-    await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
-    await page.getByRole('checkbox', { name: /не є медичним виробом/ }).check();
-    await page.getByRole('button', { name: 'Зареєструватися' }).click();
+    await page.keyboard.press('Enter');
+    const mail = page.getByRole('textbox', { name: 'Електронна пошта' });
+    await expect(mail).toBeFocused();
+    await mail.fill(email);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/не є медичним виробом/)).toBeVisible();
+    await page.getByRole('button', { name: 'Погоджуюся, зареєструвати мене' }).click();
     await expect(page).toHaveURL(/\/confirm$/);
     await expect(page.getByText(email)).toBeVisible();
 
@@ -50,7 +55,7 @@ test.describe('a new user', () => {
     await words.fill(await wordsFromLetter(email));
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Профіль' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Профіль' })).toBeVisible();
     await keepTokens(page);
   });
 
@@ -62,6 +67,7 @@ test.describe('a new user', () => {
     await page
       .getByRole('textbox', { name: 'Голосовий пароль, три слова з листа' })
       .fill(await wordsFromLetter(email));
+    await page.getByRole('button', { name: 'Далі', exact: true }).click();
     await page.getByRole('textbox', { name: 'Новий пароль' }).fill('коротко');
     await page.getByRole('button', { name: 'Зберегти й увійти' }).click();
     await expect(page.getByText('велика латинська літера')).toBeVisible();
@@ -76,18 +82,20 @@ test.describe('a new user', () => {
     const menu = page.getByRole('navigation');
     const choices = page.getByRole('main').getByRole('link');
     await page.goto('/');
-    await expect(menu.getByRole('link')).toHaveText([/SensePath/, 'Конфігурація пристрою', 'Підтримка', 'Профіль']);
+    // The pages themselves lead on; the header keeps only the way home.
+    await expect(menu.getByRole('link')).toHaveText([/SensePath/]);
 
-    await menu.getByRole('link', { name: 'Конфігурація пристрою' }).click();
+    await choices.filter({ hasText: 'Конфігурація пристрою' }).click();
     await expect(choices).toHaveText(['Моделі ком’юніті', 'Моя модель', 'Голос і керування', 'Мої пристрої', 'Пакети']);
     await choices.filter({ hasText: 'Моя модель' }).click();
     await choices.filter({ hasText: 'Поточні предмети для розпізнавання' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Поточні предмети для розпізнавання');
     await page.getByRole('link', { name: 'Назад: Моя модель' }).click();
     await choices.filter({ hasText: 'Додати предмети для розпізнавання' }).click();
-    await expect(choices).toHaveText([/^Назад/, 'Завантажити власний предмет', 'Вибрати з наданих предметів']);
+    await expect(choices).toHaveText(['Завантажити власний предмет', 'Вибрати з наданих предметів']);
 
-    await menu.getByRole('link', { name: 'Профіль' }).click();
+    await menu.getByRole('link', { name: /SensePath/ }).click();
+    await choices.filter({ hasText: 'Профіль' }).click();
     await choices.filter({ hasText: 'Режим сайту' }).click();
     await page.getByRole('button', { name: 'Перейти в режим «Помічник»' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Увімкнено режим «Помічник»' })).toBeVisible();
@@ -172,7 +180,7 @@ test.describe('a new user', () => {
     await page.getByRole('button', { name: 'Оплатити успішно' }).click();
     await expect(page).toHaveURL(/\/billing\?paid=success/);
     await expect(page.getByRole('status').filter({ hasText: 'Оплата пройшла' })).toBeVisible();
-    await expect(page.locator('table.payments tbody tr').first()).toContainText('Оплачено');
+    await expect(page.locator('ul.payments li').first()).toContainText('Оплачено');
     await keepTokens(page);
   });
 
@@ -223,7 +231,10 @@ test.describe('a new user', () => {
     await page.goto('/login');
     await page.getByRole('button', { name: 'Увійти зі звичайним паролем' }).click();
     await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
-    await page.getByLabel('Пароль', { exact: true }).fill(password);
+    await page.keyboard.press('Enter');
+    const secret = page.getByLabel('Пароль', { exact: true });
+    await expect(secret).toBeFocused();
+    await secret.fill(password);
     await page.getByRole('button', { name: 'Увійти', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('Неправильна пошта або пароль');
   });

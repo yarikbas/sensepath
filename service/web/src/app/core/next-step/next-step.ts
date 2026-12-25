@@ -44,6 +44,7 @@ export type Step =
 export interface Advice {
   step: Step;
   page: string | null;
+  /** May name the part of the page: `/devices?part=pair`. */
   path: string | null;
   /** The dataset or the item the advice is about. */
   name?: string;
@@ -52,7 +53,7 @@ export interface Advice {
 }
 
 const UNKNOWN: Advice = { step: 'unknown', page: null, path: null };
-const EXPIRED = advice('expired', 'billing', '/billing');
+const EXPIRED = advice('expired', 'billing', '/billing?part=pay');
 
 const MOST_DATASETS = 100;
 
@@ -110,7 +111,7 @@ export class NextStep {
     }
     if (!packages.some((p) => p.status === 'Ready')) {
       if (packages.some((p) => p.status === 'Requested')) {
-        return advice('building', 'packages', '/packages');
+        return advice('building', 'packages', '/packages?part=list');
       }
       return models?.length === 0
         ? advice('model', 'support', '/support')
@@ -122,10 +123,10 @@ export class NextStep {
     }
     const active = devices.filter((d) => !d.revoked);
     if (active.length === 0) {
-      return advice('device', 'devices', '/devices');
+      return advice('device', 'devices', '/devices?part=pair');
     }
     if (!active.some((d) => d.installedPackageId)) {
-      return advice('install', 'devices', '/devices');
+      return advice('install', 'devices', '/devices?part=list');
     }
 
     if (!items) {
@@ -142,17 +143,17 @@ export class NextStep {
     if (missing) {
       return missing.model
         ? advice('newer', 'community', '/device/community')
-        : advice('update', 'items', '/device/model/items');
+        : advice('update', 'items', '/device/model/items?part=update');
     }
     const newest = newestPackage(models, packages);
     // With several devices one may lie unused in a drawer.
     if (newest && !active.some((d) => d.installedPackageId === newest.id)) {
       if (lateDevices(newest, active, deliveries).some((l) => l.refused)) {
-        return advice('refused', 'items', '/device/model/items');
+        return advice('refused', 'items', '/device/model/items?part=update');
       }
       return newest.status === 'Requested'
-        ? advice('building', 'packages', '/packages')
-        : advice('install', 'devices', '/devices');
+        ? advice('building', 'packages', '/packages?part=list')
+        : advice('install', 'devices', '/devices?part=list');
     }
     return items.items.length === 0
       ? advice('item', 'itemNew', '/datasets/new')

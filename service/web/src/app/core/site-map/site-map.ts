@@ -165,13 +165,17 @@ export const titleOf = (choice: Choice): string =>
 export class OpenPage {
   private readonly router = inject(Router);
   private readonly current = signal(this.find());
+  private readonly currentPart = signal(this.findPart());
 
   readonly id = this.current.asReadonly();
+  /** A page shows one thing at a time: the part that is open, or null for the list of its parts. */
+  readonly part = this.currentPart.asReadonly();
 
   constructor() {
-    this.router.events
-      .pipe(filter((e) => e instanceof NavigationEnd))
-      .subscribe(() => this.current.set(this.find()));
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => {
+      this.current.set(this.find());
+      this.currentPart.set(this.findPart());
+    });
   }
 
   private find(): string {
@@ -181,4 +185,18 @@ export class OpenPage {
     }
     return (route.title ?? 'pages.home').replace('pages.', '');
   }
+
+  private findPart(): string | null {
+    return this.router.routerState.snapshot.root.queryParamMap.get(PART);
+  }
+}
+
+/** The query parameter with the open part of a page, so that "back" of the browser closes it. */
+export const PART = 'part';
+
+/** What a person takes for one page: its address with the part that is open, without the rest. */
+export function screenOf(url: string): string {
+  const [path, query = ''] = url.split('#')[0].split('?');
+  const part = new URLSearchParams(query).get(PART);
+  return part ? `${path}?${PART}=${part}` : path;
 }

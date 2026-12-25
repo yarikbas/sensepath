@@ -26,5 +26,8 @@ describe('TranslatedTitleStrategy', () => {
     await TestBed.inject(Router).navigateByUrl('/profile');
     expect(TestBed.inject(Title).getTitle()).toBe('Профіль — SensePath');
     expect(announced).toEqual(['Профіль']);
+    // A part of the page has a name of its own, and the focus tells it.
+    await TestBed.inject(Router).navigateByUrl('/profile?part=mine');
+    expect(announced).toEqual(['Профіль']);
   });
 });

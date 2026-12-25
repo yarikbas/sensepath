@@ -1,105 +1,99 @@
 <h1>{{ 'pages.packages' | transloco }}</h1>
-<p>{{ 'packages.intro' | transloco }}</p>
+<p class="intro">{{ 'packages.intro' | transloco }}</p>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
+<p role="status" class="packages-status">
+  @for (n of news(); track n.package.id) {
+    {{ n.key | transloco: { name: nameOf(n.package), version: n.package.modelVersion } }}
+  }
+</p>
 
-<section aria-labelledby="build-heading">
-  <h2 id="build-heading">{{ 'packages.buildTitle' | transloco }}</h2>
-  @if (chosen(); as c) {
-    @if (c.model; as m) {
-      <p>{{ 'packages.buildHint' | transloco: { name: device.title(m, c) } }}</p>
-      @if (missing().length > 0) {
-        <p class="left-out">
-          {{ 'packages.leftOut' | transloco: { names: missing().join(', ') } }}
-          <a routerLink="/device/model/items">{{ 'pages.items' | transloco }}</a>
-        </p>
+<app-parts>
+  <section appPart="build" partTitle="packages.build" aria-labelledby="build-heading">
+    <h2 id="build-heading">{{ 'packages.buildTitle' | transloco }}</h2>
+    @if (chosen(); as c) {
+      @if (c.model; as m) {
+        <p>{{ 'packages.buildHint' | transloco: { name: device.title(m, c) } }}</p>
+        @if (missing().length > 0) {
+          <p class="left-out">
+            {{ 'packages.leftOut' | transloco: { names: missing().join(', ') } }}
+            <a routerLink="/device/model/items">{{ 'pages.items' | transloco }}</a>
+          </p>
+        }
+        <button
+          mat-flat-button
+          type="button"
+          class="build"
+          [disabled]="busy() !== null"
+          disabledInteractive
+          (click)="build()"
+        >
+          {{ 'packages.build' | transloco }}
+        </button>
+      } @else {
+        <p>{{ 'packages.noModel' | transloco }}</p>
       }
-      <button
-        mat-flat-button
-        type="button"
-        class="build"
-        [disabled]="busy() !== null"
-        disabledInteractive
-        (click)="build()"
-      >
-        {{ 'packages.build' | transloco }}
-      </button>
-    } @else {
-      <p>{{ 'packages.noModel' | transloco }}</p>
+    } @else if (!error()) {
+      <p>{{ 'common.loading' | transloco }}</p>
     }
-  } @else if (!error()) {
-    <p>{{ 'common.loading' | transloco }}</p>
-  }
-</section>
+  </section>
 
-<section aria-labelledby="packages-heading" [attr.aria-busy]="waiting()">
-  <h2 id="packages-heading">{{ 'packages.listTitle' | transloco }}</h2>
-  <p>{{ 'packages.howToInstall' | transloco }}</p>
-  <p role="status" class="packages-status">
-    @for (n of news(); track n.package.id) {
-      {{ n.key | transloco: { name: nameOf(n.package), version: n.package.modelVersion } }}
+  <section
+    appPart="list"
+    partTitle="packages.listTitle"
+    aria-labelledby="packages-heading"
+    [attr.aria-busy]="waiting()"
+  >
+    <h2 id="packages-heading">{{ 'packages.listTitle' | transloco }}</h2>
+    <p class="intro">{{ 'packages.howToInstall' | transloco }}</p>
+    @if (packages().length > 0) {
+      <ul class="cards packages">
+        @for (p of shown.shown(); track p.id) {
+          <li>
+            <h3>{{ nameOf(p) }} · v{{ p.modelVersion }}</h3>
+            <p>
+              {{ 'packageStatus.' + p.status | transloco }}
+              · {{ p.readyAt ?? p.requestedAt | localDate }}
+            </p>
+            @if (p.status === 'Failed') {
+              <p class="error">{{ p.error ?? ('packages.failedHint' | transloco) }}</p>
+            }
+            @if (p.status === 'Removed') {
+              <p>{{ 'packages.removedHint' | transloco }}</p>
+            }
+            <p>
+              {{ 'packages.config' | transloco }}:
+              {{ 'packages.configVersion' | transloco: { version: p.configVersion } }}
+            </p>
+            @if (p.sizeBytes !== null) {
+              <p>
+                {{ 'packages.size' | transloco }}:
+                {{ 'packages.megabytes' | transloco: { size: megabytes(p.sizeBytes) } }}
+              </p>
+            }
+            @if (p.status === 'Ready') {
+              <button
+                mat-stroked-button
+                type="button"
+                class="download"
+                [disabled]="busy() !== null"
+                disabledInteractive
+                [attr.aria-label]="
+                  'packages.downloadNamed' | transloco: { name: nameOf(p), version: p.modelVersion }
+                "
+                (click)="download(p)"
+              >
+                {{ 'packages.download' | transloco }}
+              </button>
+            }
+          </li>
+        }
+      </ul>
+      <app-more [list]="shown" />
+    } @else {
+      <p>{{ 'packages.none' | transloco }}</p>
     }
-  </p>
-  @if (packages().length > 0) {
-    <div class="scroll">
-      <table class="packages">
-        <thead>
-          <tr>
-            <th scope="col">{{ 'packages.model' | transloco }}</th>
-            <th scope="col">{{ 'packages.config' | transloco }}</th>
-            <th scope="col">{{ 'packages.state' | transloco }}</th>
-            <th scope="col">{{ 'packages.size' | transloco }}</th>
-            <th scope="col">{{ 'packages.actions' | transloco }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (p of packages(); track p.id) {
-            <tr>
-              <th scope="row">{{ nameOf(p) }} · v{{ p.modelVersion }}</th>
-              <td>{{ 'packages.configVersion' | transloco: { version: p.configVersion } }}</td>
-              <td>
-                {{ 'packageStatus.' + p.status | transloco }}
-                · {{ p.readyAt ?? p.requestedAt | localDate }}
-                @if (p.status === 'Failed') {
-                  <br /><span class="error">{{
-                    p.error ?? ('packages.failedHint' | transloco)
-                  }}</span>
-                }
-                @if (p.status === 'Removed') {
-                  <br /><span>{{ 'packages.removedHint' | transloco }}</span>
-                }
-              </td>
-              <td>
-                @if (p.sizeBytes !== null) {
-                  {{ 'packages.megabytes' | transloco: { size: megabytes(p.sizeBytes) } }}
-                }
-              </td>
-              <td>
-                @if (p.status === 'Ready') {
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    class="download"
-                    [disabled]="busy() !== null"
-                    disabledInteractive
-                    [attr.aria-label]="
-                      'packages.downloadNamed'
-                        | transloco: { name: nameOf(p), version: p.modelVersion }
-                    "
-                    (click)="download(p)"
-                  >
-                    {{ 'packages.download' | transloco }}
-                  </button>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  } @else {
-    <p>{{ 'packages.none' | transloco }}</p>
-  }
-</section>
+  </section>
+</app-parts>

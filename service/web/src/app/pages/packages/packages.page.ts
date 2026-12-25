@@ -10,6 +10,8 @@ import {
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { More, Paged } from '../../core/screens/more';
+import { Part, Parts } from '../../core/screens/parts';
 import { ChosenModel, DeviceModel } from '../../core/devices/device-model';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
@@ -26,7 +28,7 @@ export const PACKAGES_POLL_MS = new InjectionToken<number>('PACKAGES_POLL_MS', {
 /** Build a package for the wearable from its model, and download it for offline install (`/packages`). */
 @Component({
   selector: 'app-packages-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [More, Part, Parts, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './packages.page.html',
   styleUrl: './packages.page.scss',
 })
@@ -47,6 +49,7 @@ export class PackagesPage implements OnInit {
     return chosen ? leftOut(this.own(), chosen).map((i) => i.name) : [];
   });
   protected readonly packages = signal<DevicePackage[]>([]);
+  protected readonly shown = new Paged(this.packages);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
   /** What happened to the packages last, for the status line. */

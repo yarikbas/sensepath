@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,8 +8,9 @@ import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { injectFocusAfterRender } from '../../core/ui/focus';
-import { focusFirstInvalid, safeReturnUrl, serviceErrorKey } from '../form-utils';
+import { safeReturnUrl, serviceErrorKey } from '../form-utils';
 import { Dictate } from '../../core/dictation/dictate';
+import { Part, Parts } from '../../core/screens/parts';
 
 /** Signs in with three words from a letter; an ordinary password is there for those who have set one. */
 @Component({
@@ -21,6 +22,8 @@ import { Dictate } from '../../core/dictation/dictate';
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    Part,
+    Parts,
     TranslocoPipe,
   ],
   templateUrl: './login.page.html',
@@ -34,7 +37,7 @@ export class LoginPage {
   /** The person was brought here because their session ended on its own, not by choosing to sign in. */
   protected readonly sessionEnded = this.route.get('ended') === '1';
   private readonly focus = injectFocusAfterRender();
-  private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
+  protected readonly parts = viewChild.required(Parts);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
@@ -55,11 +58,12 @@ export class LoginPage {
       password.disable();
     }
     // The pressed button gives way to another one.
-    this.focus(
-      withPassword && this.form.controls.email.valid
-        ? 'input[type="password"]'
-        : 'input[type="email"]',
-    );
+    if (withPassword && this.form.controls.email.valid) {
+      this.parts().open('password');
+      this.focus('input[type="password"]');
+    } else {
+      this.focus('input[type="email"]');
+    }
   }
 
   protected async submit(): Promise<void> {
@@ -68,9 +72,12 @@ export class LoginPage {
       return;
     }
     this.error.set(null);
+    if (!this.parts().next()) {
+      return;
+    }
     if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      focusFirstInvalid(this.formRef().nativeElement);
+      // Enter came before the question about the password was drawn: it is asked, not sent empty.
+      this.parts().open('password');
       return;
     }
     this.busy.set(true);

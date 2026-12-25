@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { More, Paged } from '../../core/screens/more';
+import { Part, Parts } from '../../core/screens/parts';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { Delivery, Device, PairingCode } from '../../core/devices/devices.models';
@@ -11,7 +13,7 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 /** The user's wearables: pair a new one with a 6-digit code, disconnect, see what they installed (`/devices`). */
 @Component({
   selector: 'app-devices-page',
-  imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [More, Part, Parts, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './devices.page.html',
   styleUrl: './devices.page.scss',
 })
@@ -31,6 +33,9 @@ export class DevicesPage implements OnInit {
   protected readonly names = computed(
     () => new Map((this.devices() ?? []).map((d) => [d.id, d.name] as const)),
   );
+
+  protected readonly shown = new Paged(computed(() => this.devices() ?? []));
+  protected readonly log = new Paged(this.deliveries);
 
   async ngOnInit(): Promise<void> {
     await this.load();

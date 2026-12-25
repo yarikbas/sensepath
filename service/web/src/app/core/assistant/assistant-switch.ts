@@ -4,10 +4,12 @@ import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
 import { Narrator } from '../narrator/narrator';
-import { OpenPage } from '../site-map/site-map';
+import { TOUCH_ONLY } from '../ui/touch';
+import { TextField, nameOf } from '../dictation/fields';
+import { Screen, isTextField } from '../screens/screen';
+import { OpenPage, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
 import { VoiceControlService } from '../voice/voice-control.service';
-import { Assistant } from './assistant';
 
 /** What a person is asked on arrival: whether they want the assistant, or only for the microphone. */
 export type Question = 'welcome' | 'microphone';
@@ -30,12 +32,15 @@ export class AssistantSwitch {
   private readonly output = inject(SPEECH_OUTPUT);
   private readonly narrator = inject(Narrator);
   private readonly voice = inject(VoiceControlService);
-  private readonly assistant = inject(Assistant);
+  private readonly screen = inject(Screen);
   private readonly i18n = inject(TranslocoService);
   private readonly router = inject(Router);
   private readonly openPage = inject(OpenPage);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly isTouch = inject(TOUCH_ONLY);
+  /** Tells how to answer the first question. */
+  readonly howToChoose = this.isTouch ? 'howToChooseTouch' : 'howToChoose';
 
   private readonly question = signal<Question | null>(null);
   private readonly isBlocked = signal(false);
@@ -44,6 +49,8 @@ export class AssistantSwitch {
   private turn = 0;
   private arrived = false;
   private path = '';
+  /** Screens the person has heard about since the site was opened: next time without explanations. */
+  private readonly known = new Set<string>();
 
   /** What the person has not answered yet. */
   readonly asking = this.question.asReadonly();
@@ -108,7 +115,12 @@ export class AssistantSwitch {
     }
   }
 
-  /** Escape: the greeting stops, but the question stays on the page. */
+  /** The whole screen once more, with the keys of its buttons. */
+  readAgain(): void {
+    void this.narrator.say(this.screen.read(true));
+  }
+
+  /** Control or Escape: the greeting stops, but the question stays on the page. */
   hush(): void {
     if (this.question() !== null) {
       this.turn++;
@@ -118,7 +130,7 @@ export class AssistantSwitch {
   }
 
   private onPage(): void {
-    const path = this.router.url.split(/[?#]/)[0];
+    const path = screenOf(this.router.url);
     if (!this.arrived) {
       this.arrived = true;
       this.path = path;
@@ -126,7 +138,7 @@ export class AssistantSwitch {
     } else if (path !== this.path) {
       this.path = path;
       if (this.narrator.on()) {
-        void this.narrator.say(this.pageNow(), { wait: true, key: 'page' });
+        void this.tellPage();
       }
     }
   }
@@ -136,7 +148,8 @@ export class AssistantSwitch {
     const state = load(STATE_KEY);
     if (state !== 'on' && this.narrator.on()) {
       // They have chosen reading alone, without the microphone.
-      await this.sayFirst(this.next(), this.pageNow());
+      const first = this.next();
+      await this.sayFirst(first, await this.pageNow());
       return;
     }
     if (state === 'off') {
@@ -147,7 +160,7 @@ export class AssistantSwitch {
       this.narrator.set(true);
       this.question.set('welcome');
       this.pageIsKnown();
-      const words = ['welcome', 'about', 'howToChoose'].map((key) => this.t(key));
+      const words = ['welcome', 'about', this.howToChoose].map((key) => this.t(key));
       await this.sayFirst(turn, words.join(' '));
       return;
     }
@@ -168,7 +181,8 @@ export class AssistantSwitch {
         this.voice.start();
       }
       const listening = access === 'granted' ? this.t('listening') : '';
-      await this.sayFirst(turn, [hello, listening, this.pageNow()].filter(Boolean).join(' '));
+      const page = await this.pageNow();
+      await this.sayFirst(turn, [hello, listening, page].filter(Boolean).join(' '));
       return;
     }
     this.question.set('microphone');
@@ -229,9 +243,27 @@ export class AssistantSwitch {
     }
     if (load(RULES_KEY) === null) {
       save(RULES_KEY, 'heard');
-      words.push(this.t(this.voice.listening() ? 'rules' : 'rulesKeys'));
+      words.push(...this.rules());
     }
-    void this.voice.tell([...words, this.pageNow()].join(' '));
+    void this.voice.tell(words.join(' '));
+    if (this.narrator.on()) {
+      void this.tellPage();
+    }
+  }
+
+  /** On a phone without a keyboard only the voice has rules of its own. */
+  private rules(): string[] {
+    if (this.isTouch) {
+      return this.voice.listening() ? [this.t('rulesTouch')] : [];
+    }
+    return [this.t(this.voice.listening() ? 'rules' : 'rulesKeys')];
+  }
+
+  private async tellPage(): Promise<void> {
+    const text = await this.pageNow();
+    if (text && this.narrator.on()) {
+      void this.narrator.say(text, { wait: true, key: 'page' });
+    }
   }
 
   private silence(): void {
@@ -248,9 +280,31 @@ export class AssistantSwitch {
     return ++this.turn;
   }
 
-  private pageNow(): string {
+  /** Puts the focus where the screen starts and returns its words; empty when it is gone already. */
+  private async pageNow(): Promise<string> {
+    const { path } = this;
     this.pageIsKnown();
-    return this.assistant.overview();
+    await this.screen.settled();
+    if (path !== this.path || this.destroyRef.destroyed) {
+      return '';
+    }
+    const start = this.screen.beginning();
+    if (start && !this.screen.controls().some((el) => el === this.document.activeElement)) {
+      this.narrator.handle(start);
+      start.focus();
+    }
+    const asks = start && isTextField(start) ? await this.ask(start as TextField) : null;
+    const isNew = !this.known.has(path);
+    this.known.add(path);
+    return this.screen.read(isNew, asks === null ? undefined : () => asks);
+  }
+
+  /** Starts writing down what the person says; null when nobody listens. */
+  private async ask(field: TextField): Promise<string | null> {
+    // Some fields listen by themselves.
+    return field.matches('[data-own-voice]') && this.voice.listening()
+      ? this.i18n.translate('keys.say', { name: nameOf(field) })
+      : this.voice.ask(field);
   }
 
   /** Every navigation puts the title into the live region; it is not to be said once more. */

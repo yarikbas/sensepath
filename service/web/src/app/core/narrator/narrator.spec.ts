@@ -154,4 +154,16 @@ describe('Narrator', () => {
     expect(speech.said).toEqual(['один']);
     expect(speech.cancelled).toBe(1);
   });
+
+  it('repeats the last words with everything that was joined to them', async () => {
+    const narrator = create();
+    speech.instant = true;
+    void narrator.say('нуль');
+    void narrator.say('один');
+    await narrator.say('два', { wait: true });
+    speech.said = [];
+    narrator.repeat();
+    await new Promise((r) => setTimeout(r));
+    expect(speech.said).toEqual(['один', 'два']);
+  });
 });

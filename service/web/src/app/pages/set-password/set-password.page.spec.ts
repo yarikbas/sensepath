@@ -6,6 +6,7 @@ import { SetPasswordPage } from './set-password.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter, SentLetter } from '../../core/auth/letter';
 import { translocoTesting } from '../../../testing/i18n';
+import { sendForm } from '../../../testing/steps';
 
 describe('SetPasswordPage', () => {
   const auth = { setPassword: vi.fn(), askForCode: vi.fn(), user: signal<unknown>(null) };
@@ -30,11 +31,7 @@ describe('SetPasswordPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const send = async () => {
-      el.querySelector('form')!.dispatchEvent(new Event('submit'));
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
+    const send = () => sendForm(fixture);
     const submit = async (password: string, code = 'яблуко море літак') => {
       const [words, secret] = el.querySelectorAll('input');
       words.value = code;
@@ -58,7 +55,9 @@ describe('SetPasswordPage', () => {
     await send();
     expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
     expect(el.querySelector('input[type="password"]')).not.toBeNull();
-    expect(document.activeElement!.textContent).toContain('У його темі три слова');
+    // The words can be typed at once, and the field is read together with where the letter went.
+    expect(document.activeElement).toBe(el.querySelector('app-spoken-code input'));
+    expect(el.querySelector('#letter-sent')!.textContent).toContain('У його темі три слова');
     el.remove();
     auth.user.set(null);
   });

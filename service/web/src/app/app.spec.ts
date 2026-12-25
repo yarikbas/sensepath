@@ -41,6 +41,7 @@ describe('App shell', () => {
     refuse: vi.fn(),
     readWith: vi.fn(),
     hush: vi.fn(),
+    readAgain: vi.fn(),
   };
   const answers = { open: vi.fn() };
   const pageNarrator = vi.fn(() => ({}));
@@ -61,6 +62,8 @@ describe('App shell', () => {
           { path: 'device', title: 'pages.device', component: Blank },
           { path: 'device/model', title: 'pages.model', component: Blank },
           { path: 'device/model/items', title: 'pages.items', component: Blank },
+          { path: 'datasets', title: 'pages.datasets', component: Blank },
+          { path: 'datasets/new', title: 'pages.datasetNew', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
         { provide: Assistant, useValue: answers },
@@ -213,9 +216,17 @@ describe('App shell', () => {
   const pages = (el: HTMLElement) =>
     [...el.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
 
-  it('shows login and sign-up to guests', async () => {
-    const { el } = await render();
-    expect(pages(el)).toEqual(['/', '/register', '/login']);
+  it('leaves the ways of guests and of those with a device to the home page', async () => {
+    const { el, fixture } = await render();
+    expect(pages(el)).toEqual(['/']);
+    expect(document.body.classList.contains('simple')).toBe(true);
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['user']);
+    await fixture.whenStable();
+    expect(pages(el)).toEqual(['/']);
+    auth.roles.set(['helper']);
+    await fixture.whenStable();
+    expect(document.body.classList.contains('simple')).toBe(false);
   });
 
   it('has one link home: the logo, called the home page', async () => {
@@ -226,7 +237,6 @@ describe('App shell', () => {
   });
 
   it.each([
-    ['user', ['/', '/device', '/support', '/profile']],
     ['helper', ['/', '/datasets', '/training', '/models', '/support', '/profile']],
     ['annotator', ['/', '/labeling', '/support', '/profile']],
     ['support', ['/', '/support-queue', '/admin/users', '/profile']],
@@ -237,24 +247,60 @@ describe('App shell', () => {
     expect(pages(el)).toEqual(expected);
   });
 
-  it('shows where the person is and leads one level up', async () => {
+  it('leads one level up at the bottom of every page but the home page', async () => {
     auth.isAuthenticated.set(true);
     auth.roles.set(['user']);
     const { el, fixture } = await render();
-    const router = TestBed.inject(Router);
-    const device = el.querySelector('nav a[href="/device"]')!;
-    await router.navigateByUrl('/device');
-    await fixture.whenStable();
-    expect(device.textContent).toContain('Конфігурація пристрою');
-    expect(device.getAttribute('aria-current')).toBe('page');
-    expect(el.querySelector('a.up')).toBeNull();
+    const go = async (url: string) => {
+      await TestBed.inject(Router).navigateByUrl(url);
+      await fixture.whenStable();
+      const up = el.querySelector('footer a.up');
+      return up && [up.textContent!.trim(), up.getAttribute('href')];
+    };
+    expect(await go('/')).toBeNull();
+    expect(await go('/device')).toEqual(['Назад: Головна сторінка', '/']);
+    expect(await go('/device/model/items')).toEqual(['Назад: Моя модель', '/device/model']);
+  });
 
-    await router.navigateByUrl('/device/model/items');
-    await fixture.whenStable();
-    expect(device.getAttribute('aria-current')).toBe('true');
-    const up = el.querySelector('main a.up')!;
-    expect(up.textContent).toContain('Назад: Моя модель');
-    expect(up.getAttribute('href')).toBe('/device/model');
+  it('shows in the menu where the person is', async () => {
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['helper']);
+    const { el, fixture } = await render();
+    const datasets = el.querySelector('nav a[href="/datasets"]')!;
+    for (const [url, current] of [
+      ['/datasets', 'page'],
+      ['/datasets/new', 'true'],
+    ]) {
+      await TestBed.inject(Router).navigateByUrl(url);
+      await fixture.whenStable();
+      expect(datasets.getAttribute('aria-current')).toBe(current);
+    }
+  });
+
+  it('reads the screen again with a button and shows the keys while it reads', async () => {
+    const { el, fixture } = await render();
+    expect(el.querySelector('footer .again')).toBeNull();
+    narrator.on.set(true);
+    fixture.detectChanges();
+    expect(el.querySelector('footer .keys')!.textContent).toContain('Enter');
+    el.querySelector<HTMLButtonElement>('footer .again')!.click();
+    expect(assistant.readAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Escape to "back" and stops with Control where the site reads itself', async () => {
+    await render();
+    const press = (key: string) =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 'Control' }));
+    press('Control');
+    expect(assistant.hush).not.toHaveBeenCalled();
+    narrator.on.set(true);
+    press('Escape');
+    expect(assistant.hush).not.toHaveBeenCalled();
+    press('Control');
+    expect(assistant.hush).toHaveBeenCalledTimes(1);
+    voice.notice.set(true);
+    press('Escape');
+    expect(assistant.hush).toHaveBeenCalledTimes(2);
   });
 
   it('names the mode and leads back when the person left the usual one', async () => {

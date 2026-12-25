@@ -7,9 +7,15 @@
 @use '@angular/cdk' as cdk;
 // Our own copy of the font: no request to another company, and it works offline.
 @use '@fontsource-variable/roboto/wght.css';
+@use 'styles/simple';
 
 // Hides the aria-live announcer visually while keeping it for screen readers.
 @include cdk.a11y-visually-hidden();
+
+// Also for what a page lays out with flex or grid.
+[hidden] {
+  display: none !important;
+}
 
 html {
   height: 100%;
@@ -19,10 +25,45 @@ html {
         primary: mat.$azure-palette,
         tertiary: mat.$blue-palette,
       ),
-      typography: 'Roboto Variable, Roboto, sans-serif',
+      // Verdana was drawn for reading on a screen: wide open letters, and every system has it or its copy.
+      typography: 'Verdana, DejaVu Sans, Roboto Variable, Roboto, sans-serif',
       density: 0,
     )
   );
+  @include mat.theme-overrides(
+    (
+      primary: light-dark(#0b57d0, #a8c7fa),
+      on-primary: light-dark(#fff, #062e6f),
+      surface: light-dark(#fff, #101418),
+      on-surface: light-dark(#101418, #eef1f4),
+      on-surface-variant: light-dark(#3c4650, #c5ccd4),
+      outline: light-dark(#5f6b7a, #97a3b0),
+      surface-container: light-dark(#e8effb, #1c2836),
+      surface-container-high: light-dark(#fff, #1c2836),
+      corner-extra-small: 8px,
+      corner-extra-large: 12px,
+      body-large: 400 1.25rem / 1.45 var(--mat-sys-body-large-font),
+      body-large-size: 1.25rem,
+      body-medium-size: 1.125rem,
+      body-small-size: 1rem,
+      label-large-size: 1.125rem,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      container-height: 60px,
+      container-vertical-padding: 14px,
+      container-text-size: 1.5rem,
+      outlined-label-text-size: 1.25rem,
+      outlined-container-shape: 8px,
+      outlined-outline-width: 2px,
+      outlined-focus-outline-width: 4px,
+    )
+  );
+  // The band at the top and the marks with the names of keys are the same in both themes.
+  --site-band: #0b57d0;
+  --site-mark: #ffd400;
+  --site-mark-ink: #101418;
 }
 
 body {
@@ -43,6 +84,17 @@ body {
   height: 100%;
 }
 
+// The bar with "back" stays at the bottom of a short page.
+app-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+main {
+  width: 100%;
+}
+
 // The line height of the text is a fixed size, too small for a heading of two lines.
 h1,
 h2,
@@ -59,8 +111,9 @@ h3 {
 
 // Visible focus everywhere: many of our users navigate only by keyboard or screen reader.
 :focus-visible {
-  outline: 3px solid var(--mat-sys-primary);
-  outline-offset: 2px;
+  outline: 4px solid var(--mat-sys-on-surface);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--site-mark);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -105,14 +105,14 @@ describe('Assistant panel', () => {
   });
 
   it('tells the next step', async () => {
-    next.find.mockResolvedValue({ step: 'device', page: 'devices', path: '/devices' });
+    next.find.mockResolvedValue({ step: 'device', page: 'devices', path: '/devices?part=pair' });
     const dialog = await open();
     dialog.querySelector<HTMLButtonElement>('button.next-step')!.click();
     TestBed.tick();
     expect(replyOf(dialog).textContent).toContain('Перевіряю');
     await settle();
     expect(replyOf(dialog).textContent).toContain('прив’яжіть пристрій');
-    expect(dialog.querySelector('.reply a')?.getAttribute('href')).toBe('/devices');
+    expect(dialog.querySelector('.reply a')?.getAttribute('href')).toBe('/devices?part=pair');
   });
 
   it('closes on the way to another page and moves the focus to its content', async () => {

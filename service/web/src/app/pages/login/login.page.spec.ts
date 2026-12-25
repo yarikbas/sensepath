@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { LoginPage } from './login.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { translocoTesting } from '../../../testing/i18n';
+import { sendForm } from '../../../testing/steps';
 
 describe('LoginPage', () => {
   const auth = { login: vi.fn(), askForCode: vi.fn() };
@@ -69,8 +70,7 @@ describe('LoginPage', () => {
     auth.login.mockResolvedValue(undefined);
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
-    el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
+    await sendForm(fixture);
     expect(auth.login).toHaveBeenCalledWith('olena@example.com', 'Secret123');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/profile');
   });
@@ -80,8 +80,7 @@ describe('LoginPage', () => {
     auth.login.mockResolvedValue(undefined);
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
-    el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
+    await sendForm(fixture);
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
   });
 
@@ -90,10 +89,19 @@ describe('LoginPage', () => {
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 403 }));
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
+    await sendForm(fixture);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('заблокував адміністратор');
+  });
+
+  it('asks for the password also when Enter comes before that question is on the screen', async () => {
+    const { fixture, el } = await setup();
+    el.querySelector<HTMLButtonElement>('button.way')!.click();
+    fill(el, 'email', 'olena@example.com');
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
-    fixture.detectChanges();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('заблокував адміністратор');
+    expect(auth.login).not.toHaveBeenCalled();
+    expect(el.querySelector<HTMLElement>('#part-password')?.hidden).toBe(false);
+    expect(document.activeElement?.getAttribute('formControlName')).toBe('password');
   });
 
   it('shows an alert for wrong credentials', async () => {
@@ -101,9 +109,7 @@ describe('LoginPage', () => {
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 401 }));
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'wrong');
-    el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await sendForm(fixture);
     expect(el.querySelector('[role="alert"]')?.textContent).toContain(
       'Неправильна пошта або пароль',
     );
@@ -114,9 +120,7 @@ describe('LoginPage', () => {
     auth.login.mockRejectedValue(new HttpErrorResponse({ status: 429 }));
     fill(el, 'email', 'olena@example.com');
     fill(el, 'password', 'Secret123');
-    el.querySelector('form')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await sendForm(fixture);
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Забагато спроб');
   });
 

@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { DevicesPage } from './devices.page';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { Confirm } from '../../core/ui/confirm';
 import { DEVICE } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
+import { openPart } from '../../../testing/steps';
 
 describe('DevicesPage', () => {
   const api = { devices: vi.fn(), deliveries: vi.fn(), pairingCode: vi.fn(), revoke: vi.fn() };
@@ -30,6 +32,7 @@ describe('DevicesPage', () => {
     await TestBed.configureTestingModule({
       imports: [DevicesPage, translocoTesting()],
       providers: [
+        provideRouter([]),
         { provide: DevicesApi, useValue: api },
         { provide: Confirm, useValue: confirm },
       ],
@@ -43,12 +46,12 @@ describe('DevicesPage', () => {
   it('lists paired devices and what they installed', async () => {
     const { el } = await setup();
 
-    const rows = el.querySelectorAll('table.devices tbody tr');
+    const rows = el.querySelectorAll('ul.devices > li');
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain('Окуляри');
     expect(rows[1].textContent).toContain('Від’єднано');
     expect(rows[1].querySelector('button.revoke')).toBeNull();
-    expect(el.querySelector('table.deliveries')!.textContent).toContain('Встановлено');
+    expect(el.querySelector('ul.deliveries')!.textContent).toContain('Встановлено');
   });
 
   it('shows a pairing code with digits spoken one by one', async () => {
@@ -67,6 +70,7 @@ describe('DevicesPage', () => {
   it('disconnects a device after a question and keeps the place on the page', async () => {
     const { fixture, el } = await setup();
     document.body.append(el);
+    await openPart(fixture, 'list');
     api.devices.mockResolvedValue([{ ...DEVICE, revoked: true }]);
 
     el.querySelector<HTMLButtonElement>('button.revoke')!.click();
@@ -78,7 +82,7 @@ describe('DevicesPage', () => {
     expect(el.querySelector('.revoked-now')!.textContent).toContain('Окуляри від’єднано');
     expect(document.activeElement).toBe(el.querySelector('#list-heading'));
     el.remove();
-    expect(el.querySelector('table.devices tbody tr')!.textContent).toContain('Від’єднано');
+    expect(el.querySelector('ul.devices > li')!.textContent).toContain('Від’єднано');
   });
 
   it('leaves the device alone when the person says no', async () => {
@@ -94,6 +98,7 @@ describe('DevicesPage', () => {
     await TestBed.configureTestingModule({
       imports: [DevicesPage, translocoTesting()],
       providers: [
+        provideRouter([]),
         {
           provide: DevicesApi,
           useValue: { ...api, devices: async () => [], deliveries: async () => [] },

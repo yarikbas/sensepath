@@ -1,40 +1,45 @@
 <h1>{{ 'pages.support' | transloco }}</h1>
-<p>{{ 'support.intro' | transloco }}</p>
-<p>
-  {{ 'support.askAssistant' | transloco }}
-  <button
-    mat-stroked-button
-    type="button"
-    class="open-answers"
-    aria-haspopup="dialog"
-    aria-keyshortcuts="Alt+Q"
-    (click)="assistant.open()"
-  >
-    {{ 'support.openQuestions' | transloco }}
-  </button>
-</p>
+<p class="intro">{{ 'support.intro' | transloco }}</p>
+<!-- In the simple mode the same button is below every page. -->
+@if (!simple) {
+  <p>
+    {{ 'support.askAssistant' | transloco }}
+    <button
+      mat-stroked-button
+      type="button"
+      class="open-answers"
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Alt+Q"
+      (click)="assistant.open()"
+    >
+      {{ 'support.openQuestions' | transloco }}
+    </button>
+  </p>
+}
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
-<section aria-labelledby="new-heading">
-  <h2 id="new-heading">{{ 'support.newTitle' | transloco }}</h2>
+<app-parts [whole]="!simple">
   <form (submit)="submit($event)" novalidate>
-    <div class="field">
-      <label for="subject">{{ 'support.subject' | transloco }}</label>
-      <input
-        #subjectField
-        id="subject"
-        type="text"
-        autocomplete="off"
-        [maxLength]="maxSubject"
-        [value]="subject()"
-        (input)="setSubject($event)"
-      />
-      <app-dictate [for]="subjectField" />
-    </div>
-    <div class="field">
+    <section appPart="new" partTitle="support.newTitle" aria-labelledby="new-heading">
+      <h2 id="new-heading">{{ 'support.newTitle' | transloco }}</h2>
+      <div class="field">
+        <label for="subject">{{ 'support.subject' | transloco }}</label>
+        <input
+          #subjectField
+          id="subject"
+          type="text"
+          autocomplete="off"
+          [maxLength]="maxSubject"
+          [value]="subject()"
+          (input)="setSubject($event)"
+        />
+        <app-dictate [for]="subjectField" />
+      </div>
+    </section>
+    <div appPart="text" partTitle="support.text" partAfter="new" class="field">
       <label for="text">{{ 'support.text' | transloco }}</label>
       <textarea
         #textField
@@ -46,27 +51,33 @@
       ></textarea>
       <app-dictate [for]="textField" />
     </div>
-    <button mat-flat-button type="submit" data-voice-confirm [disabled]="busy()">
-      {{ 'support.send' | transloco }}
-    </button>
-  </form>
-</section>
-
-<section aria-labelledby="mine-heading">
-  <h2 id="mine-heading">{{ 'support.mineTitle' | transloco }}</h2>
-  @if (tickets(); as list) {
-    @if (list.length === 0) {
-      <p class="empty">{{ 'support.empty' | transloco }}</p>
-    } @else {
-      <ul class="tickets">
-        @for (t of list; track t.id) {
-          <li>
-            <a [routerLink]="['/support', t.id]">{{ t.subject }}</a>
-            <span class="state"> · {{ 'support.status.' + t.status | transloco }}</span>
-            <span class="updated"> · {{ t.updatedAt | localDate }}</span>
-          </li>
-        }
-      </ul>
+    @if (!simple || writing()) {
+      @if (simple && writing() === 'new') {
+        <button mat-flat-button type="submit" data-next>{{ 'common.next' | transloco }}</button>
+      } @else {
+        <button mat-flat-button type="submit" data-voice-confirm [disabled]="busy()">
+          {{ 'support.send' | transloco }}
+        </button>
+      }
     }
-  }
-</section>
+  </form>
+
+  <section appPart="mine" partTitle="support.mineTitle" aria-labelledby="mine-heading">
+    <h2 id="mine-heading">{{ 'support.mineTitle' | transloco }}</h2>
+    @if (tickets(); as list) {
+      @if (list.length === 0) {
+        <p class="empty">{{ 'support.empty' | transloco }}</p>
+      } @else {
+        <ul class="choices tickets">
+          @for (t of mine.shown(); track t.id) {
+            <li>
+              <a [routerLink]="['/support', t.id]">{{ t.subject }}</a>
+              <p>{{ 'support.status.' + t.status | transloco }} · {{ t.updatedAt | localDate }}</p>
+            </li>
+          }
+        </ul>
+        <app-more [list]="mine" />
+      }
+    }
+  </section>
+</app-parts>

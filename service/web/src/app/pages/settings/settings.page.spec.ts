@@ -1,4 +1,5 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { SettingsPage } from './settings.page';
 import { DevicesApi } from '../../core/devices/devices-api';
@@ -28,6 +29,7 @@ describe('SettingsPage', () => {
     await TestBed.configureTestingModule({
       imports: [SettingsPage, translocoTesting()],
       providers: [
+        provideRouter([]),
         { provide: DevicesApi, useValue: api },
         { provide: VoiceControlService, useValue: voice },
       ],
@@ -42,6 +44,14 @@ describe('SettingsPage', () => {
     const control = el.querySelector<HTMLSelectElement | HTMLInputElement>(selector)!;
     control.value = value;
     control.dispatchEvent(new Event('change'));
+  }
+
+  /** The actions of the joystick are shown a few at a time. */
+  async function lastActions(fixture: ComponentFixture<unknown>) {
+    for (let i = 0; i < 2; i++) {
+      fixture.nativeElement.querySelector('.more').click();
+      await fixture.whenStable();
+    }
   }
 
   it('shows the saved settings with their version', async () => {
@@ -82,10 +92,15 @@ describe('SettingsPage', () => {
       direction: 'clock',
     });
     expect(el.querySelector('[role=status]')!.textContent).toContain('Збережено. Версія 2');
+    // The device gets it only with an update, so that comes next.
+    expect(el.querySelector('.mat-mdc-unelevated-button')!.getAttribute('href')).toBe(
+      '/device/model/items?part=update',
+    );
   });
 
   it('does not save a joystick where two actions share a gesture', async () => {
     const { fixture, el } = await setup();
+    await lastActions(fixture);
 
     choose(el, 'select[name=joystick-repeat]', 'up');
     fixture.detectChanges();
@@ -116,11 +131,16 @@ describe('SettingsPage', () => {
   it('answers next to the save button, not at the top of a long page', async () => {
     const { fixture, el } = await setup();
     const save = el.querySelector<HTMLButtonElement>('button.save')!;
+    await lastActions(fixture);
 
     save.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(save.parentElement!.querySelector('[role=status]')!.textContent).toContain('Збережено');
+    const status = save.parentElement!.querySelector('[role=status]')!;
+    expect(status.textContent).toContain('Збережено');
+    // The next Tab leads to what the words advise.
+    expect(save.nextElementSibling).toBe(status);
+    expect(status.nextElementSibling?.classList).toContain('update');
 
     choose(el, 'select[name=joystick-repeat]', 'up');
     save.click();

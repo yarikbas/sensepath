@@ -16,9 +16,10 @@ import { Assistant } from '../assistant/assistant';
 import { AuthService } from '../auth/auth.service';
 import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
+import { TOUCH_ONLY } from '../ui/touch';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
-import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor } from '../site-map/site-map';
+import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { closestCommand } from './closest-command';
 import { CommandMeaning } from './meaning/command-meaning';
@@ -80,6 +81,7 @@ export type PageVoiceHandler = (transcript: string) => string | null;
  */
 @Injectable({ providedIn: 'root' })
 export class VoiceControlService {
+  private readonly rules = `assistantSwitch.${inject(TOUCH_ONLY) ? 'rulesTouch' : 'rules'}`;
   private readonly input = inject(SPEECH_INPUT);
   private readonly output = inject(SPEECH_OUTPUT);
   private readonly narrator = inject(Narrator);
@@ -127,7 +129,7 @@ export class VoiceControlService {
 
   constructor() {
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (event instanceof NavigationStart && pathOf(event.url) !== pathOf(this.router.url)) {
+      if (event instanceof NavigationStart && screenOf(event.url) !== screenOf(this.router.url)) {
         this.dropQuestion();
       }
     });
@@ -192,6 +194,15 @@ export class VoiceControlService {
       this.listen();
     }
     this.tell(page.begin(field));
+  }
+
+  /** Starts dictation into the field of a new screen; returns what to ask the person, or null. */
+  async ask(field: TextField): Promise<string | null> {
+    if (!this.listening()) {
+      return null;
+    }
+    this.turn++;
+    return (await this.loadPageVoice())?.begin(field) ?? null;
   }
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
@@ -451,7 +462,7 @@ export class VoiceControlService {
         this.tell(this.help());
         break;
       case 'rules':
-        this.tell(this.t('assistantSwitch.rules'));
+        this.tell(this.t(this.rules));
         break;
       case 'more':
       case 'hint':
@@ -557,7 +568,7 @@ export class VoiceControlService {
 
   private help(): string {
     return [
-      this.t('assistantSwitch.rules'),
+      this.t(this.rules),
       this.t('voice.helpMore'),
       ...(this.openPage.id() === 'settings' ? [this.t('voice.helpSettings')] : []),
       this.assistant.options(),

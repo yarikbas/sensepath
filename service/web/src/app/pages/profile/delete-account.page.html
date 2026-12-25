@@ -15,7 +15,7 @@
 }
 
 @if (state() === 'asking') {
-  <p class="letter-sent" tabindex="-1">{{ 'code.sent' | transloco: { email } }}</p>
+  <p id="letter-sent">{{ 'code.sent' | transloco: { email } }}</p>
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <app-spoken-code [control]="form.controls.code" fillOnly />
     <div class="actions">

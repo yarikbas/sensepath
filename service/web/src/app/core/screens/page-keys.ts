@@ -1,0 +1,220 @@
+import { DOCUMENT, DestroyRef, Injectable, effect, inject } from '@angular/core';
+import { nameOf } from '../dictation/fields';
+import { Narrator } from '../narrator/narrator';
+import { Back } from './back';
+import { Control, Screen, isDial, isTextField, keyName } from './screen';
+
+const BOXES = 'input[type=checkbox], input[type=radio]';
+/** The place where the key is written: a box itself is too small for it. */
+const FACE = 'mat-checkbox, mat-radio-button, mat-slide-toggle, label';
+const MESSAGES = '[role=status], [role=alert]';
+/** The message itself is said first. */
+const TELL_MS = 150;
+const ARROWS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+
+/**
+ * The keys of a person to whom the site reads itself: Enter and digits press what is on the screen,
+ * the arrows walk over it, Space repeats, Escape goes back. A screen reader has keys of its own, so
+ * with one the site leaves the keyboard alone.
+ */
+@Injectable({ providedIn: 'root' })
+export class PageKeys {
+  private readonly narrator = inject(Narrator);
+  private readonly screen = inject(Screen);
+  private readonly back = inject(Back);
+  private readonly document = inject(DOCUMENT);
+
+  private listeners: AbortController | null = null;
+  private readonly observer = new MutationObserver(() => this.mark());
+  private marked: Element[] = [];
+  /** The person is on the main button and has not gone there from another one. */
+  private onMain: Element | null = null;
+  private main: Element | undefined;
+  private telling: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    effect(() => {
+      this.stop();
+      if (this.narrator.mode() === 'all') {
+        this.start();
+      }
+    });
+    inject(DestroyRef).onDestroy(() => this.stop());
+  }
+
+  private start(): void {
+    this.listeners = new AbortController();
+    const { signal } = this.listeners;
+    this.document.addEventListener('keydown', (e) => this.onKey(e), { signal });
+    this.document.addEventListener('focusin', (e) => this.onFocus(e.target as Element), { signal });
+    this.observer.observe(this.document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['hidden', 'disabled', 'aria-disabled'],
+    });
+    this.mark();
+  }
+
+  private stop(): void {
+    this.listeners?.abort();
+    this.listeners = null;
+    this.observer.disconnect();
+    clearTimeout(this.telling);
+    this.show([]);
+  }
+
+  /** Writes on every button the key that presses it. */
+  private mark(): void {
+    const keyed = this.screen.keyed();
+    const here = this.document.activeElement ?? this.document.body;
+    // While the person writes, a digit is only a digit.
+    this.show(isTextField(here) ? keyed.slice(0, 1) : keyed);
+    // Another button has become the main one: Enter must press the one that is told and marked.
+    const [main] = keyed;
+    if (here === this.onMain && here !== main && keyed.includes(here as Control)) {
+      main.focus();
+    } else if (main !== this.main && here.matches(MESSAGES)) {
+      clearTimeout(this.telling);
+      this.telling = setTimeout(() => this.tellMain(), TELL_MS);
+    }
+    this.main = main;
+  }
+
+  /** The person is at the message about what has been done; the next step goes after it. */
+  private tellMain(): void {
+    const [main] = this.screen.keyed();
+    if (main && this.document.activeElement?.matches(MESSAGES)) {
+      void this.narrator.say(`${nameOf(main)}: ${keyName(0)}.`, { wait: true });
+    }
+  }
+
+  private onFocus(target: Element): void {
+    this.onMain = target === this.screen.keyed()[0] ? target : null;
+    this.mark();
+  }
+
+  private show(controls: Control[]): void {
+    const faces = controls.map((el) => el.closest(FACE) ?? el);
+    this.marked.filter((el) => !faces.includes(el)).forEach((el) => el.removeAttribute('data-key'));
+    faces.forEach((el, i) => {
+      if (el.getAttribute('data-key') !== keyName(i)) {
+        el.setAttribute('data-key', keyName(i));
+      }
+    });
+    this.marked = faces;
+  }
+
+  private onKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (!event.ctrlKey && (this.isHeld(event) || this.act(event.key))) {
+      event.preventDefault();
+    }
+  }
+
+  /** A finger that stays on the key must not press the next screen as well. Text is written as usual. */
+  private isHeld({ repeat, key }: KeyboardEvent): boolean {
+    const isTyping = isTextField(this.document.activeElement ?? this.document.body);
+    return repeat && (key === 'Enter' || key === 'Escape' || (!isTyping && /^[1-9 ]$/.test(key)));
+  }
+
+  /** Returns false for a key that has its usual meaning here. */
+  private act(key: string): boolean {
+    const focused = this.document.activeElement ?? this.document.body;
+    const isTyping = isTextField(focused);
+    if (key in ARROWS) {
+      return !this.isInsideText(focused, ARROWS[key]) && this.walk(focused, ARROWS[key]);
+    }
+    switch (key) {
+      case 'Escape':
+        this.narrator.stop();
+        this.back.go();
+        return this.back.way() !== null;
+      case ' ':
+        if (isTyping || focused.matches(`${BOXES}, select`)) {
+          return false;
+        }
+        this.narrator.repeat();
+        return true;
+      case 'Enter':
+        return this.enter(focused);
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        return (
+          focused instanceof HTMLSelectElement && choose(focused, key === 'ArrowLeft' ? -1 : 1)
+        );
+    }
+    const control = /^[1-9]$/.test(key) && !isTyping ? this.screen.keyed()[+key - 1] : undefined;
+    if (control) {
+      this.press(control);
+    }
+    return control !== undefined;
+  }
+
+  private enter(focused: Element): boolean {
+    // The person has decided: what comes of it must not wait for the end of the old words.
+    this.narrator.stop();
+    if (focused.matches(BOXES)) {
+      (focused as HTMLElement).click();
+      return true;
+    }
+    const hasOwnEnter =
+      this.screen.controls().includes(focused as Control) || focused.closest('button, a[href]');
+    // In a long text a new line is Shift+Enter: the person has been told that Enter goes on.
+    if (hasOwnEnter && !isDial(focused) && !(focused instanceof HTMLTextAreaElement)) {
+      return false;
+    }
+    const [main] = this.screen.keyed();
+    if (main) {
+      this.press(main);
+    }
+    return main !== undefined;
+  }
+
+  private press(control: Control): void {
+    this.narrator.stop();
+    if (isDial(control)) {
+      control.focus();
+      return;
+    }
+    // The next Enter is for the main button, so marking a box does not move the focus to it.
+    if (!control.matches(BOXES)) {
+      // The name alone confirms the key; what comes of it is told next.
+      this.narrator.handle(control);
+      control.focus();
+      void this.narrator.say(nameOf(control));
+    }
+    control.click();
+  }
+
+  private walk(from: Element, step: number): boolean {
+    const controls = this.screen.controls();
+    const index = controls.indexOf(from as Control);
+    const next = index < 0 ? controls.at(step > 0 ? 0 : -1) : controls[index + step];
+    if (next) {
+      next.focus();
+    } else {
+      this.narrator.repeat();
+    }
+    return true;
+  }
+
+  /** In a long text the arrows move the cursor until its end. */
+  private isInsideText(el: Element, step: number): boolean {
+    return (
+      el instanceof HTMLTextAreaElement &&
+      (step > 0 ? el.selectionEnd < el.value.length : el.selectionStart > 0)
+    );
+  }
+}
+
+function choose(list: HTMLSelectElement, step: number): boolean {
+  const index = list.selectedIndex + step;
+  if (index >= 0 && index < list.options.length) {
+    list.selectedIndex = index;
+    list.dispatchEvent(new Event('input', { bubbles: true }));
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  return true;
+}

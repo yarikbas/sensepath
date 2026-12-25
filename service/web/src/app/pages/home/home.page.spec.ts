@@ -103,4 +103,13 @@ describe('HomePage', () => {
     const shown = Object.keys(uk.assistant.next).filter((step) => !silent.includes(step));
     expect(Object.keys(uk.nextStep).sort()).toEqual([...shown, 'title'].sort());
   });
+
+  it('keeps the first place for the items when there is nothing left to do', async () => {
+    const el = await setup([], []);
+    const first = el.querySelector<HTMLAnchorElement>('a')!;
+    expect([first.textContent!.trim(), first.getAttribute('href')]).toEqual([
+      'Поточні предмети для розпізнавання',
+      '/device/model/items',
+    ]);
+  });
 });
