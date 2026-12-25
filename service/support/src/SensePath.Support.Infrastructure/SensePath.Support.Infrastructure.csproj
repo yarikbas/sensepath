@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\..\building-blocks\dotnet\src\SensePath.Messaging\SensePath.Messaging.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Starter/questions.json" />
     <InternalsVisibleTo Include="SensePath.Support.IntegrationTests" />
   </ItemGroup>
 </Project>

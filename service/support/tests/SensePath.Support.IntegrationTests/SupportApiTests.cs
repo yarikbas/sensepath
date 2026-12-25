@@ -105,8 +105,8 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         var created = await ReadAsync<TicketResponse>(await OpenAsync(owner));
         var staff = factory.CreateClientFor(roles: "support");
 
-        var queue = await ReadAsync<List<TicketSummaryResponse>>(await staff.GetAsync("/staff/tickets?status=open", Ct));
-        queue.ShouldContain(t => t.Id == created.Id);
+        var queue = await ReadAsync<List<StaffTicketResponse>>(await staff.GetAsync("/staff/tickets", Ct));
+        queue.ShouldContain(t => t.Ticket.Id == created.Id && t.LastText == "It stopped speaking." && t.AssigneeId == null);
 
         var answered = await ReadAsync<TicketResponse>(await staff.PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("Please restart it."), Ct));
         answered.Status.ShouldBe("answered");
@@ -127,7 +127,7 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         var created = await ReadAsync<TicketResponse>(await OpenAsync(owner));
         await owner.PostAsync($"/tickets/{created.Id}/close", null, Ct);
 
-        var response = await factory.CreateClientFor(roles: "admin").PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("ok"), Ct);
+        var response = await factory.CreateClientFor(roles: "support").PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("ok"), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeAsync(response)).ShouldBe("TicketClosed");

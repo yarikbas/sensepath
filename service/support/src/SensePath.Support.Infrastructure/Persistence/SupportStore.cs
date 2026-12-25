@@ -16,27 +16,113 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
     public async Task<IReadOnlyList<Ticket>> OwnedByAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await WithMessages.Where(t => t.OwnerId == ownerId).OrderByDescending(t => t.UpdatedAt).Take(MaxRows).AsSplitQuery().ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Ticket>> QueueAsync(TicketStatus? status, CancellationToken cancellationToken) =>
-        await WithMessages.Where(t => status == null || t.Status == status).OrderBy(t => t.UpdatedAt).Take(MaxRows).AsSplitQuery().ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<Ticket>> WaitingAsync(CancellationToken cancellationToken) =>
+        await WithMessages.Where(t => t.Status == TicketStatus.Open)
+            .OrderByDescending(t => t.Urgent).ThenBy(t => t.UpdatedAt).Take(MaxRows).AsSplitQuery().ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Ticket>> ForAdminAsync(CancellationToken cancellationToken) =>
+        await WithMessages.Where(t => t.AdminAskedAt != null)
+            .OrderBy(t => t.AdminAnsweredAt != null || t.Status == TicketStatus.Closed)
+            .ThenByDescending(t => t.Urgent)
+            .ThenBy(t => t.AdminAskedAt)
+            .Take(MaxRows).AsSplitQuery().ToListAsync(cancellationToken);
+
+    public async Task<Page<Ticket>> HistoryAsync(Guid? staffId, string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var found = WithMessages.Where(t => t.Status != TicketStatus.Open);
+        if (staffId is { } id)
+        {
+            found = found.Where(t => t.AssigneeId == id || t.Messages.Any(m => m.AuthorId == id && m.FromStaff));
+        }
+
+        if (!string.IsNullOrEmpty(search))
+        {
+            var pattern = $"%{search.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal)}%";
+            found = found.Where(t => EF.Functions.ILike(t.Subject, pattern, "\\") || EF.Functions.ILike(t.OwnerName, pattern, "\\"));
+        }
+
+        var total = await found.CountAsync(cancellationToken);
+        var items = await found.OrderByDescending(t => t.UpdatedAt).ThenBy(t => t.Id).Skip((page - 1) * pageSize).Take(pageSize).AsSplitQuery().ToListAsync(cancellationToken);
+        return new Page<Ticket>(items, total);
+    }
 
     public async Task<SupportStats> StatsAsync(CancellationToken cancellationToken)
     {
-        var counts = await db.Tickets.GroupBy(t => t.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
-        int Count(TicketStatus s) => counts.FirstOrDefault(c => c.Key == s)?.Count ?? 0;
-        return new SupportStats(Count(TicketStatus.Open), Count(TicketStatus.Answered), Count(TicketStatus.Closed));
+        var counts = await db.Tickets.GroupBy(_ => 1).Select(g => new
+        {
+            Open = g.Count(t => t.Status == TicketStatus.Open),
+            Answered = g.Count(t => t.Status == TicketStatus.Answered),
+            Closed = g.Count(t => t.Status == TicketStatus.Closed),
+            Urgent = g.Count(t => t.Urgent && t.Status == TicketStatus.Open),
+            WaitingForAdmin = g.Count(t => t.AdminAskedAt != null && t.AdminAnsweredAt == null && t.Status != TicketStatus.Closed),
+            Helped = g.Count(t => t.Helped == true),
+            NotHelped = g.Count(t => t.Helped == false),
+        }).SingleOrDefaultAsync(cancellationToken);
+        return counts is null
+            ? new SupportStats(0, 0, 0, 0, 0, 0, 0)
+            : new SupportStats(counts.Open, counts.Answered, counts.Closed, counts.Urgent, counts.WaitingForAdmin, counts.Helped, counts.NotHelped);
     }
 
     public void Add(Ticket ticket) => db.Tickets.Add(ticket);
 
     public void Add(TicketMessage message) => db.Messages.Add(message);
 
+    public void Add(TicketRecording recording) => db.Recordings.Add(recording);
+
+    public Task<TicketRecording?> FindRecordingAsync(Guid messageId, CancellationToken cancellationToken) =>
+        db.Recordings.AsNoTracking().SingleOrDefaultAsync(r => r.MessageId == messageId, cancellationToken);
+
+    public Task<Colleague?> FindColleagueAsync(Guid id, CancellationToken cancellationToken) => db.Colleagues.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Colleague>> ColleaguesAsync(DateTimeOffset seenSince, CancellationToken cancellationToken) =>
+        await db.Colleagues.AsNoTracking().Where(c => c.SeenAt >= seenSince).OrderBy(c => c.Name).ToListAsync(cancellationToken);
+
+    public async Task SeenAsync(Guid id, string name, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO colleagues ("Id", "Name", "SeenAt") VALUES ({id}, {name}, {now})
+            ON CONFLICT ("Id") DO UPDATE SET "Name" = excluded."Name", "SeenAt" = excluded."SeenAt"
+            """,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<FrequentQuestion>> QuestionsAsync(string? language, CancellationToken cancellationToken) =>
+        await db.Questions.AsNoTracking().Where(q => language == null || q.Language == language).OrderBy(q => q.CreatedAt).ThenBy(q => q.Id).ToListAsync(cancellationToken);
+
+    public Task<FrequentQuestion?> FindQuestionAsync(Guid id, CancellationToken cancellationToken) => db.Questions.SingleOrDefaultAsync(q => q.Id == id, cancellationToken);
+
+    public void Add(FrequentQuestion question) => db.Questions.Add(question);
+
+    public void Remove(FrequentQuestion question) => db.Questions.Remove(question);
+
+    public async Task<IReadOnlyList<QuickReply>> QuickRepliesAsync(CancellationToken cancellationToken) =>
+        await db.QuickReplies.AsNoTracking().OrderBy(q => q.Title).ToListAsync(cancellationToken);
+
+    public Task<QuickReply?> FindQuickReplyAsync(Guid id, CancellationToken cancellationToken) => db.QuickReplies.SingleOrDefaultAsync(q => q.Id == id, cancellationToken);
+
+    public void Add(QuickReply reply) => db.QuickReplies.Add(reply);
+
+    public void Remove(QuickReply reply) => db.QuickReplies.Remove(reply);
+
     public async Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         await db.Tickets.Where(t => t.OwnerId == userId).ExecuteDeleteAsync(cancellationToken); // messages go with them
         await db.Messages.Where(m => m.AuthorId == userId).ExecuteUpdateAsync(s => s.SetProperty(m => m.AuthorName, string.Empty), cancellationToken);
+        await db.Tickets.Where(t => t.AssigneeId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.AssigneeId, (Guid?)null).SetProperty(t => t.AssignedAt, (DateTimeOffset?)null), cancellationToken);
+        await db.Colleagues.Where(c => c.Id == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
-    public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+    public async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainException("TicketTaken", "Somebody else has just changed this ticket.");
+        }
+    }
 
     public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
     {
@@ -47,6 +133,9 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
             ["open"] = counts.Open,
             ["answered"] = counts.Answered,
             ["closed"] = counts.Closed,
+            ["waitingForAdmin"] = counts.WaitingForAdmin,
+            ["helped"] = counts.Helped,
+            ["notHelped"] = counts.NotHelped,
         };
         var opened = await db.Tickets.Where(t => t.CreatedAt >= since).Select(t => t.CreatedAt).ToListAsync(cancellationToken);
         return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>
