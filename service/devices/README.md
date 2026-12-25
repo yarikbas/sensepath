@@ -10,7 +10,8 @@ Device settings, pairing of wearables, signed packages and the delivery log.
 | `POST /pairing-codes` | user | A 6-digit code, valid 10 minutes, one use |
 | `GET /devices`, `DELETE /devices/{id}` | user | Paired wearables; delete revokes the device's token |
 | `GET /models` | user | Models an admin published (from `training.model-events`): the caller's own and the shared ones, with the names their owners gave to the classes, the purpose, the author (shared models only) and how many things each model found on the check photos |
-| `POST /packages` `{modelId}` | user | Request a package with the model and the current settings version (`202`) |
+| `GET /configurations`, `POST /configurations`, `PUT` and `DELETE /configurations/{id}` | user | What the wearable recognises, under a name the person gave: a ready model, `things` (class keys of the catalogue) and `items` (own things). `409 ConfigurationNameTaken`: names of one person differ |
+| `POST /packages` `{configurationId}` or `{modelId}` | user | Request a package with the current settings version (`202`): a configuration with its things only, or a model with all it knows and every own thing. `409 NothingKnown`: the model knows none of the things yet |
 | `GET /packages`, `GET /packages/{id}/file` | user | Package status (`Requested`, `Ready`, `Failed`, `Removed`), the personal items in it, and the zip |
 | `GET /deliveries` | user | What each device downloaded or installed |
 | `POST /device/visible` `{name}` | wearable | Become visible for 3 minutes; the answer has the name people see and a secret (rate limited per address). A paired wearable sends its token, and its old record is revoked when somebody takes it |
@@ -34,6 +35,16 @@ wearable ──GET /device/visible──► paired
 dormitory may have many people behind one address, so names in one network differ ("SensePath 2") and the wearable says its own aloud:
 the person takes the one they hear. The addresses are deleted about an hour later ([ADR-0012](../../docs/adr/0012-pairing-by-network.md)).
 
+## Configurations
+
+A ready model never changes for others: what a person adds or leaves out is saved in their configuration, and `revision` grows with
+every change. A package names the configuration and its revision, so a page can tell what the wearable has from what is saved.
+The classes to call out come from the configuration when the package is requested; `activeClasses` of the settings stays as it is.
+
+Things the model does not know are learned in the cloud (`IModelTrainer`). **Until there is a training server `PretendTrainer`
+stands in**: it is ready after `Training:PretendFor`, teaches nothing, and every answer says `demo: true`. When it is ready,
+`ConfigurationTrained` (`devices.configuration-events`) tells the others.
+
 ## Flow
 
 ```
@@ -42,7 +53,7 @@ training ──ModelPublished / ModelUnpublished (training.model-events)──�
 user ──POST /packages──► PackageRequested (devices.package-requested, outbox) ──► packager
 packager ──PackageBuilt | PackageFailed (packager.package-events)──► devices: package Ready / Failed
 wearable ──GET /device/package, file, report──► delivery log
-catalog ──DatasetDeleted (catalog.dataset-events)──► devices: packages with photos of that item are Removed
+catalog ──DatasetDeleted (catalog.dataset-events)──► devices: packages with photos of that item are Removed, configurations go on without it
 identity ──UserDeleted (identity.user-events)──► devices: everything about the person goes
 ```
 

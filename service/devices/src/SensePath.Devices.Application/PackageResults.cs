@@ -73,14 +73,19 @@ public sealed class PackageResults(IDevicesStore store, IPackageFiles files, Tim
 
     /// <summary>
     /// The item is gone for good, unlike <see cref="PersonalItemRemovedAsync"/>, which also happens when its owner
-    /// changes the photos. Packages with its photos go too.
+    /// changes the photos. Packages with its photos go too, and configurations go on without it.
     /// </summary>
-    public async Task DatasetDeletedAsync(Guid datasetId, CancellationToken ct)
+    public async Task DatasetDeletedAsync(Guid datasetId, Guid ownerId, CancellationToken ct)
     {
         foreach (var package in await store.PackagesWithAsync(datasetId, ct))
         {
             await DeleteFileAsync(package, ct);
             package.Remove();
+        }
+
+        foreach (var configuration in await store.ConfigurationsAsync(ownerId, ct))
+        {
+            configuration.Forget(datasetId, clock.GetUtcNow());
         }
 
         if (await store.FindPersonalItemAsync(datasetId, ct) is { } item)

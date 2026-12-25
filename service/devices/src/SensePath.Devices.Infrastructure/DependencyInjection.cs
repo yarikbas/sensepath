@@ -10,6 +10,7 @@ using SensePath.Devices.Application;
 using SensePath.Devices.Infrastructure.Events;
 using SensePath.Devices.Infrastructure.Persistence;
 using SensePath.Devices.Infrastructure.Storage;
+using SensePath.Devices.Infrastructure.Training;
 using SensePath.Messaging;
 
 namespace SensePath.Devices.Infrastructure;
@@ -24,6 +25,8 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.Configure<PackagingOptions>(configuration.GetSection(PackagingOptions.SectionName));
+        services.Configure<TrainingOptions>(configuration.GetSection(TrainingOptions.SectionName));
+        services.TryAddSingleton<IModelTrainer, PretendTrainer>();
         services.TryAddSingleton<IPackageFiles, S3PackageFiles>();
         services.TryAddSingleton<ISigningKeys, S3SigningKeys>();
         services.AddGrpcClient<SensePath.Contracts.Billing.V1.EntitlementsService.EntitlementsServiceClient>(o =>
@@ -46,6 +49,7 @@ public static class DependencyInjection
             .Handle<UserDeleted, DeletionHandler>()
             .Handle<UserBlocked, BlockHandler>()
             .Handle<UserUnblocked, BlockHandler>();
+        services.AddPeriodicJob<ConfigurationsService>(TimeSpan.FromSeconds(10), (configurations, ct) => configurations.FinishTrainingsAsync(ct));
         services.AddPeriodicJob<PackageResults>(TimeSpan.FromMinutes(10), (results, ct) => results.GiveUpAsync(ct));
         services.AddPeriodicJob<DevicesService>(TimeSpan.FromMinutes(10), (devices, ct) => devices.ForgetVisibleAsync(ct));
         services.AddSingleton<MigrationState>();

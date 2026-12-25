@@ -31,6 +31,14 @@ public sealed class DevicePackage
 
     public int ConfigVersion { get; private set; }
 
+    /// <summary>The configuration inside, <c>null</c> when only a model was asked for. It may be deleted since.</summary>
+    public Guid? ConfigurationId { get; private set; }
+
+    /// <summary>What it was called then.</summary>
+    public string? ConfigurationName { get; private set; }
+
+    public int? ConfigurationRevision { get; private set; }
+
     /// <summary>Personal items whose photos are inside.</summary>
     public IReadOnlyList<Guid> PersonalItemIds { get; private set; } = [];
 
@@ -56,19 +64,23 @@ public sealed class DevicePackage
 
     public DateTimeOffset? ReadyAt { get; private set; }
 
-    public static DevicePackage Request(Guid ownerId, Guid modelId, int modelVersion, string modelName, int configVersion, IReadOnlyList<PersonalItem> personalItems, DateTimeOffset now) => new()
-    {
-        Id = Guid.CreateVersion7(now),
-        OwnerId = ownerId,
-        ModelId = modelId,
-        ModelVersion = modelVersion,
-        ModelName = modelName,
-        ConfigVersion = configVersion,
-        PersonalItemIds = [.. personalItems.Select(i => i.ItemId)],
-        PersonalItemTimes = [.. personalItems.Select(i => i.ChangedAt)],
-        Status = PackageStatus.Requested,
-        RequestedAt = now,
-    };
+    public static DevicePackage Request(
+        Guid ownerId, PublishedModel model, int configVersion, IReadOnlyList<PersonalItem> personalItems, Configuration? configuration, DateTimeOffset now) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            OwnerId = ownerId,
+            ModelId = model.ModelId,
+            ModelVersion = model.Version,
+            ModelName = model.DisplayName,
+            ConfigVersion = configVersion,
+            ConfigurationId = configuration?.Id,
+            ConfigurationName = configuration?.Name,
+            ConfigurationRevision = configuration?.Revision,
+            PersonalItemIds = [.. personalItems.Select(i => i.ItemId)],
+            PersonalItemTimes = [.. personalItems.Select(i => i.ChangedAt)],
+            Status = PackageStatus.Requested,
+            RequestedAt = now,
+        };
 
     /// <summary>The packager finished, perhaps after it was given up. A repeated event changes nothing.</summary>
     /// <returns><c>false</c> when the package was removed meanwhile, so its file must not stay.</returns>

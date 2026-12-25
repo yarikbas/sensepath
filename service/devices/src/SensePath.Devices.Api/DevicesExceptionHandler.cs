@@ -7,7 +7,7 @@ namespace SensePath.Devices.Api;
 /// <summary>Turns business errors into problem details with a stable <c>code</c> the web app translates.</summary>
 internal sealed class DevicesExceptionHandler(IProblemDetailsService problems) : IExceptionHandler
 {
-    private static readonly HashSet<string> Conflicts = new(StringComparer.Ordinal) { "PackageNotReady" };
+    private static readonly HashSet<string> Conflicts = new(StringComparer.Ordinal) { "PackageNotReady", "ConfigurationNameTaken", "NothingKnown" };
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {

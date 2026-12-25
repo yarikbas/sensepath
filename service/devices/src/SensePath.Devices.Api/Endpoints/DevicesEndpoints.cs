@@ -37,7 +37,8 @@ public sealed record ModelResponse(
     }
 }
 
-public sealed record RequestPackage(Guid ModelId);
+/// <summary>What goes into the package: a configuration, or a whole model with every own thing.</summary>
+public sealed record RequestPackage(Guid? ModelId = null, Guid? ConfigurationId = null);
 
 public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos, DateTimeOffset ReadyAt);
 
@@ -50,6 +51,9 @@ public sealed record PackageResponse(
     string ModelName,
     int ModelVersion,
     int ConfigVersion,
+    Guid? ConfigurationId,
+    string? ConfigurationName,
+    int? ConfigurationRevision,
     IReadOnlyList<PackedItemResponse> PersonalItems,
     string Status,
     long? SizeBytes,
@@ -111,7 +115,12 @@ internal static class DevicesEndpoints
 
         api.MapPost("/packages", async (RequestPackage request, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
-            var package = await devices.RequestPackageAsync(user.ToCaller(), request.ModelId, ct);
+            var package = request switch
+            {
+                { ConfigurationId: { } id } => await devices.LoadConfigurationAsync(user.ToCaller(), id, ct),
+                { ModelId: { } id } => await devices.RequestPackageAsync(user.ToCaller(), id, ct),
+                _ => throw new DomainException("InvalidRequest", "Name a configuration or a model."),
+            };
             return Results.Accepted($"/packages/{package.Id}", ToResponse(package, user.IsInRole("admin")));
         });
 
@@ -128,6 +137,7 @@ internal static class DevicesEndpoints
             (await devices.DeliveriesAsync(user.ToCaller(), ct))
                 .Select(d => new DeliveryResponse(d.DeviceId, d.PackageId, d.Kind.ToString(), d.Detail, d.At)).ToList());
 
+        api.MapConfigurations();
         api.MapVisibleDevices();
 
         // ---- Called by the wearable ----
@@ -175,5 +185,5 @@ internal static class DevicesEndpoints
 
     /// <summary>The packager's own error text is for admins; everyone else sees only that the package failed.</summary>
     private static PackageResponse ToResponse(DevicePackage p, bool isAdmin) => new(
-        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, [.. p.PersonalItemIds.Zip(p.PersonalItemTimes, (id, at) => new PackedItemResponse(id, at))], p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
+        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.ConfigurationId, p.ConfigurationName, p.ConfigurationRevision, [.. p.PersonalItemIds.Zip(p.PersonalItemTimes, (id, at) => new PackedItemResponse(id, at))], p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
 }

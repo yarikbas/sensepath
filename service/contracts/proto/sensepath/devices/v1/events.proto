@@ -42,3 +42,15 @@ message PackagedModel {
   // a known name are left out.
   map<string, string> class_names = 7;
 }
+
+// Topic: devices.configuration-events (keyed by configuration id).
+// The model of a configuration has learned the things it did not know, and the person may load it onto the device.
+message ConfigurationTrained {
+  string configuration_id = 1;
+  string owner_id = 2;
+  // What the person calls the configuration.
+  string name = 3;
+  google.protobuf.Timestamp trained_at = 4;
+  // Nothing was taught: the service only pretends while there is no training server.
+  bool demo = 5;
+}
