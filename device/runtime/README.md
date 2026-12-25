@@ -258,7 +258,7 @@ as much like them as like the own one is not taken for the own one; the manifest
 pictures the limits of the model alone hold.
 
 One picture may be blurred, so an own thing is judged by several (`tracks.py`): before the answer the device takes three
-pictures 0.3 s apart, and while it leads to the thing it keeps the last five of the last seconds. The middle score counts. A
+pictures 0.3 s apart (with a slow detector it waits for newer ones, two seconds at most), and while it leads to the thing it keeps the last five of the last seconds. The middle score counts. A
 thing is followed when its place and its look agree; when two would fit, both are judged anew. When two own things of a
 kind are almost equally alike, the answer is «схоже».
 

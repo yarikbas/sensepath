@@ -51,6 +51,9 @@ NOT_MINE_SECONDS = 60.0
 #: An own thing is judged by so many pictures before the answer, taken this far apart: the next one would show the same.
 FRAMES = 3
 FRAME_SECONDS = 0.3
+#: A slow detector may have no newer picture by then. It is asked again so often, and all the waiting for one answer ends here.
+CHECK_SECONDS = 0.1
+SLOW_SECONDS = 2.0
 
 #: Any of these inside what was heard is enough; they are also what the recogniser listens for (``what_can_be_said``), so
 #: whole phrases stand here next to their only word that matters.
@@ -628,11 +631,18 @@ class Runtime:
     def _look(self, sentence: Callable[[list[Detection]], str], closely: Search | None = None) -> None:
         """``closely``: when it is about an own thing and one of its kind is in view, takes several pictures."""
         try:
-            seen = self._seen()
+            picture = self._camera.latest()
+            seen = self._with_names(picture)
             if closely and closely.own and _shows(seen, closely.label):
+                checks = round(SLOW_SECONDS / CHECK_SECONDS)
                 for _ in range(FRAMES - 1):
                     time.sleep(FRAME_SECONDS)
-                    newer = self._seen()
+                    before, picture = picture, self._camera.latest()
+                    while checks and _same_picture(picture, before):
+                        time.sleep(CHECK_SECONDS)
+                        checks -= 1
+                        picture = self._camera.latest()
+                    newer = self._with_names(picture)
                     if not _missed(newer, seen, closely):
                         seen = newer
         except CameraUnavailableError as error:
@@ -643,9 +653,12 @@ class Runtime:
 
     def _seen(self) -> list[Detection]:
         """What the camera sees, with the user's own items named ("мої ключі")."""
+        return self._with_names(self._camera.latest())
+
+    def _with_names(self, found: list[Detection]) -> list[Detection]:
         # What will not be spoken of must not take the name from the thing that will.
         now = self._clock()
-        seen = self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold], now)
+        seen = self._personal.identify([d for d in found if d.confidence >= self.settings.threshold], now)
         self._places.update({(d.label, d.name): (d.x, now) for d in seen})
         return seen
 
@@ -661,6 +674,11 @@ class Runtime:
 
 def _shows(seen: list[Detection], label: str) -> bool:
     return any(thing.label == label for thing in seen)
+
+
+def _same_picture(newer: list[Detection], before: list[Detection]) -> bool:
+    """The camera gives the very same things until it has looked again."""
+    return len(newer) == len(before) and all(a is b for a, b in zip(newer, before, strict=True))
 
 
 def _missed(newer: list[Detection], before: list[Detection], search: Search) -> bool:

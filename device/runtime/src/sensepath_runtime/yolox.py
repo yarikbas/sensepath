@@ -17,6 +17,8 @@ INPUT_SIZE = 416
 LOWEST_THRESHOLD = 0.2
 #: How little the detector must believe that there is anything at all, when another model says what it is.
 _LOWEST_OBJECTNESS = 0.03
+#: Two boxes of one kind that share so much of their area (intersection over union) are one thing.
+SAME_THING = 0.45
 #: Each place costs the other model time.
 _MOST_PLACES = 12
 
@@ -26,7 +28,7 @@ def decode_yolox(
     input_size: int,
     strides: tuple[int, ...] = (8, 16, 32),
     score_threshold: float = LOWEST_THRESHOLD,
-    iou_threshold: float = 0.45,
+    iou_threshold: float = SAME_THING,
 ) -> list[tuple[int, float, float, Box]]:
     """Returns (class index, score, x centre 0..1, box in input pixels) for every kept object."""
     raw, centres, boxes = _decode(output, input_size, strides)
@@ -37,13 +39,19 @@ def decode_yolox(
 
     keep = np.flatnonzero(scores >= score_threshold)
     keep = keep[np.argsort(-scores[keep])]
-    chosen: list[int] = []
-    for i in keep:
-        if all(labels[j] != labels[i] or _iou(boxes[i], boxes[j]) < iou_threshold for j in chosen):
-            chosen.append(int(i))
+    chosen = one_box_each(keep, labels, boxes, iou_threshold)
     return [
         (int(labels[i]), float(scores[i]), float(centres[i, 0] / input_size), tuple(float(v) for v in boxes[i])) for i in chosen
     ]
+
+
+def one_box_each(order: np.ndarray, labels: np.ndarray, boxes: np.ndarray, iou_threshold: float = SAME_THING) -> list[int]:
+    """The rows of ``order`` (the most certain first) without the ones that show a thing again."""
+    chosen: list[int] = []
+    for i in order:
+        if all(labels[j] != labels[i] or _iou(boxes[i], boxes[j]) < iou_threshold for j in chosen):
+            chosen.append(int(i))
+    return chosen
 
 
 def propose_yolox(output: np.ndarray, input_size: int, strides: tuple[int, ...] = (8, 16, 32)) -> list[tuple[float, float, Box]]:
@@ -54,7 +62,7 @@ def propose_yolox(output: np.ndarray, input_size: int, strides: tuple[int, ...] 
     for i in np.argsort(-objectness):
         if objectness[i] < _LOWEST_OBJECTNESS or len(chosen) == _MOST_PLACES:
             break
-        if all(_iou(boxes[i], boxes[j]) < 0.45 for j in chosen):
+        if all(_iou(boxes[i], boxes[j]) < SAME_THING for j in chosen):
             chosen.append(int(i))
     return [(float(objectness[i]), float(centres[i, 0] / input_size), tuple(float(v) for v in boxes[i])) for i in chosen]
 
