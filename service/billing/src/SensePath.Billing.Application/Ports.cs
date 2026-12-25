@@ -8,6 +8,9 @@ public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, I
 /// <summary>Persistence of the billing service.</summary>
 public interface IBillingStore
 {
+    /// <summary>Remembers in the admin journal what an admin did.</summary>
+    void Record(Guid adminId, string kind, string subject, string? details);
+
     /// <summary>The settings row, created with the defaults on first use.</summary>
     Task<BillingSettings> SettingsAsync(CancellationToken cancellationToken);
 

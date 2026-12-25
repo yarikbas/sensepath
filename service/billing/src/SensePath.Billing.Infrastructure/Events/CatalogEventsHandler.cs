@@ -15,8 +15,12 @@ internal sealed class CatalogEventsHandler(BillingService billing) : IHandleEven
             return Task.CompletedTask;
         }
 
-        Guid? reviewer = Guid.TryParse(message.ApprovedBy, out var id) ? id : null;
-        return billing.DatasetApprovedAsync(
-            datasetId, ownerId, message.LabeledImageCount, reviewer, message.AnnotationCount, message.ApprovedAt.ToDateTimeOffset(), cancellationToken);
+        var checkedBy = message.CheckedBy.Where(c => Guid.TryParse(c.AnnotatorId, out _)).ToDictionary(c => Guid.Parse(c.AnnotatorId), c => c.BoxCount);
+        if (checkedBy.Count == 0 && Guid.TryParse(message.ApprovedBy, out var reviewer))
+        {
+            checkedBy[reviewer] = message.AnnotationCount; // sent before photos were checked one by one
+        }
+
+        return billing.DatasetApprovedAsync(datasetId, ownerId, message.LabeledImageCount, checkedBy, message.ApprovedAt.ToDateTimeOffset(), cancellationToken);
     }
 }

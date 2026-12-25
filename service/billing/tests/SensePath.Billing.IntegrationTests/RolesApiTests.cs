@@ -6,9 +6,9 @@ namespace SensePath.Billing.IntegrationTests;
 public sealed class RolesApiTests(BillingApiFactory factory)
 {
     [Theory]
-    [InlineData("GET", "/account", "user", "helper")]
+    [InlineData("GET", "/account", "user", "helper", "annotator")]
     [InlineData("GET", "/payments", "user", "helper")]
-    [InlineData("GET", "/contributions", "helper")]
+    [InlineData("GET", "/contributions", "helper", "annotator")]
     [InlineData("POST", "/device", "user")]
     [InlineData("PUT", "/admin/prices", "admin")]
     public async Task Only_the_people_a_page_is_for_get_an_answer(string method, string path, params string[] allowed)

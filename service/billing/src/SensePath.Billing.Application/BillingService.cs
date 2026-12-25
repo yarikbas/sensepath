@@ -148,20 +148,23 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         return payment;
     }
 
-    /// <summary>catalog.dataset-events DatasetReady: the uploader and the reviewer, two different people, earn 1 cent per unit, once per dataset.</summary>
-    public async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid? reviewerId, int verifiedBoxes, DateTimeOffset at, CancellationToken ct)
+    /// <summary>
+    /// catalog.dataset-events DatasetReady: the uploader earns 1 cent per photo and each annotator 1 cent per box, once per dataset.
+    /// </summary>
+    /// <param name="checkedBoxes">Boxes by annotator.</param>
+    public async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, IReadOnlyDictionary<Guid, int> checkedBoxes, DateTimeOffset at, CancellationToken ct)
     {
-        if (reviewerId == ownerId)
+        if (checkedBoxes.ContainsKey(ownerId))
         {
             return; // nobody checked the labels but their author
         }
 
         var prices = await store.SettingsAsync(ct);
-        await store.LockAccountsAsync(reviewerId is { } r ? [ownerId, r] : [ownerId], ct);
+        await store.LockAccountsAsync([ownerId, .. checkedBoxes.Keys], ct);
         await EarnAsync(datasetId, ownerId, ContributionKind.LabeledPhotos, labeledPhotos, at, prices, ct);
-        if (reviewerId is { } reviewer)
+        foreach (var (annotator, boxes) in checkedBoxes)
         {
-            await EarnAsync(datasetId, reviewer, ContributionKind.VerifiedBoxes, verifiedBoxes, at, prices, ct);
+            await EarnAsync(datasetId, annotator, ContributionKind.VerifiedBoxes, boxes, at, prices, ct);
         }
 
         await store.SaveAsync(ct);
@@ -198,20 +201,27 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
 
     public Task<BillingSettings> SettingsAsync(CancellationToken ct) => store.SettingsAsync(ct);
 
-    public async Task<BillingSettings> ChangeSettingsAsync(Caller caller, long deviceCents, long monthlyCents, int trialDays, CancellationToken ct)
+    public async Task<BillingSettings> ChangeSettingsAsync(Caller caller, long? deviceCents, long monthlyCents, int trialDays, CancellationToken ct)
     {
         if (!caller.IsAdmin)
         {
             throw new ForbiddenException("Only an admin can change prices.");
         }
 
-        if (Math.Min(deviceCents, monthlyCents) < provider.MinimumCents)
+        var settings = await store.SettingsAsync(ct);
+        var device = deviceCents ?? settings.DeviceCents;
+        if (Math.Min(device, monthlyCents) < provider.MinimumCents)
         {
             throw new DomainException("PriceBelowMinimum", $"The payment provider takes no less than {provider.MinimumCents} cents.");
         }
 
-        var settings = await store.SettingsAsync(ct);
-        settings.Change(deviceCents, monthlyCents, trialDays);
+        var before = (settings.MonthlyCents, settings.TrialDays);
+        settings.Change(device, monthlyCents, trialDays);
+        if (before != (monthlyCents, trialDays))
+        {
+            store.Record(caller.UserId, "pricesChanged", settings.Currency, $"{before.MonthlyCents} {before.TrialDays} {monthlyCents} {trialDays}");
+        }
+
         await store.SaveAsync(ct);
         return settings;
     }

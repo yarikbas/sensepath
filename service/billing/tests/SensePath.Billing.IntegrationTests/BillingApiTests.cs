@@ -353,6 +353,9 @@ public sealed class BillingApiTests(BillingApiFactory factory)
 
         var saved = await ReadAsync<PricesResponse>(await admin.PutAsJsonAsync("/admin/prices", change, Ct));
         saved.MonthlyCents.ShouldBe(700);
+        var action = (await ReadAsync<List<SensePath.ServiceDefaults.AdminActionResponse>>(await admin.GetAsync("/admin/journal", Ct)))[0];
+        (action.Kind, action.Subject, action.Details).ShouldBe(("pricesChanged", "USD", "500 30 700 14"));
+        (await ReadAsync<PricesResponse>(await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(null, 700, 14), Ct))).DeviceCents.ShouldBe(20_000);
         await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(15_000, 500, 30), Ct); // restore for other tests
     }
 
@@ -363,8 +366,8 @@ public sealed class BillingApiTests(BillingApiFactory factory)
             OwnerId = ownerId.ToString(),
             LabeledImageCount = labeledPhotos,
             ImageCount = labeledPhotos + 1,
-            AnnotationCount = boxes,
-            ApprovedBy = adminId.ToString(),
+            AnnotationCount = boxes + 100, // the catalogue had these ready
+            CheckedBy = { new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = adminId.ToString(), BoxCount = boxes } },
             ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
         },
         datasetId);
@@ -399,6 +402,33 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         checkout.Payment.CreditCents.ShouldBe(120);
         checkout.Payment.AmountCents.ShouldBe(500 - 120);
         (await ReadAsync<AccountResponse>(await owner.GetAsync("/account", Ct))).CreditCents.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Every_annotator_of_a_dataset_earns_for_their_own_boxes_and_old_approvals_still_count()
+    {
+        var (first, second, old) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await DeliverApprovalAsync(new()
+        {
+            LabeledImageCount = 3,
+            CheckedBy =
+            {
+                new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = first.ToString(), BoxCount = 7 },
+                new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = second.ToString(), BoxCount = 2 },
+            },
+        });
+        await DeliverApprovalAsync(new() { AnnotationCount = 5, ApprovedBy = old.ToString() });
+
+        (await AccountAsync(factory.CreateClientFor(first))).CreditCents.ShouldBe(7);
+        (await AccountAsync(factory.CreateClientFor(second))).CreditCents.ShouldBe(2);
+        (await AccountAsync(factory.CreateClientFor(old))).CreditCents.ShouldBe(5);
+    }
+
+    private Task DeliverApprovalAsync(SensePath.Contracts.Catalog.V1.DatasetReady ready)
+    {
+        var dataset = Guid.NewGuid();
+        (ready.DatasetId, ready.OwnerId, ready.ApprovedAt) = (dataset.ToString(), Guid.NewGuid().ToString(), Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow));
+        return DeliverAsync(ready, dataset);
     }
 
     [Fact]
