@@ -118,6 +118,5 @@ helm upgrade --install sensepath service/deploy/helm/sensepath --namespace "$NAM
 
 echo
 echo "SensePath:     https://$HOST  (the certificate can take a few minutes)"
-echo "Label Studio:  kubectl -n $NAMESPACE port-forward svc/label-studio 8090:8080   -> http://localhost:8090"
 echo "Backup now:    kubectl -n $NAMESPACE create job backup-now --from=cronjob/backup"
 echo "Save money:    az aks stop -g $RESOURCE_GROUP -n $CLUSTER   (az aks start ... to continue)"

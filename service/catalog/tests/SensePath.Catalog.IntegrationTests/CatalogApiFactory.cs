@@ -50,8 +50,6 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     private readonly RSA _rsa = RSA.Create(2048);
     private readonly RsaSecurityKey _key;
 
-    public FakeLabelingTool Labeling { get; } = new();
-
     public CatalogApiFactory() => _key = new RsaSecurityKey(_rsa) { KeyId = "test-key" };
 
     public async ValueTask InitializeAsync()
@@ -154,7 +152,6 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks));
-            services.AddSingleton<ILabelingTool>(Labeling);
             services.Remove(services.Single(s => s.ImplementationType?.Name == "StarterImporter")); // tests import when they need to
         });
     }

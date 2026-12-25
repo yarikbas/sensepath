@@ -58,8 +58,7 @@ whose a photo is. Decisions about one dataset come one after another (row lock),
 | `GET /datasets/{id}/annotations` | Owner or admin: usable photos with their boxes, and whom to credit for ready-made ones. The site makes the export from it (see below) |
 
 The annotator earns the discount for the boxes they checked (`checked_annotation_count` of `DatasetReady`), not for
-boxes that came with the catalogue. Datasets labelled before this in Label Studio keep their project id, only so that
-the project goes with the dataset.
+boxes that came with the catalogue.
 
 ### Ready-made dataset
 
@@ -91,9 +90,9 @@ own archive and any COCO archive with the photos inside will do.
 
 ## Files of deleted things
 
-Deleting a photo or a dataset writes its files, the manifest and the labeling project to the `leftovers` table in the
-same transaction. A background job deletes them within a minute and tries again every 10 minutes while storage or
-Label Studio is down. An upload link works for 15 minutes, also after the photo was cleaned or deleted, so the
+Deleting a photo or a dataset writes its files and the manifest to the `leftovers` table in the
+same transaction. A background job deletes them within a minute and tries again every 10 minutes while storage
+is down. An upload link works for 15 minutes, also after the photo was cleaned or deleted, so the
 original is deleted once more an hour after the photo was started.
 
 Every deleted dataset emits `DatasetDeleted` (`catalog.dataset-events`), so other services delete what they made of it.

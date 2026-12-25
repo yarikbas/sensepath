@@ -2,7 +2,6 @@
 #   http://localhost:8080  SensePath web (and /api through it)
 #   http://localhost:8025  Mailpit (letters sent by the services)
 #   http://localhost:3000  Grafana (traces, logs, metrics)
-#   http://localhost:8090  Label Studio (drawing boxes on dataset photos)
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: sensepath
@@ -12,4 +11,3 @@ nodes:
       - { containerPort: 30080, hostPort: 8080, listenAddress: "127.0.0.1" }
       - { containerPort: 30025, hostPort: 8025, listenAddress: "127.0.0.1" }
       - { containerPort: 30030, hostPort: 3000, listenAddress: "127.0.0.1" }
-      - { containerPort: 30090, hostPort: 8090, listenAddress: "127.0.0.1" }

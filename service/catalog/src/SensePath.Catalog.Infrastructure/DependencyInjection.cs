@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure.Events;
-using SensePath.Catalog.Infrastructure.Labeling;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Catalog.Infrastructure.Starter;
 using SensePath.Catalog.Infrastructure.Storage;
@@ -32,8 +31,6 @@ public static class DependencyInjection
         services.AddScoped<StarterImport>();
         services.Configure<StarterOptions>(configuration.GetSection(StarterOptions.SectionName));
         services.AddSingleton<IStarterContent, StarterFiles>();
-        services.Configure<LabelStudioOptions>(configuration.GetSection(LabelStudioOptions.SectionName));
-        services.AddHttpClient<ILabelingTool, LabelStudioTool>();
         services.AddScoped<ICatalogEvents, CatalogEvents>();
         services.AddEventOutbox<CatalogDb>(configuration);
         services.AddEventInbox<CatalogDb>(configuration)

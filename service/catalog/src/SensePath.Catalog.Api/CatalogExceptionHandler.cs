@@ -17,7 +17,6 @@ internal sealed class CatalogExceptionHandler(IProblemDetailsService problems) :
             NotFoundException => (StatusCodes.Status404NotFound, "NotFound"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             ClassWithoutPhotosException => (StatusCodes.Status409Conflict, "ClassWithoutPhotos"),
-            LabelingUnavailableException => (StatusCodes.Status502BadGateway, "LabelingUnavailable"),
             _ => (0, string.Empty),
         };
         if (status == 0)
