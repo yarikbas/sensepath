@@ -1,0 +1,83 @@
+using SensePath.Devices.Domain;
+
+namespace SensePath.Devices.Application;
+
+/// <summary>What a person asks to save as a configuration.</summary>
+public sealed record ConfigurationDraft(string Name, Guid ModelId, IReadOnlyList<string> Things, IReadOnlyList<ConfigurationItem> Items);
+
+/// <summary>A configuration and what its ready model is called now; <c>null</c> when the model is no longer there.</summary>
+public sealed record NamedConfiguration(Configuration Configuration, string? ModelName);
+
+/// <summary>The configurations of a person. What the model of one does not know, it learns in the cloud.</summary>
+public sealed class ConfigurationsService(IDevicesStore store, IModelTrainer trainer, IDeviceEvents events, IEntitlements entitlements, TimeProvider clock)
+{
+    public async Task<IReadOnlyList<NamedConfiguration>> ListAsync(Caller caller, CancellationToken ct)
+    {
+        var configurations = await store.ConfigurationsAsync(caller.UserId, ct);
+        var names = (await store.PublishedModelsAsync(caller.UserId, ct)).ToDictionary(m => m.ModelId, m => m.DisplayName);
+        return [.. configurations.Select(c => new NamedConfiguration(c, names.GetValueOrDefault(c.ModelId)))];
+    }
+
+    public async Task<NamedConfiguration> CreateAsync(Caller caller, ConfigurationDraft draft, CancellationToken ct)
+    {
+        await entitlements.RequireAsync(caller.UserId, ct);
+        var model = await store.VisibleModelAsync(draft.ModelId, caller.UserId, ct);
+        var configuration = Configuration.Create(caller.UserId, draft.Name, model, draft.Things, draft.Items, clock.GetUtcNow());
+        await RequireFreeNameAsync(configuration, ct);
+        store.Add(configuration);
+        return await TeachAndSaveAsync(configuration, model, ct);
+    }
+
+    public async Task<NamedConfiguration> ChangeAsync(Caller caller, Guid id, ConfigurationDraft draft, CancellationToken ct)
+    {
+        await entitlements.RequireAsync(caller.UserId, ct);
+        var configuration = await store.OwnConfigurationAsync(id, caller.UserId, ct);
+        var model = await store.VisibleModelAsync(draft.ModelId, caller.UserId, ct);
+        configuration.Change(draft.Name, model, draft.Things, draft.Items, clock.GetUtcNow());
+        await RequireFreeNameAsync(configuration, ct);
+        return await TeachAndSaveAsync(configuration, model, ct);
+    }
+
+    /// <summary>The device keeps what it has.</summary>
+    public async Task DeleteAsync(Caller caller, Guid id, CancellationToken ct)
+    {
+        store.Remove(await store.OwnConfigurationAsync(id, caller.UserId, ct));
+        await store.SaveAsync(ct);
+    }
+
+    /// <summary>Announces the models that have learned everything. Another copy of the service may do the same at this moment.</summary>
+    public async Task FinishTrainingsAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var configuration in await store.TrainedByAsync(now, ct))
+        {
+            if (configuration.FinishTraining(now))
+            {
+                events.ConfigurationTrained(configuration, now, trainer.IsDemo);
+            }
+        }
+
+        await store.TrySaveAsync(ct);
+    }
+
+    private async Task<NamedConfiguration> TeachAndSaveAsync(Configuration configuration, PublishedModel model, CancellationToken ct)
+    {
+        if (configuration.ToLearn(model) is { Count: > 0 } things)
+        {
+            configuration.StartTraining(things, await trainer.StartAsync(configuration, things, ct));
+        }
+
+        await store.SaveAsync(ct);
+        return new NamedConfiguration(configuration, model.DisplayName);
+    }
+
+    /// <summary>A person who listens tells configurations apart by the name alone.</summary>
+    private async Task RequireFreeNameAsync(Configuration configuration, CancellationToken ct)
+    {
+        var others = await store.ConfigurationsAsync(configuration.OwnerId, ct);
+        if (others.Any(c => c.Id != configuration.Id && string.Equals(c.Name, configuration.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new DomainException("ConfigurationNameTaken", "The person has a configuration with this name.");
+        }
+    }
+}

@@ -60,9 +60,16 @@ describe('RecordedSpeech', () => {
     expect(index).not.toHaveBeenCalled();
   });
 
-  it('spells a word without a recording when the browser has no voice', async () => {
-    await speech.speak('Кнопка «Аня»', 'uk-UA');
-    expect(player.played).toEqual(['кнопка', '#а', '#н', '#я']);
+  it('leaves out a word without a recording when the browser has no voice, and never spells it', async () => {
+    await speech.speak('Кнопка «Аня», мої пристрої', 'uk-UA');
+    expect(player.played).toEqual(['кнопка', 'мої пристрої']);
+    expect(browser.said).toEqual([]);
+  });
+
+  it('gives Latin words to an English voice', async () => {
+    Object.assign(browser, { hasVoice: async (lang: string) => lang === 'en-US' });
+    await speech.speak('Кнопка «Аня Dell»', 'uk-UA');
+    expect([browser.said, browser.langs]).toEqual([['Dell'], ['en-US']]);
   });
 
   it('lets the browser say a word without a recording when it can', async () => {

@@ -23,6 +23,10 @@ interface Token {
 /** Finds the longest recordings that make up the text. */
 export function stepsOf(text: string, clips: Clips): Step[] {
   const written = text.normalize('NFC').replace(THOUSANDS, '');
+  const spelled = letters(written, clips);
+  if (spelled) {
+    return spelled;
+  }
   const tokens = tokensOf(written);
   const letter = tokens.length === 1 ? clips.get(`#${tokens[0].key}`) : undefined;
   if (letter !== undefined) {
@@ -46,7 +50,10 @@ export function stepsOf(text: string, clips: Clips): Step[] {
     const pause = i + count < tokens.length ? pauseOf(gap) : 0;
     if (names === null) {
       unknown = { start: (unknown ?? last).start, end: last.end };
-      const goesOn = i + 1 < tokens.length && known(tokens, i + 1, 1, clips)[0] === null;
+      const goesOn =
+        i + 1 < tokens.length &&
+        known(tokens, i + 1, 1, clips)[0] === null &&
+        isLatin(tokens[i + 1].key) === isLatin(last.key);
       if (goesOn && pause < AFTER_SENTENCE_MS) {
         i++;
         continue;
@@ -62,11 +69,24 @@ export function stepsOf(text: string, clips: Clips): Step[] {
   return steps;
 }
 
-/** Recordings of the letters of a word; a letter of another alphabet is skipped. */
-export function spelled(text: string, clips: Clips): string[] {
-  return tokensOf(text).flatMap(({ key }) =>
-    [...key].flatMap((letter) => clips.get(`#${letter}`) ?? clips.get(letter) ?? []),
-  );
+export function isLatin(word: string): boolean {
+  return /[a-z]/i.test(word) && !/[а-яіїєґ]/i.test(word);
+}
+
+/** A text read letter by letter: "в, о, крапка". There "в" is the name of a letter as well. */
+function letters(text: string, clips: Clips): Step[] | null {
+  const parts = text.toLowerCase().split(', ');
+  const isOne = (part: string) => /^[\p{L}\d]$/u.test(part);
+  if (parts.length < 2 || !parts.some(isOne) || !parts.every((p) => isOne(p) || clips.has(p))) {
+    return null;
+  }
+  return parts.flatMap((part, i) => {
+    const clip = clips.get(`#${part}`) ?? clips.get(part);
+    return [
+      ...(i > 0 ? [{ pause: AFTER_PART_MS }] : []),
+      clip === undefined ? { text: part } : { clip },
+    ];
+  });
 }
 
 function tokensOf(text: string): Token[] {

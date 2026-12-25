@@ -7,7 +7,6 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ACCESS, Area, canOpen, modesWith } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep, Step } from '../../core/next-step/next-step';
-import { Narrator } from '../../core/narrator/narrator';
 import { News } from '../../core/news/news.service';
 import { LinkPipe } from '../../core/site-map/link.pipe';
 import { Choices } from '../choices/choices';
@@ -29,13 +28,13 @@ const SILENT: readonly Step[] = [
   selector: 'app-home-page',
   imports: [Choices, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
   template: `
-    <h1>
-      @if (auth.user(); as user) {
-        {{ 'home.user' | transloco: { name: user.displayName } }}
-      } @else {
-        {{ 'home.title' | transloco }}
-      }
-    </h1>
+    @if (auth.user(); as user) {
+      <h1>
+        {{ 'home.hello' | transloco }}<span data-unsaid>, {{ user.displayName }}</span>
+      </h1>
+    } @else {
+      <h1>{{ 'home.account' | transloco }}</h1>
+    }
     @if (closed(); as c) {
       <p role="alert" class="closed">{{ c.key | transloco: { modes: c.modes } }}</p>
       @if (c.modes) {
@@ -81,11 +80,8 @@ const SILENT: readonly Step[] = [
         </section>
       }
     } @else {
-      <p class="intro">{{ 'home.guest' | transloco }}</p>
-      <app-choices page="home" leading />
-    }
-    @if (!narrator.on()) {
-      <p class="intro">{{ 'home.voiceHint' | transloco }}</p>
+      <a mat-flat-button routerLink="/login">{{ 'home.accountYes' | transloco }}</a>
+      <a mat-stroked-button routerLink="/register">{{ 'home.accountNo' | transloco }}</a>
     }
   `,
 })
@@ -106,7 +102,6 @@ export class HomePage {
       ? { key: 'home.closed', modes: modes.join(', ') }
       : { key: 'home.notYours', modes: '' };
   });
-  protected readonly narrator = inject(Narrator);
   protected readonly news = inject(News);
   private readonly nextStep = inject(NextStep);
   /** Null when there is nothing left to do, undefined until it is known. */

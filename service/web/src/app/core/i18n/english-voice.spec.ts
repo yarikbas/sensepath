@@ -61,16 +61,22 @@ describe('voice control in English', () => {
     const pressed = vi.fn();
     main.querySelector('button')!.addEventListener('click', pressed);
     // The part that knows the fields is loaded after the start.
-    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
-    expect(say('olena')).toBe('Written: Olena.');
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Speak.'));
+    // It writes without a word and reads what is written once, at the end.
+    expect(say('olena')).toContain('Name. Speak.');
+    expect(say('finish writing')).toContain('Written: Olena.');
     say('next');
-    expect(say('olena at gmail dot com')).toBe('Written: olena@gmail.com.');
+    say('fill in the form');
+    say('olena at gmail dot com');
+    expect(say('finish writing')).toContain('Written: olena@gmail.com.');
+    expect(say('replace the first letter o with a')).toContain('alena@gmail.com');
+    expect(say('spell')).toMatch(/^a, l, e/);
     say('press save');
     expect(pressed).toHaveBeenCalledTimes(1);
   });
 
   it('takes a command said politely or heard not quite right', async () => {
-    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Speak.'));
     const again = [
       'please fill in the form',
       'Can you please fill in the form?',
@@ -83,7 +89,7 @@ describe('voice control in English', () => {
     ];
     for (const phrase of again) {
       say('done');
-      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Name. Dictate.')]);
+      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Name. Speak.')]);
     }
     for (const phrase of [
       'filled email',
@@ -92,7 +98,7 @@ describe('voice control in English', () => {
       'field email please',
     ]) {
       say('done');
-      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Email. Dictate.')]);
+      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Email. Speak.')]);
     }
   });
 
@@ -100,7 +106,7 @@ describe('voice control in English', () => {
     main.innerHTML += '<button type="button">OK</button>';
     const pressed: string[] = [];
     main.addEventListener('click', (e) => pressed.push((e.target as Element).textContent!));
-    await vi.waitFor(() => expect(say('press ok')).toBe('Pressing: OK'));
+    await vi.waitFor(() => expect(say('press ok')).toBe('OK.'));
     say('press save please');
     say('fill in the form');
     say('please press save');
@@ -108,7 +114,7 @@ describe('voice control in English', () => {
   });
 
   it('does not take other words for a command', async () => {
-    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Speak.'));
     say('done');
     for (const phrase of [
       'feel good',
@@ -118,7 +124,7 @@ describe('voice control in English', () => {
     ]) {
       expect([phrase, say(phrase)]).toEqual([
         phrase,
-        expect.stringContaining('did not understand'),
+        expect.stringContaining('first say “fill in the form”'),
       ]);
     }
     expect(document.activeElement).not.toBe(main.querySelector('[type=email]'));

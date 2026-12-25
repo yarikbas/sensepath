@@ -2,10 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Component, DestroyRef, signal } from '@angular/core';
 import { App } from './app';
-import { Assistant } from './core/assistant/assistant';
 import { AssistantSwitch } from './core/assistant/assistant-switch';
+import { SpaceBar } from './core/assistant/space-bar';
 import { AuthService } from './core/auth/auth.service';
-import { SiteLanguage } from './core/i18n/site-language';
 import { Narrator } from './core/narrator/narrator';
 import { PageNarrator } from './core/narrator/page-narrator';
 import { News } from './core/news/news.service';
@@ -27,13 +26,13 @@ describe('App shell', () => {
   const news = { answers: signal<unknown[]>([]), returned: signal<unknown[]>([]) };
   const voice = {
     notice: signal(false),
-    reading: signal(false),
     agree: vi.fn(),
-    dictate: vi.fn(),
   };
   const assistant = {
     on: signal(false),
     asking: signal<'welcome' | 'microphone' | null>(null),
+    howToChoose: 'howToChoose',
+    howToWake: 'pressKey',
     blocked: signal(false),
     mute: signal(false),
     toggle: vi.fn(),
@@ -41,16 +40,12 @@ describe('App shell', () => {
     refuse: vi.fn(),
     readWith: vi.fn(),
     hush: vi.fn(),
-    readAgain: vi.fn(),
   };
-  const answers = { open: vi.fn() };
   const pageNarrator = vi.fn(() => ({}));
   const narrator = {
     on: signal(false),
     mode: () => (narrator.on() ? 'all' : 'off'),
     voiceMissing: signal(false),
-    turnOn: vi.fn(),
-    turnOff: vi.fn(),
   };
 
   async function render() {
@@ -67,12 +62,12 @@ describe('App shell', () => {
           { path: 'datasets/new', title: 'pages.datasetNew', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
-        { provide: Assistant, useValue: answers },
         { provide: AssistantSwitch, useValue: assistant },
         { provide: News, useValue: news },
         { provide: VoiceControlService, useValue: voice },
         { provide: Narrator, useValue: narrator },
         { provide: PageNarrator, useFactory: pageNarrator },
+        { provide: SpaceBar, useValue: {} },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(App);
@@ -84,25 +79,12 @@ describe('App shell', () => {
     auth.isAuthenticated.set(false);
     auth.roles.set([]);
     voice.notice.set(false);
-    voice.reading.set(false);
     pageNarrator.mockClear();
     narrator.on.set(false);
     narrator.voiceMissing.set(false);
     [assistant.on, assistant.blocked, assistant.mute].forEach((f) => f.set(false));
     assistant.asking.set(null);
     vi.clearAllMocks();
-  });
-
-  it('offers the other language on every page, in that language', async () => {
-    const { el } = await render();
-    const change = vi
-      .spyOn(TestBed.inject(SiteLanguage), 'change')
-      .mockImplementation(() => undefined);
-    const button = el.querySelector<HTMLButtonElement>('button.language')!;
-    expect([button.lang, button.textContent?.trim()]).toEqual(['en', 'English']);
-    expect(button.getAttribute('aria-label')).toBe('English: read the site in English');
-    button.click();
-    expect(change).toHaveBeenCalledTimes(1);
   });
 
   it('has the switch of the assistant last in the top line, in the right corner', async () => {
@@ -118,13 +100,6 @@ describe('App shell', () => {
     expect(last.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('turns the assistant on and off with Alt+V on any layout', async () => {
-    await render();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'м', code: 'KeyV', altKey: true }));
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', altKey: true }));
-    expect(assistant.toggle).toHaveBeenCalledTimes(2);
-  });
-
   describe('on the first screen', () => {
     async function welcome() {
       const { el, fixture } = await render();
@@ -135,8 +110,8 @@ describe('App shell', () => {
       await fixture.whenStable();
       return { el, fixture, screen: el.querySelector<HTMLElement>('.welcome')! };
     }
-    const enter = (target: Element) =>
-      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const press = (target: Element, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 
     it('has nothing but two buttons, with the assistant and without it', async () => {
       assistant.mute.set(true);
@@ -155,26 +130,50 @@ describe('App shell', () => {
       expect(assistant.refuse).toHaveBeenCalledTimes(1);
     });
 
-    it('goes on with the assistant on Enter, and only a button decides otherwise', async () => {
+    it('goes on with the assistant on 1 and Enter, without it on 2', async () => {
       const { screen } = await welcome();
       expect(document.activeElement).toBe(screen);
-      enter(screen);
-      expect(assistant.readWith).toHaveBeenCalledTimes(1);
+      press(screen, 'Enter');
+      press(screen, '1');
+      expect(assistant.readWith).toHaveBeenCalledTimes(2);
+      press(screen, '2');
+      expect(assistant.refuse).toHaveBeenCalledTimes(1);
+      expect(
+        [...screen.querySelectorAll('[data-key]')].map((b) => b.getAttribute('data-key')),
+      ).toEqual(['1', '2']);
 
       screen.querySelector<HTMLButtonElement>('button.without')!.focus();
-      enter(document.activeElement!);
-      expect(assistant.readWith).toHaveBeenCalledTimes(1);
+      press(document.activeElement!, 'Enter');
+      expect(assistant.readWith).toHaveBeenCalledTimes(2);
     });
 
-    it('opens the site with the focus on the switch', async () => {
+    it('leaves the digits alone when the choice has been made', async () => {
+      const { fixture } = await welcome();
+      assistant.asking.set(null);
+      await fixture.whenStable();
+      press(document.body, '1');
+      press(document.body, '2');
+      expect(assistant.readWith).not.toHaveBeenCalled();
+      expect(assistant.refuse).not.toHaveBeenCalled();
+    });
+
+    it('opens the site at the title of the page', async () => {
       const { el, fixture } = await welcome();
+      el.querySelector('main')!.insertAdjacentHTML('beforeend', '<h1>Чи є у вас акаунт?</h1>');
       assistant.asking.set(null);
       await fixture.whenStable();
       expect(el.querySelector('.welcome')).toBeNull();
       expect(el.querySelector<HTMLElement>('header')!.hidden).toBe(false);
-      expect(document.activeElement).toBe(el.querySelector('button.assistant-switch'));
-      enter(document.activeElement!);
-      expect(assistant.readWith).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(el.querySelector('main h1'));
+    });
+
+    it('leaves the focus to the assistant when the person goes on with it', async () => {
+      const { el, fixture } = await welcome();
+      el.querySelector('main')!.insertAdjacentHTML('beforeend', '<h1>Чи є у вас акаунт?</h1>');
+      narrator.on.set(true);
+      assistant.asking.set(null);
+      await fixture.whenStable();
+      expect(document.activeElement).not.toBe(el.querySelector('main h1'));
     });
   });
 
@@ -291,29 +290,22 @@ describe('App shell', () => {
     }
   });
 
-  it('reads the screen again with a button and shows the keys while it reads', async () => {
-    const { el, fixture } = await render();
-    expect(el.querySelector('footer .again')).toBeNull();
-    narrator.on.set(true);
-    fixture.detectChanges();
-    expect(el.querySelector('footer .keys')!.textContent).toContain('Enter');
-    el.querySelector<HTMLButtonElement>('footer .again')!.click();
-    expect(assistant.readAgain).toHaveBeenCalledTimes(1);
+  it('has no line below the page and tells no keys', async () => {
+    const { el } = await render();
+    expect(el.querySelector('footer')).toBeNull();
+    expect(el.querySelector('[aria-keyshortcuts]')).toBeNull();
   });
 
-  it('leaves Escape to "back" and stops with Control where the site reads itself', async () => {
+  it('is silent after Escape, and after Control where the site reads itself', async () => {
     await render();
     const press = (key: string) =>
       document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 'Control' }));
-    press('Control');
-    expect(assistant.hush).not.toHaveBeenCalled();
-    narrator.on.set(true);
     press('Escape');
-    expect(assistant.hush).not.toHaveBeenCalled();
+    expect(assistant.hush).toHaveBeenCalledTimes(1);
     press('Control');
     expect(assistant.hush).toHaveBeenCalledTimes(1);
-    voice.notice.set(true);
-    press('Escape');
+    narrator.on.set(true);
+    press('Control');
     expect(assistant.hush).toHaveBeenCalledTimes(2);
   });
 
@@ -375,34 +367,6 @@ describe('App shell', () => {
     el.remove();
   });
 
-  it('does not offer to stop reading next to the notice, which has its own buttons', async () => {
-    voice.notice.set(true);
-    voice.reading.set(true);
-    const { el } = await render();
-    expect(el.querySelector('button.stop-reading')).toBeNull();
-  });
-
-  it('stops reading with a button and with Escape', async () => {
-    const { fixture, el } = await render();
-    expect(el.querySelector('button.stop-reading')).toBeNull();
-    voice.reading.set(true);
-    fixture.detectChanges();
-    el.querySelector<HTMLButtonElement>('button.stop-reading')!.click();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(assistant.hush).toHaveBeenCalledTimes(2);
-  });
-
-  it('turns reading aloud alone on and off with Alt+O on any layout', async () => {
-    await render();
-    const press = (key: string) =>
-      document.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'KeyO', altKey: true }));
-    press('o');
-    expect(narrator.turnOn).toHaveBeenCalledTimes(1);
-    narrator.on.set(true);
-    press('щ');
-    expect(narrator.turnOff).toHaveBeenCalledTimes(1);
-  });
-
   it('starts reading the pages only when the person has chosen it', async () => {
     const { fixture } = await render();
     expect(pageNarrator).not.toHaveBeenCalled();
@@ -411,30 +375,9 @@ describe('App shell', () => {
     await vi.waitFor(() => expect(pageNarrator).toHaveBeenCalledTimes(1));
   });
 
-  it('dictates into the field with the cursor by Alt+G on any layout', async () => {
-    await render();
-    const press = () =>
-      document.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'п', code: 'KeyG', altKey: true }),
-      );
-    press();
-    expect(voice.dictate).not.toHaveBeenCalled();
-    const field = document.body.appendChild(document.createElement('textarea'));
-    field.focus();
-    press();
-    expect(voice.dictate).toHaveBeenCalledWith(field);
-    field.remove();
-  });
-
   it('says what to do when there is no Ukrainian voice', async () => {
     narrator.voiceMissing.set(true);
     const { el } = await render();
     expect(el.querySelector('.voice-missing')?.textContent).toContain('Перевірте інтернет');
-  });
-
-  it('opens the prepared answers with Alt+Q on any layout', async () => {
-    await render();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'й', code: 'KeyQ', altKey: true }));
-    expect(answers.open).toHaveBeenCalledTimes(1);
   });
 });

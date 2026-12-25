@@ -73,6 +73,22 @@ describe('stepsOf', () => {
     expect(plan('на а', known)).toEqual(['на', 'а']);
   });
 
+  it('names the letters of a word that is read letter by letter', () => {
+    const known = clips('а', 'на', 'крапка', '5');
+    expect(plan('Н, а, крапка, 5, G', known)).toEqual(
+      ['#н', '#а', 'крапка', '5', '#g'].flatMap((clip, i) => (i > 0 ? ['|', clip] : [clip])),
+    );
+    expect(plan('на, а кнопка', known)).toEqual(['на', '|', 'а', '<кнопка>']);
+  });
+
+  it('keeps words of two alphabets apart: they need different voices', () => {
+    expect(plan('Сумка Олени Dell Latitude', clips('сумка'))).toEqual([
+      'сумка',
+      '<Олени>',
+      '<Dell Latitude>',
+    ]);
+  });
+
   it('is silent for a text without words', () => {
     expect(plan(' … ', clips())).toEqual([]);
   });

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { translocoTesting } from '../../../testing/i18n';
 import { FakeSpeech } from '../../../testing/speech';
+import { Narrator } from '../narrator/narrator';
 import { SPEECH_OUTPUT } from '../voice/speech';
 import { TOUCH_ONLY } from '../ui/touch';
 import { Screen } from './screen';
@@ -24,7 +25,7 @@ describe('Screen', () => {
   });
   afterEach(() => page.remove());
 
-  it('puts the main button under Enter and the others under digits, in the order of the page', () => {
+  it('puts the main button first and the others after it, in the order of the page', () => {
     show(`<h1>Пакети</h1><a href="/x" id="a">Оновити</a>
       <button class="mat-mdc-unelevated-button" id="b">Зібрати</button>
       <button disabled id="c">Ні</button><div hidden><button id="d">Сховано</button></div>
@@ -51,7 +52,7 @@ describe('Screen', () => {
       <label><input type="checkbox" checked id="k"> Ключі</label>
       <ul><li><a href="/x">Додати предмети</a></li></ul>`);
     const all =
-      'Мої предмети. Тут усе, що знає пристрій. Предметів: 2. Ключі, позначено: Enter. Додати предмети: 2.';
+      'Мої предмети. Тут усе, що знає пристрій. Предметів: 2. Ключі, позначено: 1. Додати предмети: 2.';
     expect(screen.read(true)).toBe(all);
     expect(screen.read(false)).toBe(all.replace('Тут усе, що знає пристрій. ', ''));
   });
@@ -72,7 +73,7 @@ describe('Screen', () => {
     );
     expect(texts(screen.keyed())).toEqual(['no', 'yes']);
     expect(screen.read(true)).toBe(
-      'Видалити фото? Цю дію не можна скасувати. Скасувати: Enter. Видалити: 2.',
+      'Видалити фото? Цю дію не можна скасувати. Скасувати: 1. Видалити: 2.',
     );
   });
 
@@ -94,7 +95,7 @@ describe('Screen', () => {
     expect(screen.beginning()!.id).toBe('r');
     expect(texts(screen.keyed())).toEqual(['b', 'r', 's']);
     expect(screen.read(true)).toBe(
-      'Гучність. Мова, українська: 3. Гучність: 80%. Стрілки вправо і вліво змінюють. Зберегти: Enter.',
+      'Гучність. Мова, українська: 3. Гучність: 80%. Стрілки вправо і вліво змінюють. Зберегти: 1.',
     );
   });
 
@@ -106,9 +107,26 @@ describe('Screen', () => {
   });
 
   it('does not say the name of the field twice when it is the question as well', () => {
-    show(`<p class="step">Крок 1 із 2</p><h2 class="question">Код</h2>
+    show(`<h1>Реєстрація</h1><p class="step" data-unsaid>Крок 1 із 2</p><h2 class="question">Код</h2>
       <form><label>Код <input></label><button class="mat-mdc-unelevated-button">Далі</button></form>`);
-    expect(screen.read(true)).toBe('Крок 1 із 2. Код. Напишіть і натисніть Enter.');
+    expect(screen.read(true)).toMatch(/^Реєстрація\. Код\. Напишіть/);
+    // A form of questions does not say its own name.
+    page
+      .querySelector('main')!
+      .append(Object.assign(document.createElement('app-parts'), { className: 'steps' }));
+    expect(screen.read(true)).toBe('Код. Напишіть і натисніть Enter.');
+  });
+
+  it('does not say the name of the page after the button with the same name', () => {
+    show('<h1>Профіль</h1><button>Вийти</button>');
+    expect(screen.read(true)).toBe('Профіль. Вийти: 1.');
+    void TestBed.inject(Narrator).say('Профіль');
+    expect(screen.read(true)).toBe('Вийти: 1.');
+  });
+
+  it('leaves out what is only for the eye', () => {
+    show('<h1>Вітаємо<span data-unsaid>, Олена</span>!</h1><p data-unsaid>olena@example.com</p>');
+    expect(screen.read(true)).toBe('Вітаємо!');
   });
 
   it('gives no digits to a person who writes: the arrow leads to the other buttons', () => {

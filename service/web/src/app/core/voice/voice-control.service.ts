@@ -27,6 +27,7 @@ import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matche
 
 /** A command is a page to open or one of these things to do. */
 type Action =
+  | 'repeat'
   | 'help'
   | 'rules'
   | 'more'
@@ -128,6 +129,9 @@ export class VoiceControlService {
   readonly reading = this.isReading.asReadonly();
 
   constructor() {
+    // What the microphone has heard while the site was speaking is the site itself.
+    this.narrator.ended.pipe(takeUntilDestroyed()).subscribe(() => this.input.forget());
+    this.input.unfinished.pipe(takeUntilDestroyed()).subscribe((text) => this.stopOn(text));
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event instanceof NavigationStart && screenOf(event.url) !== screenOf(this.router.url)) {
         this.dropQuestion();
@@ -193,7 +197,7 @@ export class VoiceControlService {
       this.forField.set(true);
       this.listen();
     }
-    this.tell(page.begin(field));
+    this.tell(page.begin(field, true));
   }
 
   /** Starts dictation into the field of a new screen; returns what to ask the person, or null. */
@@ -272,18 +276,15 @@ export class VoiceControlService {
   }
 
   private handle(transcript: string): void {
-    const phrases = this.i18n.translateObject('voice.commands') as Phrases;
-    const said = normalizeTranscript(transcript);
     if (this.output.isSpeaking()) {
-      // Most likely our own voice coming back through the microphone. Only a lone "стоп" gets through.
-      if (phrases.stop.includes(said)) {
-        this.silence();
-      }
+      this.stopOn(transcript);
       return;
     }
     if (this.narrator.isEcho(transcript)) {
       return;
     }
+    const phrases = this.i18n.translateObject('voice.commands') as Phrases;
+    const said = normalizeTranscript(transcript);
     this.narrator.noteCommand();
     this.turn++;
     const missed = this.missed;
@@ -335,6 +336,21 @@ export class VoiceControlService {
     this.finishField();
   }
 
+  /**
+   * While the site speaks, nothing is written down and no command is taken but "стоп". The microphone
+   * hears it after the words of the site, unless the site is just saying this word itself.
+   */
+  private stopOn(transcript: string): void {
+    if (!this.output.isSpeaking()) {
+      return;
+    }
+    const { stop } = this.i18n.translateObject('voice.commands') as Phrases;
+    const said = normalizeTranscript(transcript);
+    if (stop.some((w) => said === w || (said.endsWith(` ${w}`) && !this.narrator.isSaying(w)))) {
+      this.silence();
+    }
+  }
+
   /** Nothing has the words of the phrase: a prepared answer, a command with this meaning or neither. */
   private tellOrAsk(transcript: string, said: string, phrases: Phrases, missed: number): void {
     const { answered, text } = this.assistant.guessAloud(transcript);
@@ -342,7 +358,7 @@ export class VoiceControlService {
       this.tell(text);
       return;
     }
-    const giveUp = () => this.tell(this.notUnderstood(transcript, said, text, missed));
+    const giveUp = () => this.tell(this.notUnderstood(said, text, missed));
     if (!this.meaning.ready || this.forField()) {
       giveUp();
       return;
@@ -458,6 +474,9 @@ export class VoiceControlService {
       return;
     }
     switch (command) {
+      case 'repeat':
+        this.narrator.repeat();
+        break;
       case 'help':
         this.tell(this.help());
         break;
@@ -510,12 +529,12 @@ export class VoiceControlService {
     }
   }
 
-  private notUnderstood(transcript: string, said: string, similar: string, missed: number): string {
+  private notUnderstood(said: string, similar: string, missed: number): string {
     this.missed = missed;
     // The browser writes the words of another language down with the letters of its own.
     const wrongLanguage = missed > 1 || this.isForeign(said);
     const more = wrongLanguage ? this.t('voice.listensIn') : similar;
-    return `${this.t('voice.notUnderstood', { text: transcript.trim() })} ${more}`.trim();
+    return `${this.t('voice.notUnderstood')} ${more}`.trim();
   }
 
   /** At least half of the words are commands of another language: "філ ін зе форм". */
@@ -600,11 +619,11 @@ export class VoiceControlService {
    */
   private textOf(main: HTMLElement): string {
     const lists = main.querySelectorAll('select');
-    if (lists.length === 0) {
+    if (lists.length === 0 && !main.querySelector('[data-unsaid]')) {
       return main.innerText ?? main.textContent ?? '';
     }
     const copy = main.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('img').forEach((image) => image.remove());
+    copy.querySelectorAll('img, [data-unsaid]').forEach((el) => el.remove());
     copy.querySelectorAll('select').forEach((list, i) => {
       const chosen = this.document.createElement('span');
       chosen.textContent = `: ${lists[i].selectedOptions[0]?.text ?? ''}. `;

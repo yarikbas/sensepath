@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { translocoTesting } from '../../../testing/i18n';
 import { FakeSpeech } from '../../../testing/speech';
+import { Narrator } from '../narrator/narrator';
+import { Back } from '../screens/back';
 import { SPEECH_OUTPUT } from '../voice/speech';
 import { TextField } from './fields';
 import { PageVoice } from './page-voice';
@@ -8,6 +10,7 @@ import { PageVoice } from './page-voice';
 describe('PageVoice', () => {
   let voice: PageVoice;
   let main: HTMLElement;
+  const back = { way: vi.fn<() => object | null>(() => null), go: vi.fn() };
 
   const $ = <T extends HTMLElement = HTMLInputElement>(selector: string) =>
     main.querySelector<T>(selector)!;
@@ -19,8 +22,13 @@ describe('PageVoice', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
-      providers: [{ provide: SPEECH_OUTPUT, useValue: new FakeSpeech() }],
+      providers: [
+        { provide: SPEECH_OUTPUT, useValue: new FakeSpeech() },
+        { provide: Back, useValue: back },
+      ],
     });
+    localStorage.clear();
+    back.go.mockClear();
     voice = TestBed.inject(PageVoice);
     main = document.createElement('main');
     main.id = 'main-content';
@@ -45,19 +53,21 @@ describe('PageVoice', () => {
     show(FORM);
     const typed = vi.fn();
     $('input').addEventListener('input', typed);
-    expect(voice.handle('заповни форму')).toContain('Назва. Диктуйте.');
+    expect(voice.handle('ввести в форму')).toBe(
+      'Назва. Говоріть. Коли скажете «закінчити введення», я прочитаю, що записав.',
+    );
     expect(document.activeElement).toBe($('input'));
-    expect(voice.handle('мої ключі')).toBe('Записано: Мої ключі.');
+    expect(voice.handle('мої ключі')).toBe('');
     expect($('input').value).toBe('Мої ключі');
     expect(typed).toHaveBeenCalledTimes(1);
 
-    expect(voice.handle('Далі.')).toBe('Опис. Диктуйте.');
+    expect(voice.handle('Далі.')).toBe('Опис. Говоріть.');
     voice.handle('від дому кома з брелоком');
     expect($<HTMLTextAreaElement>('textarea').value).toBe('Від дому, з брелоком');
 
-    expect(voice.handle('далі')).toBe('Пошта. Диктуйте.');
-    expect(voice.handle('олена равлик джимейл крапка ком')).toBe('Записано: olena@gmail.com.');
-    expect(voice.handle('по літерах')).toBe(
+    expect(voice.handle('далі')).toBe('Пошта. Говоріть.');
+    expect(voice.handle('олена равлик джимейл крапка ком')).toBe('');
+    expect(voice.handle('прочитай по буквах')).toBe(
       'o, l, e, n, a, равлик, g, m, a, i, l, крапка, c, o, m',
     );
 
@@ -66,14 +76,79 @@ describe('PageVoice', () => {
     expect(voice.field()).toBeNull();
   });
 
+  it('is silent while the person dictates, reads it once at the end and explains only once', () => {
+    show(FORM);
+    voice.handle('ввести в форму');
+    expect(['мої ключі', 'від дому'].map((said) => voice.handle(said))).toEqual(['', '']);
+    expect(voice.handle('закінчити введення')).toMatch(
+      /^Записано: Мої ключі від дому\. Щоб виправити, скажіть «очистити»/,
+    );
+    expect(voice.field()).toBeNull();
+    // Now the words are not for the field, but the commands still are.
+    expect(voice.handle('гучність')).toBeNull();
+    expect(voice.insist('гучність')).toContain('спершу скажіть «ввести в форму»');
+    expect(voice.takes('стоп')).toBe(false);
+    expect(voice.handle('заміни першу літеру м на т')).toBe('Записано: Тої ключі від дому.');
+    expect(voice.handle('заміни щ на т')).toBe('Такої літери чи слова в полі немає.');
+    expect(voice.handle('очистити')).toBe('Поле порожнє.');
+    voice.handle('ввести в форму');
+    expect(voice.field()).toBe($('input'));
+    voice.handle('сумка');
+    expect(voice.handle('закінчити введення')).toBe('Записано: Сумка.');
+  });
+
+  it('asks about the field of a new screen and waits for the wish to write', () => {
+    show(FORM);
+    expect(voice.begin($<HTMLElement>('input') as TextField)).toBe(
+      'Назва. Скажіть «ввести в форму» і диктуйте або напишіть на клавіатурі.',
+    );
+    expect(voice.field()).toBeNull();
+    expect(voice.handle('мої ключі')).toBeNull();
+    expect($('input').value).toBe('');
+    expect(voice.begin($<HTMLElement>('input') as TextField, true)).toContain('Говоріть.');
+    voice.handle('ключі');
+    expect(voice.begin($<HTMLElement>('input') as TextField)).toContain('Назва: Ключі. Щоб лишити');
+    expect(voice.handle('далі')).toContain('Опис. Скажіть «ввести в форму»');
+  });
+
+  it('writes Latin letters when an address is corrected', () => {
+    show(FORM);
+    $('[type=email]').value = 'iaryk@gmail.com';
+    voice.handle('поле пошта');
+    expect(voice.handle('заміни першу літеру і на ігрек')).toBe('Записано: yaryk@gmail.com.');
+  });
+
+  it('presses a button by its number where the site tells the numbers', () => {
+    show('<button class="a">Увійти</button><button class="b">Зареєструватися</button>');
+    const pressed: string[] = [];
+    main.addEventListener('click', (e) => pressed.push((e.target as Element).className));
+    expect(voice.handle('два')).toBeNull();
+    TestBed.inject(Narrator).set(true);
+    expect(voice.handle('два')).toBe('Зареєструватися.');
+    voice.handle('номер один');
+    voice.handle('натисни 2');
+    expect(pressed).toEqual(['b', 'a', 'b']);
+    expect(voice.handle('шість')).toBeNull();
+  });
+
+  it('goes back the same way as the button and the key', () => {
+    show(FORM);
+    expect(voice.handle('назад')).toContain('назад іти нікуди');
+    back.way.mockReturnValue({});
+    voice.begin($<HTMLElement>('input') as TextField);
+    expect(voice.handle('назад')).toBe('');
+    expect(back.go).toHaveBeenCalledTimes(1);
+    back.way.mockReturnValue(null);
+  });
+
   it('opens a field by its name and says what is there', () => {
     show(FORM);
     $('input').value = 'Ключі';
     expect(voice.handle('поле назва')).toContain('Зараз там: Ключі');
     expect(voice.field()).toBe($('input'));
-    expect(voice.handle('поле адреса')).toBe('Записано: Ключі поле адреса.');
-    voice.handle('готово');
-    expect(voice.field()).toBeNull();
+    voice.handle('поле адреса');
+    expect($('input').value).toBe('Ключі поле адреса');
+    voice.end();
     expect(voice.handle('поле адреса')).toContain('Є: Назва, Опис, Пошта.');
   });
 
@@ -203,7 +278,7 @@ describe('PageVoice', () => {
     expect(voice.insist('профіль')).toContain('Немає варіанта');
     expect(voice.handle('познач ключі')).toBe('Вибрано: Ключі.');
     expect(voice.field()).not.toBeNull();
-    expect(voice.handle('натисни зберегти')).toBe('Натискаю: Зберегти');
+    expect(voice.handle('натисни зберегти')).toBe('Зберегти.');
     expect(pressed).toHaveBeenCalledTimes(1);
     expect(voice.field()).toBeNull();
     expect(voice.takes('чашку')).toBe(false);
@@ -216,7 +291,7 @@ describe('PageVoice', () => {
     const pressed: string[] = [];
     main.addEventListener('click', (e) => pressed.push((e.target as Element).className));
     expect(voice.handle('натисни видалити')).toContain('1: Видалити фото, 2: Видалити фото');
-    expect(voice.handle('друге')).toBe('Натискаю: Видалити фото');
+    expect(voice.handle('друге')).toBe('Видалити фото.');
     expect(pressed).toEqual(['b']);
     expect(voice.handle('друге')).toBeNull();
     expect(voice.handle('натисни зібрати пакет')).toContain('недоступно');
@@ -242,7 +317,7 @@ describe('PageVoice', () => {
     expect(pressed).toEqual([]);
 
     voice.handle('натисни видалити');
-    expect(voice.handle('так')).toBe('Натискаю: Видалити модель назавжди');
+    expect(voice.handle('так')).toBe('Видалити модель назавжди.');
     // Another ending is the same name, and a link only opens a page.
     voice.handle('натисни зібрати пакети');
     voice.handle('натисни довідник');
@@ -284,7 +359,7 @@ describe('PageVoice', () => {
   it('drops its question when dictation starts, ends or the button is gone', () => {
     const page = '<label>Назва <input></label><button>Видалити фото</button>';
     for (const change of [
-      () => voice.begin($<HTMLElement>('input') as TextField),
+      () => voice.begin($<HTMLElement>('input') as TextField, true),
       () => voice.end(),
       () => $('button').remove(),
     ]) {
@@ -321,8 +396,8 @@ describe('PageVoice', () => {
     const pressed: string[] = [];
     const log = (e: Event) => pressed.push((e.target as Element).tagName);
     document.addEventListener('click', log);
-    expect(voice.handle('натисни увійти')).toBe('Натискаю: Увійти');
-    expect(voice.handle('натисни головна')).toBe('Натискаю: Головна');
+    expect(voice.handle('натисни увійти')).toBe('Увійти.');
+    expect(voice.handle('натисни головна')).toBe('Головна.');
     expect(pressed).toEqual(['BUTTON', 'A']);
     document.removeEventListener('click', log);
     menu.remove();
@@ -331,7 +406,7 @@ describe('PageVoice', () => {
   it('works only with the dialog while one is open', () => {
     show(`<button>Так</button><div role="alertdialog"><button class="in">Скасувати</button></div>`);
     expect(voice.handle('натисни так')).toContain('Немає кнопки');
-    expect(voice.handle('натисни скасувати')).toBe('Натискаю: Скасувати');
+    expect(voice.handle('натисни скасувати')).toBe('Скасувати.');
   });
 
   it('tells that a browser opens files only from the keyboard', () => {
@@ -354,7 +429,7 @@ describe('PageVoice', () => {
 
   it('goes on in the field the person moved to with the keyboard', () => {
     show(FORM);
-    voice.begin($<HTMLElement>('input') as TextField);
+    voice.begin($<HTMLElement>('input') as TextField, true);
     $('textarea').focus();
     voice.handle('текст');
     expect($('input').value).toBe('');
@@ -364,9 +439,10 @@ describe('PageVoice', () => {
   it('does not double the punctuation and the value of a label', () => {
     show(`<label>Що сталося? <textarea></textarea></label>
       <label>Гучність: 50% <input type="range" value="50" aria-valuetext="50%"></label>`);
-    expect(voice.handle('заповни форму')).toContain('Що сталося? Диктуйте.');
-    expect(voice.handle('як увімкнути знак питання')).toBe('Записано: Як увімкнути?');
-    expect(voice.handle('далі')).toBe('Гучність: 50%. Скажіть число.');
+    expect(voice.handle('заповни форму')).toContain('Що сталося? Говоріть.');
+    voice.handle('як увімкнути знак питання');
+    expect(voice.handle('прочитай')).toBe('Що сталося?: Як увімкнути?');
+    expect(voice.handle('далі')).toMatch(/^Гучність: 50%\. Скажіть число\./);
   });
 
   it('forgets a field that is no longer on the page', () => {

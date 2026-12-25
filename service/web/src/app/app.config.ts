@@ -6,6 +6,7 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { provideTransloco } from '@jsverse/transloco';
@@ -14,6 +15,7 @@ import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
 import { SessionExit } from './core/auth/session-exit';
 import { libraryNamesInterceptor } from './core/i18n/library-names.interceptor';
+import { WrongAnswer } from './core/ui/wrong-answer';
 import { LANGUAGES, SiteLanguage, chosenLanguage } from './core/i18n/site-language';
 import { NavigationFocus } from './core/narrator/navigation-focus';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
@@ -33,6 +35,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([authInterceptor, libraryNamesInterceptor])),
     provideRouter(routes, withComponentInputBinding()),
     { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
+    { provide: ErrorStateMatcher, useExisting: WrongAnswer },
     provideTransloco({
       config: {
         availableLangs: [...LANGUAGES],

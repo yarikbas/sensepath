@@ -12,6 +12,8 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<ConfigVersion> Configs => Set<ConfigVersion>();
 
+    public DbSet<Configuration> Configurations => Set<Configuration>();
+
     public DbSet<PairingCode> PairingCodes => Set<PairingCode>();
 
     public DbSet<VisibleDevice> VisibleDevices => Set<VisibleDevice>();
@@ -44,6 +46,27 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
                     s => JsonSerializer.Deserialize<DeviceSettings>(s, Json)!,
                     new ValueComparer<DeviceSettings>((a, b) => ReferenceEquals(a, b), s => s.GetHashCode(), s => s));
             c.HasIndex(x => new { x.OwnerId, x.Version }).IsUnique();
+        });
+
+        modelBuilder.Entity<Configuration>(c =>
+        {
+            c.ToTable("configurations");
+            c.HasKey(x => x.Id);
+            c.Property(x => x.Name).HasMaxLength(Configuration.MaxNameLength);
+            c.PrimitiveCollection(x => x.Things);
+            c.PrimitiveCollection(x => x.Learned);
+            // Always read and written whole (immutable values).
+            c.Property(x => x.Items).HasColumnType("jsonb").HasConversion(
+                i => JsonSerializer.Serialize(i, Json),
+                i => JsonSerializer.Deserialize<List<ConfigurationItem>>(i, Json)!,
+                new ValueComparer<IReadOnlyList<ConfigurationItem>>((a, b) => ReferenceEquals(a, b), i => i.GetHashCode(), i => i));
+            c.Property(x => x.Training).HasColumnType("jsonb").HasConversion(
+                t => JsonSerializer.Serialize(t, Json),
+                t => JsonSerializer.Deserialize<ConfigurationTraining>(t, Json));
+            // Every copy of the service looks for finished trainings: only one of them announces it.
+            c.Property(x => x.TrainingDueAt).IsConcurrencyToken();
+            c.HasIndex(x => x.OwnerId);
+            c.HasIndex(x => x.TrainingDueAt);
         });
 
         modelBuilder.Entity<PairingCode>(p =>
@@ -137,6 +160,7 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             p.ToTable("packages");
             p.HasKey(x => x.Id);
             p.Property(x => x.ModelName).HasMaxLength(200);
+            p.Property(x => x.ConfigurationName).HasMaxLength(Configuration.MaxNameLength);
             // A package may be built, given up and removed at the same moment: whoever comes second looks again.
             p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             p.Property(x => x.Bucket).HasMaxLength(100);

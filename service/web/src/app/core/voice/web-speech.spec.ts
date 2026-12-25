@@ -19,6 +19,10 @@ class FakeRecognition {
   stop() {
     this.stopped++;
   }
+  abort() {
+    this.onerror?.({ error: 'aborted' });
+    this.onend?.();
+  }
   say(text: string, isFinal = true) {
     const result = Object.assign([{ transcript: text }], { isFinal });
     this.onresult?.({ resultIndex: 0, results: [result] });
@@ -45,6 +49,45 @@ describe('WebSpeechInput', () => {
     expect(heard).toEqual(['головна']);
     sub.unsubscribe();
     expect(rec.stopped).toBe(1);
+  });
+
+  it('tells the words of a phrase that has not ended yet', () => {
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
+    const unfinished: string[] = [];
+    input.unfinished.subscribe((t) => unfinished.push(t));
+    input.listen('uk-UA').subscribe();
+    const [rec] = FakeRecognition.instances;
+    expect(rec.interimResults).toBe(true);
+    rec.say('сто', false);
+    rec.say('стоп', false);
+    rec.say('стоп');
+    expect(unfinished).toEqual(['сто', 'стоп']);
+  });
+
+  it('starts anew when the phrase that has begun is to be forgotten, and only then', () => {
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
+    const heard: string[] = [];
+    let error: unknown;
+    input.forget();
+    input.listen('uk-UA').subscribe({ next: (t) => heard.push(t), error: (e) => (error = e) });
+    const [rec] = FakeRecognition.instances;
+    input.forget();
+    expect(rec.started).toBe(1);
+    for (let i = 0; i < 5; i++) {
+      rec.say('натисніть один', false);
+      input.forget();
+    }
+    expect(rec.started).toBe(6);
+    expect(error).toBeUndefined();
+    rec.say('так');
+    expect(heard).toEqual(['так']);
+  });
+
+  it('asks Android only for whole phrases: it cannot tell them from the unfinished ones', () => {
+    const navigator = { userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9) Chrome/143' };
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition, navigator });
+    input.listen('uk-UA').subscribe();
+    expect(FakeRecognition.instances[0].interimResults).toBe(false);
   });
 
   it('waits longer and longer after a failure and gives up after the third in a row', () => {

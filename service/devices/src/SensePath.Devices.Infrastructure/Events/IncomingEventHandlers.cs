@@ -98,7 +98,9 @@ internal sealed class DeletionHandler(PackageResults results) : IHandleEvent<Dat
     public Task HandleAsync(DatasetDeleted message, EventContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        return Guid.TryParse(message.DatasetId, out var id) ? results.DatasetDeletedAsync(id, cancellationToken) : Task.CompletedTask;
+        return Guid.TryParse(message.DatasetId, out var id) && Guid.TryParse(message.OwnerId, out var ownerId)
+            ? results.DatasetDeletedAsync(id, ownerId, cancellationToken)
+            : Task.CompletedTask;
     }
 
     public Task HandleAsync(UserDeleted message, EventContext context, CancellationToken cancellationToken)

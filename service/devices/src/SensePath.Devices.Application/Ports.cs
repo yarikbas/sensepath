@@ -14,6 +14,18 @@ public interface IDevicesStore
 
     void Add(ConfigVersion config);
 
+    /// <summary>The configurations of the owner, the oldest first.</summary>
+    Task<IReadOnlyList<Configuration>> ConfigurationsAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    Task<Configuration?> FindConfigurationAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Configurations of all people whose model should have learned everything by <paramref name="now"/>.</summary>
+    Task<IReadOnlyList<Configuration>> TrainedByAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
+    void Add(Configuration configuration);
+
+    void Remove(Configuration configuration);
+
     Task<PairingCode?> FindCodeAsync(string code, CancellationToken cancellationToken);
 
     /// <summary>Codes that are not used and not expired; used to avoid handing out the same code twice.</summary>
@@ -125,12 +137,27 @@ public interface IDevicesStore
     Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }
 
-/// <summary>Asks the packager to build a package (an event written through the outbox).</summary>
+/// <summary>What this service announces (events written through the outbox).</summary>
 public interface IDeviceEvents
 {
+    /// <summary>Asks the packager to build a package.</summary>
     /// <param name="classNames">Class key → name the device speaks; keys without a known name are missing.</param>
     /// <param name="items">Personal items to compare against on the device (only classes the model knows).</param>
-    void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyDictionary<string, string> classNames, IReadOnlyList<PersonalItem> items);
+    void PackageRequested(DevicePackage package, PublishedModel model, DeviceSettings settings, IReadOnlyDictionary<string, string> classNames, IReadOnlyList<PersonalItem> items);
+
+    /// <summary>The model of the configuration knows everything in it.</summary>
+    /// <param name="demo">Nothing was taught, see <see cref="IModelTrainer.IsDemo"/>.</param>
+    void ConfigurationTrained(Configuration configuration, DateTimeOffset at, bool demo);
+}
+
+/// <summary>Teaches a model things it does not know, in the cloud.</summary>
+public interface IModelTrainer
+{
+    /// <summary>It only pretends: the model stays as it was.</summary>
+    bool IsDemo { get; }
+
+    /// <returns>When the model should be ready.</returns>
+    Task<DateTimeOffset> StartAsync(Configuration configuration, IReadOnlyList<string> things, CancellationToken cancellationToken);
 }
 
 /// <summary>

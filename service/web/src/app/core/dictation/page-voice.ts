@@ -1,9 +1,11 @@
-import { Location } from '@angular/common';
-import { DOCUMENT, Injectable, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { signNames } from '../narrator/describe';
 import { Narrator } from '../narrator/narrator';
+import { Back } from '../screens/back';
+import { Screen } from '../screens/screen';
 import { normalizeTranscript } from '../voice/voice-command-matcher';
+import { EditWords, replaceSaid } from './edit-text';
 import {
   Button,
   Field,
@@ -46,24 +48,33 @@ export class PageVoice {
   private readonly i18n = inject(TranslocoService);
   private readonly document = inject(DOCUMENT);
   private readonly narrator = inject(Narrator);
-  private readonly location = inject(Location);
+  private readonly back = inject(Back);
+  private readonly screen = inject(Screen);
 
+  /** The field the person is in; commands like "next" and "clear" are about it. */
   private readonly current = signal<Field | null>(null);
+  /** The person has asked to write: until they finish, the site only writes down and keeps silent. */
+  private readonly writing = signal(false);
   /** The text of the field before every phrase, for "remove the last one". */
   private history: string[] = [];
-  private hinted = false;
+  private readonly hinted = new Set<string>();
   /** What a phrase may have meant; the person picks one by its number. */
   private choices: Choice[] = [];
 
   /** The element that takes the dictation now. */
-  readonly field = signal<HTMLElement | null>(null);
+  readonly field = computed<HTMLElement | null>(() =>
+    this.writing() ? (this.current()?.elements[0] ?? null) : null,
+  );
 
   /** The person has been asked something and has not answered yet. */
   get waiting(): boolean {
     return this.choices.length > 0;
   }
 
-  /** The words belong to the open field. A text takes everything except a button of the page. */
+  /**
+   * The words belong to the open field. While the person writes, a text takes everything except a
+   * button of the page.
+   */
   takes(transcript: string): boolean {
     this.follow();
     const field = this.current();
@@ -71,7 +82,15 @@ export class PageVoice {
       return false;
     }
     const said = normalizeTranscript(transcript);
-    if (this.fieldCommand(said)) {
+    const command = this.fieldCommand(said);
+    const isText = field.kind === 'text' || field.kind === 'email';
+    if (isText && !this.writing()) {
+      return (
+        (command !== undefined && !['done', 'yes', 'no'].includes(command)) ||
+        this.edited(field, said) !== null
+      );
+    }
+    if (command) {
       return true;
     }
     switch (field.kind) {
@@ -106,7 +125,23 @@ export class PageVoice {
     if (this.takes(transcript)) {
       return this.inField(this.current()!, transcript, said);
     }
-    return this.command(this.withoutPoliteness(said));
+    return this.pressNumber(said) ?? this.command(this.withoutPoliteness(said));
+  }
+
+  /** "Два" or "номер два" presses the button with this number, as the key does. */
+  private pressNumber(said: string): string | null {
+    const start = (this.i18n.translateObject('dictation.numberWords') as string[]).find((word) =>
+      said.startsWith(`${word} `),
+    );
+    const word = start ? said.slice(start.length + 1) : said;
+    const number = /^\d$/.test(word) ? Number(word) : this.map<number>('numbers')[word];
+    // The numbers are told only where the site reads itself.
+    const element = this.narrator.on() && number ? this.screen.keyed()[number - 1] : undefined;
+    if (!element) {
+      return null;
+    }
+    const button = { element, name: nameOf(element) };
+    return element.matches(FINAL) ? this.makeSure(button) : this.press(button);
   }
 
   /** Asks about commands of the whole site; `take` runs one and returns what is left to say. */
@@ -157,20 +192,23 @@ export class PageVoice {
       return guessed;
     }
     const field = this.current();
+    if ((field?.kind === 'text' || field?.kind === 'email') && !this.writing()) {
+      return this.t('howToWrite');
+    }
     return field && this.inField(field, transcript, normalizeTranscript(transcript));
   }
 
-  /** Starts dictation into one text field. */
-  begin(element: TextField): string {
+  /** Goes to one field; with `write` what the person says next is written into it. */
+  begin(element: TextField, write = false): string {
     this.forget();
     const field = this.fields().find((f) => f.elements.includes(element));
-    return field ? this.open(field) : this.t('noFields');
+    return field ? this.open(field, write) : this.t('noFields');
   }
 
   end(): void {
     this.forget();
     this.current.set(null);
-    this.field.set(null);
+    this.writing.set(false);
     this.history = [];
   }
 
@@ -203,9 +241,17 @@ export class PageVoice {
       case 'where':
         return rest ? null : this.t('here', { page: this.document.title });
       case 'back':
-        this.location.back();
-        return '';
+        return rest ? null : this.goBack();
     }
+  }
+
+  private goBack(): string {
+    if (this.back.way() === null) {
+      return this.t('noWayBack');
+    }
+    this.end();
+    this.back.go();
+    return '';
   }
 
   /** "Feel in the form" is "fill in the form", and "filled email" is "field email" where there is one. */
@@ -220,7 +266,7 @@ export class PageVoice {
     for (const word of this.i18n.translateObject('dictation.heardAsField') as string[]) {
       const [index] = said.startsWith(`${word} `) ? findNames(said.slice(word.length), names) : [];
       if (index !== undefined) {
-        return this.open(fields[index]);
+        return this.open(fields[index], true);
       }
     }
     return null;
@@ -244,9 +290,11 @@ export class PageVoice {
     return rest;
   }
 
+  /** Writes into the field where the person is or into the first one. */
   private openForm(): string {
-    const first = this.fields()[0];
-    return first ? this.open(first) : this.t('noFields');
+    this.follow();
+    const field = this.current() ?? this.fields()[0];
+    return field ? this.open(field, true) : this.t('noFields');
   }
 
   private openNamed(said: string): string {
@@ -258,21 +306,30 @@ export class PageVoice {
     const [index] = findNames(said, names);
     return index === undefined
       ? this.t('noField', { said, names: names.join(', ') })
-      : this.open(fields[index]);
+      : this.open(fields[index], true);
   }
 
-  private open(field: Field): string {
+  private open(field: Field, write: boolean): string {
     this.current.set(field);
+    this.writing.set(write);
     this.history = [];
-    const [element] = field.elements;
-    this.field.set(element);
-    this.focus(element);
-    const prompt = this.prompt(field);
-    if (this.hinted) {
-      return prompt;
+    this.focus(field.elements[0]);
+    const isText = field.kind === 'text' || field.kind === 'email';
+    const hint = write
+      ? this.once(isText ? 'hintText' : 'hint')
+      : field.kind === 'email'
+        ? this.once('checkEmail')
+        : '';
+    return `${this.prompt(field)} ${hint}`.trim();
+  }
+
+  /** What is explained the first time only. */
+  private once(key: string): string {
+    if (this.hinted.has(key)) {
+      return '';
     }
-    this.hinted = true;
-    return `${prompt} ${this.t('hint')}`;
+    this.hinted.add(key);
+    return this.t(key);
   }
 
   private prompt(field: Field): string {
@@ -281,7 +338,7 @@ export class PageVoice {
     switch (kind) {
       case 'text':
       case 'email':
-        return value ? this.t('textFilled', { name, value }) : this.t('text', { name });
+        return this.t((this.writing() ? 'text' : 'ask') + (value ? 'Filled' : ''), { name, value });
       case 'number':
         return name.includes(value) && value
           ? this.t('numberNamed', { name })
@@ -312,8 +369,7 @@ export class PageVoice {
       case 'previous':
         return this.step(-1);
       case 'done':
-        this.end();
-        return this.t('done');
+        return this.finish(field);
       case 'read':
         return field.kind === 'password'
           ? this.prompt(field)
@@ -333,7 +389,36 @@ export class PageVoice {
         }
         break;
     }
-    return this.dictate(field, transcript, said);
+    const edited = this.edited(field, said);
+    if (edited === '') {
+      return this.t('nothingToReplace');
+    }
+    return edited === null ? this.dictate(field, transcript, said) : this.write(field, edited);
+  }
+
+  /** The person has said everything: what is written is read once. */
+  private finish(field: Field): string {
+    if (field.kind !== 'text' && field.kind !== 'email') {
+      this.end();
+      return this.t('done');
+    }
+    this.writing.set(false);
+    const value = this.valueOf(field);
+    if (!value) {
+      return this.t('nothingWritten');
+    }
+    const check = field.kind === 'email' ? this.once('checkEmail') : '';
+    return [this.t('written', { value }), check, this.once('correct')].filter(Boolean).join(' ');
+  }
+
+  /** The text of the field after "replace the first letter…", null when it is not a correction. */
+  private edited(field: Field, said: string): string | null {
+    if (field.kind !== 'text' && field.kind !== 'email') {
+      return null;
+    }
+    const words = this.i18n.translateObject('dictation.edit') as unknown as EditWords;
+    const latin = field.kind === 'email' ? this.i18n.translateObject('latin') : null;
+    return replaceSaid(this.valueOf(field), said, words, latin);
   }
 
   private fieldCommand(said: string): FieldCommand | undefined {
@@ -395,14 +480,20 @@ export class PageVoice {
         }
         // Said again from the beginning rather than continued.
         const again = part.includes('@') && before.includes('@');
-        return this.write(field, again ? part : before + part);
+        return this.writeDown(field, again ? part : before + part);
       }
       case 'text':
-        return this.write(
+        return this.writeDown(
           field,
           addText(before, transcript, this.map('marks'), element instanceof HTMLTextAreaElement),
         );
     }
+  }
+
+  /** Nothing is said while the person dictates, unless not everything fits. */
+  private writeDown(field: Field, value: string): string {
+    const said = this.write(field, value);
+    return this.valueOf(field) === value ? '' : said;
   }
 
   private write(field: Field, value: string): string {
@@ -433,10 +524,10 @@ export class PageVoice {
     const index = fields.findIndex((f) => f.elements.includes(now));
     const next = fields[index + by];
     if (next) {
-      return this.open(next);
+      return this.open(next, this.writing());
     }
     if (by < 0) {
-      return this.prompt(this.current()!);
+      return this.goBack();
     }
     this.end();
     const submit = now.form?.querySelector<HTMLElement>('button[type=submit], [type=submit]');
@@ -569,7 +660,6 @@ export class PageVoice {
     const moved = this.fields().find((f) => f.elements.some((e) => e === focused));
     if (moved && moved.elements[0] !== field.elements[0]) {
       this.current.set(moved);
-      this.field.set(moved.elements[0]);
       this.history = [];
     } else if (!field.elements[0].isConnected) {
       this.end();

@@ -127,7 +127,8 @@ public sealed class PackageTests
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
     private static DevicePackage Requested() =>
-        DevicePackage.Request(Guid.NewGuid(), Guid.NewGuid(), 3, "Гроші", 2, [], Now);
+        DevicePackage.Request(
+            Guid.NewGuid(), PublishedModel.From(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 3, ["uah-100"], "m.onnx", null, 0.7, Now, shared: true, name: "Гроші"), 2, [], null, Now);
 
     [Fact]
     public void Built_package_becomes_ready_with_its_file()

@@ -14,7 +14,7 @@ public sealed class ForbiddenException(string message) : Exception(message);
 /// <param name="IsAnnotator">Draws boxes on the photos of other people's datasets.</param>
 public sealed record Caller(Guid UserId, bool IsAdmin = false, bool IsUser = false, bool IsHelper = false, bool IsAnnotator = false)
 {
-    public bool Keeps(DatasetKind kind) => kind == DatasetKind.Personal ? IsUser : IsHelper;
+    public bool Keeps(DatasetKind kind) => kind == DatasetKind.Training ? IsHelper : IsUser;
 }
 
 /// <summary>The labeling tool failed or could not be reached; the action can be tried again.</summary>

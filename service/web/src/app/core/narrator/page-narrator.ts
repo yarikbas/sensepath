@@ -3,7 +3,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription, filter } from 'rxjs';
 import { Words, describe, describeGroup, groupsOf, sentence, signNames, valueOf } from './describe';
-import { Screen } from '../screens/screen';
+import { Screen, isTextField } from '../screens/screen';
 import { screenOf } from '../site-map/site-map';
 import { NarrationMode, Narrator } from './narrator';
 import { piecesOf, textOf } from './reading-order';
@@ -71,6 +71,7 @@ export class PageNarrator {
     if (mode === 'all') {
       listen('input', (e) => this.onInput(e as InputEvent));
       listen('keydown', (e) => this.onKey(e));
+      listen('keyup', (e) => this.onCaret(e));
     }
     this.observer.observe(this.document.body, {
       subtree: true,
@@ -135,19 +136,29 @@ export class PageNarrator {
       (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range'].includes(el.type));
     if (typing && event.inputType?.startsWith('delete')) {
       void this.narrator.say(this.words('deleted'));
-    } else if (typing && event.data?.length === 1) {
-      void this.narrator.say(this.character(event.data, el));
+    } else if (typing && event.data) {
+      // The person knows what they type; the arrows and "spell" check it letter by letter.
+      this.narrator.stop();
     } else {
       this.changed = el;
       this.settle();
     }
   }
 
-  private character(char: string, field: Element): string {
-    if ((field as HTMLInputElement).type === 'password') {
-      return this.words('hiddenCharacter');
+  /** The letter to which the arrows have led in a text; the browser keeps it to itself in an address. */
+  private onCaret({ key, target }: KeyboardEvent): void {
+    if (
+      !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key) ||
+      !isTextField(target as Element)
+    ) {
+      return;
     }
-    return signNames(this.i18n.translateObject('narrator.characters')).get(char) ?? char;
+    const { value, selectionStart, type } = target as HTMLInputElement;
+    const letter = selectionStart === null || type === 'password' ? '' : value[selectionStart];
+    if (letter) {
+      const names = signNames(this.i18n.translateObject('narrator.characters'));
+      void this.narrator.say(names.get(letter) ?? letter);
+    }
   }
 
   private onKey(event: KeyboardEvent): void {

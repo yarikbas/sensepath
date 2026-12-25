@@ -126,6 +126,12 @@ option {
   box-shadow: 0 0 0 3px var(--mat-sys-surface);
 }
 
+// Material marks a focused button only with a lighter colour.
+.mat-mdc-button-base.mat-mdc-button-base:focus-visible {
+  outline: 3px solid var(--mat-sys-primary);
+  outline-offset: 3px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

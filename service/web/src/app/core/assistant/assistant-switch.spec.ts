@@ -41,7 +41,7 @@ describe('AssistantSwitch', () => {
   };
 
   /** Opens the site; what was kept in the browser stays. */
-  async function open(path = '/'): Promise<void> {
+  async function open(path = '/', person = auth): Promise<void> {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [translocoTesting()],
@@ -51,7 +51,7 @@ describe('AssistantSwitch', () => {
           { path: 'device', title: 'pages.device', component: Blank },
           { path: 'devices', title: 'pages.devices', component: Blank },
         ]),
-        { provide: AuthService, useValue: auth },
+        { provide: AuthService, useValue: person },
         { provide: Screen, useValue: screen },
         { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
         { provide: SPEECH_INPUT, useValue: microphone },
@@ -69,6 +69,7 @@ describe('AssistantSwitch', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     microphone = new FakeMicrophone();
     speech = new FakeSpeech();
     announced = [];
@@ -91,7 +92,7 @@ describe('AssistantSwitch', () => {
     await open('/devices');
     expect(speech.said).toHaveLength(1);
     expect(speech.said[0]).toMatch(
-      /^Вітаємо в системі SensePath! .*незрячим людям.*з голосовим асистентом, натисніть Enter\..*дозвіл на мікрофон.*двічі Tab, а потім Enter\.$/,
+      /^Вітаємо в системі SensePath! .*незрячим людям.*з голосовим асистентом, натисніть один\..*натисніть два\..*дозвіл на мікрофон/,
     );
     expect(assistant.asking()).toBe('welcome');
     expect(assistant.on()).toBe(false);
@@ -102,6 +103,55 @@ describe('AssistantSwitch', () => {
     expect(assistant.asking()).toBe('welcome');
     expect(speech.said).toHaveLength(1);
     expect(microphone.asked).toBe(0);
+  });
+
+  it('greets a guest on every visit, whatever was chosen before', async () => {
+    const guest = fakeAuth();
+    for (const state of ['on', 'off']) {
+      localStorage.setItem('sensepath.assistant', state);
+      speech.said = [];
+      await open('/', guest);
+      expect(assistant.asking()).toBe('welcome');
+      expect(speech.said[0]).toMatch(/^Вітаємо/);
+    }
+    assistant.refuse();
+    // Inside the site the same visit goes on: a reload of a form does not ask again.
+    await open('/devices', guest);
+    expect(assistant.asking()).toBeNull();
+    await open('/', guest);
+    expect(assistant.asking()).toBe('welcome');
+  });
+
+  it('greets a guest wherever the visit starts', async () => {
+    localStorage.setItem('sensepath.assistant', 'off');
+    await open('/devices', fakeAuth());
+    expect(assistant.asking()).toBe('welcome');
+  });
+
+  it('explains itself to every guest, but to the others only once', async () => {
+    localStorage.setItem('sensepath.assistantRules', 'heard');
+    await open('/', fakeAuth());
+    await goOn();
+    expect(speech.said.at(-1)).toContain('номер кожної кнопки');
+    localStorage.clear();
+    localStorage.setItem('sensepath.assistantRules', 'heard');
+    await open('/');
+    await goOn();
+    expect(speech.said.at(-1)).not.toContain('номер кожної кнопки');
+  });
+
+  it('shows the question without a word to those with their own screen reader', async () => {
+    localStorage.setItem('sensepath.ownReader', 'yes');
+    await open('/', fakeAuth());
+    expect(assistant.asking()).toBe('welcome');
+    expect(speech.said).toEqual([]);
+  });
+
+  it('goes on with the assistant when it is called while the question is open', async () => {
+    await open('/', fakeAuth());
+    assistant.toggle();
+    await settled();
+    expect(assistant.on()).toBe(true);
   });
 
   it('asks for the microphone at once and says meanwhile how to allow it', async () => {
@@ -121,7 +171,7 @@ describe('AssistantSwitch', () => {
     await goOn();
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(1);
-    expect(speech.said.at(-1)).toMatch(/^Дякую! .*Enter натискає головне.*я запишу й прочитаю/);
+    expect(speech.said.at(-1)).toMatch(/^Дякую! .*номер кожної кнопки.*«ввести в форму»/);
     await speech.finish();
     expect(speech.said.at(-1)).toBe('Головна сторінка. Пояснення. Далі: Enter.');
   });
@@ -148,7 +198,7 @@ describe('AssistantSwitch', () => {
     expect(assistant.blocked()).toBe(false);
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(0);
-    expect(speech.said.at(-2)).toMatch(/^Добре, без мікрофона.*Enter натискає головне/);
+    expect(speech.said.at(-2)).toMatch(/^Добре, без мікрофона.*номер кожної кнопки/);
     expect(speech.said.at(-1)).toMatch(/^Головна сторінка/);
 
     microphone.known = 'denied';
@@ -167,25 +217,6 @@ describe('AssistantSwitch', () => {
     assistant.readWith(true);
     await settled();
     expect(speech.said).toHaveLength(1);
-  });
-
-  it.each([
-    ['after the browser has refused the sound', true],
-    ['while it has not answered yet', false],
-  ])('keeps the first Tab for the welcome %s', async (_, answered) => {
-    speech.heard = false;
-    speech.instant = answered;
-    await open();
-    const tab = () => {
-      const event = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
-      document.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
-    expect(tab()).toBe(true);
-    await settled();
-    expect(speech.said).toHaveLength(2);
-    speech.heard = true;
-    expect(tab()).toBe(false);
   });
 
   it('greets also when the browser remembers a refused microphone', async () => {
@@ -355,7 +386,7 @@ describe('AssistantSwitch', () => {
     await meet();
     expect(assistant.on()).toBe(true);
     expect(microphone.listening).toBe(0);
-    expect(speech.said.at(-2)).toMatch(/^Мікрофона я не знайшов.*Enter натискає головне/);
+    expect(speech.said.at(-2)).toMatch(/^Мікрофона я не знайшов.*номер кожної кнопки/);
 
     localStorage.clear();
     speech.said = [];
@@ -415,8 +446,10 @@ describe('AssistantSwitch', () => {
     speech.said = [];
     await TestBed.inject(Router).navigateByUrl('/devices');
     await vi.waitFor(() => expect(speech.said).toHaveLength(1));
-    expect(speech.said[0]).toMatch(/^Мої пристрої\. Пояснення\. Код\. Диктуйте/);
+    expect(speech.said[0]).toMatch(/^Мої пристрої\. Пояснення\. Код\. Скажіть «ввести в форму»/);
     expect(document.activeElement).toBe(field);
+    expect(TestBed.inject(VoiceControlService).dictating()).toBeNull();
+    microphone.heard.next('ввести в форму');
     expect(TestBed.inject(VoiceControlService).dictating()).toBe(field);
 
     assistant.refuse();

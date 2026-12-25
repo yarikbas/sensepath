@@ -17,6 +17,19 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
 
     public void Add(ConfigVersion config) => db.Configs.Add(config);
 
+    public async Task<IReadOnlyList<Configuration>> ConfigurationsAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Configurations.Where(c => c.OwnerId == ownerId).OrderBy(c => c.CreatedAt).Take(MaxRows).ToListAsync(cancellationToken);
+
+    public Task<Configuration?> FindConfigurationAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Configurations.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Configuration>> TrainedByAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.Configurations.Where(c => c.TrainingDueAt <= now).OrderBy(c => c.TrainingDueAt).Take(MaxRows).ToListAsync(cancellationToken);
+
+    public void Add(Configuration configuration) => db.Configurations.Add(configuration);
+
+    public void Remove(Configuration configuration) => db.Configurations.Remove(configuration);
+
     public Task<PairingCode?> FindCodeAsync(string code, CancellationToken cancellationToken) =>
         db.PairingCodes.SingleOrDefaultAsync(c => c.Code == code, cancellationToken);
 
@@ -147,6 +160,7 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
         await db.VisibleDevices.Where(v => v.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Packages.Where(p => p.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Configs.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.Configurations.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.PersonalItems.Where(i => i.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.ClassNames.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Models.Where(m => m.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);

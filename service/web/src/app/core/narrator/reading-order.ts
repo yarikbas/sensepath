@@ -6,7 +6,7 @@ const CONTROLS =
 const BLOCKS = 'h1, h2, h3, h4, h5, h6, p, li, dt, dd, th, td, caption, legend, pre, code, div';
 /** Hints and errors of a field are said together with the field. */
 const SKIPPED =
-  'script, style, svg, noscript, option, .cdk-live-announcer-element, .mat-mdc-form-field-subscript-wrapper';
+  '[data-unsaid], script, style, svg, noscript, option, .cdk-live-announcer-element, .mat-mdc-form-field-subscript-wrapper';
 
 export interface Piece {
   element: HTMLElement;
@@ -66,13 +66,16 @@ export function piecesOf(root: Element, words: Words): Piece[] {
   return pieces.map((p) => (p.control ? p : { ...p, text: withContext(p, words) }));
 }
 
+/** Seen but not said by the site: the name of a person, their address, the number of a step. */
+const UNSAID = '[aria-hidden=true], [data-unsaid]';
+
 /** The text of a message as it should be said; `aria-label` spells what must be read by digits. */
 export function textOf(el: Element): string {
   const parts: string[] = [];
   const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
       parts.push(node.textContent ?? '');
-    } else if (node instanceof HTMLElement && node.getAttribute('aria-hidden') !== 'true') {
+    } else if (node instanceof HTMLElement && !node.matches(UNSAID)) {
       const label = node.childElementCount === 0 ? node.getAttribute('aria-label') : null;
       if (label) {
         parts.push(label);

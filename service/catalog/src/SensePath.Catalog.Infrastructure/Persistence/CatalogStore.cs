@@ -6,6 +6,8 @@ namespace SensePath.Catalog.Infrastructure.Persistence;
 
 internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
 {
+    private const int MaxWanted = 200;
+
     public async Task<IReadOnlyList<ObjectClass>> VisibleClassesAsync(Guid userId, CancellationToken cancellationToken) =>
         await VisibleTo(userId).OrderBy(c => c.Name).ToListAsync(cancellationToken);
 
@@ -60,6 +62,17 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             .ToListAsync(cancellationToken);
         return new Page<Dataset>(items, total);
     }
+
+    public async Task<IReadOnlyList<WantedClass>> WantedClassesAsync(CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.Kind == DatasetKind.Wanted)
+#pragma warning disable CA1304, CA1311 // the database does it
+            .GroupBy(d => d.Name.ToLower())
+#pragma warning restore CA1304, CA1311
+            .Select(g => new { Name = g.Min(d => d.Name)!, People = g.Select(d => d.OwnerId).Distinct().Count(), Since = g.Min(d => d.CreatedAt) })
+            .OrderByDescending(w => w.People).ThenBy(w => w.Since)
+            .Take(MaxWanted)
+            .Select(w => new WantedClass(w.Name, w.People, w.Since))
+            .ToListAsync(cancellationToken);
 
     public Task<DateTimeOffset?> PhotoConsentAsync(Guid userId, CancellationToken cancellationToken) =>
         db.PhotoConsents.Where(c => c.UserId == userId).Select(c => (DateTimeOffset?)c.GivenAt).SingleOrDefaultAsync(cancellationToken);
