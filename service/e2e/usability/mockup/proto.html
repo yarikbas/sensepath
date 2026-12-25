@@ -10,7 +10,7 @@
 <script>{
 const phone = matchMedia('(pointer: coarse)').matches, voice = createVoice();
 window.pressed = [];
-window.proto = createProto(document.getElementById('app'), { document: true, phone, touch: phone, press: (k) => pressed.push(k), say: (t, kind, speed) => voice.say(t, speed) });
+window.proto = createProto(document.getElementById('app'), { document: true, late: +new URLSearchParams(location.search).get('late'), phone, touch: phone, press: (k) => pressed.push(k), say: (t, kind, speed) => voice.say(t, speed) });
 proto.focusStart();
 // Any key works before the person has found the page: the focus is then on the body, outside of it.
 document.addEventListener('keydown', (e) => { if (!document.getElementById('app').contains(e.target)) proto.key(e); });

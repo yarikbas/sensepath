@@ -19,8 +19,19 @@ function createProto(root, options = {}) {
     { t: 'Профіль', go: 'profile' },
   ];
   const onOff = (key, name) => ({
-    t: name, on: () => s[key], act() { s[key] = !s[key]; render(false); say([`${name}: ${s[key] ? 'увімкнено' : 'вимкнено'}.`, 'Пристрій оновиться сам.']); },
+    t: name, on: () => s[key], act() { s[key] = !s[key]; turned(); say([`${name}: ${s[key] ? 'увімкнено' : 'вимкнено'}.`, 'Пристрій оновиться сам.']); },
   });
+
+  /** A switch changes in place: replaced by a new element, a screen reader would lose it. */
+  function turned() {
+    view().items.forEach((x, i) => {
+      if (!x.on) return;
+      all()[i].setAttribute('aria-checked', x.on());
+      all()[i].querySelector('b').textContent = x.on() ? 'увімкнено' : 'вимкнено';
+    });
+    el('.voice').setAttribute('aria-pressed', s.voice);
+    el('footer').textContent = keysLine(view());
+  }
 
   const screens = {
     start: () => ({
@@ -28,7 +39,7 @@ function createProto(root, options = {}) {
       text: 'SensePath вчить ваш пристрій впізнавати потрібні речі: ключі, гаманець, гроші.',
       items: [
         { t: 'Почати з голосом сайту', act: () => begin(true) },
-        { t: 'Почати без голосу', hint: 'якщо у вас є своя програма читання з екрана', act: () => begin(false) },
+        { t: 'Почати без голосу', hint: 'у мене своя програма читання', act: () => begin(false) },
       ],
       focus: 'item',
     }),
@@ -144,12 +155,12 @@ function createProto(root, options = {}) {
         return `<label class="range"><span>${x.t}</span><input type="range" data-i="${i}" min="${r.min}" max="${r.max}" step="${r.step}" value="${value}" aria-valuetext="${r.words(value)}"><output aria-hidden="true">${r.shown(value)}</output></label>`;
       }
       const state = x.on ? ` role="switch" aria-checked="${x.on()}"` : '';
-      return `<button type="${v.field && i === 0 ? 'submit' : 'button'}" data-i="${i}"${state}${x.hint ? ` aria-describedby="hint${i}"` : ''}><span>${x.t}</span>${s.voice && !s.phone && now !== 'start' && !v.field && v.items.length > 1 ? `<kbd aria-hidden="true">${i ? i + 1 : 'Enter'}</kbd>` : ''}${x.on ? `<b aria-hidden="true">${x.on() ? 'увімкнено' : 'вимкнено'}</b>` : ''}</button>${x.hint ? `<small id="hint${i}">${x.hint}</small>` : ''}`;
+      return `<button type="${v.field && i === 0 ? 'submit' : 'button'}" data-i="${i}"${state}><span>${x.t}${x.hint ? `<small>${x.hint}</small>` : ''}</span>${s.voice && !s.phone && now !== 'start' && !v.field && v.items.length > 1 ? `<kbd aria-hidden="true">${i ? i + 1 : 'Enter'}</kbd>` : ''}${x.on ? `<b aria-hidden="true">${x.on() ? 'увімкнено' : 'вимкнено'}</b>` : ''}</button>`;
     };
     const items = v.items.map(item);
     root.innerHTML = `
       <header><button type="button" class="voice" aria-pressed="${s.voice}">Голос сайту</button><span aria-hidden="true">SensePath</span></header>
-      <main><form novalidate>
+      <main><form novalidate role="presentation">
         ${v.step ? `<p class="step" id="step">${v.step}</p>` : ''}
         <h1 tabindex="-1" id="title"${v.text ? ' aria-describedby="text"' : ''}>${v.field ? `<label for="field">${v.title}</label>` : v.title}</h1>
         ${v.text ? `<p id="text"></p>` : ''}
@@ -178,7 +189,7 @@ function createProto(root, options = {}) {
   /** Where the person starts: in the field, on the main button if the site reads aloud, else on the heading. */
   function place(v) {
     index = 0;
-    if (v.field) el('#field').focus();
+    if (v.field) options.late ? setTimeout(() => el('#field').focus(), options.late) : el('#field').focus();
     else if (s.voice || v.focus === 'item') all()[0].focus();
     else el('#title').focus();
   }
@@ -203,7 +214,7 @@ function createProto(root, options = {}) {
   }
   function toggleVoice() {
     s.voice = !s.voice;
-    render(false);
+    turned();
     if (s.voice) say(['Сайт говоритиме з вами.', ...(view().say ?? [])]); else events.say(['Голос сайту вимкнено.'], 'site', s.site);
     const b = el('.voice'); if (now !== 'profile') b.focus();
   }
@@ -304,7 +315,7 @@ function createProto(root, options = {}) {
     s = { ...fresh(), ...state }; heard = new Set(state.voice && state.paired ? ['home'] : []); said = [];
     open(screen);
   }
-  render();
+  render(options.autofocus !== false);
   return { reset, answered, gesture, key, screen: () => now, state: () => s, texts: screens, focusStart: () => place(view()) };
 }
 globalThis.createProto = createProto;
