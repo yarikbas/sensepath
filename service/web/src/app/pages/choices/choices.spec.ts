@@ -23,17 +23,18 @@ describe('Choices', () => {
   }
 
   it('lists a few links, each with a sentence about it', async () => {
-    const { el } = await setup('device');
+    const { el } = await setup('home');
     const links = [...el.querySelectorAll('a')];
     expect(links.map((a) => a.textContent!.trim())).toEqual([
-      'Моделі ком’юніті',
-      'Моя модель',
-      'Голос і керування',
-      'Мої пристрої',
-      'Пакети',
+      'Мої конфігурації',
+      'Мої предмети',
+      'Мій пристрій',
+      'Підтримка',
+      'Профіль',
     ]);
-    expect(links[1].getAttribute('href')).toBe('/device/model');
-    expect(el.querySelectorAll('li')[1].textContent).toContain('Предмети, які впізнає саме ваш');
+    expect(links[1].getAttribute('href')).toBe('/items');
+    expect(el.querySelectorAll('li')[1].textContent).toContain('Речі, які ви додали самі');
+    expect(el.querySelectorAll('li app-icon')).toHaveLength(5);
   });
 
   it('signs out from the profile and opens the home page', async () => {

@@ -6,7 +6,7 @@
 </header>
 
 <form [formGroup]="form" (ngSubmit)="load()" novalidate>
-  <mat-form-field appearance="outline">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
     <mat-label>{{ 'admin.report.period' | transloco }}</mat-label>
     <select matNativeControl formControlName="choice" name="period">
       @for (c of choices; track c) {
@@ -15,11 +15,11 @@
     </select>
   </mat-form-field>
   @if (form.controls.choice.value === 'own') {
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ 'admin.report.from' | transloco }}</mat-label>
       <input matInput type="date" formControlName="from" name="from" [max]="today" required />
     </mat-form-field>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ 'admin.report.to' | transloco }}</mat-label>
       <input matInput type="date" formControlName="to" name="to" [max]="today" required />
     </mat-form-field>

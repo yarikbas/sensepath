@@ -6,15 +6,13 @@ import { AuthService } from './auth.service';
  * The gateway and every service check the same split again (docs/architecture.md, section 2).
  */
 export const ACCESS = {
-  datasets: ['user', 'helper'],
-  starter: ['helper'],
+  /** Configurations, own things and the device itself. */
+  devices: ['user'],
+  datasets: ['helper'],
   training: ['helper'],
   /** Admins connect the computer that trains for everybody. */
   trainingPlace: ['helper', 'admin'],
   models: ['helper', 'admin'],
-  settings: ['user'],
-  devices: ['user'],
-  packages: ['user'],
   billing: ['user', 'helper'],
   support: ['user', 'helper', 'annotator'],
   labeling: ['annotator'],
@@ -50,6 +48,3 @@ export const modesWith = (auth: Owner, area: Area): Role[] =>
 type Roles = Pick<AuthService, 'hasAnyRole'>;
 
 export const canOpen = (auth: Roles, area: Area): boolean => auth.hasAnyRole(ACCESS[area]);
-
-/** With a device a person keeps just personal items, so the site says "my things", not "datasets". */
-export const keepsOnlyItems = (auth: Roles): boolean => auth.hasAnyRole(['user']);

@@ -1,4 +1,9 @@
-import { StaffTicket, SupportTicket, TicketSummary } from '../app/core/support/support.models';
+import {
+  FrequentQuestion,
+  StaffTicket,
+  SupportTicket,
+  TicketSummary,
+} from '../app/core/support/support.models';
 
 /** Sample support service answers shared by the tests. */
 export const TICKET: SupportTicket = {
@@ -71,4 +76,11 @@ export const STAFF_ROW: StaffTicket = {
   assigneeName: null,
   mine: false,
   adminQuestion: 'none',
+};
+
+export const QUESTION: FrequentQuestion = {
+  id: 'q1',
+  language: 'uk',
+  question: 'Чому пристрій мовчить?',
+  answer: 'Спершу перевірте гучність.',
 };

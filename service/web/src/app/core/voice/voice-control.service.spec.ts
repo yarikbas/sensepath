@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
-import { DOCUMENT } from '@angular/core';
+import { DOCUMENT, signal } from '@angular/core';
 import { VoiceControlService } from './voice-control.service';
 import { CommandMeaning } from './meaning/command-meaning';
 import { PHRASE_VECTORS } from './meaning/phrase-vectors';
@@ -10,6 +10,7 @@ import { SPEECH_INPUT, SPEECH_OUTPUT } from './speech';
 import { Assistant } from '../assistant/assistant';
 import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
+import { News } from '../news/news.service';
 import { AuthService } from '../auth/auth.service';
 import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
@@ -28,7 +29,10 @@ describe('VoiceControlService', () => {
     logout: vi.fn(async () => undefined),
   };
 
+  const news = signal<unknown[]>([]);
+
   beforeEach(() => {
+    news.set([]);
     input = new FakeMicrophone();
     output = new FakeSpeech();
     vectors = new FakePhraseVectors();
@@ -46,6 +50,7 @@ describe('VoiceControlService', () => {
         { provide: SPEECH_OUTPUT, useValue: output },
         { provide: PHRASE_VECTORS, useValue: vectors },
         { provide: AuthService, useValue: auth },
+        { provide: News, useValue: { all: news } },
         {
           provide: LiveAnnouncer,
           useValue: { announce: async (t: string) => void announced.push(t) },
@@ -111,12 +116,12 @@ describe('VoiceControlService', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('мої речі');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/items');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items');
     input.heard.next('мої датасети');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/items');
-    expect(output.said.at(-1)).toBe('Відкриваю: Поточні предмети для розпізнавання');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items');
+    expect(output.said.at(-1)).toBe('Відкриваю: Мої предмети');
     input.heard.next('моделі');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/community');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/configurations');
     auth.mode.set('helper');
     input.heard.next('моделі');
     expect(router.navigateByUrl).toHaveBeenLastCalledWith('/models');
@@ -129,8 +134,8 @@ describe('VoiceControlService', () => {
       input.heard.next('поле назва');
       expect(output.said.at(-1)).toContain('немає полів');
     });
-    input.heard.next('Вибрати з наданих предметів');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/add/provided');
+    input.heard.next('Додати свій предмет');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items/new');
   });
 
   it('sends a guest to the page through the login', () => {
@@ -138,7 +143,7 @@ describe('VoiceControlService', () => {
     auth.mode.set(null);
     voice.start();
     input.heard.next('моя модель');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/device/model');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/configurations');
   });
 
   it('tells the rules again, what can be chosen here and what is on the screen', () => {
@@ -149,12 +154,12 @@ describe('VoiceControlService', () => {
     input.heard.next('допомога');
     expect(output.said.at(-1)).toContain('скажіть «ввести в форму»');
     expect(output.said.at(-1)).toContain(
-      'Можна вибрати: Конфігурація пристрою, Підтримка, Профіль.',
+      'Можна вибрати: Мої конфігурації, Мої предмети, Мій пристрій, Підтримка, Профіль.',
     );
     const main = pageWith('');
-    main.innerHTML = '<h1>Головна сторінка</h1><a href="/device">Конфігурація пристрою</a>';
+    main.innerHTML = '<h1>Головна сторінка</h1><a href="/device">Мій пристрій</a>';
     input.heard.next('що на екрані');
-    expect(output.said.at(-1)).toBe('Головна сторінка. Конфігурація пристрою: 1.');
+    expect(output.said.at(-1)).toBe('Головна сторінка. Мій пристрій: 1.');
     main.remove();
   });
 
@@ -162,9 +167,9 @@ describe('VoiceControlService', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('Детальніше про створення власної моделі');
-    expect(output.said.at(-1)).toContain('почати з готової моделі ком’юніті');
+    expect(output.said.at(-1)).toContain('модель вчитиметься сама');
     input.heard.next('перейти');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items/new');
     input.heard.next('детальніше про підтримку');
     expect(output.said.at(-1)).toMatch(/^Підтримка\. Написати нам/);
     input.heard.next('детальніше');
@@ -386,18 +391,16 @@ describe('VoiceControlService', () => {
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 
-  it('opens device settings, devices and packages by voice', () => {
+  it('opens the device, its settings and the configurations by voice', () => {
     auth.mode.set('user');
     voice.start();
-    input.heard.next('конфігурація пристрою');
+    input.heard.next('мої пристрої');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/device');
     input.heard.next('налаштування пристрою');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/settings');
-    input.heard.next('мої пристрої');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/devices');
-    input.heard.next('пакети');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
-    expect(output.said.at(-1)).toBe('Відкриваю: Пакети');
+    input.heard.next('конфігурації');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/configurations');
+    expect(output.said.at(-1)).toBe('Відкриваю: Мої конфігурації');
     input.heard.next('оплата');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/billing');
     input.heard.next('написати в підтримку');
@@ -559,15 +562,15 @@ describe('VoiceControlService', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('мої пристроі');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/devices');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device');
   });
 
   it('asks when a phrase is only somewhat like a command', async () => {
     auth.mode.set('user');
     voice.start();
-    await offered('поїчні предмед');
+    await offered('плавні предмед');
     expect(output.said.at(-1)).toBe(
-      'Ви мали на увазі «поточні предмети»? Скажіть «так» або повторіть.',
+      'Ви мали на увазі «власні предмети»? Скажіть «так» або повторіть.',
     );
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     input.heard.next('так');
@@ -594,7 +597,7 @@ describe('VoiceControlService', () => {
     ]) {
       voice.stop();
       voice.start();
-      await offered('поїчні предмед');
+      await offered('плавні предмед');
       await other();
       input.heard.next('так');
     }
@@ -695,7 +698,7 @@ describe('VoiceControlService', () => {
       input.heard.next('внести гривні');
       input.heard.next('мої пристрої');
       await new Promise((r) => setTimeout(r));
-      expect(output.said.at(-1)).toBe('Відкриваю: Мої пристрої');
+      expect(output.said.at(-1)).toBe('Відкриваю: Мій пристрій');
       const { length } = output.said;
       input.heard.next('внести гривні');
       voice.stop();
@@ -832,5 +835,14 @@ describe('VoiceControlService', () => {
     await vi.waitFor(() => expect(output.said.at(-1)).toBe('Зберіть пакет.'));
     input.heard.next('відкрий асистента');
     expect(assistant.open).toHaveBeenCalled();
+  });
+
+  it('opens the news by voice or says that there is none', () => {
+    voice.start();
+    input.heard.next('відкрий новину');
+    expect(output.said.at(-1)).toBe('Новин немає.');
+    news.set([{ path: '/support/t1' }]);
+    input.heard.next('відкрий відповідь');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/support/t1');
   });
 });

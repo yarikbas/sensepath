@@ -54,6 +54,22 @@ describe('SupportApi', () => {
     expect(await questions).toHaveLength(1);
   });
 
+  it('says whether the answer has helped and adds the voice of a message', async () => {
+    const rated = api.rate('t1', false);
+    const rate = http.expectOne('/api/support/tickets/t1/helped');
+    expect([rate.request.method, rate.request.body]).toEqual(['POST', { helped: false }]);
+    rate.flush({ ...TICKET, helped: false });
+    expect((await rated).helped).toBe(false);
+
+    const sound = new Blob(['sound'], { type: 'audio/webm' });
+    const attached = api.attach('t1', 'm1', sound);
+    const put = http.expectOne('/api/support/tickets/t1/messages/m1/recording');
+    expect([put.request.method, put.request.body]).toEqual(['PUT', sound]);
+    expect(put.request.headers.get('Content-Type')).toBe('audio/webm');
+    put.flush(null, { status: 204, statusText: 'No Content' });
+    await attached;
+  });
+
   it('turns known problem codes into their own texts', () => {
     const error = (status: number, code?: string) =>
       new HttpErrorResponse({ status, error: code ? { code } : null });

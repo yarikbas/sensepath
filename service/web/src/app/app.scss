@@ -75,6 +75,11 @@ header {
   }
 }
 
+/* On a wide screen all three begin where the page does (`main` in styles/workspace.scss). */
+:host-context(.workspace) :is(header, .way) {
+  padding-inline: max(1.25rem, calc(50% - 36.75rem));
+}
+
 .brand,
 .home,
 .back {
@@ -110,7 +115,7 @@ header {
 }
 
 .way .back {
-  margin: 0.75rem 0 -1rem 0.75rem;
+  margin: 0.75rem 0 -1rem -0.625rem;
   color: var(--mat-sys-on-surface-variant);
   font-weight: 500;
 }

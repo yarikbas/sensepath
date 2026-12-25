@@ -77,6 +77,24 @@ describe('WebAudioPlayer', () => {
     expect(fetched).toEqual(['voice/uk/abc.mp3']);
   });
 
+  it('plays a sound made for it now, once made', async () => {
+    const make = vi.fn(async () => new ArrayBuffer(3));
+    player.load('=Аня', make);
+    const playing = player.play('=Аня', make);
+    const source = await started();
+    expect(source.buffer).toEqual({ decoded: 3 });
+    source.onended?.();
+    expect(await playing).toBe('played');
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(fetched).toEqual([]);
+  });
+
+  it('says when there is no such sound', async () => {
+    const refuse = () => Promise.reject(new Error('busy'));
+    player.load('=Аня', refuse);
+    expect(await player.play('=Аня', refuse)).toBe('missing');
+  });
+
   it('ends at once when it is stopped', async () => {
     const playing = player.play('abc');
     await started();

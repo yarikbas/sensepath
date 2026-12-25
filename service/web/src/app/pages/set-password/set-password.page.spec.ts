@@ -9,7 +9,12 @@ import { translocoTesting } from '../../../testing/i18n';
 import { sendForm } from '../../../testing/steps';
 
 describe('SetPasswordPage', () => {
-  const auth = { setPassword: vi.fn(), askForCode: vi.fn(), user: signal<unknown>(null) };
+  const auth = {
+    mode: () => null,
+    setPassword: vi.fn(),
+    askForCode: vi.fn(),
+    user: signal<unknown>(null),
+  };
   const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
   const sent = signal<SentLetter | null>(null);
 

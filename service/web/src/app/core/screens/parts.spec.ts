@@ -13,8 +13,8 @@ import { Overview, Part, Parts } from './parts';
   imports: [Parts, Part],
   template: `
     <app-parts>
-      <section appPart="pair" partTitle="devices.pairTitle">new</section>
-      <section appPart="list" partTitle="devices.listTitle"><h2>mine</h2></section>
+      <section appPart="pair" partTitle="device.connect">new</section>
+      <section appPart="list" partTitle="device.load"><h2>mine</h2></section>
     </app-parts>
   `,
 })
@@ -25,8 +25,8 @@ class Sections {}
   template: `
     <app-parts [whole]="whole()">
       <p appOverview>two</p>
-      <section appPart="pair" partTitle="devices.pairTitle">new</section>
-      <section appPart="list" partTitle="devices.listTitle">mine</section>
+      <section appPart="pair" partTitle="device.connect">new</section>
+      <section appPart="list" partTitle="device.load">mine</section>
     </app-parts>
   `,
 })
@@ -42,6 +42,7 @@ class Summary {
         <section [appPart]="name" [partName]="'Model ' + name" partHint="money"></section>
       }
       <section appPart="text" partTitle="support.text" partAfter="a"><input /></section>
+      <section appPart="own" partName="Чому він мовчить?" partAfter="a">Гучність</section>
     </app-parts>
   `,
 })
@@ -79,7 +80,7 @@ describe('Parts', () => {
       providers: [
         { provide: SPEECH_OUTPUT, useValue: new FakeSpeech() },
         provideRouter([
-          { path: 'devices', component: Sections },
+          { path: 'device', component: Sections },
           { path: 'register', component: Questions },
           { path: 'item', component: Summary },
           { path: 'many', component: Many },
@@ -97,29 +98,34 @@ describe('Parts', () => {
   }
 
   it('starts with the names of the parts and opens the chosen one', async () => {
-    const { harness, el, shown } = await open('/devices');
+    const { harness, el, shown } = await open('/device');
     const links = () => [...el.querySelectorAll<HTMLAnchorElement>('.choices a')];
     expect(links().map((a) => a.textContent!.trim())).toEqual([
-      'Прив’язати новий пристрій',
-      'Прив’язані пристрої',
+      'Під’єднати пристрій',
+      'Завантажити конфігурацію',
     ]);
     expect(shown()).toEqual([]);
     links()[1].click();
     await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/devices?part=list');
+    expect(TestBed.inject(Router).url).toBe('/device?part=list');
     expect(shown()).toEqual(['list']);
     expect(links()).toEqual([]);
     expect(document.activeElement).toBe(el.querySelector('h2'));
 
-    await TestBed.inject(Router).navigateByUrl('/devices');
+    await TestBed.inject(Router).navigateByUrl('/device');
     await harness.fixture.whenStable();
     expect(document.activeElement).toBe(links()[1]);
   });
 
   it('shows the list for a part that is not on the page', async () => {
-    const { el, shown } = await open('/devices?part=old');
+    const { el, shown } = await open('/device?part=old');
     expect(shown()).toEqual([]);
     expect(el.querySelectorAll('.choices a').length).toBe(2);
+  });
+
+  it('calls a part by a name that is not a text of the site', async () => {
+    const { el } = await open('/many?part=own');
+    expect(el.querySelector('h2.question')!.textContent!.trim()).toBe('Чому він мовчить?');
   });
 
   it('asks one question after another and lets the form go after the last one', async () => {
@@ -194,7 +200,7 @@ describe('Parts', () => {
 
   it('asks what follows a part as a question and leads back to that part', async () => {
     const { el } = await open('/many?part=text');
-    expect(el.querySelector('h2.question')?.textContent.trim()).toBe('Що сталося');
+    expect(el.querySelector('h2.question')?.textContent.trim()).toBe('Що сталося?');
     expect(TestBed.inject(Back).way()?.part).toBe('a');
   });
 });

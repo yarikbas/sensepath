@@ -11,7 +11,7 @@
   <p>{{ 'common.loading' | transloco }}</p>
 } @else {
   <form #formEl [formGroup]="form" (ngSubmit)="save()" novalidate>
-    <mat-form-field appearance="outline" class="name">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="name">
       <mat-label>{{ 'sets.form.name' | transloco }}</mat-label>
       <input
         matInput
@@ -148,7 +148,7 @@
   @if (!id()) {
     <details class="archive">
       <summary>{{ 'sets.form.archive' | transloco }}</summary>
-      <app-dataset-import [itemsOnly]="false" />
+      <app-dataset-import />
     </details>
   }
 }

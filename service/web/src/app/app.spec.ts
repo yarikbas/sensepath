@@ -23,7 +23,12 @@ describe('App shell', () => {
     hasAnyRole: (roles: string[]) => roles.includes(auth.roles()[0]),
     logout: vi.fn(async () => undefined),
   };
-  const news = { answers: signal<unknown[]>([]), returned: signal<unknown[]>([]) };
+  const news = {
+    answers: signal<unknown[]>([]),
+    returned: signal<unknown[]>([]),
+    all: signal<unknown[]>([]),
+    shown: signal(null),
+  };
   const voice = {
     notice: signal(false),
     agree: vi.fn(),
@@ -35,6 +40,7 @@ describe('App shell', () => {
     howToWake: 'pressKey',
     blocked: signal(false),
     mute: signal(false),
+    offered: signal(true),
     toggle: vi.fn(),
     turnOn: vi.fn(),
     refuse: vi.fn(),
@@ -56,8 +62,7 @@ describe('App shell', () => {
           { path: '', title: 'pages.home', component: Blank },
           { path: 'login', title: 'pages.login', component: Blank },
           { path: 'device', title: 'pages.device', component: Blank },
-          { path: 'device/model', title: 'pages.model', component: Blank },
-          { path: 'device/model/items', title: 'pages.items', component: Blank },
+          { path: 'settings', title: 'pages.settings', component: Blank },
           { path: 'datasets', title: 'pages.datasets', component: Blank },
           { path: 'datasets/new', title: 'pages.datasetNew', component: Blank },
         ]),
@@ -84,6 +89,7 @@ describe('App shell', () => {
     narrator.voiceMissing.set(false);
     [assistant.on, assistant.blocked, assistant.mute].forEach((f) => f.set(false));
     assistant.asking.set(null);
+    assistant.offered.set(true);
     vi.clearAllMocks();
   });
 
@@ -98,6 +104,21 @@ describe('App shell', () => {
     assistant.on.set(true);
     fixture.detectChanges();
     expect(last.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('has no switch of the assistant for those who work without it', async () => {
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['helper']);
+    assistant.offered.set(false);
+    const { el } = await render();
+    expect(el.querySelector('.assistant-switch')).toBeNull();
+  });
+
+  it('does not offer the home page to those who start at their work', async () => {
+    auth.isAuthenticated.set(true);
+    auth.roles.set(['annotator']);
+    const { el } = await render();
+    expect(el.querySelector('nav')!.textContent).not.toContain('Головна');
   });
 
   describe('on the first screen', () => {
@@ -247,11 +268,10 @@ describe('App shell', () => {
 
   it.each([
     ['helper', ['/', '/datasets', '/training', '/models', '/support', '/profile']],
-    ['annotator', ['/', '/labeling', '/labeling/history', '/support', '/profile']],
+    ['annotator', ['/labeling', '/labeling/history', '/support', '/profile']],
     [
       'support',
       [
-        '/',
         '/support-queue',
         '/support-queue/history',
         '/support-queue/knowledge',
@@ -279,7 +299,7 @@ describe('App shell', () => {
     expect(await go('/')).toBeNull();
     expect(await go('/device')).toEqual(['Назад: Головна сторінка', '/']);
     expect(el.querySelector('header a:not(.skip-link)')).toBe(el.querySelector('a.back'));
-    expect(await go('/device/model/items')).toEqual(['Назад: Моя модель', '/device/model']);
+    expect(await go('/settings')).toEqual(['Назад: Мій пристрій', '/device']);
     auth.roles.set(['helper']);
     expect(await go('/datasets/new')).toEqual(['Назад: Датасети', '/datasets']);
     expect(await go('/datasets')).toBeNull();

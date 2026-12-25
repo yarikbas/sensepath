@@ -1,28 +1,33 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { NEWS_GAP_MS, News } from './news.service';
+import { NEWS_GAP_MS, NEWS_POLL_MS, News } from './news.service';
 import { AuthService } from '../auth/auth.service';
 import { CatalogApi } from '../catalog/catalog-api';
+import { DevicesApi } from '../devices/devices-api';
 import { SupportApi } from '../support/support-api';
 import { fakeAuth } from '../../../testing/auth';
+import { CONFIGURATION } from '../../../testing/devices';
 import { SUMMARY } from '../../../testing/support';
 
 describe('News', () => {
   const support = { mine: vi.fn() };
   const catalog = { listDatasets: vi.fn() };
+  const devices = { configurations: vi.fn() };
   const auth = fakeAuth('helper', 'user');
   const user = signal<{ id: string } | null>(null);
   const dataset = { id: 'd1', name: 'Кухня', status: 'Labeling', classCount: 1, updatedAt: '' };
 
-  async function setup(gap = 0) {
+  async function setup(gap = 0, poll = 60_000) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { ...auth, user } },
         { provide: SupportApi, useValue: support },
         { provide: CatalogApi, useValue: catalog },
+        { provide: DevicesApi, useValue: devices },
         { provide: NEWS_GAP_MS, useValue: gap },
+        { provide: NEWS_POLL_MS, useValue: poll },
       ],
     });
     const news = TestBed.inject(News);
@@ -39,6 +44,7 @@ describe('News', () => {
     localStorage.clear();
     auth.mode.set('helper');
     user.set({ id: 'u1' });
+    devices.configurations.mockReset().mockResolvedValue([]);
     support.mine.mockReset().mockResolvedValue([SUMMARY, { ...SUMMARY, id: 't2', status: 'open' }]);
     catalog.listDatasets.mockReset().mockResolvedValue({
       items: [
@@ -62,6 +68,32 @@ describe('News', () => {
     await setup();
     expect(support.mine).toHaveBeenCalled();
     expect(catalog.listDatasets).not.toHaveBeenCalled();
+  });
+
+  it('tells that a model has finished learning, until the configuration is opened', async () => {
+    auth.mode.set('user');
+    const finishedAt = new Date().toISOString();
+    const training = { things: ['x'], expectedAt: finishedAt, finishedAt, demo: true };
+    devices.configurations.mockResolvedValue([
+      { ...CONFIGURATION, training },
+      { ...CONFIGURATION, id: 'c2', training: { ...training, finishedAt: null } },
+      { ...CONFIGURATION, id: 'c3', training: { ...training, finishedAt: '2020-01-01T00:00:00Z' } },
+      { ...CONFIGURATION, id: 'c4', training: null },
+    ]);
+    support.mine.mockResolvedValue([]);
+    const news = await setup();
+    expect(news.all()).toEqual([
+      expect.objectContaining({ key: 'news.learned', path: `/configurations/${CONFIGURATION.id}` }),
+    ]);
+
+    news.read(CONFIGURATION.id, finishedAt);
+    expect(news.all()).toEqual([]);
+  });
+
+  it('looks by itself while the person stays on one page', async () => {
+    await setup(60_000, 5);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(support.mine.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('asks nothing for a guest and forgets the news after logout', async () => {

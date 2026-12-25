@@ -7,7 +7,7 @@ import { translocoTesting } from '../../../testing/i18n';
 import { sendForm } from '../../../testing/steps';
 
 describe('LoginPage', () => {
-  const auth = { login: vi.fn(), askForCode: vi.fn() };
+  const auth = { mode: () => null, login: vi.fn(), askForCode: vi.fn() };
 
   async function setup(returnUrl?: string) {
     auth.login.mockReset();

@@ -6,6 +6,7 @@ import { More, Paged } from '../../core/screens/more';
 import { Part, Parts } from '../../core/screens/parts';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
+import { newestOf } from '../../core/devices/loaded';
 import {
   DeviceSettings,
   DirectionFormat,
@@ -50,7 +51,6 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   protected readonly gestures = GESTURES;
   protected readonly settings = signal<DeviceSettings | null>(null);
   private readonly saved = signal<DeviceSettings | null>(null);
-  protected readonly version = signal<number | null>(null);
   /** The page could not be opened; answers to saving are in `status` and `error`. */
   protected readonly loadError = signal<string | null>(null);
   protected readonly error = signal<Message | null>(null);
@@ -73,15 +73,19 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
       const settings = { ...config.settings, volume };
       this.settings.set(settings);
       this.saved.set(settings);
-      this.version.set(config.version);
     } catch (e) {
       this.loadError.set(devicesErrorKey(e));
     }
   }
 
-  /** Saved just now; the device gets it with an update, so that is the next step. */
+  /** Saved just now. */
   protected isSaved(): boolean {
-    return this.status()?.key === 'settings.saved' && !this.hasUnsaved();
+    return this.status() !== null && !this.hasUnsaved();
+  }
+
+  /** The device does not get it by itself, so loading is the next step. */
+  protected isWaiting(): boolean {
+    return this.isSaved() && this.status()?.key === 'settings.saved';
   }
 
   hasUnsaved(): boolean {
@@ -140,12 +144,33 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
       // Changed meanwhile, by voice for one: that is not saved yet and must not be lost.
       this.settings.update((now) => (now === s ? saved.settings : now));
       this.saved.set(saved.settings);
-      this.version.set(saved.version);
-      this.status.set({ key: 'settings.saved', params: { version: saved.version } });
+      this.status.set({ key: (await this.sent()) ? 'settings.savedAndSent' : 'settings.saved' });
     } catch (e) {
       this.error.set({ key: devicesErrorKey(e) });
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /**
+   * Sends the new voice and controls to the device with the configuration it has. If the person has
+   * changed that configuration meanwhile, they decide themselves when to load it.
+   */
+  private async sent(): Promise<boolean> {
+    try {
+      const [packages, configurations] = await Promise.all([
+        this.api.packages(),
+        this.api.configurations(),
+      ]);
+      const newest = newestOf(packages);
+      const loaded = configurations.find((c) => c.id === newest?.configurationId);
+      if (!loaded || loaded.revision !== newest?.configurationRevision) {
+        return false;
+      }
+      await this.api.loadConfiguration(loaded.id);
+      return true;
+    } catch {
+      return false;
     }
   }
 

@@ -6,9 +6,8 @@ import { HomePage } from './home.page';
 import { Role } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep } from '../../core/next-step/next-step';
-import { News } from '../../core/news/news.service';
+import { News, NewsItem } from '../../core/news/news.service';
 import { fakeAuth } from '../../../testing/auth';
-import { SUMMARY } from '../../../testing/support';
 import uk from '../../../../public/i18n/uk.json';
 import { translocoTesting } from '../../../testing/i18n';
 
@@ -17,8 +16,7 @@ describe('HomePage', () => {
   const nextStep = { find: vi.fn() };
 
   async function setup(
-    answers: unknown[],
-    returned: unknown[],
+    all: NewsItem[] = [],
     {
       query = {},
       step = DONE,
@@ -36,7 +34,10 @@ describe('HomePage', () => {
         },
         { provide: AuthService, useValue: fakeAuth(role ?? undefined) },
         { provide: NextStep, useValue: nextStep },
-        { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
+        {
+          provide: News,
+          useValue: { all: signal(all), shown: signal(all.find((n) => n.id === 'told') ?? null) },
+        },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(HomePage);
@@ -45,7 +46,7 @@ describe('HomePage', () => {
   }
 
   it('asks a guest about the account and nothing else', async () => {
-    const el = await setup([], [], { role: null });
+    const el = await setup([], { role: null });
     expect(el.querySelector('h1')!.textContent).toBe('Чи є у вас акаунт?');
     expect([...el.querySelectorAll('a, button')].map((a) => a.textContent!.trim())).toEqual([
       'Так, увійти',
@@ -58,42 +59,49 @@ describe('HomePage', () => {
   });
 
   it('shows the name of the person, but does not say it', async () => {
-    const el = await setup([], []);
+    const el = await setup();
     expect(el.querySelector('h1 [data-unsaid]')!.textContent).toBe(', Олена');
   });
 
-  it('leads to an answer from support and to a returned dataset', async () => {
-    const el = await setup([SUMMARY], [{ id: 'd1', name: 'Кухня' }]);
+  it('lists what waits for the person, without what is told above the page', async () => {
+    const item = (id: string, name: string): NewsItem => ({
+      id,
+      key: 'news.learned',
+      params: { name },
+      path: `/configurations/${id}`,
+    });
+    const el = await setup([item('told', 'Дача'), item('c1', 'Дім')]);
     const links = [...el.querySelectorAll('.news a')];
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/support/t1', '/datasets/d1']);
-    expect(links[0].textContent).toContain('Пристрій мовчить');
-    expect(links[1].textContent).toContain('Кухня');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/configurations/c1']);
+    expect(links[0].textContent).toContain('Дім');
   });
 
   it('shows no empty list when nothing waits', async () => {
-    const el = await setup([], []);
+    const el = await setup();
     expect(el.textContent).toContain('Вітаємо, Олена');
     expect(el.querySelector('.news')).toBeNull();
     expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('names the mode in which the page that did not open works', async () => {
-    const el = await setup([], [], { query: { closed: 'training' } });
+    const el = await setup([], { query: { closed: 'training' } });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('в іншому режимі');
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Помічник');
     expect(el.querySelector('a.mode')?.getAttribute('href')).toBe('/settings/mode');
   });
 
   it('does not promise a mode the person cannot switch to', async () => {
-    const el = await setup([], [], { query: { closed: 'labeling' } });
+    const el = await setup([], { query: { closed: 'labeling' } });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('адміністратор дав');
   });
 
   it('offers the parts of the site with a sentence about each', async () => {
-    const el = await setup([], []);
+    const el = await setup();
     const links = [...el.querySelectorAll('app-choices a')];
     expect(links.map((a) => a.textContent!.trim())).toEqual([
-      'Конфігурація пристрою',
+      'Мої конфігурації',
+      'Мої предмети',
+      'Мій пристрій',
       'Підтримка',
       'Профіль',
     ]);
@@ -101,22 +109,22 @@ describe('HomePage', () => {
   });
 
   it('names the next step with one link', async () => {
-    const el = await setup([], [], {
+    const el = await setup([], {
       step: {
         step: 'photos',
         name: 'Мої ключі',
         count: 2,
         page: 'item',
-        path: '/datasets/d1',
+        path: '/items/d1',
       },
     });
     const link = el.querySelector('.next-step a')!;
     expect(link.textContent?.trim()).toBe('Додати фото до «Мої ключі», ще щонайменше: 2');
-    expect(link.getAttribute('href')).toBe('/datasets/d1');
+    expect(link.getAttribute('href')).toBe('/items/d1');
   });
 
   it('shows no step when nothing has to be done', async () => {
-    const el = await setup([], []);
+    const el = await setup();
     expect(el.querySelector('.next-step')).toBeNull();
   });
 
@@ -127,12 +135,12 @@ describe('HomePage', () => {
     expect(Object.keys(uk.nextStep).sort()).toEqual([...shown, 'title'].sort());
   });
 
-  it('keeps the first place for the items when there is nothing left to do', async () => {
-    const el = await setup([], []);
+  it('keeps the first place for a new item when there is nothing left to do', async () => {
+    const el = await setup();
     const first = el.querySelector<HTMLAnchorElement>('a')!;
     expect([first.textContent!.trim(), first.getAttribute('href')]).toEqual([
-      'Поточні предмети для розпізнавання',
-      '/device/model/items',
+      'Додати свій предмет',
+      '/items/new',
     ]);
   });
 });

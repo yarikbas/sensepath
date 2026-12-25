@@ -10,7 +10,7 @@ import { translocoTesting } from '../../../testing/i18n';
 import { ConfirmPage } from './confirm.page';
 
 describe('ConfirmPage', () => {
-  const auth = { confirmCode: vi.fn(), askForCode: vi.fn() };
+  const auth = { mode: () => null, confirmCode: vi.fn(), askForCode: vi.fn() };
   const assistant = { on: signal(false) };
   const tell = vi.fn();
   const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };

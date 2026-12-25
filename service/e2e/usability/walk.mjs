@@ -23,21 +23,26 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 );
-const PHOTOS = ['1', '2', '3'].map((x) => ({ name: `${x}.png`, mimeType: 'image/png', buffer: PNG }));
+const PHOTOS = ['1', '2', '3', '4', '5', '6'].map((x) => ({ name: `${x}.png`, mimeType: 'image/png', buffer: PNG }));
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** What the person looks for, in order. `=text` is typed, `>` changes a slider, `photos` answers the file window. */
+/** What the person looks for, in order. `=text` is typed, `>` changes a slider, `wait` is for what the site says by itself, `photos` answers the file window. */
 const TASKS = {
   'create an account': ['з голосовим', 'Ні, зареєструватися', '=Олена', 'Далі', '=olena@example.com', 'Далі', 'Погоджуюся', '=яблуко річка вікно', 'Увійти'],
   'sign in': ['з голосовим', 'Так, увійти', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Увійти'],
-  'pair the device': ['Прив.язати', 'код'],
-  'install a model': ['Конфігурація', 'Моделі', 'Готова модель', 'Встановити'],
-  louder: ['Конфігурація', 'Голос і керування', 'Гучність', '>', 'Зберегти', 'Оновити пристрій', 'Оновити пристрій'],
-  joystick: ['Конфігурація', 'Голос і керування', 'Джойстик'],
-  'update the device': ['Конфігурація', 'Моя модель', 'Поточні', 'Оновити пристрій', 'Оновити пристрій'],
-  'own keys': ['Конфігурація', 'Моя модель', 'Додати', 'власний', '=Мої ключі', 'Далі', '^Ключі', 'Зберегти', 'Погоджуюся', 'photos:Додати фото', 'Предмет готовий', 'Оновити пристрій', 'Оновити пристрій'],
-  'be silent about the phone': ['Конфігурація', 'Моя модель', 'Поточні', 'Що впізнає', 'Телефон', 'Оновити пристрій'],
-  'ask for help': ['Підтримка', 'Нове', '=Пристрій', 'Далі', '=Пристрій не вмикається', 'Надіслати'],
+  'first configuration': ['Створити конфігурацію', 'Далі', 'Речі вдома', 'Зберегти'],
+  'connect the device': ['Під.єднати пристрій', 'Під.єднати SensePath'],
+  'load a configuration': ['Мій пристрій', 'Завантажити конфігурацію', 'Дім'],
+  louder: ['Мій пристрій', 'Голос і керування', 'Гучність', '>', 'Зберегти'],
+  joystick: ['Мій пристрій', 'Голос і керування', 'Джойстик'],
+  'is there an umbrella': ['конфігурації', 'Каталог', '=парасоля', 'Перевірити'],
+  'find the umbrella': ['конфігурації', 'Дім', 'Додати річ', '=парасоля', 'Додати', 'Зберегти'],
+  'be silent about the phone': ['конфігурації', 'Дім', 'Переглянути', 'Телефон', 'Зберегти'],
+  'own keys': ['Додати свій предмет', '=Мої ключі', 'Далі', 'Саме моя', 'Так', 'photos:Додати фото', 'Додати в конфігурацію', 'Зберегти'],
+  'hear the answer of support': ['Мій пристрій', 'wait', '^Відкрити$'],
+  'ask for help': ['Підтримка', 'Нове', '=Пристрій не вмикається', 'Надіслати', 'На головну'],
+  'read a frequent question': ['Підтримка', 'Часті питання', 'без інтернету'],
+  'say that the answer helped': ['Підтримка', 'Мої звернення', 'Не приходить лист', 'Так, допомогла'],
   pay: ['Профіль', 'Підписка', 'Оплатити підписку', 'Оплатити'],
   'set a password': ['з голосовим', 'Так, увійти', 'звичайним паролем', 'Звичайний пароль|задати|Забули', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Далі', '=Parol-2026', 'Зберегти'],
   'delete the account': ['Профіль', 'Видалення', 'Надіслати', '=яблуко річка вікно', 'Так, видалити'],
@@ -90,7 +95,7 @@ async function walk(browser, folder, task, ownReader) {
   await nvda?.start();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await fetch(`${site.url}/mock/reset?${GUEST.includes(task) || task === 'install a model' ? 'packages=0&devices=0' : task.startsWith('pair') ? 'devices=0' : ''}`);
+  await fetch(`${site.url}/mock/reset?${GUEST.includes(task) || task === 'first configuration' ? 'new=1' : task.startsWith('connect') ? 'devices=0' : /^(hear|say)/.test(task) ? 'news=1' : ''}`);
   const lines = [];
   const listen = async () => {
     // The site speaks when the page is drawn; with an own reader it is silent, so there is no sign of that.
@@ -131,6 +136,11 @@ async function walk(browser, folder, task, ownReader) {
         await page.keyboard.type(step.slice(1));
         lines.push(`   ${step}`);
         if (nvda) await listen();
+        continue;
+      }
+      if (step === 'wait') {
+        await pause(1500);
+        await listen();
         continue;
       }
       if (step === '>') {

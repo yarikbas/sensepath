@@ -21,11 +21,11 @@
     [formGroup]="filters"
     (ngSubmit)="search()"
   >
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ 'datasets.search' | transloco }}</mat-label>
       <input matInput type="search" formControlName="search" autocomplete="off" />
     </mat-form-field>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ 'datasets.status' | transloco }}</mat-label>
       <select matNativeControl formControlName="status" (change)="search()">
         <option value="">{{ 'datasets.allStatuses' | transloco }}</option>

@@ -1,77 +1,108 @@
 @if (error(); as e) {
+  @if (!ticket()) {
+    <h1>{{ 'pages.ticket' | transloco }}</h1>
+  }
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
 @if (ticket(); as t) {
   <h1>{{ t.subject }}</h1>
-  <p class="status" tabindex="-1">{{ 'support.status.' + t.status | transloco }}</p>
-
-  <ol
-    class="messages"
-    [hidden]="simple && !!parts()?.now()"
-    [attr.aria-label]="'support.conversation' | transloco"
-  >
-    @for (m of t.messages; track m.id) {
-      <li [class.staff]="m.fromStaff" [class.mine]="m.mine">
-        <p class="author">
-          <strong>{{
-            m.mine
-              ? ('support.you' | transloco)
-              : m.fromStaff
-                ? ('support.staff' | transloco)
-                : m.authorName
-          }}</strong>
-          · {{ m.sentAt | localDate }}
-        </p>
-        <p class="text">{{ m.text }}</p>
-      </li>
-    }
-  </ol>
-
   <app-parts [whole]="!simple">
-    @if (canReply()) {
-      <section appPart="reply" partTitle="support.answer">
-        <form (submit)="send($event)" novalidate>
-          <div class="field">
-            <label for="reply">{{ 'support.reply' | transloco }}</label>
-            <textarea
-              #replyField
-              id="reply"
-              rows="4"
-              [maxLength]="maxText"
-              [value]="reply()"
-              (input)="setReply($event)"
-              [attr.aria-describedby]="t.status === 'closed' ? 'reopen-hint' : null"
-            ></textarea>
-            <app-dictate [for]="replyField" />
-            @if (t.status === 'closed') {
-              <p id="reopen-hint" class="hint">{{ 'support.reopenHint' | transloco }}</p>
-            }
-          </div>
+    <div appOverview class="overview">
+      <p class="state {{ colours[t.status] }}" tabindex="-1">
+        <app-icon [name]="icons[t.status]" />
+        <span>{{ 'support.status.' + t.status | transloco }}</span>
+      </p>
+      <p role="status" class="said">{{ said() ?? '' | transloco }}</p>
+      @if (simple) {
+        <h2>{{ (isAnswered() ? 'support.answerTitle' : 'support.yourTitle') | transloco }}</h2>
+        @for (m of latest(); track m.id) {
+          <blockquote>
+            <p class="text">{{ m.text }}</p>
+            <p class="when">{{ m.sentAt | localDate }}</p>
+          </blockquote>
+        }
+      }
+      @if (t.status === 'closed' && t.helped === null) {
+        <div class="helped" role="group" aria-labelledby="did-help">
+          <h2 id="did-help">{{ 'support.didHelp' | transloco }}</h2>
           <button
             mat-flat-button
-            type="submit"
-            data-voice-confirm
+            type="button"
+            class="yes"
             [disabled]="busy()"
             disabledInteractive
+            (click)="rate(true)"
           >
-            {{ 'support.send' | transloco }}
+            {{ 'support.helpedYes' | transloco }}
           </button>
-        </form>
-      </section>
+          <button
+            mat-stroked-button
+            type="button"
+            class="no"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="rate(false)"
+          >
+            {{ 'support.helpedNo' | transloco }}
+          </button>
+        </div>
+      }
+    </div>
+
+    @for (part of order; track part) {
+      @if (part === 'talk') {
+        <section appPart="talk" partTitle="support.whole" partIcon="history">
+          @if (simple) {
+            <h2>{{ 'support.whole' | transloco }}</h2>
+          }
+          <ol class="messages" [attr.aria-label]="'support.conversation' | transloco">
+            @for (m of t.messages; track m.id) {
+              <li [class.staff]="m.fromStaff" [class.mine]="m.mine">
+                <p class="author">
+                  <strong>{{ (m.fromStaff ? 'support.staff' : 'support.you') | transloco }}</strong>
+                  · {{ m.sentAt | localDate }}
+                </p>
+                <p class="text">{{ m.text }}</p>
+              </li>
+            }
+          </ol>
+        </section>
+      } @else {
+        <section appPart="reply" partTitle="support.answer" partIcon="write">
+          <form (submit)="send($event)" novalidate>
+            @if (simple) {
+              <h2>{{ 'support.answer' | transloco }}</h2>
+            }
+            <div class="field">
+              <label for="reply">{{ 'support.reply' | transloco }}</label>
+              <textarea
+                #replyField
+                id="reply"
+                rows="4"
+                [maxLength]="maxText"
+                [value]="reply()"
+                (input)="setReply(replyField.value)"
+                [attr.aria-describedby]="t.status === 'closed' ? 'reopen-hint' : null"
+              ></textarea>
+              <app-dictate [for]="replyField" />
+              @if (t.status === 'closed') {
+                <p id="reopen-hint" class="hint">{{ 'support.reopenHint' | transloco }}</p>
+              }
+            </div>
+            <app-keep-voice [note]="voice" />
+            <button
+              mat-flat-button
+              type="submit"
+              data-voice-confirm
+              [disabled]="busy()"
+              disabledInteractive
+            >
+              {{ 'support.send' | transloco }}
+            </button>
+          </form>
+        </section>
+      }
     }
   </app-parts>
-
-  @if (t.status !== 'closed' && (!simple || !parts()?.now())) {
-    <button
-      mat-stroked-button
-      type="button"
-      class="close"
-      [disabled]="busy()"
-      disabledInteractive
-      (click)="close()"
-    >
-      {{ 'support.close' | transloco }}
-    </button>
-  }
 }

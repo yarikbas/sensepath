@@ -20,7 +20,7 @@ import { News } from '../../core/news/news.service';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
-import { IMAGE_POLL_MS } from '../dataset/dataset.page';
+import { IMAGE_POLL_MS } from '../../core/photos/poll';
 import { PhotoConsentPanel } from '../photo-consent/photo-consent';
 
 /** A model learns a thing from different sides and places; with fewer photos it often fails. */

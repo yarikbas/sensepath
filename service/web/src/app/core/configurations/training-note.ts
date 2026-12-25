@@ -1,0 +1,32 @@
+import { TranslocoService } from '@jsverse/transloco';
+import { ConfigurationTraining } from '../devices/devices.models';
+import { ThingList } from '../things/things';
+
+/** What the person should know about the training of a configuration; empty when there was none. */
+export function trainingNote(
+  training: ConfigurationTraining | null,
+  things: ThingList,
+  i18n: TranslocoService,
+): string {
+  if (!training) {
+    return '';
+  }
+  const names = training.things.map((key) => things.nameOf(key)).join(', ');
+  const note = training.finishedAt
+    ? i18n.translate('configurations.learned', { names })
+    : i18n.translate('configurations.learning', {
+        names,
+        time: timeOf(training.expectedAt, i18n.getActiveLang()),
+      });
+  return training.demo ? `${note} ${i18n.translate('configurations.demo')}` : note;
+}
+
+/** "18:40" today, with the date on another day. */
+export function timeOf(at: string, lang: string, now = new Date()): string {
+  const date = new Date(at);
+  const isToday = date.toDateString() === now.toDateString();
+  return new Intl.DateTimeFormat(lang, {
+    ...(isToday ? {} : { dateStyle: 'long' }),
+    timeStyle: 'short',
+  }).format(date);
+}

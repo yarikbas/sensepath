@@ -36,6 +36,22 @@ export class SupportApi {
     return firstValueFrom(this.http.post<SupportTicket>(`${SUPPORT_API}/tickets/${id}/close`, {}));
   }
 
+  /** What the owner says after the end: did the answer help. */
+  rate(id: string, helped: boolean): Promise<SupportTicket> {
+    return firstValueFrom(
+      this.http.post<SupportTicket>(`${SUPPORT_API}/tickets/${id}/helped`, { helped }),
+    );
+  }
+
+  /** The voice of the message that was dictated. */
+  async attach(id: string, messageId: string, sound: Blob): Promise<void> {
+    await firstValueFrom(
+      this.http.put(`${SUPPORT_API}/tickets/${id}/messages/${messageId}/recording`, sound, {
+        headers: { 'Content-Type': sound.type },
+      }),
+    );
+  }
+
   /** Frequent questions with their answers. */
   questions(language: string): Promise<FrequentQuestion[]> {
     return firstValueFrom(

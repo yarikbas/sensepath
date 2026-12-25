@@ -1,6 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { translocoTesting } from '../../../testing/i18n';
+import { fakeAuth } from '../../../testing/auth';
+import { AuthService } from '../auth/auth.service';
+import { Role } from '../auth/auth.models';
 import { VoiceControlService } from '../voice/voice-control.service';
 import { Dictate } from './dictate';
 
@@ -18,10 +21,13 @@ describe('Dictate', () => {
     dictate: vi.fn(),
   };
 
-  async function render() {
+  async function render(mode?: Role) {
     TestBed.configureTestingModule({
       imports: [Host, translocoTesting()],
-      providers: [{ provide: VoiceControlService, useValue: voice }],
+      providers: [
+        { provide: VoiceControlService, useValue: voice },
+        { provide: AuthService, useValue: fakeAuth(mode) },
+      ],
     });
     const fixture = TestBed.createComponent(Host);
     await fixture.whenStable();
@@ -52,4 +58,12 @@ describe('Dictate', () => {
     const { el } = await render();
     expect(el.querySelector('button')).toBeNull();
   });
+
+  it.each(['helper', 'annotator'] as const)(
+    'is not shown to those who work without the assistant (%s)',
+    async (mode) => {
+      const { el } = await render(mode);
+      expect(el.querySelector('button')).toBeNull();
+    },
+  );
 });

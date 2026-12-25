@@ -5,7 +5,6 @@ export const BILLING_API = '/api/billing';
 export type SubscriptionStatus = 'trial' | 'active' | 'expired';
 
 export interface Prices {
-  deviceCents: number;
   monthlyCents: number;
   trialDays: number;
   currency: string;
@@ -23,7 +22,6 @@ export interface BillingAccount {
   paidUntil: string | null;
   activeUntil: string;
   creditCents: number;
-  ownsDevice: boolean;
   prices: Prices;
 }
 
@@ -38,6 +36,7 @@ export type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'refunded';
 
 export interface Payment {
   id: string;
+  /** The device was sold on the site before 2027. */
   kind: 'device' | 'subscription';
   months: number;
   priceCents: number;

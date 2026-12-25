@@ -43,6 +43,17 @@
   }
 }
 
+// A drawing of what is behind the name, in a square of its own.
+@mixin drawing {
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 12px;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-primary);
+}
+
 // The key is only for the eye: it is said with the name of the button.
 [data-key]::after {
   content: attr(data-key);
@@ -142,10 +153,33 @@
     font-weight: 400;
   }
 
+  // The drawing of what is behind the name.
+  li:has(> app-icon) {
+    padding-inline-start: 4.75rem;
+  }
+
+  li > app-icon {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: 1rem;
+    translate: 0 -50%;
+
+    @include drawing;
+  }
+
+  li:hover > app-icon {
+    background: var(--mat-sys-surface);
+  }
+
   &.leading li:first-child {
     @include main-button;
 
     p {
+      color: inherit;
+    }
+
+    > app-icon {
+      background: color-mix(in srgb, currentColor 16%, transparent);
       color: inherit;
     }
   }
@@ -209,6 +243,10 @@
       outlined-container-shape: 14px,
       outlined-outline-width: 1.5px,
       outlined-focus-outline-width: 3px,
+      container-text-tracking: normal,
+      subscript-text-size: 1.05rem,
+      subscript-text-tracking: normal,
+      subscript-text-line-height: 1.4,
     )
   );
 
@@ -301,6 +339,20 @@
     }
   }
 
+  app-choices {
+    display: block;
+  }
+
+  app-thing-search {
+    display: block;
+    margin-bottom: 0.625rem;
+  }
+
+  // Nothing is said there yet, but the place has to stay for those who listen.
+  [role='status']:empty {
+    margin: 0;
+  }
+
   .cards + app-more {
     display: block;
     margin-top: 0.625rem;
@@ -361,6 +413,50 @@
     }
   }
 
+  // The microphone is inside the field, whatever is written below it.
+  .field > app-dictate {
+    position: relative;
+    display: block;
+    height: 0;
+
+    button {
+      position: absolute;
+      bottom: 6px;
+      inset-inline-end: 6px;
+    }
+  }
+
+  .field > :is(input, textarea):has(+ app-dictate button) {
+    padding-inline-end: 4rem;
+  }
+
+  // How things are now: a drawing in the colour of the state and a sentence.
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    margin: 0 0 0.625rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--site-radius);
+    background: var(--site-soft);
+    font-weight: 600;
+
+    &.good {
+      background: var(--site-ok-soft);
+      color: var(--site-ok);
+    }
+
+    &.wait {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
+
+    &.bad {
+      background: var(--site-warn-soft);
+      color: var(--site-warn);
+    }
+  }
+
   .field[data-key] {
     position: relative;
 
@@ -402,7 +498,25 @@
     @include big-button;
 
     .mdc-button__label {
+      display: flex;
       flex: 1;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    app-icon {
+      @include drawing;
+
+      margin: -0.25rem 0.25rem -0.25rem -0.25rem;
+    }
+
+    &:hover app-icon {
+      background: var(--mat-sys-surface);
+    }
+
+    &.mat-mdc-unelevated-button app-icon {
+      background: color-mix(in srgb, currentColor 16%, transparent);
+      color: inherit;
     }
 
     &:disabled,
@@ -417,14 +531,23 @@
   }
 
   // Buttons next to each other, whatever they are in.
-  :is(.mdc-button, .choices) + :is(.mdc-button, .choices, form),
-  form + :is(.mdc-button, .choices) {
+  :is(.mdc-button, .choices, app-choices) + :is(.mdc-button, .choices, app-choices, form),
+  :is(form, .states) + :is(.mdc-button, .choices) {
     margin-top: 0.625rem !important;
   }
 
   mat-form-field {
     width: 100%;
     margin-bottom: 0.75rem;
+  }
+
+  .mat-mdc-form-field-hint-wrapper,
+  .mat-mdc-form-field-error-wrapper {
+    padding: 0.375rem 0 0;
+  }
+
+  mat-form-field:has(mat-hint, mat-error) {
+    margin-bottom: 1.25rem;
   }
 
   // The question above the field is its label; the one inside is only for screen readers.
@@ -468,6 +591,7 @@
   input[type='range'] {
     width: 100%;
     height: 44px;
+    border-radius: 8px;
     accent-color: var(--mat-sys-primary);
   }
 

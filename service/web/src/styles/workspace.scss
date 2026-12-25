@@ -48,6 +48,12 @@
     font-weight: 750;
   }
 
+  // The focus comes here by itself when a page opens: there is nothing to press.
+  h1:focus {
+    outline: none;
+    box-shadow: none;
+  }
+
   h2 {
     margin: 2.25rem 0 0.75rem;
     font-size: 1.35rem;
@@ -135,6 +141,16 @@
       font-size: 1.125rem;
     }
 
+    li:has(> app-icon) {
+      padding-inline-start: 4.875rem;
+    }
+
+    li > app-icon {
+      top: 1.125rem;
+      inset-inline-start: 1.125rem;
+      translate: none;
+    }
+
     li :is(a, button) {
       color: inherit;
     }
@@ -163,6 +179,78 @@
       margin-bottom: 0.5rem;
       padding: 0;
       font-weight: 650;
+    }
+  }
+
+  // Fields that are not drawn by Angular Material.
+  main
+    :is(input:not([type='checkbox'], [type='radio']), select, textarea):not(
+      .mat-mdc-input-element
+    ) {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--mat-sys-outline);
+    border-radius: 10px;
+    background: var(--mat-sys-surface);
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+  }
+
+  main :is([type='checkbox'], [type='radio']) {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    accent-color: var(--mat-sys-primary);
+  }
+
+  // Two or more ways to choose from, each with a sentence about it: the whole card is pressed.
+  .places {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+    gap: 0.75rem;
+  }
+
+  .place {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--site-line);
+    border-radius: var(--site-radius);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--mat-sys-primary);
+    }
+
+    &:has(input:checked) {
+      border-color: var(--mat-sys-primary);
+      box-shadow: 0 0 0 1px var(--mat-sys-primary);
+      background: var(--site-soft);
+    }
+
+    &:has(input:focus-visible) {
+      outline: 3px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+
+    .hint {
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.9375rem;
+    }
+
+    input {
+      flex: none;
+      width: 1.25rem;
+      height: 1.25rem;
+      margin: 0.125rem 0 0;
+      accent-color: var(--mat-sys-primary);
+    }
+
+    > span {
+      display: grid;
+      gap: 0.25rem;
     }
   }
 

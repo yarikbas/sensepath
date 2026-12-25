@@ -1,46 +1,102 @@
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  effect,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { Dictate } from '../../core/dictation/dictate';
+import { SpokenNote } from '../../core/dictation/spoken-note';
+import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { More, Paged } from '../../core/screens/more';
-import { Part, Parts } from '../../core/screens/parts';
-import { Assistant } from '../../core/assistant/assistant';
+import { Overview, Part, Parts } from '../../core/screens/parts';
 import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
-import { MAX_SUBJECT, MAX_TEXT, TicketSummary } from '../../core/support/support.models';
-import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
-import { Dictate } from '../../core/dictation/dictate';
+import {
+  FrequentQuestion,
+  MAX_SUBJECT,
+  MAX_TEXT,
+  SupportTicket,
+  TicketSummary,
+} from '../../core/support/support.models';
+import { Icon } from '../../core/ui/icon';
+import { TICKET_ICONS } from './icons';
+import { KeepVoice, sendVoice } from './keep-voice';
+import { subjectOf } from './subject';
 
-/** Ask support a question and see my earlier questions (`/support`). */
+/** Frequent questions, a new question to support and my earlier ones (`/support`). */
 @Component({
   selector: 'app-support-page',
-  imports: [Dictate, RouterLink, MatButtonModule, More, Part, Parts, TranslocoPipe, LocalDatePipe],
+  imports: [
+    Dictate,
+    Icon,
+    KeepVoice,
+    LocalDatePipe,
+    MatButtonModule,
+    MatCheckboxModule,
+    More,
+    Overview,
+    Part,
+    Parts,
+    RouterLink,
+    TranslocoPipe,
+  ],
   templateUrl: './support.page.html',
-  styleUrl: '../billing/billing.page.scss',
+  styleUrls: ['./support.page.scss', './write.scss'],
 })
 export class SupportPage implements OnInit {
   private readonly api = inject(SupportApi);
   private readonly router = inject(Router);
-  protected readonly assistant = inject(Assistant);
+  private readonly i18n = inject(TranslocoService);
 
   /** A person with a device is asked one thing at a time. */
   protected readonly simple = inject(AuthService).hasAnyRole(['user']);
   private readonly parts = viewChild.required(Parts);
-  /** The question of the new ticket that is on the screen. */
-  protected readonly writing = computed(() => {
-    const id = this.parts().now()?.id();
-    return id === 'new' || id === 'text' ? id : null;
+  private readonly textField = viewChild<string, ElementRef<HTMLTextAreaElement>>('textField', {
+    read: ElementRef,
   });
+  protected readonly voice = new SpokenNote(computed(() => this.textField()?.nativeElement));
 
-  protected readonly maxSubject = MAX_SUBJECT;
   protected readonly maxText = MAX_TEXT;
+  protected readonly icons = TICKET_ICONS;
+  protected readonly questions = signal<FrequentQuestion[]>([]);
+  protected readonly asked = new Paged(this.questions);
+  /** Why there are no questions to choose from. */
+  protected readonly noQuestions = signal<string | null>(null);
   protected readonly tickets = signal<TicketSummary[] | null>(null);
   protected readonly mine = new Paged(computed(() => this.tickets() ?? []));
-  protected readonly subject = signal('');
+  protected readonly answered = computed(() => {
+    const count = (this.tickets() ?? []).filter((t) => t.status === 'answered').length;
+    return count > 0 ? this.i18n.translate('support.answers', { count }) : null;
+  });
+  /** The frequent question whose answer did not help. */
+  protected readonly about = signal<string | null>(null);
   protected readonly text = signal('');
+  protected readonly urgent = signal(false);
+  protected readonly sent = signal<SupportTicket | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    this.i18n.langChanges$
+      .pipe(takeUntilDestroyed())
+      .subscribe((language) => void this.loadQuestions(language));
+    // A new request from the list has nothing to do with that question.
+    effect(() => {
+      if (this.parts().now()?.id() !== 'new') {
+        this.about.set(null);
+      }
+    });
+  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -50,36 +106,63 @@ export class SupportPage implements OnInit {
     }
   }
 
-  protected setSubject(event: Event): void {
-    this.subject.set((event.target as HTMLInputElement).value);
+  protected setText(text: string): void {
+    this.text.set(text);
+    if (!text && this.voice.recorded()) {
+      void this.voice.drop();
+    }
   }
 
-  protected setText(event: Event): void {
-    this.text.set((event.target as HTMLTextAreaElement).value);
+  protected askAbout(question: FrequentQuestion): void {
+    this.about.set(question.question);
+    this.parts().open('new');
   }
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
-    const subject = this.subject().trim();
     const text = this.text().trim();
-    if (this.simple && this.writing() === 'new' && subject) {
-      this.error.set(null);
-      this.parts().open('text');
+    if (!text) {
+      this.error.set('support.required');
+      this.textField()?.nativeElement.focus();
       return;
     }
-    if (!subject || !text) {
-      this.error.set('support.required');
+    if (this.busy()) {
       return;
     }
     this.error.set(null);
     this.busy.set(true);
+    const question = this.about();
+    const subject = question
+      ? this.i18n.translate('support.about', { question }).slice(0, MAX_SUBJECT)
+      : subjectOf(text);
     try {
-      const ticket = await this.api.open({ subject, text });
-      await this.router.navigate(['/support', ticket.id]);
+      const ticket = await this.api.open({ subject, text, urgent: this.urgent() });
+      await sendVoice(this.api, this.voice, ticket);
+      if (!this.simple) {
+        await this.router.navigate(['/support', ticket.id]);
+        return;
+      }
+      this.sent.set(ticket);
+      this.about.set(null);
+      this.text.set('');
+      this.urgent.set(false);
+      this.parts().open('sent');
+      this.tickets.set(await this.api.mine());
     } catch (e) {
       this.error.set(supportErrorKey(e));
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  private async loadQuestions(language: string): Promise<void> {
+    try {
+      const questions = await this.api.questions(language);
+      this.questions.set(questions);
+      this.noQuestions.set(questions.length === 0 ? 'support.noQuestions' : null);
+    } catch {
+      this.questions.set([]);
+      this.noQuestions.set('support.questionsFailed');
     }
   }
 }

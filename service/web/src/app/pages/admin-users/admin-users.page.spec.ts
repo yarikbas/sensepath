@@ -70,7 +70,7 @@ describe('AdminUsersPage', () => {
     expect(card(el)).toBeNull();
 
     await press('[data-user=u1]');
-    expect(card(el)!.textContent).toContain('2 лист. 2026');
+    expect(card(el)!.textContent).toContain('2 листопада');
     expect(el.querySelector<HTMLInputElement>(role('user'))!.checked).toBe(true);
     expect(document.activeElement).toBe(el.querySelector('.card h2'));
 

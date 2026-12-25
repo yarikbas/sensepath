@@ -8,7 +8,7 @@ import { News } from '../../core/news/news.service';
 import { Confirm } from '../../core/ui/confirm';
 import { SAVE_FILE } from '../../core/ui/save-file';
 import { translocoTesting } from '../../../testing/i18n';
-import { IMAGE_POLL_MS } from '../dataset/dataset.page';
+import { IMAGE_POLL_MS } from '../../core/photos/poll';
 import { SetPage } from './set.page';
 
 const CUP = { id: 'c1', key: 'cup', name: 'Чашка', library: true };

@@ -19,8 +19,8 @@ describe('Back', () => {
         provideRouter([
           { path: '', title: 'pages.home', component: Blank },
           { path: 'device', title: 'pages.device', component: Blank },
-          { path: 'device/model/items', title: 'pages.items', component: Blank },
-          { path: 'datasets/:id', title: 'pages.item', component: Blank },
+          { path: 'items', title: 'pages.items', component: Blank },
+          { path: 'items/:id', title: 'pages.item', component: Blank },
           { path: 'not-there', title: 'pages.notFound', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
@@ -47,18 +47,18 @@ describe('Back', () => {
   });
 
   it('returns to the part of the page a thing was opened from', async () => {
-    await router.navigateByUrl('/device/model/items?part=own');
-    await router.navigateByUrl('/datasets/d1');
+    await router.navigateByUrl('/items?part=own');
+    await router.navigateByUrl('/items/d1');
     expect(back.way()?.title).toBe('pages.items');
-    expect(await goBack()).toBe('/device/model/items?part=own');
+    expect(await goBack()).toBe('/items?part=own');
   });
 
   it('closes the open part first', async () => {
-    await router.navigateByUrl('/device/model/items?part=own');
+    await router.navigateByUrl('/items?part=own');
     const close = back.opened({ earlier: () => null });
-    expect(back.way()).toEqual({ title: null, path: '/device/model/items', part: null });
-    expect(await goBack()).toBe('/device/model/items');
+    expect(back.way()).toEqual({ title: null, path: '/items', part: null });
+    expect(await goBack()).toBe('/items');
     close();
-    expect(back.way()?.path).toBe('/device/model');
+    expect(back.way()?.path).toBe('/');
   });
 });

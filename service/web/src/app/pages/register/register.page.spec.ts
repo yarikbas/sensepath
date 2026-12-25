@@ -7,7 +7,7 @@ import { translocoTesting } from '../../../testing/i18n';
 import { sendForm } from '../../../testing/steps';
 
 describe('RegisterPage', () => {
-  const auth = { register: vi.fn() };
+  const auth = { mode: () => null, register: vi.fn() };
 
   async function setup() {
     auth.register.mockReset();

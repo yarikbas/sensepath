@@ -1,0 +1,244 @@
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (draft.now(); as d) {
+  @if (list(); as things) {
+    <h1>{{ d.name }}</h1>
+    <app-flash />
+    <p role="status" class="done">
+      @if (status(); as s) {
+        {{ s.key | transloco: s.params }}
+      }
+    </p>
+
+    <app-parts>
+      <div appOverview class="overview">
+        <p>
+          {{ 'configuration.madeOf' | transloco: { model: modelName(), count: count() } }}
+          @if (note(); as n) {
+            {{ n }}
+          }
+          @if (draft.changed() && d.id) {
+            {{ 'configurations.unsaved' | transloco }}
+          }
+        </p>
+        @if (draft.changed()) {
+          <button
+            mat-flat-button
+            type="button"
+            class="save"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="save()"
+          >
+            {{ 'common.save' | transloco }}
+          </button>
+        }
+      </div>
+
+      <section
+        appPart="add"
+        partTitle="configuration.add"
+        partIcon="add"
+        aria-labelledby="add-title"
+      >
+        <h2 id="add-title">{{ 'configuration.add' | transloco }}</h2>
+        <app-thing-search
+          label="configuration.which"
+          button="configuration.addIt"
+          (asked)="look($event)"
+        />
+        @if (ownLeft().length > 0) {
+          <h3>{{ 'items.own' | transloco }}</h3>
+          <ul class="choices own">
+            @for (t of ownShown.shown(); track t.id) {
+              <li>
+                <button
+                  type="button"
+                  [attr.aria-label]="'configuration.addNamed' | transloco: { name: t.name }"
+                  (click)="add(t)"
+                >
+                  {{ t.name }}
+                </button>
+              </li>
+            }
+          </ul>
+          <app-more [list]="ownShown" />
+        }
+        <button mat-stroked-button type="button" class="catalogue" (click)="open('catalogue')">
+          {{ 'catalogue.all' | transloco }}
+        </button>
+        @if (draft.changed()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="save"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="save()"
+          >
+            {{ 'configuration.saveAll' | transloco }}
+          </button>
+        }
+      </section>
+
+      <section
+        appPart="which"
+        partTitle="configuration.several"
+        partAfter="add"
+        aria-label="{{ 'configuration.several' | transloco }}"
+      >
+        <ul class="choices">
+          @for (t of options.shown(); track t.id ?? t.key) {
+            <li>
+              <button type="button" (click)="add(t)">{{ t.name }}</button>
+              <p>{{ (t.id ? 'configuration.isOwn' : 'configuration.isCatalogue') | transloco }}</p>
+            </li>
+          }
+        </ul>
+        <app-more [list]="options" />
+      </section>
+
+      <section
+        appPart="missing"
+        partTitle="configuration.missing"
+        partAfter="add"
+        aria-label="{{ 'configuration.missing' | transloco }}"
+      >
+        <p>{{ 'configuration.missingText' | transloco: { name: missing() } }}</p>
+        <a
+          mat-flat-button
+          class="own"
+          routerLink="/items/new"
+          [queryParams]="{ name: missing(), for: id(), part: 'kind' }"
+          >{{ 'configuration.addOwn' | transloco }}</a
+        >
+        <button mat-stroked-button type="button" (click)="open('add')">
+          {{ 'configuration.another' | transloco }}
+        </button>
+      </section>
+
+      <section
+        appPart="catalogue"
+        partTitle="items.catalogue"
+        partAfter="add"
+        aria-label="{{ 'items.catalogue' | transloco }}"
+      >
+        @if (left().length === 0) {
+          <p>{{ 'configuration.hasAll' | transloco }}</p>
+        }
+        <ul class="choices">
+          @for (t of leftShown.shown(); track t.key) {
+            <li>
+              <button
+                type="button"
+                [attr.aria-label]="'configuration.addNamed' | transloco: { name: t.name }"
+                (click)="add(t)"
+              >
+                {{ t.name }}
+              </button>
+            </li>
+          }
+        </ul>
+        <app-more [list]="leftShown" />
+      </section>
+
+      <section
+        appPart="things"
+        partTitle="configuration.things"
+        partIcon="list"
+        aria-labelledby="things-title"
+      >
+        <h2 id="things-title" tabindex="-1">{{ 'configuration.things' | transloco }}</h2>
+        @if (inside().length === 0) {
+          <p>{{ 'configuration.nothing' | transloco }}</p>
+        } @else {
+          <p>{{ 'configuration.howToRemove' | transloco }}</p>
+        }
+        <ul class="choices inside">
+          @for (t of insideShown.shown(); track t.id ?? t.key) {
+            <li>
+              <button
+                type="button"
+                [attr.aria-label]="'items.removeNamed' | transloco: { name: t.name }"
+                (click)="remove(t)"
+              >
+                {{ t.name }}
+                <small aria-hidden="true">{{ 'items.remove' | transloco }}</small>
+              </button>
+              @if (t.id) {
+                <p>{{ 'things.state.' + t.state | transloco }}</p>
+              }
+            </li>
+          }
+        </ul>
+        <app-more [list]="insideShown" />
+        @if (draft.changed()) {
+          <button
+            mat-flat-button
+            type="button"
+            class="save"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="save()"
+          >
+            {{ 'common.save' | transloco }}
+          </button>
+        }
+      </section>
+
+      <section
+        appPart="name"
+        partTitle="configuration.rename"
+        partIcon="rename"
+        aria-labelledby="name-title"
+      >
+        <h2 id="name-title">{{ 'configuration.rename' | transloco }}</h2>
+        <form (submit)="rename($event, nameField.value)" novalidate>
+          <div class="field">
+            <label for="name">{{ 'configuration.name' | transloco }}</label>
+            <input
+              #nameField
+              id="name"
+              type="text"
+              autocomplete="off"
+              [maxLength]="mostName"
+              [value]="d.name"
+            />
+            <app-dictate [for]="nameField" />
+          </div>
+          <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+            {{ 'common.save' | transloco }}
+          </button>
+        </form>
+      </section>
+
+      <section
+        appPart="delete"
+        partTitle="configuration.delete"
+        partIcon="remove"
+        aria-labelledby="delete-title"
+      >
+        <h2 id="delete-title">{{ 'configuration.delete' | transloco }}</h2>
+        <p>{{ 'configuration.deleteText' | transloco }}</p>
+        <button
+          mat-flat-button
+          type="button"
+          class="delete"
+          data-voice-confirm
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="delete()"
+        >
+          {{ 'configuration.deleteNow' | transloco }}
+        </button>
+        <button mat-stroked-button type="button" (click)="open(null)">
+          {{ 'configuration.keep' | transloco }}
+        </button>
+      </section>
+    </app-parts>
+  }
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

@@ -11,6 +11,10 @@ const KNOWN = new Set([
   'InvalidClasses',
   'InvalidJoystick',
   'PackageNotReady',
+  'ConfigurationNameTaken',
+  'InvalidConfigurationName',
+  'NothingInConfiguration',
+  'NothingKnown',
   'SubscriptionRequired',
 ]);
 

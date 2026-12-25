@@ -17,6 +17,7 @@ import { AuthService } from '../auth/auth.service';
 import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import { TOUCH_ONLY } from '../ui/touch';
+import { News } from '../news/news.service';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
@@ -41,6 +42,7 @@ type Action =
   | 'assistant'
   | 'hint'
   | 'nextStep'
+  | 'news'
   | 'go'
   | 'language';
 
@@ -520,6 +522,9 @@ export class VoiceControlService {
       case 'nextStep':
         void this.assistant.nextStepAloud().then((step) => this.tell(step));
         break;
+      case 'news':
+        this.openNews();
+        break;
       case 'language':
         this.siteLanguage.change();
         break;
@@ -550,6 +555,15 @@ export class VoiceControlService {
       this.open(page.path, page.title);
     } else {
       this.tell(this.t('assistant.nowhere'));
+    }
+  }
+
+  private openNews(): void {
+    const [first] = this.injector.get(News).all();
+    if (first) {
+      void this.router.navigateByUrl(first.path);
+    } else {
+      this.tell(this.t('news.none'));
     }
   }
 

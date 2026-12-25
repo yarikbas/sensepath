@@ -20,7 +20,6 @@ describe('BillingPage', () => {
     payments: vi.fn(),
     contributions: vi.fn(),
     subscribe: vi.fn(),
-    buyDevice: vi.fn(),
     confirmPayment: vi.fn(),
   };
   const openCheckout = vi.fn();
@@ -88,11 +87,10 @@ describe('BillingPage', () => {
   });
 
   it.each([
-    ['user' as Role, true, false, 'збирати й завантажувати пакети'],
-    ['helper' as Role, false, true, 'навчати моделі'],
-  ])('shows a %s only what they pay for and earn', async (role, device, earns, intro) => {
+    ['user' as Role, false, 'завантажувати на пристрій конфігурації'],
+    ['helper' as Role, true, 'навчати моделі'],
+  ])('shows a %s only what they pay for and earn', async (role, earns, intro) => {
     const { el } = await setup(ACCOUNT, {}, PAYMENT, undefined, role);
-    expect(el.querySelector('#device-heading') !== null).toBe(device);
     expect(el.querySelector('#contributions-heading') !== null).toBe(earns);
     expect(api.contributions).toHaveBeenCalledTimes(earns ? 1 : 0);
     expect(el.textContent).toContain(intro);
@@ -106,7 +104,9 @@ describe('BillingPage', () => {
 
   it('explains what stops working when the subscription has ended', async () => {
     const { el } = await setup({ ...ACCOUNT, status: 'expired' });
-    expect(el.querySelector('.status')?.textContent).toContain('працює з останнім пакетом');
+    expect(el.querySelector('.status.bad')?.textContent).toContain(
+      'змінити щось чи навчити модель не можна',
+    );
   });
 
   it('shows the price with the discount and pays through the provider', async () => {
@@ -165,22 +165,10 @@ describe('BillingPage', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain('знижкою');
   });
 
-  it('offers the device until it is bought', async () => {
-    const { fixture, el } = await setup();
-    api.buyDevice.mockResolvedValue({
-      payment: PAYMENT,
-      checkout: { url: 'https://pay.test', fields: {} },
-    });
-
-    el.querySelector<HTMLButtonElement>('button.buy-device[data-voice-confirm]')!.click();
-    await settle(fixture);
-    expect(openCheckout).toHaveBeenCalled();
-
-    const owned = await (async () => {
-      TestBed.resetTestingModule();
-      return setup({ ...ACCOUNT, ownsDevice: true });
-    })();
-    expect(owned.el.querySelector('button.buy-device')).toBeNull();
+  it('sells no device, but keeps an earlier purchase in the history', async () => {
+    const { el } = await setup(ACCOUNT, {}, { ...PAYMENT, kind: 'device', months: 0 });
+    expect(el.textContent).not.toContain('Купити пристрій');
+    expect(el.querySelector('.payments h3')!.textContent).toContain('Пристрій');
   });
 
   it('reports the result after returning from the payment page', async () => {

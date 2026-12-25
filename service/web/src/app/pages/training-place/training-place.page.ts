@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
@@ -17,7 +19,6 @@ import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
 import { Computer, ConnectedComputer, TrainingPlace } from '../../core/training/training.models';
 import { Confirm } from '../../core/ui/confirm';
-import { Dictate } from '../../core/dictation/dictate';
 
 /** Address of this site, as the program on the computer will open it. */
 export const SITE_ORIGIN = new InjectionToken<string>('SITE_ORIGIN', {
@@ -32,7 +33,7 @@ export const COMPUTERS_POLL_MS = new InjectionToken<number>('COMPUTERS_POLL_MS',
 /** Choose where models are trained and connect the computers that do it (`/settings/training`). */
 @Component({
   selector: 'app-training-place-page',
-  imports: [Dictate, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './training-place.page.html',
   styleUrl: './training-place.page.scss',
 })

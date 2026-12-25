@@ -5,14 +5,14 @@ export type DatasetStatus = 'Draft' | 'Labeling' | 'Ready';
 
 export const DATASET_STATUSES: readonly DatasetStatus[] = ['Draft', 'Labeling', 'Ready'];
 
-/** A training dataset (labeled, trains a model) or a personal item (photos of one own thing). */
-export type DatasetKind = 'training' | 'personal';
+/**
+ * A training dataset (labeled, trains a model), a personal item (photos of one own thing) or a wanted
+ * one: any thing of a kind the catalogue does not have. Photos of such things are collected for the person.
+ */
+export type DatasetKind = 'training' | 'personal' | 'wanted';
 
 /** A personal item needs at least this many photos (the catalog checks it too). */
 export const MIN_PERSONAL_PHOTOS = 3;
-
-/** With fewer different photos another side still helps to recognise the item; the device advises the same. */
-export const ENOUGH_PERSONAL_PHOTOS = 6;
 
 /** `-` in front means descending. */
 export type DatasetSort =
@@ -32,6 +32,7 @@ export interface DatasetSummary {
   name: string;
   status: DatasetStatus;
   classCount: number;
+  classIds?: string[];
   updatedAt: string;
   kind?: DatasetKind;
   /** An annotator gave it back with a note. */

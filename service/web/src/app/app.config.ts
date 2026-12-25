@@ -26,6 +26,7 @@ import { PHRASE_VECTORS } from './core/voice/meaning/phrase-vectors';
 import { browserPhraseVectors } from './core/voice/meaning/worker-phrase-vectors';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from './core/voice/speech';
 import { RecordedSpeech } from './core/voice/recorded/recorded-speech';
+import { ServerVoice } from './core/voice/recorded/server-voice';
 import { WebAudioPlayer, loadClips } from './core/voice/recorded/web-audio-player';
 import { WebSpeechInput, WebSpeechOutput } from './core/voice/web-speech';
 
@@ -52,8 +53,11 @@ export const appConfig: ApplicationConfig = {
     {
       provide: SPEECH_OUTPUT,
       useFactory: () =>
-        new RecordedSpeech(new WebSpeechOutput(window), new WebAudioPlayer(window), () =>
-          loadClips(window),
+        new RecordedSpeech(
+          new WebSpeechOutput(window),
+          new WebAudioPlayer(window),
+          () => loadClips(window),
+          inject(ServerVoice),
         ),
     },
     { provide: PHRASE_VECTORS, useFactory: () => browserPhraseVectors(window) },

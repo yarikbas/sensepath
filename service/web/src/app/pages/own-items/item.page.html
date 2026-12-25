@@ -1,0 +1,185 @@
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (item(); as t) {
+  <h1>{{ t.name }}</h1>
+  <app-parts>
+    <div appOverview class="overview">
+      @if (isAny()) {
+        <p>{{ 'items.anyText' | transloco }}</p>
+        <ng-container [ngTemplateOutlet]="next" />
+      } @else if (isReady()) {
+        @if (isJustSaved()) {
+          <h2 tabindex="-1" aria-describedby="ready-text">{{ 'items.ready' | transloco }}</h2>
+        }
+        <p id="ready-text">{{ readiness() | transloco }}</p>
+        <ng-container [ngTemplateOutlet]="next" />
+      } @else if (consent()) {
+        <!-- What has happened and what to photograph now are said together. -->
+        <div role="status" aria-atomic="true" class="now">
+          @if (news(); as n) {
+            <p class="news">{{ n }}</p>
+          }
+          @if (doubtful(); as d) {
+            <h2 tabindex="-1">{{ 'items.flaw.' + d.flaw + '.title' | transloco }}</h2>
+            <p>{{ 'items.flaw.' + d.flaw + '.text' | transloco }}</p>
+          } @else if (side(); as s) {
+            <h2 tabindex="-1">
+              {{
+                'items.photoOf'
+                  | transloco
+                    : { number: number(), count, side: 'items.side.' + s + '.name' | transloco }
+              }}
+            </h2>
+            <p>{{ 'items.side.' + s + '.how' | transloco }}</p>
+          } @else if (!busy()) {
+            <h2 tabindex="-1">{{ 'items.allPhotos' | transloco }}</h2>
+            <p>{{ 'items.allPhotosText' | transloco }}</p>
+          }
+        </div>
+        @if (side() || doubtful()) {
+          <button
+            mat-flat-button
+            type="button"
+            class="pick"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="pick(file)"
+          >
+            {{ (doubtful() ? 'items.pickAnother' : 'items.pick') | transloco }}
+          </button>
+          <!-- The real picker stays out of the tab order; the button above opens it. -->
+          <input
+            #file
+            class="cdk-visually-hidden"
+            type="file"
+            multiple
+            tabindex="-1"
+            aria-hidden="true"
+            [accept]="accept"
+            (change)="picked(file)"
+          />
+        }
+        @if (doubtful()) {
+          <button mat-stroked-button type="button" class="keep" (click)="keepDoubtful()">
+            {{ 'items.keepPhoto' | transloco }}
+          </button>
+        } @else if (isEnough()) {
+          <button
+            [matButton]="side() ? 'outlined' : 'filled'"
+            type="button"
+            class="finish"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="finish()"
+          >
+            {{ (side() ? 'items.enough' : 'common.save') | transloco }}
+          </button>
+        }
+      } @else {
+        <app-photo-consent (given)="agreed($event)" />
+      }
+    </div>
+
+    @if (takenSides().length > 0) {
+      <section
+        appPart="photos"
+        partTitle="items.changePhotos"
+        partIcon="photo"
+        aria-labelledby="photos-title"
+      >
+        <h2 id="photos-title">{{ 'items.changePhotos' | transloco }}</h2>
+        @if (isReady()) {
+          <p>{{ 'items.reopenText' | transloco }}</p>
+          <button
+            mat-flat-button
+            type="button"
+            class="reopen"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="change()"
+          >
+            {{ 'items.reopen' | transloco }}
+          </button>
+        } @else {
+          <p>{{ 'items.retakeText' | transloco }}</p>
+          <ul class="choices taken">
+            @for (s of takenSides(); track s) {
+              @let name = 'items.side.' + s + '.name' | transloco;
+              <li>
+                <button
+                  type="button"
+                  [attr.aria-label]="'items.removePhoto' | transloco: { side: name }"
+                  (click)="retake(s)"
+                >
+                  {{ 'items.photo' | transloco: { side: name } }}
+                  <small aria-hidden="true">{{ 'items.remove' | transloco }}</small>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    }
+
+    <section
+      appPart="delete"
+      partTitle="items.delete"
+      partIcon="remove"
+      aria-labelledby="delete-title"
+    >
+      <h2 id="delete-title">{{ 'items.delete' | transloco }}</h2>
+      <p>{{ 'items.deleteText' | transloco }}</p>
+      <button
+        mat-flat-button
+        type="button"
+        class="delete"
+        data-voice-confirm
+        [disabled]="busy()"
+        disabledInteractive
+        (click)="delete()"
+      >
+        {{ 'items.deleteNow' | transloco }}
+      </button>
+    </section>
+  </app-parts>
+
+  <!-- Where the thing goes now. -->
+  <ng-template #next>
+    @if (waiting(); as c) {
+      <a mat-flat-button class="back-to" [routerLink]="['/configurations', for()]">{{
+        'items.backTo' | transloco: { name: c.name }
+      }}</a>
+    } @else {
+      @if (configurations().length === 0) {
+        <a mat-flat-button routerLink="/configurations/new">{{
+          'pages.configurationNew' | transloco
+        }}</a>
+      }
+      <ul class="choices in">
+        @for (c of isIn(); track c.id) {
+          <li>
+            <app-icon name="configurations" />
+            <a [routerLink]="['/configurations', c.id]">{{
+              'items.openIn' | transloco: { name: c.name }
+            }}</a>
+          </li>
+        }
+      </ul>
+      <ul class="choices add-to" [class.leading]="isIn().length === 0">
+        @for (c of without.shown(); track c.id) {
+          <li>
+            <app-icon name="add" />
+            <button type="button" (click)="addTo(c)">
+              {{ 'items.addTo' | transloco: { name: c.name } }}
+            </button>
+          </li>
+        }
+      </ul>
+      <app-more [list]="without" />
+    }
+  </ng-template>
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

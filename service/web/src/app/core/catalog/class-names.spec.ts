@@ -33,13 +33,6 @@ describe('ClassNames', () => {
     expect(names.of('keys')).toBe('Ключі');
   });
 
-  it('turns a model name made of keys into names, without the version', async () => {
-    const names = (await load()).with({ 'my-mug': 'Моя кружка' });
-    expect(names.ofModel('keys, my-mug (v1)')).toBe('Ключі, Моя кружка');
-    expect(names.ofModel('keys, uah-1, my-mug, … (v12)')).toBe('Ключі, uah-1, Моя кружка, …');
-    expect(names.ofModel('Гроші')).toBe('Гроші');
-  });
-
   it('takes the names of one model without changing the shared ones', async () => {
     const names = await load();
     expect(names.with({ keys: 'Ключі Олени', bell: 'Дзвінок' }).of('keys')).toBe('Ключі Олени');

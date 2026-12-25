@@ -1,110 +1,155 @@
 @if (job(); as j) {
-  <h1 tabindex="-1">{{ j.modelName }}</h1>
-  <p>
-    {{ 'purposes.for' | transloco: { purpose: 'purposes.' + j.purpose | transloco } }}
-    {{ 'training.ofDataset' | transloco: { name: j.datasetName } }}
-  </p>
+  <header class="page-head">
+    <div>
+      <h1 tabindex="-1">{{ j.modelName }}</h1>
+      <p>
+        {{ 'purposes.for' | transloco: { purpose: 'purposes.' + j.purpose | transloco } }}
+        {{ 'training.ofDataset' | transloco: { name: j.datasetName } }}
+      </p>
+    </div>
+  </header>
 
-  <p class="status" aria-live="polite">
-    {{
-      'training.jobLine'
-        | transloco
-          : { status: 'jobStatus.' + j.status | transloco, epoch: j.epoch, epochs: j.epochs }
-    }}
-  </p>
-  <label class="progress">
-    {{ 'training.progress' | transloco }}
-    <progress max="1" [value]="j.progress">{{ percent(j.progress) }}%</progress>
-  </label>
-  <p>
-    @if (j.worker) {
-      {{ 'training.worker' | transloco: { worker: j.worker } }}
-    } @else if (j.status === 'Queued') {
-      {{
-        (j.place === 'OwnComputer' ? 'training.waitingOwnComputer' : 'training.waitingWorker')
-          | transloco
-      }}
+  <section class="panel now" aria-labelledby="now-heading">
+    <div class="top">
+      <h2 id="now-heading">
+        @if (active() && j.status !== 'Queued') {
+          {{ 'training.percent' | transloco: { percent: percent(j.progress) } }}
+        } @else {
+          {{ (j.metrics ? 'training.result' : 'training.progress') | transloco }}
+        }
+      </h2>
+      <span
+        class="badge"
+        aria-live="polite"
+        [class.ok]="j.status === 'Succeeded'"
+        [class.accent]="active()"
+        [class.bad]="j.status === 'Failed'"
+      >
+        {{ 'jobStatus.' + j.status | transloco }}
+      </span>
+    </div>
+    @if (active()) {
+      <progress max="1" [value]="j.progress" [attr.aria-label]="'training.progress' | transloco">
+        {{ percent(j.progress) }}%
+      </progress>
     }
-    · {{ j.createdAt | localDate }}
-  </p>
-
-  @if (active()) {
-    <button mat-stroked-button type="button" class="cancel" [disabled]="busy()" (click)="cancel()">
-      {{ 'training.cancel' | transloco }}
-    </button>
-  }
-
-  @if (j.status === 'Failed') {
-    <p role="alert" class="error">
-      @if (failureKey(); as key) {
-        {{ key | transloco }}
-      } @else {
-        {{ 'training.failed' | transloco }}
-      }
-      @if (j.error && !failureKey()) {
-        {{ 'training.failedReason' | transloco: { error: j.error } }}
-      }
-    </p>
-  }
-
-  @if (j.metrics; as m) {
-    <section aria-labelledby="result-heading">
-      <h2 id="result-heading">{{ 'training.result' | transloco }}</h2>
-      <p class="metrics">
+    @if (j.status === 'Queued') {
+      <p>
         {{
-          'models.numbers'
+          (j.place === 'OwnComputer' ? 'training.waitingOwnComputer' : 'training.waitingWorker')
             | transloco
-              : { f1: percent(m.f1), precision: percent(m.precision), recall: percent(m.recall) }
         }}
       </p>
+    }
+    <p class="hint">
+      @if (j.status !== 'Queued') {
+        {{ 'training.pass' | transloco: { epoch: j.epoch, epochs: j.epochs } }} ·
+      }
+      @if (j.worker) {
+        {{ 'training.worker' | transloco: { worker: j.worker } }} ·
+      }
+      {{ j.createdAt | localDate }}
+    </p>
+
+    @if (j.status === 'Failed') {
+      <p role="alert" class="error">
+        @if (failureKey(); as key) {
+          {{ key | transloco }}
+        } @else {
+          {{ 'training.failed' | transloco }}
+        }
+        @if (j.error && !failureKey()) {
+          {{ 'training.failedReason' | transloco: { error: j.error } }}
+        }
+      </p>
+    }
+
+    @if (j.metrics; as m) {
+      <dl class="facts">
+        <div>
+          <dt>{{ 'models.right' | transloco }}</dt>
+          <dd>{{ percent(m.precision) }}%</dd>
+        </div>
+        <div>
+          <dt>{{ 'models.found' | transloco }}</dt>
+          <dd>{{ percent(m.recall) }}%</dd>
+        </div>
+      </dl>
       <a mat-flat-button class="model" [routerLink]="['/models', j.modelId]">{{
         'training.openModel' | transloco
       }}</a>
-    </section>
-  }
+    }
+    @if (active()) {
+      <button
+        mat-stroked-button
+        type="button"
+        class="cancel"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        {{ 'training.cancel' | transloco }}
+      </button>
+    }
+  </section>
 
   @if (j.history.length > 0) {
     <section aria-labelledby="chart-heading">
       <h2 id="chart-heading">{{ 'training.chartTitle' | transloco }}</h2>
-      <p>{{ 'training.chartHint' | transloco }}</p>
+      <p class="hint">{{ 'training.chartHint' | transloco }}</p>
       @if (lines(); as l) {
-        <svg
-          class="chart"
-          aria-hidden="true"
-          [attr.viewBox]="'0 0 ' + width + ' ' + height"
-          preserveAspectRatio="none"
-        >
-          <polyline class="loss" [attr.points]="l.loss" />
-          <polyline class="map" [attr.points]="l.map" />
-        </svg>
-        <p class="legend" aria-hidden="true">
-          <span class="swatch loss"></span> {{ 'training.loss' | transloco }}
-          <span class="swatch map"></span> {{ 'training.map50' | transloco }}
-        </p>
+        <div class="panel" aria-hidden="true">
+          <p class="legend">
+            <span class="name"
+              ><span class="swatch loss"></span>{{ 'training.loss' | transloco }}</span
+            >
+            <span class="name"
+              ><span class="swatch map"></span>{{ 'training.map50' | transloco }}</span
+            >
+          </p>
+          <svg
+            class="chart"
+            aria-hidden="true"
+            [attr.viewBox]="'0 0 ' + width + ' ' + height"
+            preserveAspectRatio="none"
+          >
+            <polyline class="loss" [attr.points]="l.loss" />
+            <polyline class="map" [attr.points]="l.map" />
+          </svg>
+        </div>
       }
-      <table>
-        <caption class="cdk-visually-hidden">
-          {{
-            'training.chartTitle' | transloco
-          }}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{{ 'training.epoch' | transloco }}</th>
-            <th scope="col">{{ 'training.loss' | transloco }}</th>
-            <th scope="col">{{ 'training.map50' | transloco }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (p of j.history; track p.epoch) {
-            <tr>
-              <th scope="row">{{ p.epoch }}</th>
-              <td>{{ p.loss | number: '1.2-3' }}</td>
-              <td>{{ percent(p.map50) }}%</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+      <details>
+        <summary>{{ 'training.table' | transloco }}</summary>
+        <div
+          class="table-box"
+          tabindex="0"
+          role="region"
+          [attr.aria-label]="'training.table' | transloco"
+        >
+          <table>
+            <caption class="cdk-visually-hidden">
+              {{
+                'training.chartTitle' | transloco
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'training.epoch' | transloco }}</th>
+                <th scope="col">{{ 'training.loss' | transloco }}</th>
+                <th scope="col">{{ 'training.map50' | transloco }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of j.history; track p.epoch) {
+                <tr>
+                  <th scope="row">{{ p.epoch }}</th>
+                  <td>{{ loss(p.loss) }}</td>
+                  <td>{{ percent(p.map50) }}%</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
     </section>
   }
 }

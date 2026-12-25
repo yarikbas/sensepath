@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { BillingApi } from './billing-api';
-import { billingErrorKey, isSubscriptionRequired } from './billing-errors';
+import { billingErrorKey } from './billing-errors';
 import { formatMoney, subscriptionCost } from './billing.models';
 import { ACCOUNT, PAYMENT } from '../../../testing/billing';
 
@@ -92,7 +92,5 @@ describe('billing helpers', () => {
       'billingErrors.PaymentProviderUnavailable',
     );
     expect(billingErrorKey(problem(422))).toBe('billingErrors.Unknown');
-    expect(isSubscriptionRequired(problem(402, 'SubscriptionRequired'))).toBe(true);
-    expect(isSubscriptionRequired(problem(400))).toBe(false);
   });
 });

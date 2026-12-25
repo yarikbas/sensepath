@@ -1,24 +1,34 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { TicketPage } from './ticket.page';
 import { Role } from '../../core/auth/auth.models';
+import { AuthService } from '../../core/auth/auth.service';
+import type { TextField } from '../../core/dictation/fields';
+import { SOUND_RECORDER } from '../../core/dictation/sound-recorder';
 import { News } from '../../core/news/news.service';
 import { SupportApi } from '../../core/support/support-api';
-import { AuthService } from '../../core/auth/auth.service';
-import { TICKET } from '../../../testing/support';
 import { SupportTicket } from '../../core/support/support.models';
+import { VoiceControlService } from '../../core/voice/voice-control.service';
 import { fakeAuth } from '../../../testing/auth';
-import { openPart, sendForm } from '../../../testing/steps';
 import { translocoTesting } from '../../../testing/i18n';
+import { openPart } from '../../../testing/steps';
+import { TICKET } from '../../../testing/support';
+import { TicketPage } from './ticket.page';
+
+const [MINE, STAFF] = TICKET.messages;
+const CLOSED: SupportTicket = { ...TICKET, status: 'closed', closedAt: '2026-12-10T12:00:00Z' };
 
 describe('TicketPage', () => {
-  const api = { get: vi.fn(), reply: vi.fn(), close: vi.fn() };
+  const api = { get: vi.fn(), reply: vi.fn(), rate: vi.fn(), attach: vi.fn() };
   const news = { read: vi.fn() };
+  const recorder = { supported: true, record: vi.fn(), pause: vi.fn(), finish: vi.fn() };
+  const dictating = signal<TextField | null>(null);
 
-  async function setup(ticket: SupportTicket | HttpErrorResponse = TICKET, mode: Role = 'helper') {
-    Object.values(api).forEach((f) => f.mockReset());
-    news.read.mockReset();
+  async function setup(ticket: SupportTicket | HttpErrorResponse = TICKET, mode: Role = 'user') {
+    vi.resetAllMocks();
+    dictating.set(null);
+    recorder.finish.mockResolvedValue(null);
     if (ticket instanceof HttpErrorResponse) {
       api.get.mockRejectedValue(ticket);
     } else {
@@ -31,119 +41,147 @@ describe('TicketPage', () => {
         { provide: SupportApi, useValue: api },
         { provide: AuthService, useValue: fakeAuth(mode) },
         { provide: News, useValue: news },
+        { provide: VoiceControlService, useValue: { supported: true, dictating } },
+        { provide: SOUND_RECORDER, useValue: recorder },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(TicketPage);
     fixture.componentRef.setInput('id', 't1');
-    await fixture.whenStable();
-    fixture.detectChanges();
-    return { fixture, el: fixture.nativeElement as HTMLElement };
+    const el = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await settle();
+    return {
+      el,
+      fixture,
+      settle,
+      text: (selector: string) => el.querySelector(selector)?.textContent?.trim(),
+      isShown: (selector: string) =>
+        !!el.querySelector(selector) && !el.querySelector(selector)!.closest('[hidden]'),
+      reply: async (words: string) => {
+        const field = el.querySelector<HTMLTextAreaElement>('#reply')!;
+        field.value = words;
+        field.dispatchEvent(new Event('input'));
+        el.querySelector('form')!.dispatchEvent(new Event('submit'));
+        await settle();
+      },
+      press: async (selector: string) => {
+        el.querySelector<HTMLButtonElement>(selector)!.click();
+        await settle();
+      },
+    };
   }
 
-  it('shows the conversation, who wrote each message and the state', async () => {
-    const { el } = await setup();
-    expect(el.querySelector('h1')?.textContent).toContain('Пристрій мовчить');
-    expect(el.querySelector('.status')?.textContent).toContain('Є відповідь');
-    const messages = el.querySelectorAll('ol.messages li');
-    expect(messages.length).toBe(2);
-    expect(messages[0].textContent).toContain('Ви');
-    expect(messages[1].textContent).toContain('Підтримка');
-    expect(messages[1].textContent).toContain('Перезапустіть');
+  it('starts with the state and the last answer, all of it', async () => {
+    const more = { ...STAFF, id: 'm3', text: 'І перевірте гучність.' };
+    const { el, isShown, text } = await setup({ ...TICKET, messages: [MINE, STAFF, more] });
+    expect(text('h1')).toBe('Пристрій мовчить');
+    expect(text('.state')).toBe('Є відповідь');
+    expect(text('.overview h2')).toBe('Відповідь підтримки');
+    expect([...el.querySelectorAll('blockquote .text')].map((p) => p.textContent)).toEqual([
+      STAFF.text,
+      more.text,
+    ]);
+    expect([isShown('.messages'), isShown('#reply'), isShown('.helped')]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect([...el.querySelectorAll('.choices a')].map((a) => a.textContent)).toEqual([
+      'Відповісти',
+      'Уся розмова',
+    ]);
+    expect(news.read).toHaveBeenCalledWith('t1', TICKET.updatedAt);
   });
 
-  it('sends a reply and shows the updated conversation', async () => {
-    const { fixture, el } = await setup();
-    const updated = {
+  it('reminds what the person wrote while nobody has answered', async () => {
+    const own = { ...MINE, id: 'm3', text: 'Не допомогло.' };
+    const { text } = await setup({ ...TICKET, status: 'open', messages: [MINE, STAFF, own] });
+    expect(text('.overview h2')).toBe('Ви написали');
+    expect(text('blockquote .text')).toBe('Не допомогло.');
+  });
+
+  it('answers on a screen of its own and tells that it is sent', async () => {
+    const { el, fixture, isShown, reply, text } = await setup();
+    await openPart(fixture, 'reply');
+    expect([isShown('.overview'), isShown('#reply')]).toEqual([false, true]);
+    await reply('  ');
+    expect(text('[role=alert]')).toContain('Напишіть повідомлення');
+
+    const own = { ...MINE, id: 'm3', text: 'Не допомогло.' };
+    api.reply.mockResolvedValue({
       ...TICKET,
-      status: 'open' as const,
-      messages: [...TICKET.messages, { ...TICKET.messages[0], id: 'm3', text: 'Не допомогло.' }],
-    };
-    api.reply.mockResolvedValue(updated);
-
-    const text = el.querySelector<HTMLTextAreaElement>('#reply')!;
-    text.value = 'Не допомогло.';
-    text.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
-    await fixture.whenStable();
-    fixture.detectChanges();
-
+      status: 'open',
+      messages: [...TICKET.messages, own],
+    });
+    await reply(' Не допомогло. ');
     expect(api.reply).toHaveBeenCalledWith('t1', 'Не допомогло.');
-    expect(el.querySelectorAll('ol.messages li').length).toBe(3);
+    expect(isShown('.overview')).toBe(true);
+    expect(text('.said')).toBe('Повідомлення надіслано.');
+    expect(text('.state')).toBe('Чекає на відповідь');
     expect(el.querySelector<HTMLTextAreaElement>('#reply')!.value).toBe('');
   });
 
-  it('lets a person with a device hear the conversation first and answer on its own screen', async () => {
-    const { fixture, el } = await setup(TICKET, 'user');
-    const isShown = (selector: string) => !el.querySelector(selector)?.closest('[hidden]');
-    expect([isShown('.messages'), isShown('#reply'), isShown('button.close')]).toEqual([
-      true,
-      false,
-      true,
-    ]);
-    await openPart(fixture, 'reply');
-    expect([isShown('.messages'), isShown('#reply')]).toEqual([false, true]);
-    expect(el.querySelector('button.close')).toBeNull();
-
-    api.reply.mockResolvedValue(TICKET);
-    const text = el.querySelector<HTMLTextAreaElement>('#reply')!;
-    text.value = 'Не допомогло.';
-    text.dispatchEvent(new Event('input'));
-    await sendForm(fixture);
-    expect(isShown('.messages')).toBe(true);
+  it('sends the voice with a dictated answer', async () => {
+    const { el, reply, settle } = await setup();
+    const sound = new Blob(['sound'], { type: 'audio/webm' });
+    recorder.finish.mockResolvedValue(sound);
+    dictating.set(el.querySelector<HTMLTextAreaElement>('#reply')!);
+    await settle();
+    dictating.set(null);
+    api.reply.mockResolvedValue({
+      ...TICKET,
+      messages: [...TICKET.messages, { ...MINE, id: 'm3' }],
+    });
+    await reply('Не допомогло.');
+    expect(api.attach).toHaveBeenCalledWith('t1', 'm3', sound);
   });
 
-  it('closes the ticket', async () => {
-    const { fixture, el } = await setup();
-    api.close.mockResolvedValue({ ...TICKET, status: 'closed', closedAt: '2026-12-10T12:00:00Z' });
-
-    el.querySelector<HTMLButtonElement>('button.close')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(api.close).toHaveBeenCalledWith('t1');
-    expect(el.querySelector('.status')?.textContent).toContain('Закрито');
-    expect(el.querySelector('button.close')).toBeNull();
-  });
-
-  it('lets the owner write again on a closed ticket, but not staff', async () => {
-    const closed = { ...TICKET, status: 'closed' as const };
-    let { el } = await setup(closed);
-    expect(el.querySelector('#reply')).not.toBeNull();
-    expect(el.querySelector('.hint')?.textContent).toContain('відкриє його знову');
-
-    TestBed.resetTestingModule();
-    ({ el } = await setup(
-      { ...closed, messages: closed.messages.map((m) => ({ ...m, mine: false })) },
-      'support',
-    ));
-    expect(el.querySelector('#reply')).toBeNull();
-  });
-
-  it('counts the answer as read by the owner, not by staff', async () => {
-    await setup();
-    expect(news.read).toHaveBeenCalledWith('t1', TICKET.updatedAt);
-
-    TestBed.resetTestingModule();
-    const [first, ...rest] = TICKET.messages;
-    await setup({ ...TICKET, messages: [{ ...first, mine: false }, ...rest] }, 'support');
-    expect(news.read).not.toHaveBeenCalled();
-  });
-
-  it('continues from the state of the ticket after closing it', async () => {
-    const { fixture, el } = await setup();
+  it('asks once after the end whether the answer has helped', async () => {
+    const { el, isShown, press, text } = await setup(CLOSED);
     document.body.append(el);
-    api.close.mockResolvedValue({ ...TICKET, status: 'closed' });
-    el.querySelector<HTMLButtonElement>('button.close')!.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(el.querySelector('button.close')).toBeNull();
-    expect(document.activeElement?.textContent).toContain('Закрито');
+    expect(text('.state')).toBe('Завершено');
+    expect(text('.helped h2')).toBe('Чи допомогла відповідь?');
+    api.rate.mockResolvedValue({ ...CLOSED, helped: false });
+    await press('.no');
+    expect(api.rate).toHaveBeenCalledWith('t1', false);
+    expect(isShown('.helped')).toBe(false);
+    expect(text('.said')).toContain('Напишіть, що лишилося');
+    expect(document.activeElement).toBe(el.querySelector('.state'));
     el.remove();
+
+    TestBed.resetTestingModule();
+    const again = await setup(CLOSED);
+    api.rate.mockResolvedValue({ ...CLOSED, helped: true });
+    await again.press('.yes');
+    expect(again.text('.said')).toContain('Дякуємо');
+    TestBed.resetTestingModule();
+    expect((await setup({ ...CLOSED, helped: true })).isShown('.helped')).toBe(false);
   });
 
-  it('says when the ticket does not exist', async () => {
-    const { el } = await setup(new HttpErrorResponse({ status: 404 }));
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('не знайдено');
+  it('says that a new message opens a finished request again', async () => {
+    const { text } = await setup(CLOSED);
+    expect(text('.hint')).toContain('знову відкриє');
+  });
+
+  it('shows a helper the whole conversation above the reply', async () => {
+    const { el, isShown } = await setup(TICKET, 'helper');
+    const messages = [...el.querySelectorAll('ol.messages li')];
+    expect(messages.map((m) => m.querySelector('strong')!.textContent)).toEqual([
+      'Ви',
+      'Підтримка',
+    ]);
+    expect(isShown('#reply')).toBe(true);
+    expect(el.querySelector('blockquote')).toBeNull();
+    const form = el.querySelector('form')!;
+    expect(messages[0].compareDocumentPosition(form)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('says when there is no such request', async () => {
+    const { text } = await setup(new HttpErrorResponse({ status: 404 }));
+    expect(text('h1')).toBe('Звернення');
+    expect(text('[role=alert]')).toContain('не знайдено');
   });
 });

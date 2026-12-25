@@ -1,8 +1,12 @@
 /** What is said in a recording (see `keyOf`) → the name of its file. */
 export type Clips = ReadonlyMap<string, string>;
 
-/** A part of a phrase: a recording, silence in milliseconds or words without a recording. */
-export type Step = { clip: string } | { pause: number } | { text: string };
+/**
+ * A part of a phrase: a recording, silence in milliseconds or words without a recording. Words may come with
+ * what to do when nobody can say them.
+ */
+export type Step =
+  { clip: string } | { pause: number } | { text: string; otherwise?: readonly Step[] };
 
 /** The same as in tools/voice/texts.py, which makes the list of recordings. */
 const TOKENS = /\d+|\p{L}+(?:'\p{L}+)*|[%@+]|(?<=[\p{L}\d_])[._/:,-](?=[\p{L}\d_])/gu;
@@ -11,8 +15,16 @@ const THOUSANDS = /(?<=\d)[\u00a0\u202f](?=\d{3}(?!\d))/g;
 
 const AFTER_SENTENCE_MS = 280;
 const AFTER_PART_MS = 120;
+/** Their dot does not end a sentence. */
+const SHORTENED = new Set(['р', 'грн', 'хв', 'год']);
 /** Longer numbers are codes, and those are said by digits. */
 const MOST_DIGITS = 6;
+
+/** A sentence is choppy when it takes more recordings than this, and more than one for two words. */
+const FEW_PIECES = 3;
+/** A voice needs about a second for so many letters, and people wait for its first word. */
+const LONG_SENTENCE = 120;
+const SENTENCE = /.+?(?:[.!?…]+[»”"]?(?=\s+[^\p{Ll}]|\s*$)|\n|$)/gsu;
 
 interface Token {
   key: string;
@@ -20,9 +32,55 @@ interface Token {
   end: number;
 }
 
+/**
+ * The same as `stepsOf` for a voice that can say anything: a sentence that would be put together from single
+ * words is said by it as a whole.
+ */
+export function liveStepsOf(text: string, clips: Clips): Step[] {
+  const written = normalized(text);
+  if (letters(written, clips)) {
+    return stepsOf(written, clips);
+  }
+  const sentences = (written.match(SENTENCE) ?? []).map((sentence) => {
+    const steps = stepsOf(sentence, clips);
+    return isChoppy(sentence, steps) ? partsOf(sentence, clips) : steps;
+  });
+  if (!sentences.some((steps) => steps.some((step) => 'text' in step && step.otherwise))) {
+    return stepsOf(written, clips);
+  }
+  return sentences
+    .filter((steps) => steps.length > 0)
+    .flatMap((steps, i) => (i > 0 ? [{ pause: AFTER_SENTENCE_MS }, ...steps] : steps));
+}
+
+function isChoppy(sentence: string, steps: readonly Step[]): boolean {
+  const pieces = steps.filter((step) => !('pause' in step)).length;
+  return pieces > FEW_PIECES && pieces > tokensOf(sentence).length / 2;
+}
+
+function partsOf(sentence: string, clips: Clips): Step[] {
+  const parts: string[] = [];
+  for (const part of sentence.trim().split(/(?<=[,;:])\s+/)) {
+    const joined = `${parts.at(-1) ?? ''} ${part}`.trim();
+    if (parts.length > 0 && joined.length > LONG_SENTENCE) {
+      parts.push(part);
+    } else {
+      parts.splice(-1, 1, joined);
+    }
+  }
+  return parts.flatMap((part, i) => [
+    ...(i > 0 ? [{ pause: AFTER_PART_MS }] : []),
+    { text: part, otherwise: stepsOf(part, clips) },
+  ]);
+}
+
+function normalized(text: string): string {
+  return text.normalize('NFC').replace(THOUSANDS, '');
+}
+
 /** Finds the longest recordings that make up the text. */
 export function stepsOf(text: string, clips: Clips): Step[] {
-  const written = text.normalize('NFC').replace(THOUSANDS, '');
+  const written = normalized(text);
   const spelled = letters(written, clips);
   if (spelled) {
     return spelled;
@@ -46,8 +104,10 @@ export function stepsOf(text: string, clips: Clips): Step[] {
   for (let i = 0; i < tokens.length;) {
     const [names, count] = known(tokens, i, Math.min(longest, tokens.length - i), clips);
     const last = tokens[i + count - 1];
-    const gap = written.slice(last.end, tokens[i + count]?.start);
-    const pause = i + count < tokens.length ? pauseOf(gap) : 0;
+    const next = tokens[i + count];
+    const gap = written.slice(last.end, next?.start);
+    const goesOnAfterDot = SHORTENED.has(last.key) && /^[\p{Ll}\d]/u.test(written[next?.start]);
+    const pause = next && !goesOnAfterDot ? pauseOf(gap) : 0;
     if (names === null) {
       unknown = { start: (unknown ?? last).start, end: last.end };
       const goesOn =

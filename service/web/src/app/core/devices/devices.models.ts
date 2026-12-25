@@ -35,11 +35,6 @@ export interface DeviceConfig {
   createdAt: string;
 }
 
-export interface PairingCode {
-  code: string;
-  expiresAt: string;
-}
-
 export interface Device {
   id: string;
   name: string;
@@ -78,8 +73,58 @@ export interface PublishedModel {
   starter?: boolean;
 }
 
+/** An own thing of the person in a configuration and the class it belongs to. */
+export interface ConfigurationItem {
+  itemId: string;
+  classKey: string;
+}
+
+/** What the cloud teaches the model of a configuration. */
+export interface ConfigurationTraining {
+  /** Class keys that the ready model does not know. */
+  things: string[];
+  expectedAt: string;
+  /** `null`: the model is still learning. */
+  finishedAt: string | null;
+  /** Nothing is really learned: the training is only shown. */
+  demo: boolean;
+}
+
+/** What to save as a configuration. */
+export interface SaveConfiguration {
+  name: string;
+  /** The ready model it is made of. */
+  modelId: string;
+  /** Class keys of the catalogue. */
+  things: string[];
+  items: ConfigurationItem[];
+}
+
+/** What a device of the person recognises, under a name they gave. */
+export interface Configuration extends SaveConfiguration {
+  id: string;
+  /** `null`: the model is no longer there. */
+  modelName: string | null;
+  /** Grows with every change. */
+  revision: number;
+  updatedAt: string;
+  training: ConfigurationTraining | null;
+}
+
+/** A device in the same network whose button was pressed a moment ago. */
+export interface VisibleDevice {
+  id: string;
+  /** The device says this name aloud. */
+  name: string;
+  visibleUntil: string;
+}
+
 export interface DevicePackage {
   id: string;
+  /** Missing in packages made before there were configurations. */
+  configurationId?: string | null;
+  configurationName?: string | null;
+  configurationRevision?: number | null;
   modelId: string;
   modelName: string;
   modelVersion: number;

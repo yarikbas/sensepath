@@ -8,10 +8,9 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TrainingApi } from '../../core/training/training-api';
 import { jobFailureKey, trainingErrorKey } from '../../core/training/training-errors';
 import { TrainingJob, isActive } from '../../core/training/training.models';
@@ -30,13 +29,14 @@ const CHART_HEIGHT = 200;
 /** One training run: progress, a live chart of loss and mAP, the result (`/training/jobs/:id`). */
 @Component({
   selector: 'app-job-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe, DecimalPipe],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './job.page.html',
   styleUrl: './job.page.scss',
 })
 export class JobPage implements OnInit {
   private readonly api = inject(TrainingApi);
   private readonly confirm = inject(Confirm);
+  private readonly i18n = inject(TranslocoService);
   private readonly focus = injectFocusAfterRender();
   private readonly pollMs = inject(TRAINING_POLL_MS);
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -90,6 +90,13 @@ export class JobPage implements OnInit {
 
   protected percent(value: number): number {
     return Math.round(value * 100);
+  }
+
+  protected loss(value: number): string {
+    return value.toLocaleString(this.i18n.getActiveLang(), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
   }
 
   protected async cancel(): Promise<void> {

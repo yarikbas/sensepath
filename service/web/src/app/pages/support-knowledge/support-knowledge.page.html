@@ -49,7 +49,7 @@
           @if (editing()?.id === e.id) {
             <ng-container [ngTemplateOutlet]="form" [ngTemplateOutletContext]="{ $implicit: e }" />
           } @else {
-            <h3>{{ e.title }}</h3>
+            <h2>{{ e.title }}</h2>
             <p class="text">{{ e.text }}</p>
             <div class="buttons">
               <button
