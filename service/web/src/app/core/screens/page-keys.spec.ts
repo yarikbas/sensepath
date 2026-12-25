@@ -70,11 +70,10 @@ describe('PageKeys', () => {
   it('takes a key that is held down for one press', async () => {
     await show(three + '<input id="d">');
     page.querySelector<HTMLElement>('main')?.focus();
-    for (const key of ['Enter', '2', 'Escape']) {
+    for (const key of ['Enter', '2']) {
       expect(press(key, { repeat: true })).toBe(true);
     }
     expect(clicked).toEqual([]);
-    expect(back.go).not.toHaveBeenCalled();
     page.querySelector<HTMLElement>('#d')!.focus();
     expect(press('2', { repeat: true })).toBe(false);
     expect(press('Enter', { repeat: true })).toBe(true);
@@ -93,14 +92,14 @@ describe('PageKeys', () => {
     const keys = () =>
       [...page.querySelectorAll('[data-key]')].map((el) => [el.id, el.getAttribute('data-key')]);
     expect(keys()).toEqual([
-      ['a', 'Enter'],
+      ['a', '1'],
       ['b', '2'],
       ['c', '3'],
     ]);
     page.querySelector<HTMLElement>('#a')!.hidden = true;
     await new Promise((r) => setTimeout(r));
     expect(keys()).toEqual([
-      ['b', 'Enter'],
+      ['b', '1'],
       ['c', '2'],
     ]);
   });
@@ -131,7 +130,7 @@ describe('PageKeys', () => {
     page.querySelector('#c')!.classList.add('mat-mdc-unelevated-button');
     page.querySelector('main')!.append('.');
     await new Promise((r) => setTimeout(r, 200));
-    expect(narrator.say.mock.calls).toEqual([['В: Enter.', { wait: true }]]);
+    expect(narrator.say.mock.calls).toEqual([['В: 1.', { wait: true }]]);
   });
 
   it('goes on with Enter also from a long text; a new line is Shift and Enter', async () => {
@@ -163,11 +162,11 @@ describe('PageKeys', () => {
     await show(`<input id="t">${three}`);
     const marks = () =>
       [...page.querySelectorAll('[data-key]')].map((b) => b.getAttribute('data-key'));
-    expect(marks()).toEqual(['Enter', '2', '3']);
+    expect(marks()).toEqual(['1', '2', '3']);
     page.querySelector<HTMLElement>('#t')!.focus();
     expect(marks()).toEqual(['Enter']);
     press('ArrowDown');
-    expect(marks()).toEqual(['Enter', '2', '3']);
+    expect(marks()).toEqual(['1', '2', '3']);
   });
 
   it('gives a field its letters, digits and spaces', async () => {
@@ -207,15 +206,24 @@ describe('PageKeys', () => {
     expect(clicked).toEqual(['a']);
   });
 
-  it('repeats with Space and goes back with Escape', async () => {
-    await show(three);
-    page.querySelector<HTMLElement>('#b')!.focus();
-    expect(press(' ')).toBe(true);
-    expect(narrator.repeat).toHaveBeenCalledTimes(1);
-    expect(narrator.stop).not.toHaveBeenCalled();
-    press('Escape');
-    expect(back.go).toHaveBeenCalledTimes(1);
-    expect(narrator.stop).toHaveBeenCalledTimes(1);
+  it('goes back with the key to the left of 1 on any layout', async () => {
+    await show(`${three}<input id="t">`);
+    page.insertAdjacentHTML('afterbegin', '<a class="back" href="/x">Назад</a>');
+    page.querySelector('main')!.append('.');
+    await new Promise((r) => setTimeout(r));
+    expect(page.querySelector('.back')!.getAttribute('data-key')).toBe('`');
+    for (const key of ['`', "'", 'ґ']) {
+      expect(press(key, { code: 'Backquote' })).toBe(true);
+    }
+    expect(back.go).toHaveBeenCalledTimes(3);
+    expect(press("'", { code: 'Backquote', repeat: true })).toBe(true);
+    // In a field it is a sign like any other.
+    page.querySelector<HTMLElement>('#t')!.focus();
+    expect(press("'", { code: 'Backquote' })).toBe(false);
+    expect(back.go).toHaveBeenCalledTimes(3);
+    expect(press("'", { code: 'Backquote', ctrlKey: true })).toBe(true);
+    expect(back.go).toHaveBeenCalledTimes(4);
+    expect(press('Escape')).toBe(false);
   });
 
   it('leaves the keyboard alone when the site does not read itself, and with other keys held', async () => {

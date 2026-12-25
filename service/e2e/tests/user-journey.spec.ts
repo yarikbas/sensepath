@@ -26,9 +26,12 @@ test.describe('a new user', () => {
   };
 
   test('registers and confirms the device with the words from the letter', async ({ page }) => {
-    await page.goto('/register');
-    // The assistant asks first; whoever refuses gets a silent site, also after a reload.
+    await page.goto('/');
+    // The assistant asks first; whoever refuses gets a silent site, also after a reload of a form.
     await page.getByRole('button', { name: 'Продовжити без голосового асистента' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Чи є у вас акаунт?');
+    await page.getByRole('link', { name: 'Ні, зареєструватися' }).click();
+    await expect(page).toHaveURL(/\/register/);
     await page.reload();
     const assistant = page.getByRole('button', { name: 'Голосовий асистент' });
     await expect(assistant).toHaveAttribute('aria-pressed', 'false');
@@ -236,6 +239,7 @@ test.describe('a new user', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Акаунт видалено' })).toBeVisible();
 
     await page.goto('/login');
+    await page.getByRole('button', { name: 'Продовжити без голосового асистента' }).click();
     await page.getByRole('button', { name: 'Увійти зі звичайним паролем' }).click();
     await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
     await page.keyboard.press('Enter');

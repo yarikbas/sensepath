@@ -1,16 +1,31 @@
 import { Component, inject } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AssistantSwitch } from '../../core/assistant/assistant-switch';
+import { LANGUAGES, SiteLanguage } from '../../core/i18n/site-language';
 import { Narrator } from '../../core/narrator/narrator';
 
-/** Who reads the site to the person (`/profile/voice`): the site itself or their own screen reader. */
+/** The language of the site and who reads it (`/profile/voice`): the site itself or a screen reader. */
 @Component({
   selector: 'app-site-voice-page',
   imports: [TranslocoPipe],
   template: `
     <h1>{{ 'pages.siteVoice' | transloco }}</h1>
-    <p class="intro">{{ 'siteVoice.intro' | transloco }}</p>
-    <fieldset>
+    <fieldset class="language">
+      <legend>{{ 'siteVoice.language' | transloco }}</legend>
+      @for (id of languages; track id) {
+        <label class="choice" [lang]="id">
+          <input
+            type="radio"
+            name="language"
+            [value]="id"
+            [checked]="id === language.current()"
+            (change)="language.choose(id)"
+          />
+          {{ 'siteVoice.' + id | transloco }}
+        </label>
+      }
+    </fieldset>
+    <fieldset class="reader">
       <legend>{{ 'siteVoice.choose' | transloco }}</legend>
       @for (who of ['self', 'own']; track who) {
         <label class="choice">
@@ -19,29 +34,24 @@ import { Narrator } from '../../core/narrator/narrator';
             name="reader"
             [value]="who"
             [checked]="(who === 'own') === narrator.hasOwnReader()"
-            [attr.aria-describedby]="'reader-' + who"
+            [attr.aria-labelledby]="'reader-' + who"
+            [attr.aria-describedby]="'reader-' + who + '-hint'"
             (change)="assistant.readWith(who === 'own')"
           />
-          {{ 'siteVoice.' + who | transloco }}
+          <span>
+            <span [id]="'reader-' + who">{{ 'siteVoice.' + who | transloco }}</span>
+            <small [id]="'reader-' + who + '-hint'">
+              {{ 'siteVoice.' + who + 'Hint' | transloco }}
+            </small>
+          </span>
         </label>
-        <p [id]="'reader-' + who">{{ 'siteVoice.' + who + 'Hint' | transloco }}</p>
       }
     </fieldset>
   `,
-  styles: `
-    label {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      min-height: 2rem;
-      font-weight: 600;
-    }
-    fieldset p {
-      margin-top: 0.375rem;
-    }
-  `,
 })
 export class SiteVoicePage {
+  protected readonly languages = LANGUAGES;
+  protected readonly language = inject(SiteLanguage);
   protected readonly narrator = inject(Narrator);
   protected readonly assistant = inject(AssistantSwitch);
 }

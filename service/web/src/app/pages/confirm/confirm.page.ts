@@ -7,13 +7,21 @@ import { AssistantSwitch } from '../../core/assistant/assistant-switch';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
+import { LetterSent } from '../spoken-code/letter-sent';
 import { SpokenCode } from '../spoken-code/spoken-code';
 import { safeReturnUrl, serviceErrorKey } from '../form-utils';
 
 /** The person is back from the mailbox and says the three words: this confirms the device and signs in. */
 @Component({
   selector: 'app-confirm-page',
-  imports: [ReactiveFormsModule, RouterLink, MatButtonModule, SpokenCode, TranslocoPipe],
+  imports: [
+    LetterSent,
+    ReactiveFormsModule,
+    RouterLink,
+    MatButtonModule,
+    SpokenCode,
+    TranslocoPipe,
+  ],
   template: `
     <section class="auth-form" aria-labelledby="confirm-title">
       <h1 id="confirm-title">{{ 'pages.confirm' | transloco }}</h1>
@@ -21,7 +29,7 @@ import { safeReturnUrl, serviceErrorKey } from '../form-utils';
         <p class="form-error" role="alert">{{ key | transloco }}</p>
       }
       @if (letter.sent(); as sent) {
-        <p id="letter-sent">{{ 'code.sent' | transloco: { email: sent.email } }}</p>
+        <app-letter-sent [email]="sent.email" />
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <app-spoken-code [control]="form.controls.code" (complete)="submit()" />
           <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>

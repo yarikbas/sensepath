@@ -12,10 +12,14 @@ const MESSAGES = '[role=status], [role=alert]';
 const TELL_MS = 150;
 const ARROWS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
+/** The way back at the top of the page, and the key that is written on it. */
+const BACK = '.back';
+const BACK_KEY = '`';
+
 /**
  * The keys of a person to whom the site reads itself: Enter and digits press what is on the screen,
- * the arrows walk over it, Space repeats, Escape goes back. A screen reader has keys of its own, so
- * with one the site leaves the keyboard alone.
+ * the arrows walk over it, the key to the left of 1 goes back. A screen reader has keys of its own,
+ * so with one the site leaves the keyboard alone.
  */
 @Injectable({ providedIn: 'root' })
 export class PageKeys {
@@ -61,14 +65,19 @@ export class PageKeys {
     this.observer.disconnect();
     clearTimeout(this.telling);
     this.show([]);
+    this.document.querySelector(BACK)?.removeAttribute('data-key');
   }
 
   /** Writes on every button the key that presses it. */
   private mark(): void {
+    const back = this.document.querySelector(BACK);
+    if (back?.getAttribute('data-key') !== BACK_KEY) {
+      back?.setAttribute('data-key', BACK_KEY);
+    }
     const keyed = this.screen.keyed();
     const here = this.document.activeElement ?? this.document.body;
     // While the person writes, a digit is only a digit.
-    this.show(isTextField(here) ? keyed.slice(0, 1) : keyed);
+    this.show(isTextField(here) ? keyed.slice(0, 1) : keyed, isTextField(here) ? 'Enter' : '1');
     // Another button has become the main one: Enter must press the one that is told and marked.
     const [main] = keyed;
     if (here === this.onMain && here !== main && keyed.includes(here as Control)) {
@@ -93,12 +102,13 @@ export class PageKeys {
     this.mark();
   }
 
-  private show(controls: Control[]): void {
+  private show(controls: Control[], first = '1'): void {
     const faces = controls.map((el) => el.closest(FACE) ?? el);
     this.marked.filter((el) => !faces.includes(el)).forEach((el) => el.removeAttribute('data-key'));
     faces.forEach((el, i) => {
-      if (el.getAttribute('data-key') !== keyName(i)) {
-        el.setAttribute('data-key', keyName(i));
+      const key = i === 0 ? first : keyName(i);
+      if (el.getAttribute('data-key') !== key) {
+        el.setAttribute('data-key', key);
       }
     });
     this.marked = faces;
@@ -108,15 +118,31 @@ export class PageKeys {
     if (event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey) {
       return;
     }
+    if (isBackKey(event)) {
+      this.goBack(event);
+      return;
+    }
     if (!event.ctrlKey && (this.isHeld(event) || this.act(event.key))) {
       event.preventDefault();
+    }
+  }
+
+  /** In a field the key writes its sign, so there it works together with Control. */
+  private goBack(event: KeyboardEvent): void {
+    if (!event.ctrlKey && isTextField(this.document.activeElement ?? this.document.body)) {
+      return;
+    }
+    event.preventDefault();
+    if (!event.repeat) {
+      this.narrator.stop();
+      this.back.go();
     }
   }
 
   /** A finger that stays on the key must not press the next screen as well. Text is written as usual. */
   private isHeld({ repeat, key }: KeyboardEvent): boolean {
     const isTyping = isTextField(this.document.activeElement ?? this.document.body);
-    return repeat && (key === 'Enter' || key === 'Escape' || (!isTyping && /^[1-9 ]$/.test(key)));
+    return repeat && (key === 'Enter' || (!isTyping && /^[1-9]$/.test(key)));
   }
 
   /** Returns false for a key that has its usual meaning here. */
@@ -127,16 +153,6 @@ export class PageKeys {
       return !this.isInsideText(focused, ARROWS[key]) && this.walk(focused, ARROWS[key]);
     }
     switch (key) {
-      case 'Escape':
-        this.narrator.stop();
-        this.back.go();
-        return this.back.way() !== null;
-      case ' ':
-        if (isTyping || focused.matches(`${BOXES}, select`)) {
-          return false;
-        }
-        this.narrator.repeat();
-        return true;
       case 'Enter':
         return this.enter(focused);
       case 'ArrowLeft':
@@ -207,6 +223,13 @@ export class PageKeys {
       (step > 0 ? el.selectionEnd < el.value.length : el.selectionStart > 0)
     );
   }
+}
+
+/** The same place on every layout: "ґ", "'" or "`". Keyboards of Apple may call it by another name. */
+function isBackKey({ code }: KeyboardEvent): boolean {
+  return (
+    code === 'Backquote' || (code === 'IntlBackslash' && /mac/i.test(globalThis.navigator.platform))
+  );
 }
 
 function choose(list: HTMLSelectElement, step: number): boolean {

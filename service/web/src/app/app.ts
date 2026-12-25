@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -15,10 +16,9 @@ import { RouterLink, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Assistant } from './core/assistant/assistant';
 import { AssistantSwitch } from './core/assistant/assistant-switch';
+import { SpaceBar } from './core/assistant/space-bar';
 import { AuthService } from './core/auth/auth.service';
-import { SiteLanguage } from './core/i18n/site-language';
 import { Narrator } from './core/narrator/narrator';
 import { News } from './core/news/news.service';
 import { Back } from './core/screens/back';
@@ -38,22 +38,15 @@ import { VoiceControlService } from './core/voice/voice-control.service';
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: {
-    // The key itself, not its letter: on the Ukrainian layout the same key types "м".
-    '(document:keydown.code.alt.keyv)': 'toggleAssistant($event)',
-    '(document:keydown.code.alt.keyg)': 'dictate($event)',
-    '(document:keydown.code.alt.keyq)': 'openAnswers($event)',
-    '(document:keydown.code.alt.keyo)': 'toggleNarration($event)',
-    '(document:keydown.enter)': 'goOn($event)',
-    '(document:keydown.escape)': 'escape($event)',
+    '(document:keydown)': 'answerWelcome($event)',
+    '(document:keydown.escape)': 'silence()',
     '(document:keydown.control)': 'hush()',
   },
 })
 export class App {
   protected readonly auth = inject(AuthService);
-  protected readonly answers = inject(Assistant);
   private readonly back = inject(Back);
   protected readonly assistant = inject(AssistantSwitch);
-  protected readonly language = inject(SiteLanguage);
   protected readonly news = inject(News);
   protected readonly voice = inject(VoiceControlService);
   protected readonly narrator = inject(Narrator);
@@ -93,6 +86,7 @@ export class App {
   private readonly section = computed(() => sectionOf(this.auth, this.page.id()));
 
   constructor() {
+    inject(SpaceBar);
     // Loaded only for those who need it; from then on it follows the narrator and the page itself.
     const injector = inject(Injector);
     const destroyRef = inject(DestroyRef);
@@ -114,9 +108,17 @@ export class App {
       classList.toggle('simple', this.simple());
       classList.toggle('workspace', !this.simple());
     });
+    let wasWelcoming = false;
     effect(() => {
       if (this.welcoming()) {
+        wasWelcoming = true;
         afterNextRender(() => this.welcome()?.nativeElement.focus(), { injector });
+      } else if (wasWelcoming) {
+        wasWelcoming = false;
+        // Whoever listens to the site is led by the assistant itself.
+        if (!untracked(this.narrator.on)) {
+          afterNextRender(() => this.focusTitle(), { injector });
+        }
       } else if (!this.assistant.asking() && this.isIn('.assistant-panel')) {
         // The browser may answer for the person while the focus is still in the question.
         afterNextRender(() => this.assistantButton().nativeElement.focus(), { injector });
@@ -140,49 +142,18 @@ export class App {
     return waiting?.count ? waiting : null;
   }
 
-  /** Dictates into the field where the cursor is. */
-  protected dictate(event: Event): void {
-    event.preventDefault();
-    const field = this.document.activeElement;
-    if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
-      void this.voice.dictate(field);
+  /** The first screen: 1 or Enter goes on with the assistant, 2 without it. */
+  protected answerWelcome(event: KeyboardEvent): void {
+    const { key, repeat, ctrlKey, altKey, metaKey } = event;
+    if (!this.welcoming() || repeat || ctrlKey || altKey || metaKey) {
+      return;
     }
-  }
-
-  protected openAnswers(event: Event): void {
-    event.preventDefault();
-    void this.answers.open();
-  }
-
-  protected toggleAssistant(event: Event): void {
-    event.preventDefault();
-    this.assistant.toggle();
-  }
-
-  protected toggleNarration(event: Event): void {
-    event.preventDefault();
-    if (this.narrator.on()) {
-      this.narrator.turnOff();
-    } else {
-      void this.narrator.turnOn();
-    }
-  }
-
-  /** Enter anywhere on the first screen, unless a button is pressed with it. */
-  protected goOn(event: Event): void {
-    if (this.welcoming() && !this.isIn('button')) {
+    if (key === '1' || (key === 'Enter' && !this.isIn('button'))) {
       event.preventDefault();
       this.assistant.readWith(false);
-    }
-  }
-
-  /** Where the site reads itself, Escape is "back" (PageKeys); an open question comes first. */
-  protected escape(event: Event): void {
-    if (this.voice.notice() || this.assistant.asking()) {
+    } else if (key === '2') {
       event.preventDefault();
-      this.silence();
-    } else if (this.narrator.mode() !== 'all') {
-      this.silence();
+      this.assistant.refuse();
     }
   }
 
@@ -208,6 +179,13 @@ export class App {
     if (this.isIn(panel)) {
       this.assistantButton().nativeElement.focus();
     }
+  }
+
+  /** What the page is about, for those who use their own screen reader or none. */
+  private focusTitle(): void {
+    const title = this.document.querySelector<HTMLElement>('main h1');
+    title?.setAttribute('tabindex', '-1');
+    title?.focus();
   }
 
   private isIn(selector: string): boolean {

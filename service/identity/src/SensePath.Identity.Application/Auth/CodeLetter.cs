@@ -19,15 +19,15 @@ internal static class CodeLetter
         ["uk"] = new(
             "Голосовий пароль SensePath",
             "Ваш голосовий пароль",
-            "Ці слова також вимовляє звуковий файл у цьому листі: відкрийте його, щоб послухати.",
-            "Голосовий пароль.mp3",
+            "Щоб послухати ці слова, відкрийте файл «Послухати слова» в цьому листі.",
+            "Послухати слова.mp3",
             "Поверніться на сайт SensePath і скажіть ці три слова або введіть їх. Так ви підтвердите свій пристрій. Пароль діє {0} хвилин, спрацьовує один раз і лише там, де ви його просили.",
             "Нікому не кажіть цих слів. Якщо ви їх не просили, просто проігноруйте цей лист."),
         ["en"] = new(
             "SensePath spoken password",
             "Your spoken password",
-            "The sound file in this letter says these words too: open it to listen.",
-            "Spoken password.mp3",
+            "To listen to these words, open the file “Listen to the words” in this letter.",
+            "Listen to the words.mp3",
             "Go back to the SensePath site and say these three words or type them. This confirms your device. The password is valid for {0} minutes, works once and only where you asked for it.",
             "Tell nobody these words. If you did not ask for them, just ignore this letter."),
     };

@@ -28,7 +28,7 @@ const FIELDS = 'input, textarea, select';
 
 class AnsweredWrong implements ErrorStateMatcher {
   isErrorState(control: AbstractControl | null): boolean {
-    return !!control && control.invalid && control.touched;
+    return !!control && control.invalid && control.touched && control.dirty;
   }
 }
 
@@ -42,12 +42,12 @@ class AnsweredWrong implements ErrorStateMatcher {
   selector: 'app-parts',
   // Every press of "Next" sends the form, so its questions that nobody has seen are not wrong yet.
   providers: [{ provide: ErrorStateMatcher, useClass: AnsweredWrong }],
-  host: { '[class.open]': 'isOpen()', '[class.first]': 'first()' },
+  host: { '[class.open]': 'isOpen()', '[class.first]': 'first()', '[class.steps]': 'steps()' },
   imports: [More, RouterLink, TranslocoPipe],
   template: `
     @if (now(); as part) {
       @if (steps() && isOpen()) {
-        <p class="step">
+        <p class="step" data-unsaid>
           {{ 'parts.step' | transloco: { number: index() + 1, count: parts().length } }}
         </p>
       }
@@ -218,6 +218,7 @@ export class Part {
   /** The error is shown and the cursor is in the field again. */
   showWrong(): void {
     this.control()?.markAllAsTouched();
+    this.control()?.markAllAsDirty();
     this.element.querySelector<HTMLElement>(FIELDS)?.focus();
   }
 }

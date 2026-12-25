@@ -144,6 +144,28 @@
     }
   }
 
+  .choice {
+    min-height: 56px;
+    max-width: 42rem;
+    font-weight: 600;
+
+    small {
+      font-size: 0.9375rem;
+    }
+  }
+
+  main fieldset:has(> .choice) {
+    margin: 0 0 1.5rem;
+    padding: 0;
+    border: 0;
+
+    legend {
+      margin-bottom: 0.5rem;
+      padding: 0;
+      font-weight: 650;
+    }
+  }
+
   a.panel {
     text-decoration: none;
     transition:

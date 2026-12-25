@@ -1,5 +1,5 @@
-<!-- The very first screen has nothing but the choice. The focus is on it, not on a button: Enter goes on
-     with the assistant, and Tab leads to the first button, then to the second, as the voice says. -->
+<!-- The very first screen has nothing but the choice. The focus is on it, not on a button: the keys
+     are 1 and 2, and Enter goes on with the assistant. -->
 @if (welcoming()) {
   <section
     #welcome
@@ -12,14 +12,26 @@
     <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
     <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
     <p id="welcome-how">{{ 'assistantSwitch.' + assistant.howToChoose | transloco }}</p>
-    <button mat-flat-button type="button" class="with" (click)="assistant.readWith(false)">
+    <button
+      mat-flat-button
+      type="button"
+      class="with"
+      data-key="1"
+      (click)="assistant.readWith(false)"
+    >
       {{ 'assistantSwitch.withAssistant' | transloco }}
     </button>
-    <button mat-stroked-button type="button" class="without" (click)="assistant.refuse()">
+    <button
+      mat-stroked-button
+      type="button"
+      class="without"
+      data-key="2"
+      (click)="assistant.refuse()"
+    >
       {{ 'assistantSwitch.withoutAssistant' | transloco }}
     </button>
     @if (assistant.mute()) {
-      <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
+      <p class="press-key">{{ 'assistantSwitch.' + assistant.howToWake | transloco }}</p>
     }
   </section>
 }
@@ -64,7 +76,6 @@
     class="assistant-switch"
     [attr.aria-pressed]="assistant.on()"
     [attr.aria-label]="'assistantSwitch.title' | transloco"
-    aria-keyshortcuts="Alt+V"
     (click)="assistant.toggle()"
   >
     <mat-icon aria-hidden="true">
@@ -131,7 +142,7 @@
   <section class="voice-panel assistant-panel" aria-labelledby="assistant-panel-title">
     <h2 id="assistant-panel-title">{{ 'assistantSwitch.title' | transloco }}</h2>
     @if (assistant.mute()) {
-      <p class="press-key">{{ 'assistantSwitch.pressKey' | transloco }}</p>
+      <p class="press-key">{{ 'assistantSwitch.' + assistant.howToWake | transloco }}</p>
     }
     <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
     <button mat-flat-button type="button" class="allow" (click)="assistant.readWith(false)">
@@ -165,37 +176,3 @@
 <main id="main-content" tabindex="-1" [hidden]="welcoming()">
   <router-outlet />
 </main>
-
-<!-- The same on every page: the screen once more, help and the language. -->
-<footer [hidden]="welcoming()">
-  @if (voice.reading() && !voice.notice()) {
-    <button
-      type="button"
-      class="stop-reading"
-      [attr.aria-keyshortcuts]="narrator.on() ? 'Control' : 'Escape'"
-      (click)="silence()"
-    >
-      {{ 'voice.stopReading' | transloco }}
-    </button>
-  }
-  @if (narrator.on()) {
-    <button type="button" class="again" (click)="assistant.readAgain()">
-      {{ 'keys.repeat' | transloco }}
-    </button>
-  }
-  <button type="button" class="answers" aria-keyshortcuts="Alt+Q" (click)="answers.open()">
-    {{ 'assistant.open' | transloco }}
-  </button>
-  <button
-    type="button"
-    class="language"
-    [lang]="language.other()"
-    [attr.aria-label]="'language.switch' | transloco"
-    (click)="language.change()"
-  >
-    {{ 'language.other' | transloco }}
-  </button>
-  @if (narrator.on()) {
-    <p class="keys" aria-hidden="true">{{ 'keys.help' | transloco }}</p>
-  }
-</footer>

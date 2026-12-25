@@ -1,5 +1,5 @@
 import { SpeechOutput } from '../speech';
-import { Clips, spelled, stepsOf } from './clips';
+import { Clips, isLatin, stepsOf } from './clips';
 
 /**
  * Port: plays recordings by their names. `blocked` means that the browser keeps the page silent
@@ -16,11 +16,14 @@ export interface ClipPlayer {
 
 /** Recordings are in Ukrainian: the language browsers have no voice for. */
 const LANGUAGE = /^uk\b/i;
+/** Addresses and names of goods are written in Latin letters, and every browser can say them. */
+const LATIN_VOICE = 'en-US';
 
 /**
  * Reads Ukrainian from recordings made ahead (tools/voice), so that every browser speaks it with the
- * same good voice. A word without a recording, such as a name, is left to the voice of the browser
- * and spelled out where there is none. Other languages are read by the browser.
+ * same good voice. A word without a recording is left to the voice of the browser and left out where
+ * there is none: a name spelled letter by letter only confuses. Other languages are read by the
+ * browser.
  */
 export class RecordedSpeech implements SpeechOutput {
   private clips: Promise<Clips> | null = null;
@@ -82,21 +85,16 @@ export class RecordedSpeech implements SpeechOutput {
     if (clips === null) {
       return this.browser.speak(text, lang);
     }
-    let steps = stepsOf(text, clips);
-    if (steps.some((step) => 'text' in step) && !(await this.browser.hasVoice(lang))) {
-      steps = steps.flatMap((step) =>
-        'text' in step ? spelled(step.text, clips).map((clip) => ({ clip })) : [step],
-      );
-    }
-    if (!goesOn()) {
-      return;
-    }
+    const steps = stepsOf(text, clips);
     steps.forEach((step) => 'clip' in step && this.player.load(step.clip));
     for (const step of steps) {
       if ('pause' in step) {
         await new Promise((r) => setTimeout(r, step.pause));
       } else if ('text' in step) {
-        await this.browser.speak(step.text, lang);
+        const voice = isLatin(step.text) ? LATIN_VOICE : lang;
+        if (await this.browser.hasVoice(voice)) {
+          await this.browser.speak(step.text, voice);
+        }
       } else {
         const result = await this.player.play(step.clip);
         this.hasPlayed ||= result === 'played';

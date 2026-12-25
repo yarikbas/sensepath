@@ -9,6 +9,10 @@ export interface SpeechInput {
   readonly supported: boolean;
   /** Fails when there is no access to the microphone or when recognition keeps failing. */
   listen(lang: string): Observable<string>;
+  /** The words of a phrase that has not ended yet, so that "stop" does not wait for its end. */
+  readonly unfinished: Observable<string>;
+  /** Drops the phrase that has begun already: it was said while the site itself was speaking. */
+  forget(): void;
   /** Asks nobody and shows nothing. */
   access(): Promise<MicrophoneAccess>;
   /** The browser asks the person, unless it knows the answer; `missing` means there is no microphone. */

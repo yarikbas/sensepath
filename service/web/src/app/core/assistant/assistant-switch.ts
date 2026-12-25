@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
 import { TOUCH_ONLY } from '../ui/touch';
 import { TextField, nameOf } from '../dictation/fields';
@@ -16,6 +17,8 @@ export type Question = 'welcome' | 'microphone';
 
 const STATE_KEY = 'sensepath.assistant';
 const RULES_KEY = 'sensepath.assistantRules';
+/** Kept until the tab is closed: a guest who has chosen is not asked again on a reload of a form. */
+const VISIT_KEY = 'sensepath.visit';
 /** Browsers do not take these keys for a wish to use the page and keep it silent. */
 const IDLE_KEYS = ['Escape', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'];
 /** A voice that works starts within this time. */
@@ -23,11 +26,12 @@ const START_MS = 3000;
 
 /**
  * The voice assistant as one thing with one switch: it reads the site aloud and listens to the
- * person. It speaks first and asks whether to go on with it. Only then it asks for the microphone.
- * It is silent for those who do not want it until they turn it on themselves.
+ * person. A guest is asked on every visit whether to go on with it, and only then it asks for the
+ * microphone. It is silent for those who do not want it until they turn it on themselves.
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantSwitch {
+  private readonly auth = inject(AuthService);
   private readonly input = inject(SPEECH_INPUT);
   private readonly output = inject(SPEECH_OUTPUT);
   private readonly narrator = inject(Narrator);
@@ -41,6 +45,8 @@ export class AssistantSwitch {
   private readonly isTouch = inject(TOUCH_ONLY);
   /** Tells how to answer the first question. */
   readonly howToChoose = this.isTouch ? 'howToChooseTouch' : 'howToChoose';
+  /** Tells how to make a silent browser speak. */
+  readonly howToWake = this.isTouch ? 'pressKeyTouch' : 'pressKey';
 
   private readonly question = signal<Question | null>(null);
   private readonly isBlocked = signal(false);
@@ -72,9 +78,11 @@ export class AssistantSwitch {
       .subscribe(() => this.onPage());
   }
 
-  /** The button and Alt+V. */
+  /** The button and the space bar held for a second. */
   toggle(): void {
-    if (this.on()) {
+    if (this.question() !== null) {
+      this.readWith(false);
+    } else if (this.on()) {
       this.turnOff();
     } else {
       void this.turnOn();
@@ -89,7 +97,7 @@ export class AssistantSwitch {
   turnOff(): void {
     this.next();
     this.silence();
-    void this.voice.tell(this.t('off'));
+    void this.voice.tell(this.t(this.isTouch ? 'offTouch' : 'off'));
   }
 
   /** The person does not want it now; the site says nothing more. */
@@ -146,6 +154,11 @@ export class AssistantSwitch {
   /** The first page of a visit. */
   private async arrive(): Promise<void> {
     const state = load(STATE_KEY);
+    const isGuest = !this.auth.isAuthenticated();
+    if (isGuest && (this.openPage.id() === 'home' || load(VISIT_KEY, sessionStorage) === null)) {
+      await this.greet();
+      return;
+    }
     if (state !== 'on' && this.narrator.on()) {
       // They have chosen reading alone, without the microphone.
       const first = this.next();
@@ -155,15 +168,11 @@ export class AssistantSwitch {
     if (state === 'off') {
       return;
     }
-    const turn = this.next();
-    if (state !== 'on' && !this.narrator.hasOwnReader()) {
-      this.narrator.set(true);
-      this.question.set('welcome');
-      this.pageIsKnown();
-      const words = ['welcome', 'about', this.howToChoose].map((key) => this.t(key));
-      await this.sayFirst(turn, words.join(' '));
+    if (state === null && !this.narrator.hasOwnReader()) {
+      await this.greet();
       return;
     }
+    const turn = this.next();
     const access = this.input.supported ? await this.input.access() : null;
     if (turn !== this.turn) {
       return;
@@ -192,6 +201,19 @@ export class AssistantSwitch {
     }
   }
 
+  /** The question is on the screen for everybody and is said, unless their own reader says it. */
+  private async greet(): Promise<void> {
+    const turn = this.next();
+    this.question.set('welcome');
+    if (this.narrator.hasOwnReader()) {
+      return;
+    }
+    this.narrator.set(true);
+    this.pageIsKnown();
+    const words = ['welcome', 'about', this.howToChoose].map((key) => this.t(key));
+    await this.sayFirst(turn, words.join(' '));
+  }
+
   /** With `readAnyway` the site is read also to those who do not give the microphone. */
   private async start(readAnyway: boolean): Promise<void> {
     const turn = this.next();
@@ -200,17 +222,18 @@ export class AssistantSwitch {
       this.begin([this.t('cannotListen')]);
       return;
     }
-    if ((await this.input.access()) === 'ask' && turn === this.turn) {
+    const isAsked = (await this.input.access()) === 'ask';
+    if (isAsked && turn === this.turn) {
       // The question of the browser comes at once; how to answer it is said meanwhile.
       void this.voice.tell(this.t('askMicrophone'));
     }
     if (turn === this.turn) {
-      await this.openMicrophone(turn, readAnyway);
+      await this.openMicrophone(turn, readAnyway, isAsked);
     }
   }
 
   /** The browser shows its own question, and the answer of the person decides. */
-  private async openMicrophone(turn: number, readAnyway: boolean): Promise<void> {
+  private async openMicrophone(turn: number, readAnyway: boolean, isAsked = true): Promise<void> {
     const answer = await this.input.requestAccess();
     if (turn !== this.turn) {
       return;
@@ -218,7 +241,7 @@ export class AssistantSwitch {
     switch (answer) {
       case 'granted':
         this.voice.start();
-        this.begin([this.t('thanks')]);
+        this.begin([this.t(isAsked ? 'thanks' : 'listening')]);
         break;
       case 'missing':
         this.begin([this.t('noMicrophone')]);
@@ -241,7 +264,7 @@ export class AssistantSwitch {
     if (!this.narrator.hasOwnReader()) {
       this.narrator.set(true);
     }
-    if (load(RULES_KEY) === null) {
+    if (!this.auth.isAuthenticated() || load(RULES_KEY) === null) {
       save(RULES_KEY, 'heard');
       words.push(...this.rules());
     }
@@ -274,6 +297,9 @@ export class AssistantSwitch {
   }
 
   private next(): number {
+    if (this.question() !== null) {
+      save(VISIT_KEY, 'greeted', sessionStorage);
+    }
     this.question.set(null);
     this.isBlocked.set(false);
     this.isMute.set(false);
@@ -361,10 +387,6 @@ export class AssistantSwitch {
         'keydown',
         (e) => {
           if (!IDLE_KEYS.includes(e.key)) {
-            if (e.key === 'Tab' && !this.output.heard && this.question() === 'welcome') {
-              // The welcome says how many times to press Tab, counted from the beginning.
-              e.preventDefault();
-            }
             done();
           }
         },
@@ -378,17 +400,17 @@ export class AssistantSwitch {
   }
 }
 
-function load(key: string): string | null {
+function load(key: string, storage = localStorage): string | null {
   try {
-    return localStorage.getItem(key);
+    return storage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function save(key: string, value: string): void {
+function save(key: string, value: string, storage = localStorage): void {
   try {
-    localStorage.setItem(key, value);
+    storage.setItem(key, value);
   } catch {
     // Storage may be blocked (private mode); the assistant then asks again after a reload.
   }

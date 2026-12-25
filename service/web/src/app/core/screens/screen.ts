@@ -7,7 +7,7 @@ import { Narrator } from '../narrator/narrator';
 import { piecesOf, textOf } from '../narrator/reading-order';
 
 const CONTROLS = 'a[href], button, [role=button], input:not([type=hidden]), select, textarea';
-/** The microphone beside a field has its own key, Alt+G. */
+/** A person who listens starts to write with a command, so the microphone beside a field is not told. */
 const ASIDE = 'app-dictate *, [tabindex="-1"]';
 const TEXT =
   'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit])';
@@ -16,19 +16,20 @@ const DIALS = 'select, input[type=range]';
 const LIVE = '[role=alert], [role=status]';
 
 const OPEN_PART = 'app-parts.open';
+const QUESTIONS = 'app-parts.steps';
 
 /** The content is on its place when nothing has moved for this long. */
 const QUIET_MS = 150;
 /** A slow server must not leave the person in silence. */
 const PATIENCE_MS = 2000;
 
-/** Enter and the digits from two to nine. */
+/** The digits from one to nine. */
 export const MOST_KEYS = 9;
 
 export type Control = HTMLElement;
 
 /**
- * The open screen as a person works with it: one main thing under Enter, a few others under digits,
+ * The open screen as a person works with it: one main thing under 1 and Enter, a few others under other digits,
  * and the words that tell it. It looks at the page the way a screen reader does, so pages need no
  * code of their own.
  */
@@ -50,7 +51,7 @@ export class Screen {
     );
   }
 
-  /** What the keys press: the first is under Enter, the second under 2 and so on. */
+  /** What the keys press: the first is under 1 and Enter, the second under 2 and so on. */
   keyed(): Control[] {
     const all = this.controls().filter((el) => !isTextField(el));
     const main =
@@ -85,7 +86,12 @@ export class Screen {
     const below: string[] = [];
     let last: Element | null = null;
     for (const { element, control } of piecesOf(area, this.words)) {
-      if (element === last || element.closest('app-dictate') || isLeftOut(element, explain)) {
+      if (
+        element === last ||
+        element.closest('app-dictate') ||
+        isLeftOut(element, explain) ||
+        (element.tagName === 'H1' && this.isKnown(element))
+      ) {
         continue;
       }
       last = element;
@@ -178,6 +184,14 @@ export class Screen {
     });
   }
 
+  /** The person has just pressed the button with this name, or the form asks about something else. */
+  private isKnown(title: Element): boolean {
+    return (
+      workingArea(this.document).querySelector(QUESTIONS) !== null ||
+      this.narrator.wasLast(textOf(title))
+    );
+  }
+
   private text(element: Element): string {
     const text = textOf(element);
     if (element.closest(LIVE)) {
@@ -207,9 +221,9 @@ export function isDial(el: Element): boolean {
   return el.matches(DIALS);
 }
 
-/** "Enter", "2", "3"… */
+/** "1", "2", "3"… Enter presses the first one as well. */
 export function keyName(index: number): string {
-  return index === 0 ? 'Enter' : `${index + 1}`;
+  return `${index + 1}`;
 }
 
 /** With a part open, the name of the page is only a small line above it. */

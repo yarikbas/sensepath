@@ -7,15 +7,19 @@ export type SiteLanguageId = (typeof LANGUAGES)[number];
 const KEY = 'sensepath.language';
 
 /**
- * Ukrainian until the person chooses another one. The language of the browser says little: many people in Ukraine
- * have it in English and do not read English.
+ * What the person has chosen here, else the language of the browser. Many people in Ukraine keep the
+ * browser itself in English, so Ukrainian anywhere among the languages they read is enough.
  */
 export function chosenLanguage(): SiteLanguageId {
+  return saved() ?? (navigator.languages.some((l) => /^uk\b/i.test(l)) ? 'uk' : 'en');
+}
+
+function saved(): SiteLanguageId | undefined {
   try {
-    const saved = localStorage.getItem(KEY);
-    return LANGUAGES.find((l) => l === saved) ?? 'uk';
+    const language = localStorage.getItem(KEY);
+    return LANGUAGES.find((l) => l === language);
   } catch {
-    return 'uk';
+    return undefined;
   }
 }
 
@@ -30,14 +34,19 @@ export class SiteLanguage {
     this.document.documentElement.lang = this.i18n.getActiveLang();
   }
 
-  other(): SiteLanguageId {
-    return LANGUAGES.find((l) => l !== this.i18n.getActiveLang())!;
+  current(): SiteLanguageId {
+    return LANGUAGES.find((l) => l === this.i18n.getActiveLang())!;
+  }
+
+  /** From one to the other, as people ask for it by voice. */
+  change(): void {
+    this.choose(LANGUAGES.find((l) => l !== this.current())!);
   }
 
   /** The page is loaded anew: a phrase or a name read before must not stay in the old language. */
-  change(): void {
+  choose(language: SiteLanguageId): void {
     try {
-      localStorage.setItem(KEY, this.other());
+      localStorage.setItem(KEY, language);
     } catch {
       return; // without storage the site would come back in the same language
     }

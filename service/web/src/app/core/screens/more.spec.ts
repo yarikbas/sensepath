@@ -86,6 +86,6 @@ describe('Paged', () => {
     const { press } = await open('абвгґ');
     TestBed.inject(Narrator).set(true);
     await press();
-    expect(speech.said).toEqual(['Предмети. ґ: Enter. Показати спочатку: 2.']);
+    expect(speech.said).toEqual(['Предмети. ґ: 1. Показати спочатку: 2.']);
   });
 });

@@ -13,6 +13,7 @@ import { Dictate } from '../../core/dictation/dictate';
 import { Part, Parts } from '../../core/screens/parts';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
+import { LetterSent } from '../spoken-code/letter-sent';
 import { SpokenCode } from '../spoken-code/spoken-code';
 
 /** Sets or replaces the optional password: first a letter with three words, then the words and the password. */
@@ -20,6 +21,7 @@ import { SpokenCode } from '../spoken-code/spoken-code';
   selector: 'app-set-password-page',
   imports: [
     Dictate,
+    LetterSent,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,

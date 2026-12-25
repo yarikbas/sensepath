@@ -349,10 +349,10 @@ public class AuthServiceTests
         var (_, words) = await AskForCodeAsync(Alice.Email);
 
         var letter = _email.Sent[^1];
-        letter.Attachment.ShouldBe(new EmailAttachment("Голосовий пароль.mp3", "audio/mpeg", sound));
+        letter.Attachment.ShouldBe(new EmailAttachment("Послухати слова.mp3", "audio/mpeg", sound));
         string.Join(' ', said!).ShouldBe(words.Trim());
-        letter.TextBody.ShouldContain("звуковий файл");
-        letter.HtmlBody.ShouldContain("звуковий файл");
+        letter.TextBody.ShouldContain("файл «Послухати слова»");
+        letter.HtmlBody.ShouldContain("Послухати слова");
     }
 
     [Fact]
@@ -364,8 +364,8 @@ public class AuthServiceTests
 
         var letter = _email.Sent[^1];
         letter.Attachment.ShouldBeNull();
-        letter.TextBody.ShouldNotContain("sound file");
-        letter.HtmlBody.ShouldNotContain("sound file");
+        letter.TextBody.ShouldNotContain("Listen to the words");
+        letter.HtmlBody.ShouldNotContain("Listen to the words");
     }
 
     [Fact]

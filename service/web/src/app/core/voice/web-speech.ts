@@ -1,4 +1,4 @@
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { MicrophoneAccess, SpeechInput, SpeechOutput } from './speech';
 
 // Minimal shapes of the Web Speech API (not every TypeScript DOM lib ships them).
@@ -19,10 +19,12 @@ interface Recognition {
   onerror: ((e: { error: string }) => void) | null;
   start(): void;
   stop(): void;
+  abort(): void;
 }
 type RecognitionCtor = new () => Recognition;
 
 interface Microphone {
+  userAgent?: string;
   mediaDevices?: {
     getUserMedia(what: { audio: true }): Promise<{ getTracks(): { stop(): void }[] }>;
   };
@@ -36,6 +38,11 @@ const RETRY_AFTER_MS = [1000, 2000];
 export class WebSpeechInput implements SpeechInput {
   private readonly ctor: RecognitionCtor | undefined;
   private readonly microphone: Microphone;
+  private readonly unfinishedWords = new Subject<string>();
+  /** Starts the recognition that works now anew, when a phrase has begun in it. */
+  private restart: () => void = () => undefined;
+
+  readonly unfinished = this.unfinishedWords.asObservable();
 
   constructor(win: object) {
     const w = win as {
@@ -77,6 +84,10 @@ export class WebSpeechInput implements SpeechInput {
     }
   }
 
+  forget(): void {
+    this.restart();
+  }
+
   listen(lang: string): Observable<string> {
     return new Observable<string>((subscriber) => {
       if (!this.ctor) {
@@ -84,27 +95,36 @@ export class WebSpeechInput implements SpeechInput {
         return;
       }
       let active = true;
+      let hasBegun = false;
+      let isRestarting = false;
       let failure: string | null = null;
       let failures = 0;
       let retry: ReturnType<typeof setTimeout> | undefined;
       const rec = new this.ctor();
       rec.lang = lang;
       rec.continuous = true;
-      rec.interimResults = false;
+      // Android calls every unfinished phrase a finished one.
+      rec.interimResults = !/android/i.test(this.microphone.userAgent ?? '');
       rec.onresult = (e) => {
         failures = 0;
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const result = e.results[i];
-          if (result.isFinal) {
-            subscriber.next(result[0].transcript);
-          }
+          hasBegun = !result.isFinal;
+          (result.isFinal ? subscriber : this.unfinishedWords).next(result[0].transcript);
+        }
+      };
+      this.restart = () => {
+        if (hasBegun) {
+          hasBegun = false;
+          isRestarting = true;
+          rec.abort();
         }
       };
       rec.onerror = (e) => {
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           active = false;
           subscriber.error(e.error);
-        } else if (e.error !== 'no-speech') {
+        } else if (e.error !== 'no-speech' && !(isRestarting && e.error === 'aborted')) {
           failure = e.error;
         }
       };
@@ -113,6 +133,7 @@ export class WebSpeechInput implements SpeechInput {
         if (!active) {
           return;
         }
+        isRestarting = false;
         if (failure === null) {
           failures = 0;
           rec.start();

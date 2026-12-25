@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { HomePage } from './home.page';
+import { Role } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
@@ -18,7 +19,11 @@ describe('HomePage', () => {
   async function setup(
     answers: unknown[],
     returned: unknown[],
-    { query = {}, step = DONE }: { query?: Record<string, string>; step?: Advice } = {},
+    {
+      query = {},
+      step = DONE,
+      role = 'user',
+    }: { query?: Record<string, string>; step?: Advice; role?: Role | null } = {},
   ) {
     nextStep.find.mockReset().mockResolvedValue(step);
     await TestBed.configureTestingModule({
@@ -29,7 +34,7 @@ describe('HomePage', () => {
           provide: ActivatedRoute,
           useValue: { queryParamMap: of(convertToParamMap(query)) },
         },
-        { provide: AuthService, useValue: fakeAuth('user') },
+        { provide: AuthService, useValue: fakeAuth(role ?? undefined) },
         { provide: NextStep, useValue: nextStep },
         { provide: News, useValue: { answers: signal(answers), returned: signal(returned) } },
       ],
@@ -38,6 +43,24 @@ describe('HomePage', () => {
     await fixture.whenStable();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('asks a guest about the account and nothing else', async () => {
+    const el = await setup([], [], { role: null });
+    expect(el.querySelector('h1')!.textContent).toBe('Чи є у вас акаунт?');
+    expect([...el.querySelectorAll('a, button')].map((a) => a.textContent!.trim())).toEqual([
+      'Так, увійти',
+      'Ні, зареєструватися',
+    ]);
+    expect([...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/login',
+      '/register',
+    ]);
+  });
+
+  it('shows the name of the person, but does not say it', async () => {
+    const el = await setup([], []);
+    expect(el.querySelector('h1 [data-unsaid]')!.textContent).toBe(', Олена');
+  });
 
   it('leads to an answer from support and to a returned dataset', async () => {
     const el = await setup([SUMMARY], [{ id: 'd1', name: 'Кухня' }]);
