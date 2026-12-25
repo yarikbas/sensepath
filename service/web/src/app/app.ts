@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -41,6 +42,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
     '(document:keydown.code.alt.keyg)': 'dictate($event)',
     '(document:keydown.code.alt.keyq)': 'openAnswers($event)',
     '(document:keydown.code.alt.keyo)': 'toggleNarration($event)',
+    '(document:keydown.enter)': 'goOn($event)',
     '(document:keydown.escape)': 'silence()',
   },
 })
@@ -54,6 +56,11 @@ export class App {
   protected readonly narrator = inject(Narrator);
   protected readonly page = inject(OpenPage);
   private readonly document = inject(DOCUMENT);
+  /** The very first screen: nothing but the choice between going on with the assistant and without it. */
+  protected readonly welcoming = computed(() => this.assistant.asking() === 'welcome');
+  private readonly welcome = viewChild<string, ElementRef<HTMLElement>>('welcome', {
+    read: ElementRef,
+  });
   private readonly assistantButton = viewChild.required<string, ElementRef<HTMLElement>>(
     'assistantButton',
     { read: ElementRef },
@@ -80,10 +87,12 @@ export class App {
         );
       }
     });
-    // The browser may answer for the person while the focus is still in the question.
     effect(() => {
-      if (!this.assistant.asking()) {
-        this.leave('.assistant-panel');
+      if (this.welcoming()) {
+        afterNextRender(() => this.welcome()?.nativeElement.focus(), { injector });
+      } else if (!this.assistant.asking() && this.isIn('.assistant-panel')) {
+        // The browser may answer for the person while the focus is still in the question.
+        afterNextRender(() => this.assistantButton().nativeElement.focus(), { injector });
       }
     });
   }
@@ -132,6 +141,14 @@ export class App {
     }
   }
 
+  /** Enter anywhere on the first screen, unless a button is pressed with it. */
+  protected goOn(event: Event): void {
+    if (this.welcoming() && !this.isIn('button')) {
+      event.preventDefault();
+      this.assistant.readWith(false);
+    }
+  }
+
   protected silence(): void {
     this.leave('.voice-notice');
     this.assistant.hush();
@@ -144,8 +161,12 @@ export class App {
 
   /** A panel disappears together with the button that was pressed in it: the focus goes to the assistant. */
   private leave(panel: string): void {
-    if (this.document.activeElement?.closest(panel)) {
+    if (this.isIn(panel)) {
       this.assistantButton().nativeElement.focus();
     }
+  }
+
+  private isIn(selector: string): boolean {
+    return !!this.document.activeElement?.closest(selector);
   }
 }

@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<EmailQueue>(sp, sp.GetRequiredService<SmtpEmailSender>()));
         services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<EmailQueue>());
         services.AddHostedService(sp => sp.GetRequiredService<EmailQueue>());
+        services.AddSingleton<IRecordedVoice, RecordedVoice>();
         services.AddSingleton<ILetterQuota, LetterQuota>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IIdentityEvents, IdentityEvents>();

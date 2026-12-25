@@ -69,15 +69,17 @@ class Voice:
 
     def say(self, sounds: str) -> np.ndarray:
         """The sounds as a wave, from their beginning."""
-        return without_lead(*self._speak(LEAD + sounds, len(LEAD)))
+        return without_lead(*self.speak(LEAD + sounds, len(LEAD)))
 
-    def _speak(self, sounds: str, before: int) -> tuple[np.ndarray, int]:
-        """The voice and about where the sound number `before` starts in it."""
+    def speak(self, sounds: str, before: int, longer: int = 0) -> tuple[np.ndarray, int]:
+        """The voice and about where the sound number `before` starts in it, after a `longer` pause."""
         tokens = np.array([[0, *(self.ids[s] for s in sounds), 0]], "int64")
         acoustic, prosodic, durations = self.encoder.run(
             None, {"tokens": tokens, "voice": self.speaker, "speed": np.ones(1, "float32")}
         )
-        frames = np.repeat(np.arange(tokens.shape[1]), durations[0].astype(int)).astype("int64")
+        lengths = durations[0].astype(int)
+        lengths[before] += longer
+        frames = np.repeat(np.arange(tokens.shape[1]), lengths).astype("int64")
         f0, energy = self.prosody.run(
             None, {"prosodic_tokens": prosodic, "frame_to_token": frames, "voice": self.speaker}
         )
@@ -91,7 +93,7 @@ class Voice:
                 "voice": self.speaker,
             },
         )[0][0]
-        start = int(durations[0][: 1 + before].sum()) * len(sound) // len(frames)
+        start = int(lengths[: 1 + before].sum()) * len(sound) // len(frames)
         return sound, start
 
 

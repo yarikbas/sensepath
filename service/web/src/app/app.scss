@@ -1,3 +1,38 @@
+[hidden] {
+  display: none !important;
+}
+
+.welcome {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  max-width: 44rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  font-size: 1.25rem;
+
+  &:focus {
+    outline: none;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  button {
+    min-height: 64px;
+    font-size: 1.25rem;
+
+    &:focus-visible {
+      outline: 4px solid var(--mat-sys-on-surface);
+      outline-offset: 3px;
+    }
+  }
+}
+
 .skip-link {
   position: absolute;
   left: 1rem;

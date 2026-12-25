@@ -15,6 +15,7 @@ import { AuthService } from './core/auth/auth.service';
 import { SessionExit } from './core/auth/session-exit';
 import { libraryNamesInterceptor } from './core/i18n/library-names.interceptor';
 import { LANGUAGES, SiteLanguage, chosenLanguage } from './core/i18n/site-language';
+import { NavigationFocus } from './core/narrator/navigation-focus';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { TranslatedTitleStrategy } from './core/i18n/translated-title.strategy';
 import { CanvasPhotoCheck } from './core/photos/canvas-photo-check';
@@ -57,6 +58,8 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(AuthService).restoreSession()),
     // Take the person to the login page (and say so) when their session ends on its own.
     provideAppInitializer(() => void inject(SessionExit)),
+    // Own-reader users: move the focus to the page content on an in-app navigation (the site stays silent).
+    provideAppInitializer(() => void inject(NavigationFocus)),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',
