@@ -91,9 +91,6 @@ async function walk(browser, folder, task, ownReader) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await fetch(`${site.url}/mock/reset?${GUEST.includes(task) || task === 'install a model' ? 'packages=0&devices=0' : task.startsWith('pair') ? 'devices=0' : ''}`);
-  await page.goto(site.url);
-  await page.locator('main a, .welcome button').first().waitFor();
-  if (nvda) await page.bringToFront();
   const lines = [];
   const listen = async () => {
     // The site speaks when the page is drawn; with an own reader it is silent, so there is no sign of that.
@@ -112,7 +109,6 @@ async function walk(browser, folder, task, ownReader) {
     if (said.length) lines.push(`      ${said.join(' ')}`);
     return said.length > 0;
   };
-  await listen();
   let presses = 0;
   const press = async (key) => {
     await (nvda ?? page.keyboard).press(key);
@@ -123,6 +119,10 @@ async function walk(browser, folder, task, ownReader) {
     }
   };
   try {
+    await page.goto(site.url);
+    await page.locator('main a, .welcome button').first().waitFor();
+    if (nvda) await page.bringToFront();
+    await listen();
     for (const [i, step] of TASKS[task].entries()) {
       if (step.startsWith('=')) {
         const isField = await page.evaluate(() => document.activeElement.matches('input, textarea'));
@@ -185,6 +185,7 @@ async function walk(browser, folder, task, ownReader) {
     if (errors.length) throw new Error(errors[0]);
   } catch (error) {
     lines.push(`   FAILED: ${error.message}`);
+    lines.push(`   on the screen: ${await page.evaluate(() => document.body.innerText).catch(() => 'nothing')}`);
     presses = null;
   }
   lines.push(`   ends on ${page.url().replace(site.url, '')}`);
