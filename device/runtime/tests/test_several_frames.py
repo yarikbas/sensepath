@@ -158,3 +158,35 @@ def test_numbers_of_pictures_do_not_pile_up():
         named = items.identify([thing(GOOD, 0.9, 0.5)], n * 0.5)
 
     assert named[0].name == "Мої ключі"
+
+
+def test_a_slow_camera_is_waited_for_until_it_has_another_picture(tmp_path, monkeypatch):
+    """A detector on the computer may need longer than the pause: the same lucky picture must not count three times."""
+    lucky, poor = [thing(GOOD, 0.9, 0.1)], [thing(like(0.6), 0.9, 0.1)]
+    monkeypatch.setattr(runtime_module, "SLOW_SECONDS", 2.0)
+
+    said, paused = ask(tmp_path, monkeypatch, lucky, lucky, lucky, poor, poor, [thing(like(0.6), 0.9, 0.1)])
+
+    assert said != "Мої ключі ліворуч."
+    assert paused.count(runtime_module.CHECK_SECONDS) == 3
+
+
+def test_a_camera_without_another_picture_does_not_hold_the_answer_for_long(tmp_path, monkeypatch):
+    monkeypatch.setattr(runtime_module, "SLOW_SECONDS", 2.0)
+    still = [thing(GOOD, 0.9, 0.1)]
+
+    said, paused = ask(tmp_path, monkeypatch, still)
+
+    assert said == "Мої ключі ліворуч."
+    assert sum(paused) <= 2.0 + 2 * runtime_module.FRAME_SECONDS
+
+
+def test_the_same_picture_is_not_judged_anew_when_no_other_comes(tmp_path, monkeypatch):
+    """By then the pictures before are forgotten, and one lucky picture alone would give the name."""
+    judged: list[int] = []
+    identify = PersonalItems.identify
+    monkeypatch.setattr(PersonalItems, "identify", lambda *given: judged.append(1) or identify(*given))
+
+    ask(tmp_path, monkeypatch, [thing(GOOD, 0.9, 0.1)])
+
+    assert len(judged) == 1

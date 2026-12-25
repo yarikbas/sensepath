@@ -105,6 +105,20 @@ def test_a_model_that_says_ready_boxes_gets_the_whole_picture_in_rgb():
     assert tensor[0, 1:].max() == 0
 
 
+def test_one_thing_with_two_ready_boxes_is_said_once():
+    """The transformers were taught to give one box for a thing, but doubtful ones come twice."""
+
+    def row(box: tuple[float, ...], label: int, score: float) -> list[float]:
+        return [*box, *(score if i == label else 0.0 for i in range(len(LABELS)))]
+
+    whole, almost, beside = (0.1, 0.1, 0.5, 0.5), (0.12, 0.1, 0.5, 0.52), (0.6, 0.1, 0.9, 0.5)
+    output = np.array([[row(almost, 0, 0.4), row(whole, 0, 0.9), row(whole, 1, 0.5), row(beside, 0, 0.6)]], dtype=np.float32)
+
+    found = ready_boxes(lambda _: output).detect(np.zeros((100, 100, 3), dtype=np.uint8))
+
+    assert [(label, round(score, 1)) for label, score, _ in found] == [(LABELS[0], 0.9), (LABELS[0], 0.6), (LABELS[1], 0.5)]
+
+
 def test_ready_boxes_are_shares_of_the_picture_and_come_back_in_its_pixels():
     output = np.array(
         [[[0.1, 0.2, 0.3, 0.6, 0.1, 0.4], [0.5, 0.5, 1.0, 1.0, 0.9, 0.3], [0, 0, 1, 1, 0.19, 0.1]]], dtype=np.float32
