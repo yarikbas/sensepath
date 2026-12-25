@@ -74,6 +74,15 @@ public sealed record SigningKeyResponse(string KeyId, string Pem);
 
 public sealed record ReportRequest(DeliveryKind Kind, string? Detail = null);
 
+/// <summary>What support has to know to help. No items, no photos, no settings: those are the person's own matter.</summary>
+/// <param name="Configuration">The newest package, by the name of its model; <c>null</c> when none was ever built.</param>
+public sealed record PersonForSupportResponse(IReadOnlyList<DeviceForSupport> Devices, ConfigurationForSupport? Configuration);
+
+/// <param name="Newest">It works with the newest package that is ready.</param>
+public sealed record DeviceForSupport(string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Newest);
+
+public sealed record ConfigurationForSupport(string Name, string Status, DateTimeOffset RequestedAt);
+
 internal static class DevicesEndpoints
 {
     public const string PairingRateLimit = "pairing";
@@ -139,6 +148,16 @@ internal static class DevicesEndpoints
 
         api.MapConfigurations();
         api.MapVisibleDevices();
+
+        app.MapGet("/support/people/{id:guid}", async (Guid id, IDevicesStore store, CancellationToken ct) =>
+        {
+            var packages = (await store.PackagesAsync(id, ct)).OrderByDescending(p => p.RequestedAt).ToList();
+            var ready = packages.FirstOrDefault(p => p.Status == PackageStatus.Ready);
+            var devices = await store.DevicesAsync(id, ct);
+            return new PersonForSupportResponse(
+                [.. devices.Where(d => d.IsActive).Select(d => new DeviceForSupport(d.Name, d.PairedAt, d.LastSeenAt, ready is not null && d.InstalledPackageId == ready.Id))],
+                packages is [var newest, ..] ? new ConfigurationForSupport(newest.ModelName, newest.Status.ToString(), newest.RequestedAt) : null);
+        }).RequireAnyRole(SiteRoles.Support, SiteRoles.Admin).WithTags("Support");
 
         // ---- Called by the wearable ----
         app.MapShowing();
