@@ -136,7 +136,11 @@ describe('SettingsPage', () => {
     save.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(save.parentElement!.querySelector('[role=status]')!.textContent).toContain('Збережено');
+    const status = save.parentElement!.querySelector('[role=status]')!;
+    expect(status.textContent).toContain('Збережено');
+    // The next Tab leads to what the words advise.
+    expect(save.nextElementSibling).toBe(status);
+    expect(status.nextElementSibling?.classList).toContain('update');
 
     choose(el, 'select[name=joystick-repeat]', 'up');
     save.click();

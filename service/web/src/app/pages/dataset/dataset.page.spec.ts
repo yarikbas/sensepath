@@ -559,6 +559,11 @@ describe('DatasetPage', () => {
 
       expect(api.markPersonalReady).toHaveBeenCalledWith('d1');
       expect(el.querySelector('.personal')?.textContent).toContain('наступного пакета');
+      const title = el.querySelector('#personal-title')!;
+      expect(document.activeElement).toBe(title);
+      expect(el.querySelector(`#${title.getAttribute('aria-describedby')}`)?.textContent).toContain(
+        'Готово',
+      );
       expect(el.querySelector('input[type="file"]')).toBeNull();
     });
 

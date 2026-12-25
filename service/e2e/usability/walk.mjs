@@ -130,9 +130,11 @@ async function walk(browser, folder, task, ownReader) {
         if (!ownReader && !isField) throw new Error(`the cursor is not in a field for "${step}"`);
         await page.keyboard.type(step.slice(1));
         lines.push(`   ${step}`);
+        if (nvda) await listen();
         continue;
       }
       if (step === '>') {
+        for (let n = 0; ownReader && !(await page.evaluate(() => document.activeElement.matches('input[type=range]'))) && n < 20; n++) await press('Tab');
         await press('ArrowRight');
         lines.push('   ArrowRight');
         await listen();

@@ -130,6 +130,10 @@ export class DatasetPage implements OnInit {
   protected readonly enough = computed(
     () => this.simple() && this.different() >= MIN_PERSONAL_PHOTOS,
   );
+  /** Where it is said what comes now: heard with the title, which gets the focus. */
+  protected readonly readyId = computed(() =>
+    this.dataset()?.status === 'Ready' ? 'personal-state' : null,
+  );
   /** How many different photos the item has, if it can be ready but more would help; otherwise null. */
   protected readonly fewPhotos = computed(() => {
     const count = this.different();

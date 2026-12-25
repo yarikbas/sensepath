@@ -138,15 +138,6 @@
 
     <!-- What was changed in one part is saved together with the rest. -->
     <div class="save-row" [hidden]="parts.now() === null && !hasUnsaved() && !status() && !error()">
-      @if (isSaved()) {
-        <a
-          mat-flat-button
-          class="update"
-          routerLink="/device/model/items"
-          [queryParams]="{ part: 'update' }"
-          >{{ 'items.updateTitle' | transloco }}</a
-        >
-      }
       <button
         [matButton]="isSaved() ? 'outlined' : 'filled'"
         type="submit"
@@ -161,6 +152,15 @@
           {{ s.key | transloco: s.params }}
         }
       </p>
+      @if (isSaved()) {
+        <a
+          mat-flat-button
+          class="update"
+          routerLink="/device/model/items"
+          [queryParams]="{ part: 'update' }"
+          >{{ 'items.updateTitle' | transloco }}</a
+        >
+      }
       @if (error(); as e) {
         <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
       }

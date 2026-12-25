@@ -12,7 +12,9 @@
         <ng-container [ngTemplateOutlet]="kindNote" />
       </div>
       <section appPart="photos" partTitle="personal.photos" class="personal">
-        <h2 id="personal-title" tabindex="-1">{{ 'personal.photos' | transloco }}</h2>
+        <h2 id="personal-title" tabindex="-1" [attr.aria-describedby]="readyId()">
+          {{ 'personal.photos' | transloco }}
+        </h2>
         @if (editable()) {
           <p>{{ 'personal.intro' | transloco: { min: minPersonalPhotos } }}</p>
         }
@@ -72,7 +74,9 @@
 
     @if (personal()) {
       <section class="personal" aria-labelledby="personal-title">
-        <h2 id="personal-title" tabindex="-1">{{ 'personal.title' | transloco }}</h2>
+        <h2 id="personal-title" tabindex="-1" [attr.aria-describedby]="readyId()">
+          {{ 'personal.title' | transloco }}
+        </h2>
         <ng-container [ngTemplateOutlet]="kindNote" />
         <ng-container [ngTemplateOutlet]="state" />
       </section>
@@ -334,7 +338,7 @@
       <p class="more-photos">{{ 'personal.morePhotos' | transloco: { count } }}</p>
     }
     @if (d.status === 'Ready') {
-      <p>
+      <p id="personal-state">
         {{
           (fit() === 'known'
             ? 'personal.ready'

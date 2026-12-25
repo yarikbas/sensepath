@@ -90,7 +90,7 @@ describe('SupportPage', () => {
     type(el, '#subject', 'Пристрій мовчить');
     await sendForm(fixture);
     expect(api.open).not.toHaveBeenCalled();
-    expect(el.querySelector('h2.question')?.textContent).toBe('Що сталося');
+    expect(el.querySelector('h2.question')?.textContent.trim()).toBe('Що сталося');
     type(el, '#text', 'Не чує мене');
     await sendForm(fixture);
     expect(api.open).toHaveBeenCalledWith({ subject: 'Пристрій мовчить', text: 'Не чує мене' });

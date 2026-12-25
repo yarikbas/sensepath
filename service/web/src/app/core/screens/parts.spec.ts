@@ -59,12 +59,16 @@ class Many {
       <div appPart="email" partTitle="auth.email" [partControl]="email">
         <input id="email" [formControl]="email" />
       </div>
+      @if (hasTerms()) {
+        <div appPart="terms" partTitle="auth.disclaimerTitle">Only words</div>
+      }
     </app-parts>
   `,
 })
 class Questions {
   readonly name = new FormControl('', Validators.required);
   readonly email = new FormControl('', Validators.required);
+  readonly hasTerms = signal(false);
   readonly parts = viewChild.required(Parts);
 }
 
@@ -122,7 +126,7 @@ describe('Parts', () => {
     const { harness, el, shown } = await open('/register');
     const page = harness.routeDebugElement!.componentInstance as Questions;
     const step = () => el.querySelector('.step')!.textContent!.trim();
-    expect([step(), el.querySelector('h2')!.textContent]).toEqual(['Крок 1 із 2', "Ім'я"]);
+    expect([step(), el.querySelector('h2')!.textContent!.trim()]).toEqual(['Крок 1 із 2', "Ім'я"]);
     expect(shown()).toEqual(['name']);
 
     expect(page.parts().next()).toBe(false);
@@ -140,6 +144,24 @@ describe('Parts', () => {
 
     page.email.setValue('olena@example.com');
     expect(page.parts().next()).toBe(true);
+  });
+
+  it('leads a screen reader to the words of a question without a field', async () => {
+    const { harness, el } = await open('/register');
+    const page = harness.routeDebugElement!.componentInstance as Questions;
+    page.hasTerms.set(true);
+    page.name.setValue('Олена');
+    page.email.setValue('olena@example.com');
+    await harness.fixture.whenStable();
+    const title = el.querySelector('h2.question')!;
+    expect(title.getAttribute('aria-describedby')).toBeNull();
+    page.parts().next();
+    page.parts().next();
+    await harness.fixture.whenStable();
+    expect(document.activeElement).toBe(title);
+    expect(el.querySelector(`#${title.getAttribute('aria-describedby')}`)?.textContent).toBe(
+      'Only words',
+    );
   });
 
   it('goes back to the question that has lost its answer', async () => {
@@ -172,7 +194,7 @@ describe('Parts', () => {
 
   it('asks what follows a part as a question and leads back to that part', async () => {
     const { el } = await open('/many?part=text');
-    expect(el.querySelector('h2.question')?.textContent).toBe('Що сталося');
+    expect(el.querySelector('h2.question')?.textContent.trim()).toBe('Що сталося');
     expect(TestBed.inject(Back).way()?.part).toBe('a');
   });
 });

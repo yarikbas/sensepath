@@ -14,6 +14,7 @@ import {
   linkedSignal,
 } from '@angular/core';
 import { AbstractControl } from '@angular/forms';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Narrator } from '../narrator/narrator';
@@ -25,6 +26,12 @@ import { More, Paged } from './more';
 const MOST_PARTS = 5;
 const FIELDS = 'input, textarea, select';
 
+class AnsweredWrong implements ErrorStateMatcher {
+  isErrorState(control: AbstractControl | null): boolean {
+    return !!control && control.invalid && control.touched;
+  }
+}
+
 /**
  * A page with one thing on the screen at a time. Its sections are marked with `appPart`: first there
  * is a list of their names, then the one that was chosen. With `steps` the parts are questions of a
@@ -33,6 +40,8 @@ const FIELDS = 'input, textarea, select';
  */
 @Component({
   selector: 'app-parts',
+  // Every press of "Next" sends the form, so its questions that nobody has seen are not wrong yet.
+  providers: [{ provide: ErrorStateMatcher, useClass: AnsweredWrong }],
   host: { '[class.open]': 'isOpen()', '[class.first]': 'first()' },
   imports: [More, RouterLink, TranslocoPipe],
   template: `
@@ -43,7 +52,13 @@ const FIELDS = 'input, textarea, select';
         </p>
       }
       @if (isQuestion()) {
-        <h2 class="question" tabindex="-1">{{ part.title() | transloco }}</h2>
+        <h2
+          class="question"
+          tabindex="-1"
+          [attr.aria-describedby]="part.control() ? null : 'part-' + part.id()"
+        >
+          {{ part.title() | transloco }}
+        </h2>
       }
     }
     <ng-content />
@@ -152,11 +167,15 @@ export class Parts {
     return !wrong;
   }
 
-  /** To the field of the question, the name of the part or, back in the list, to the part it was. */
+  /**
+   * To the field of the question (or its words, when there is nothing to fill in), the name of the
+   * part or, back in the list, to the part it was.
+   */
   private focus(now: Part | null, left: Part | null): void {
     const heading = now?.element.querySelector<HTMLElement>('h2');
     const target = this.isQuestion()
-      ? now?.element.querySelector<HTMLElement>(FIELDS)
+      ? (now?.element.querySelector<HTMLElement>(FIELDS) ??
+        this.element.querySelector<HTMLElement>('.question'))
       : (heading ??
         this.element.querySelector<HTMLElement>(`.choices a[href*="${PART}=${left?.id()}"]`));
     if (target && target === heading) {
@@ -174,7 +193,7 @@ export class Parts {
 /** One thing on a page: a section or a question of a form. */
 @Directive({
   selector: '[appPart]',
-  host: { '[hidden]': '!parts.whole() && parts.now() !== this' },
+  host: { '[id]': "'part-' + id()", '[hidden]': '!parts.whole() && parts.now() !== this' },
 })
 export class Part {
   protected readonly parts = inject(Parts);

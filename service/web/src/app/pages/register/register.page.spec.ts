@@ -30,11 +30,15 @@ describe('RegisterPage', () => {
       fill('email', 'olena@example.com');
     };
     const submit = () => sendForm(fixture);
-    return { el, router, fill, fillValid, submit };
+    const settled = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    return { settled, el, router, fill, fillValid, submit };
   }
 
   it('asks one question at a time', async () => {
-    const { el, fill, submit } = await setup();
+    const { settled, el, fill, submit } = await setup();
     const shown = () =>
       [...el.querySelectorAll<HTMLElement>('[appPart]')]
         .filter((part) => !part.hidden)
@@ -43,8 +47,11 @@ describe('RegisterPage', () => {
     expect(shown()).toEqual(['name']);
     expect(el.querySelector('mat-error')?.textContent).toContain("Обов'язкове");
     fill('displayName', 'Олена');
-    await submit();
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await settled();
     expect(shown()).toEqual(['email']);
+    // Nobody has answered this one yet.
+    expect(el.querySelector('mat-error')).toBeNull();
     expect(auth.register).not.toHaveBeenCalled();
   });
 
