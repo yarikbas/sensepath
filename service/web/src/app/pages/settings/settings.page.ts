@@ -1,4 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { More, Paged } from '../../core/screens/more';
@@ -35,7 +36,7 @@ interface Message {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [More, Part, Parts, MatButtonModule, TranslocoPipe],
+  imports: [More, Part, Parts, RouterLink, MatButtonModule, TranslocoPipe],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
   host: { '(window:beforeunload)': 'onClosing($event)' },
@@ -76,6 +77,11 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
     } catch (e) {
       this.loadError.set(devicesErrorKey(e));
     }
+  }
+
+  /** Saved just now; the device gets it with an update, so that is the next step. */
+  protected isSaved(): boolean {
+    return this.status()?.key === 'settings.saved' && !this.hasUnsaved();
   }
 
   hasUnsaved(): boolean {

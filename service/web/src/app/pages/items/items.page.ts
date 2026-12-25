@@ -62,7 +62,21 @@ const PAGE = 100;
               </p>
             }
             <!-- First, so that Enter pressed by habit removes nothing. -->
-            <a mat-flat-button routerLink="/device/model/add">{{ 'pages.addItems' | transloco }}</a>
+            @if (hasRemoved()) {
+              <button
+                mat-flat-button
+                type="button"
+                class="update"
+                [disabled]="busy()"
+                disabledInteractive
+                (click)="update()"
+              >
+                {{ 'items.update' | transloco }}
+              </button>
+            }
+            <a [matButton]="hasRemoved() ? 'outlined' : 'filled'" routerLink="/device/model/add">{{
+              'pages.addItems' | transloco
+            }}</a>
             <ul class="known">
               @for (key of known.shown(); track key) {
                 <li>
@@ -187,6 +201,8 @@ export class ItemsPage implements OnInit {
   });
   protected readonly known = new Paged(computed(() => this.chosen()?.active ?? []));
   protected readonly mine = new Paged(computed(() => this.own() ?? []));
+  /** The device does not know about it yet, so updating it is the next step. */
+  protected readonly hasRemoved = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly status = signal<{ key: string; name: string } | null>(null);
@@ -225,6 +241,7 @@ export class ItemsPage implements OnInit {
       const left = chosen.active.filter((k) => k !== key);
       this.chosen.set(await this.device.callOut(chosen, left));
       this.status.set({ key: 'items.removed', name });
+      this.hasRemoved.set(true);
       // The pressed button is gone.
       this.focus('[role="status"]');
     });

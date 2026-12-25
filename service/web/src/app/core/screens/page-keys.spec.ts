@@ -9,7 +9,14 @@ describe('PageKeys', () => {
   let page: HTMLElement;
   let clicked: string[];
   const mode = signal<'all' | 'off'>('all');
-  const narrator = { mode, repeat: vi.fn(), stop: vi.fn(), willBeAnnounced: vi.fn() };
+  const narrator = {
+    mode,
+    repeat: vi.fn(),
+    say: vi.fn(),
+    handle: vi.fn(),
+    stop: vi.fn(),
+    willBeAnnounced: vi.fn(),
+  };
   const back = { go: vi.fn(), way: () => ({}) };
 
   async function show(html: string): Promise<void> {
@@ -77,6 +84,42 @@ describe('PageKeys', () => {
     ]);
   });
 
+  it('takes the person along when another button becomes the main one', async () => {
+    await show(three);
+    const [first, second] = page.querySelectorAll('button');
+    const promote = async (el: Element) => {
+      page
+        .querySelector('.mat-mdc-unelevated-button')
+        ?.classList.remove('mat-mdc-unelevated-button');
+      el.classList.add('mat-mdc-unelevated-button');
+      page.append(document.createElement('p'));
+      await new Promise((r) => setTimeout(r));
+    };
+    first.focus();
+    await promote(second);
+    expect(document.activeElement).toBe(second);
+    // Whoever has gone to a button with the arrows stays there.
+    first.focus();
+    await promote(page.querySelector('#c')!);
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('tells the next step after a message about what has been done', async () => {
+    await show(`<p role="status" tabindex="-1" id="s">Прибрано</p>${three}`);
+    page.querySelector<HTMLElement>('#s')!.focus();
+    page.querySelector('#c')!.classList.add('mat-mdc-unelevated-button');
+    page.querySelector('main')!.append('.');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(narrator.say.mock.calls).toEqual([['В: Enter.', { wait: true }]]);
+  });
+
+  it('goes on with Enter also from a long text; a new line is Shift and Enter', async () => {
+    await show(`<textarea id="t"></textarea><button id="a">А</button>`);
+    page.querySelector<HTMLElement>('#t')!.focus();
+    expect(press('Enter', { shiftKey: true })).toBe(false);
+    expect([press('Enter'), clicked]).toEqual([true, ['a']]);
+  });
+
   it('leaves Enter to the button that has the focus', async () => {
     await show(three);
     page.querySelector<HTMLElement>('#b')!.focus();
@@ -93,6 +136,17 @@ describe('PageKeys', () => {
     expect(narrator.repeat).toHaveBeenCalledTimes(1);
     press('ArrowUp');
     expect(document.activeElement!.id).toBe('f');
+  });
+
+  it('writes no digits on the buttons while the person writes', async () => {
+    await show(`<input id="t">${three}`);
+    const marks = () =>
+      [...page.querySelectorAll('[data-key]')].map((b) => b.getAttribute('data-key'));
+    expect(marks()).toEqual(['Enter', '2', '3']);
+    page.querySelector<HTMLElement>('#t')!.focus();
+    expect(marks()).toEqual(['Enter']);
+    press('ArrowDown');
+    expect(marks()).toEqual(['Enter', '2', '3']);
   });
 
   it('gives a field its letters, digits and spaces', async () => {
@@ -115,6 +169,9 @@ describe('PageKeys', () => {
     expect(page.querySelector('#l')!.getAttribute('data-key')).toBe('2');
     press('2');
     expect(box.checked).toBe(true);
+    expect(press('Enter')).toBe(true);
+    expect([box.checked, clicked.at(-1)]).toEqual([true, 'a']);
+    box.focus();
     expect(press('Enter')).toBe(true);
     expect(box.checked).toBe(false);
     press('3');

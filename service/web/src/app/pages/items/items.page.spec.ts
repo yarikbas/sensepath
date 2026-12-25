@@ -142,6 +142,9 @@ describe('ItemsPage', () => {
     await settle();
     expect(devices.saveConfig).toHaveBeenCalledWith({ ...SETTINGS, activeClasses: ['uah-500'] });
     expect(known()).toEqual(['uah-500']);
+    expect(el.querySelector('.mat-mdc-unelevated-button')!.textContent).toContain(
+      'Оновити пристрій',
+    );
     const status = el.querySelector('[role=status]')!;
     expect(status.textContent).toContain('Прибрано: 100 гривень');
     expect(document.activeElement).toBe(status);

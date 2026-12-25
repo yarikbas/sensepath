@@ -138,7 +138,22 @@
 
     <!-- What was changed in one part is saved together with the rest. -->
     <div class="save-row" [hidden]="parts.now() === null && !hasUnsaved() && !status() && !error()">
-      <button mat-flat-button type="submit" class="save" [disabled]="busy()" disabledInteractive>
+      @if (isSaved()) {
+        <a
+          mat-flat-button
+          class="update"
+          routerLink="/device/model/items"
+          [queryParams]="{ part: 'update' }"
+          >{{ 'items.updateTitle' | transloco }}</a
+        >
+      }
+      <button
+        [matButton]="isSaved() ? 'outlined' : 'filled'"
+        type="submit"
+        class="save"
+        [disabled]="busy()"
+        disabledInteractive
+      >
         {{ 'common.save' | transloco }}
       </button>
       <p role="status" class="status">

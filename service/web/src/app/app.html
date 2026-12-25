@@ -10,7 +10,7 @@
   >
     <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
     <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
-    <p id="welcome-how">{{ 'assistantSwitch.howToChoose' | transloco }}</p>
+    <p id="welcome-how">{{ 'assistantSwitch.' + assistant.howToChoose | transloco }}</p>
     <button mat-flat-button type="button" class="with" (click)="assistant.readWith(false)">
       {{ 'assistantSwitch.withAssistant' | transloco }}
     </button>

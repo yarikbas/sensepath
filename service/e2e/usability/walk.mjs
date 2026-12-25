@@ -1,0 +1,199 @@
+/**
+ * Walks through what a person with a device does, on the built site with made-up answers:
+ *   node usability/walk.mjs <folder with the build> [task] [--say]
+ *
+ * Every task is done twice. With the voice of the site the person presses only the key that the site
+ * names (Enter or a digit). With an own screen reader the person goes on with Tab and Enter. Typed
+ * letters and the file window of the system are not counted. `--say` prints what the site says too.
+ * It fails when something cannot be reached or when the site is silent after a key.
+ */
+import { createRequire } from 'node:module';
+import { startSite } from './mock-site.mjs';
+
+const require = createRequire(import.meta.url);
+let chromium;
+try {
+  ({ chromium } = require('@playwright/test'));
+} catch {
+  ({ chromium } = createRequire('/')('playwright'));
+}
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const PHOTOS = ['1', '2', '3'].map((x) => ({ name: `${x}.png`, mimeType: 'image/png', buffer: PNG }));
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** What the person looks for, in order. `=text` is typed, `>` changes a slider, `photos` answers the file window. */
+const TASKS = {
+  'create an account': ['з голосовим', 'Створити акаунт|Зареєструватися|Реєстрація', '=Олена', 'Далі', '=olena@example.com', 'Далі', 'Погоджуюся', '=яблуко річка вікно', 'Увійти'],
+  'sign in': ['з голосовим', 'Вхід|Увійдіть', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Увійти'],
+  'pair the device': ['Прив.язати', 'код'],
+  'install a model': ['Конфігурація', 'Моделі', 'Готова модель', 'Встановити'],
+  louder: ['Конфігурація', 'Голос і керування', 'Гучність', '>', 'Зберегти', 'Оновити пристрій', 'Оновити пристрій'],
+  joystick: ['Конфігурація', 'Голос і керування', 'Джойстик'],
+  'update the device': ['Конфігурація', 'Моя модель', 'Поточні', 'Оновити пристрій', 'Оновити пристрій'],
+  'own keys': ['Конфігурація', 'Моя модель', 'Додати', 'власний', '=Мої ключі', 'Далі', '^Ключі', 'Зберегти', 'Погоджуюся', 'photos:Додати фото', 'Предмет готовий', 'Оновити пристрій', 'Оновити пристрій'],
+  'be silent about the phone': ['Конфігурація', 'Моя модель', 'Поточні', 'Що впізнає', 'Телефон', 'Оновити пристрій'],
+  'ask for help': ['Підтримка', 'Нове', '=Пристрій', 'Далі', '=Пристрій не вмикається', 'Надіслати'],
+  pay: ['Профіль', 'Підписка', 'Оплатити підписку', 'Оплатити'],
+  'set a password': ['з голосовим', 'Вхід', 'звичайним паролем', 'Звичайний пароль|задати|Забули', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Далі', '=Parol-2026', 'Зберегти'],
+  'delete the account': ['Профіль', 'Видалення', 'Надіслати', '=яблуко річка вікно', 'Так, видалити'],
+};
+const GUEST = ['create an account', 'sign in', 'set a password'];
+
+/** A browser that says and hears at once and writes down every word. */
+const fakeSpeech = () => {
+  window.said = [];
+  const voice = { lang: 'uk-UA', name: 'uk', localService: true, default: true, voiceURI: 'uk' };
+  const synth = new EventTarget();
+  Object.assign(synth, {
+    speaking: false,
+    pending: false,
+    getVoices: () => [voice],
+    cancel() {},
+    resume() {},
+    speak(u) {
+      window.said.push(u.text);
+      setTimeout(() => (u.onstart?.({}), u.onend?.({})), 5);
+    },
+  });
+  Object.defineProperty(window, 'speechSynthesis', { value: synth });
+  window.SpeechSynthesisUtterance = function (text) {
+    this.text = text;
+  };
+  window.webkitSpeechRecognition = window.SpeechRecognition = function () {
+    this.start = () => {};
+    this.stop = this.abort = () => setTimeout(() => this.onend?.({}), 5);
+  };
+};
+
+const controls = 'a, button, input, select, textarea, label, mat-checkbox';
+const nameOf = (e) => (e.getAttribute('aria-label') || e.innerText || e.labels?.[0]?.innerText || '').trim().replace(/\s+/g, ' ');
+
+async function walk(browser, folder, task, ownReader) {
+  const site = await startSite(folder);
+  const context = await browser.newContext({ locale: 'uk-UA', permissions: ['microphone'], reducedMotion: 'reduce' });
+  await context.route('**/voice/uk/**', (route) => route.abort());
+  await context.addInitScript(fakeSpeech);
+  if (!GUEST.includes(task)) {
+    await context.addInitScript((own) => {
+      if (localStorage.getItem('sensepath.refreshToken')) return;
+      localStorage.setItem('sensepath.refreshToken', 'r1');
+      localStorage.setItem('sensepath.assistant', own ? 'off' : 'on');
+      if (!own) localStorage.setItem('sensepath.narration', 'on');
+    }, ownReader);
+  }
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fetch(`${site.url}/mock/reset?${GUEST.includes(task) || task === 'install a model' ? 'packages=0&devices=0' : task.startsWith('pair') ? 'devices=0' : ''}`);
+  await page.goto(site.url);
+  await page.locator('main a, .welcome button').first().waitFor();
+  const lines = [];
+  const listen = async () => {
+    // The site speaks when the page is drawn; with an own reader it is silent, so there is no sign of that.
+    if (ownReader) await pause(500);
+    else await page.waitForFunction(() => window.said.length, null, { timeout: 4000 }).catch(() => {});
+    for (let before = -1, now = 0; before !== now && !ownReader; ) {
+      await pause(350);
+      [before, now] = [now, await page.evaluate(() => window.said.length)];
+    }
+    const said = await page.evaluate(() => window.said.splice(0));
+    if (said.length) lines.push(`      ${said.join(' ')}`);
+    return said.length > 0;
+  };
+  await listen();
+  let presses = 0;
+  const press = async (key) => {
+    await page.keyboard.press(key);
+    presses++;
+  };
+  try {
+    for (const [i, step] of TASKS[task].entries()) {
+      if (step.startsWith('=')) {
+        const isField = await page.evaluate(() => document.activeElement.matches('input, textarea'));
+        for (let n = 0; ownReader && !(await page.evaluate(() => document.activeElement.matches('input:not([type=radio]), textarea'))) && n < 20; n++) await press('Tab');
+        if (!ownReader && !isField) throw new Error(`the cursor is not in a field for "${step}"`);
+        await page.keyboard.type(step.slice(1));
+        lines.push(`   ${step}`);
+        continue;
+      }
+      if (step === '>') {
+        await press('ArrowRight');
+        lines.push('   ArrowRight');
+        await listen();
+        continue;
+      }
+      const isPhotos = step.startsWith('photos:');
+      const wanted = isPhotos ? step.slice(7) : i === 0 && ownReader && GUEST.includes(task) ? 'без голосового' : step;
+      const chooser = isPhotos ? page.waitForEvent('filechooser') : null;
+      if (ownReader) {
+        const reached = () => page.evaluate(([source, name]) => {
+          const e = document.activeElement;
+          return e.matches('a, button, input, select, textarea') && new RegExp(source, 'i').test(new Function(`return ${name}`)()(e));
+        }, [wanted, nameOf.toString()]);
+        for (let n = 0; !(await reached()); n++) {
+          if (n === 40) throw new Error(`Tab does not reach "${wanted}" on ${page.url()}`);
+          await press('Tab');
+        }
+        await press((await page.evaluate(() => document.activeElement.type === 'checkbox')) ? 'Space' : 'Enter');
+        lines.push(`   ${wanted}`);
+      } else {
+        const key = await page.evaluate(([source, all, name]) => {
+          const nameOf = new Function(`return ${name}`)();
+          const wanted = new RegExp(source, 'i');
+          const welcome = document.querySelector('.welcome');
+          if (welcome) return wanted.test(nameOf(welcome.querySelector('.with'))) ? 'Enter' : null;
+          const found = [...document.querySelectorAll('[data-key]')].find((e) => e.checkVisibility() && wanted.test(nameOf(e)));
+          return found?.dataset.key ?? null;
+        }, [wanted, controls, nameOf.toString()]);
+        if (key) await press(key);
+        else {
+          // From a field the arrow leads to the other buttons.
+          const reached = () => page.evaluate(([source, name]) => new RegExp(source, 'i').test(new Function(`return ${name}`)()(document.activeElement)), [wanted, nameOf.toString()]);
+          for (let n = 0; !(await reached()); n++) {
+            if (n === 9) throw new Error(`no key for "${wanted}" on ${page.url()}`);
+            await press('ArrowDown');
+          }
+          await press('Enter');
+        }
+        lines.push(`   ${key ?? 'ArrowDown, Enter'}: ${wanted}`);
+      }
+      if (chooser) {
+        await (await chooser).setFiles(PHOTOS);
+        await pause(900);
+      }
+      const spoke = await listen();
+      if (!ownReader && !spoke) throw new Error(`silence after "${wanted}" on ${page.url()}`);
+    }
+    if (errors.length) throw new Error(errors[0]);
+  } catch (error) {
+    lines.push(`   FAILED: ${error.message}`);
+    presses = null;
+  }
+  lines.push(`   ends on ${page.url().replace(site.url, '')}`);
+  await context.close();
+  site.close();
+  return { presses, lines };
+}
+
+const [folder, ...rest] = process.argv.slice(2);
+const only = rest.find((x) => !x.startsWith('--'));
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const tasks = Object.keys(TASKS).filter((task) => !only || task.includes(only));
+const queue = tasks.flatMap((task) => [[task, false], [task, true]]);
+const results = {};
+await Promise.all(
+  [1, 2, 3].map(async () => {
+    for (let job; (job = queue.shift()); ) results[job.join()] = await walk(browser, folder, ...job);
+  }),
+);
+await browser.close();
+for (const task of tasks) {
+  const [voice, reader] = [results[`${task},false`], results[`${task},true`]];
+  console.log(`${task}: with the voice of the site ${voice.presses ?? 'FAILED'}, with an own reader ${reader.presses ?? 'FAILED'}`);
+  if (rest.includes('--say') || voice.presses === null) console.log(voice.lines.join('\n'));
+  if (reader.presses === null) console.log(reader.lines.join('\n'));
+  if (voice.presses === null || reader.presses === null) process.exitCode = 1;
+}

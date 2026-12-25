@@ -48,6 +48,14 @@
   text-align: center;
 }
 
+// A phone has no such keys.
+@media (hover: none) and (pointer: coarse) {
+  [data-key]::after,
+  footer .keys {
+    display: none !important;
+  }
+}
+
 // A list of ways to go: the whole card is the link, with a sentence about it below its name.
 .choices {
   display: grid;

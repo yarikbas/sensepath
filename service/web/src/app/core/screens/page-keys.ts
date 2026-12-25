@@ -1,4 +1,5 @@
 import { DOCUMENT, Injectable, effect, inject } from '@angular/core';
+import { nameOf } from '../dictation/fields';
 import { Narrator } from '../narrator/narrator';
 import { Back } from './back';
 import { Control, Screen, isDial, isTextField, keyName } from './screen';
@@ -6,6 +7,9 @@ import { Control, Screen, isDial, isTextField, keyName } from './screen';
 const BOXES = 'input[type=checkbox], input[type=radio]';
 /** The place where the key is written: a box itself is too small for it. */
 const FACE = 'mat-checkbox, mat-radio-button, mat-slide-toggle, label';
+const MESSAGES = '[role=status], [role=alert]';
+/** The message itself is said first. */
+const TELL_MS = 150;
 const ARROWS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
 /**
@@ -23,6 +27,10 @@ export class PageKeys {
   private listeners: AbortController | null = null;
   private readonly observer = new MutationObserver(() => this.mark());
   private marked: Element[] = [];
+  /** The person is on the main button and has not gone there from another one. */
+  private onMain: Element | null = null;
+  private main: Element | undefined;
+  private telling: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     effect(() => {
@@ -37,6 +45,7 @@ export class PageKeys {
     this.listeners = new AbortController();
     const { signal } = this.listeners;
     this.document.addEventListener('keydown', (e) => this.onKey(e), { signal });
+    this.document.addEventListener('focusin', (e) => this.onFocus(e.target as Element), { signal });
     this.observer.observe(this.document.body, {
       subtree: true,
       childList: true,
@@ -49,12 +58,38 @@ export class PageKeys {
     this.listeners?.abort();
     this.listeners = null;
     this.observer.disconnect();
+    clearTimeout(this.telling);
     this.show([]);
   }
 
   /** Writes on every button the key that presses it. */
   private mark(): void {
-    this.show(this.screen.keyed());
+    const keyed = this.screen.keyed();
+    const here = this.document.activeElement ?? this.document.body;
+    // While the person writes, a digit is only a digit.
+    this.show(isTextField(here) ? keyed.slice(0, 1) : keyed);
+    // Another button has become the main one: Enter must press the one that is told and marked.
+    const [main] = keyed;
+    if (here === this.onMain && here !== main && keyed.includes(here as Control)) {
+      main.focus();
+    } else if (main !== this.main && here.matches(MESSAGES)) {
+      clearTimeout(this.telling);
+      this.telling = setTimeout(() => this.tellMain(), TELL_MS);
+    }
+    this.main = main;
+  }
+
+  /** The person is at the message about what has been done; the next step goes after it. */
+  private tellMain(): void {
+    const [main] = this.screen.keyed();
+    if (main && this.document.activeElement?.matches(MESSAGES)) {
+      void this.narrator.say(`${nameOf(main)}: ${keyName(0)}.`, { wait: true });
+    }
+  }
+
+  private onFocus(target: Element): void {
+    this.onMain = target === this.screen.keyed()[0] ? target : null;
+    this.mark();
   }
 
   private show(controls: Control[]): void {
@@ -119,7 +154,8 @@ export class PageKeys {
     }
     const hasOwnEnter =
       this.screen.controls().includes(focused as Control) || focused.closest('button, a[href]');
-    if (hasOwnEnter && !isDial(focused)) {
+    // In a long text a new line is Shift+Enter: the person has been told that Enter goes on.
+    if (hasOwnEnter && !isDial(focused) && !(focused instanceof HTMLTextAreaElement)) {
       return false;
     }
     const [main] = this.screen.keyed();
@@ -131,10 +167,18 @@ export class PageKeys {
 
   private press(control: Control): void {
     this.narrator.stop();
-    control.focus();
-    if (!isDial(control)) {
-      control.click();
+    if (isDial(control)) {
+      control.focus();
+      return;
     }
+    // The next Enter is for the main button, so marking a box does not move the focus to it.
+    if (!control.matches(BOXES)) {
+      // The name alone confirms the key; what comes of it is told next.
+      this.narrator.handle(control);
+      control.focus();
+      void this.narrator.say(nameOf(control));
+    }
+    control.click();
   }
 
   private walk(from: Element, step: number): boolean {

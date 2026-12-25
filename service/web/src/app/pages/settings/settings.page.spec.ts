@@ -92,6 +92,10 @@ describe('SettingsPage', () => {
       direction: 'clock',
     });
     expect(el.querySelector('[role=status]')!.textContent).toContain('Збережено. Версія 2');
+    // The device gets it only with an update, so that comes next.
+    expect(el.querySelector('.mat-mdc-unelevated-button')!.getAttribute('href')).toBe(
+      '/device/model/items?part=update',
+    );
   });
 
   it('does not save a joystick where two actions share a gesture', async () => {

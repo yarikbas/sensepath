@@ -16,6 +16,7 @@ import { Assistant } from '../assistant/assistant';
 import { AuthService } from '../auth/auth.service';
 import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
+import { TOUCH_ONLY } from '../ui/touch';
 import type { TextField } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
@@ -80,6 +81,7 @@ export type PageVoiceHandler = (transcript: string) => string | null;
  */
 @Injectable({ providedIn: 'root' })
 export class VoiceControlService {
+  private readonly rules = `assistantSwitch.${inject(TOUCH_ONLY) ? 'rulesTouch' : 'rules'}`;
   private readonly input = inject(SPEECH_INPUT);
   private readonly output = inject(SPEECH_OUTPUT);
   private readonly narrator = inject(Narrator);
@@ -460,7 +462,7 @@ export class VoiceControlService {
         this.tell(this.help());
         break;
       case 'rules':
-        this.tell(this.t('assistantSwitch.rules'));
+        this.tell(this.t(this.rules));
         break;
       case 'more':
       case 'hint':
@@ -566,7 +568,7 @@ export class VoiceControlService {
 
   private help(): string {
     return [
-      this.t('assistantSwitch.rules'),
+      this.t(this.rules),
       this.t('voice.helpMore'),
       ...(this.openPage.id() === 'settings' ? [this.t('voice.helpSettings')] : []),
       this.assistant.options(),

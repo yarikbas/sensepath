@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { translocoTesting } from '../../../testing/i18n';
 import { FakeSpeech } from '../../../testing/speech';
 import { SPEECH_OUTPUT } from '../voice/speech';
+import { TOUCH_ONLY } from '../ui/touch';
 import { Screen } from './screen';
 
 describe('Screen', () => {
@@ -102,5 +103,38 @@ describe('Screen', () => {
       <label>Оплатити за іншу людину <input id="f"></label>
       <button class="mat-mdc-unelevated-button">Оплатити</button>`);
     expect(screen.beginning()!.id).toBe('s');
+  });
+
+  it('does not say the name of the field twice when it is the question as well', () => {
+    show(`<p class="step">Крок 1 із 2</p><h2 class="question">Код</h2>
+      <form><label>Код <input></label><button class="mat-mdc-unelevated-button">Далі</button></form>`);
+    expect(screen.read(true)).toBe('Крок 1 із 2. Код. Напишіть і натисніть Enter.');
+  });
+
+  it('gives no digits to a person who writes: the arrow leads to the other buttons', () => {
+    show(`<form><label>Пошта <input></label><button class="mat-mdc-unelevated-button">Далі</button>
+      <button>Скасувати</button></form><a href="/x">Реєстрація</a>`);
+    expect(screen.read(true)).toBe(
+      'Стрілкою вниз: Скасувати; Реєстрація. Пошта. Напишіть і натисніть Enter.',
+    );
+  });
+
+  it('names no keys on a phone', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [translocoTesting()],
+      providers: [
+        { provide: SPEECH_OUTPUT, useValue: new FakeSpeech() },
+        { provide: TOUCH_ONLY, useValue: true },
+      ],
+    });
+    screen = TestBed.inject(Screen);
+    show(`<label>Пошта <input></label><button class="mat-mdc-unelevated-button">Далі</button>
+      <button>Скасувати</button>`);
+    expect(screen.read(true)).toBe('Далі. Скасувати. Пошта: порожньо.');
+    show(
+      `<label>Мова <select><option>українська</option></select></label><button>Зберегти</button>`,
+    );
+    expect(screen.read(true)).toBe('Зберегти. Мова: українська.');
   });
 });

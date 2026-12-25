@@ -56,12 +56,8 @@
       disabledInteractive
     >
       {{
-        (!parts().last()
-          ? 'common.next'
-          : withPassword()
-            ? 'auth.submitLogin'
-            : 'auth.askForCode'
-        ) | transloco
+        (!parts().last() ? 'common.next' : withPassword() ? 'auth.submitLogin' : 'auth.askForCode')
+          | transloco
       }}
     </button>
   </form>

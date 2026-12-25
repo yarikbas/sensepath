@@ -55,7 +55,11 @@ describe('DeleteAccountPage', () => {
 
     await click('button.open');
     expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
-    expect(el.querySelector('.letter-sent')?.textContent).toContain('olena@example.com');
+    expect(el.querySelector('#letter-sent')?.textContent).toContain('olena@example.com');
+    // The words can be typed at once, and the field is read together with where the letter went.
+    const field = el.querySelector('app-spoken-code input')!;
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('aria-describedby')).toContain('letter-sent');
     await submit('');
     expect(el.querySelector('mat-error')?.textContent).toContain("Обов'язкове поле");
     expect(auth.deleteAccount).not.toHaveBeenCalled();

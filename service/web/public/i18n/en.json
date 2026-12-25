@@ -874,7 +874,7 @@
     "intro": "How the device speaks and how the joystick works. Changes reach the device with the next package.",
     "voiceHint": "Everything can be changed by voice: turn the assistant on and say, for example, \"volume 60\", then \"save\".",
     "version": "Version {{version}}",
-    "saved": "Saved. Version {{version}}. Build a new package so the device gets the changes.",
+    "saved": "Saved. Version {{version}}. Update the device so that it gets the changes.",
     "speech": "Speech",
     "language": "Device language",
     "languages": {
@@ -1076,7 +1076,7 @@
     "credits": "Your discount: {{amount}}.",
     "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
     "months": "How many months",
-    "monthsOption": "{{count}} mo.",
+    "monthsOption": "{{count}}",
     "useCredits": "Use the discount (up to {{amount}})",
     "beneficiary": "Pay for someone else (optional)",
     "beneficiaryHint": "The email they registered with in SensePath. Empty: pay for yourself.",
@@ -2060,7 +2060,7 @@
     "resent": "A new letter is on its way to {{email}}. Its words are different.",
     "wrong": "The words did not match or are too old. Say all three again or send a new letter.",
     "checking": "Checking.",
-    "filled": "Written down: {{words}}. The button that finishes is at the bottom of the page.",
+    "filled": "Written down: {{words}}. Press Enter to go on.",
     "cleared": "The words are erased. Say the three words from the start.",
     "commands": {
       "again": ["send a new letter", "new letter", "send again"],
@@ -2159,7 +2159,9 @@
     "off": "The assistant is off. To turn it on, press Alt+V or the very first button of the site.",
     "denied": "The assistant needs the microphone, but the browser does not allow it. Press the icon to the left of the site address, allow the microphone and turn the assistant on again.",
     "ownReaderChosen": "All right, the site will be silent. To control it by voice, turn the assistant on with Alt+V.",
-    "listening": "I am listening."
+    "listening": "I am listening.",
+    "howToChooseTouch": "There are two buttons on the screen. The upper one turns the voice assistant on: the browser will ask at once for permission to use the microphone, allow it so that the assistant can hear you. The lower one leaves the site without the assistant.",
+    "rulesTouch": "How to work with me. I say what is on the screen. To press a button, say “press” and its name. When something has to be written, speak: I will write it down and read what I have written, and then say “next”. To hear the screen again, say “what is on the screen”. I will tell the rules again if you say “repeat the rules”. Turn me off and on with the very first button of the site."
   },
   "parts": {
     "step": "Step {{number}} of {{count}}",
@@ -2174,6 +2176,7 @@
     "repeat": "Read the screen again",
     "say": "{{name}}. Say it or type it and press Enter.",
     "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: Enter.",
-    "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: Enter."
+    "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: Enter.",
+    "below": "Down arrow: {{names}}."
   }
 }

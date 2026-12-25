@@ -2,6 +2,7 @@ import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { isShown, isUnavailable, nameOf, workingArea } from '../dictation/fields';
 import { Words, sentence, valueOf } from '../narrator/describe';
+import { TOUCH_ONLY } from '../ui/touch';
 import { Narrator } from '../narrator/narrator';
 import { piecesOf, textOf } from '../narrator/reading-order';
 
@@ -36,6 +37,9 @@ export class Screen {
   private readonly document = inject(DOCUMENT);
   private readonly i18n = inject(TranslocoService);
   private readonly narrator = inject(Narrator);
+
+  private readonly isTouch = inject(TOUCH_ONLY);
+  private waiting = 0;
 
   private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
 
@@ -76,6 +80,9 @@ export class Screen {
     const keyed = this.keyed();
     const asked = this.asked();
     const said: string[] = [];
+    // A digit goes into the field, so the arrow leads to the other buttons.
+    const isWriting = asked !== undefined && isTextField(asked);
+    const below: string[] = [];
     let last: Element | null = null;
     for (const { element, control } of piecesOf(area, this.words)) {
       if (element === last || element.closest('app-dictate') || isLeftOut(element, explain)) {
@@ -86,11 +93,17 @@ export class Screen {
       // Enter in the field is the main button, and the words about the field say so.
       const isSubmit =
         key === 0 && asked && (isDial(asked) || element.closest('form')?.contains(asked));
-      if (isSubmit || element === asked) {
+      // The question over a field is the name of the field.
+      const isQuestion = element.matches('.question') && isWriting;
+      if (isSubmit || isQuestion || element === asked) {
         continue;
       }
       if (!control) {
         said.push(this.text(element));
+      } else if (this.isTouch && !isTextField(element)) {
+        said.push(this.nameWithState(element));
+      } else if (key > 0 && isWriting) {
+        below.push(this.nameWithState(element));
       } else if (key >= 0) {
         said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
       } else if (isTextField(element)) {
@@ -98,8 +111,11 @@ export class Screen {
       }
     }
     const rest = this.controls().filter((el) => !isTextField(el)).length - keyed.length;
-    if (rest > 0) {
+    if (rest > 0 && !this.isTouch) {
       said.push(this.i18n.translate('keys.rest', { count: rest }));
+    }
+    if (below.length > 0) {
+      said.push(this.i18n.translate('keys.below', { names: below.join('; ') }));
     }
     return sentence(...said, asked ? prompt(asked) : '');
   }
@@ -109,11 +125,17 @@ export class Screen {
     if (isDial(field)) {
       const name = nameOf(field);
       const value = valueOf(field, this.words);
+      if (this.isTouch) {
+        return name.includes(value) ? name : `${name}: ${value}`;
+      }
       const [main] = this.keyed();
       const key = name.includes(value) ? 'keys.changeNamed' : 'keys.change';
       return this.i18n.translate(key, { name, value, main: nameOf(main) });
     }
     const value = (field as HTMLInputElement).value;
+    if (this.isTouch) {
+      return `${nameOf(field)}: ${valueOf(field, this.words)}`;
+    }
     return value && (field as HTMLInputElement).type !== 'password'
       ? this.i18n.translate('keys.filled', { name: nameOf(field), value })
       : this.i18n.translate('keys.type', { name: nameOf(field) });
@@ -125,10 +147,17 @@ export class Screen {
     return [...headings].find((el) => isShown(el) && !isLeftOut(el, true)) ?? null;
   }
 
+  /** True while the page is being drawn: what appears on it is told with the whole page. */
+  isSettling(): boolean {
+    return this.waiting > 0;
+  }
+
   /** Resolves when the page has drawn itself. */
   settled(): Promise<void> {
+    this.waiting++;
     return new Promise((resolve) => {
       const done = () => {
+        this.waiting--;
         observer.disconnect();
         clearTimeout(quiet);
         clearTimeout(patience);

@@ -354,6 +354,10 @@ export class DatasetPage implements OnInit {
     this.labelingBusy.set(true);
     try {
       this.dataset.set(await call());
+      // What was said about the photos belongs to the step before.
+      this.status.set(null);
+      this.hints.set([]);
+      this.problems.set([]);
       this.focus('#personal-title');
     } catch (e) {
       this.labelingError.set({ key: catalogErrorKey(e) });

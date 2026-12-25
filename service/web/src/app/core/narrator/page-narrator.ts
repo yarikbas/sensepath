@@ -13,6 +13,7 @@ const SETTLE_MS = 60;
 
 const LIVE = '[role=alert], [role=status], [aria-live=polite], [aria-live=assertive]';
 const APPEARING = '[role=alert], [role=status]';
+const BOXES = 'input[type=checkbox], input[type=radio]';
 const DIALOGS = '[role=dialog], [role=alertdialog]';
 
 /**
@@ -181,7 +182,7 @@ export class PageNarrator {
   }
 
   private addMessage(message: Element | null | undefined): void {
-    if (message) {
+    if (message && !(this.screen.isSettling() && message.closest('main'))) {
       this.messages.add(message);
     }
   }
@@ -204,14 +205,19 @@ export class PageNarrator {
       const isNewDialog = dialog !== null && !this.groups.includes(dialog);
       const entered = this.enter(focused);
       // A dialog is told whole, with the keys of its answers.
-      this.lastFocusText = isNewDialog
-        ? this.screen.read(true)
-        : sentence(entered, describe(focused, this.words));
+      // The focus on a title means that a pressed button has changed what is below it.
+      const isTitle = focused.matches('h1, h2') && this.narrator.mode() === 'all';
+      this.lastFocusText =
+        isNewDialog || isTitle
+          ? this.screen.read(isNewDialog)
+          : sentence(entered, describe(focused, this.words));
       // A click moves the focus and is answered at once: the answer must not be cut.
       const answered = this.narrator.urgentCount !== this.urgentBefore;
       void this.narrator.say(this.lastFocusText, { wait: polite || answered });
     } else if (changed?.isConnected) {
-      void this.narrator.say(valueOf(changed, this.words));
+      // A box marked with its digit is not where the person is, so it is named as well.
+      const isElsewhere = changed.matches(BOXES) && changed !== this.document.activeElement;
+      void this.narrator.say((isElsewhere ? describe : valueOf)(changed, this.words));
     }
 
     const messages = [...this.messages].filter(

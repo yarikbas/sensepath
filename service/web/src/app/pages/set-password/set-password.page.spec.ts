@@ -55,7 +55,9 @@ describe('SetPasswordPage', () => {
     await send();
     expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
     expect(el.querySelector('input[type="password"]')).not.toBeNull();
-    expect(document.activeElement!.textContent).toContain('У його темі три слова');
+    // The words can be typed at once, and the field is read together with where the letter went.
+    expect(document.activeElement).toBe(el.querySelector('app-spoken-code input'));
+    expect(el.querySelector('#letter-sent')!.textContent).toContain('У його темі три слова');
     el.remove();
     auth.user.set(null);
   });

@@ -4,6 +4,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
 import { Narrator } from '../narrator/narrator';
+import { TOUCH_ONLY } from '../ui/touch';
 import { TextField, nameOf } from '../dictation/fields';
 import { Screen, isTextField } from '../screens/screen';
 import { OpenPage, screenOf } from '../site-map/site-map';
@@ -37,6 +38,9 @@ export class AssistantSwitch {
   private readonly openPage = inject(OpenPage);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly isTouch = inject(TOUCH_ONLY);
+  /** Tells how to answer the first question. */
+  readonly howToChoose = this.isTouch ? 'howToChooseTouch' : 'howToChoose';
 
   private readonly question = signal<Question | null>(null);
   private readonly isBlocked = signal(false);
@@ -156,7 +160,7 @@ export class AssistantSwitch {
       this.narrator.set(true);
       this.question.set('welcome');
       this.pageIsKnown();
-      const words = ['welcome', 'about', 'howToChoose'].map((key) => this.t(key));
+      const words = ['welcome', 'about', this.howToChoose].map((key) => this.t(key));
       await this.sayFirst(turn, words.join(' '));
       return;
     }
@@ -239,12 +243,20 @@ export class AssistantSwitch {
     }
     if (load(RULES_KEY) === null) {
       save(RULES_KEY, 'heard');
-      words.push(this.t(this.voice.listening() ? 'rules' : 'rulesKeys'));
+      words.push(...this.rules());
     }
     void this.voice.tell(words.join(' '));
     if (this.narrator.on()) {
       void this.tellPage();
     }
+  }
+
+  /** On a phone without a keyboard only the voice has rules of its own. */
+  private rules(): string[] {
+    if (this.isTouch) {
+      return this.voice.listening() ? [this.t('rulesTouch')] : [];
+    }
+    return [this.t(this.voice.listening() ? 'rules' : 'rulesKeys')];
   }
 
   private async tellPage(): Promise<void> {

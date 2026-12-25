@@ -87,10 +87,14 @@ export function startSite(folder, port = 0) {
     'POST /identity/auth/register': () => ({ codeId: 'l1' }),
     'POST /identity/auth/code': () => ({ codeId: 'l1' }),
     'POST /identity/auth/code/confirm': () => TOKENS,
+    'POST /identity/auth/set-password': () => TOKENS,
     'POST /identity/auth/refresh': () => TOKENS,
     'POST /identity/auth/logout': () => ({}),
     'GET /identity/users/me': () => ({ id: 'u1', email: 'olena@example.com', displayName: 'Олена', preferredLanguage: 'uk', roles: ['user'] }),
+    'POST /identity/users/me/delete': () => ({}),
     'GET /billing/account': () => ({ status: 'trial', trialEndsAt: LATER, paidUntil: null, activeUntil: LATER, creditCents: 0, ownsDevice: true, prices: { deviceCents: 19900, monthlyCents: 500, trialDays: 30, currency: 'EUR', minimumCents: 0, provider: 'Fake' } }),
+    'POST /billing/subscription': () => ({ payment: null, checkout: { url: '/billing/test-payment', fields: { order_id: 'o1', amount: '5.00', currency: 'EUR', description: 'SensePath' } } }),
+    'POST /billing/test-payment': () => ({}),
     'GET /billing/payments': () => [],
     'GET /billing/contributions': () => [],
     'GET /devices/config': () => ({ version: state.version, settings: state.settings, createdAt: NOW }),
@@ -125,7 +129,7 @@ export function startSite(folder, port = 0) {
     'POST /catalog/photo-consent': () => ({ givenAt: (state.consentAt = NOW) }),
     'GET /support/tickets': () => state.tickets,
     'POST /support/tickets': (body) => {
-      const ticket = { id: 't1', subject: body.subject, status: 'Open', createdAt: NOW, updatedAt: NOW, unread: false, messages: [] };
+      const ticket = { id: 't1', subject: body.subject, status: 'open', createdAt: NOW, updatedAt: NOW, unread: false, messages: [] };
       state.tickets = [ticket];
       return ticket;
     },
