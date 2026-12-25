@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="uk"><head><meta charset="utf-8">
-<title>Макет: одна клавіша на дію</title>
+<title>Макет SensePath для незрячих</title>
 <meta name="claude:search" content="Клікабельний макет сайту для незрячих людей зі сценаріями, збоями, голосом і лічильником натискань. Людина вибирає спосіб користування, завдання і те, що піде не так, дивиться показ або натискає сама. Є порівняння з нинішнім сайтом. Прототип, юзабіліті, доступність.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;700&display=swap">
 <link rel="stylesheet" href="proto.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0c1420);--ink:light-dark(#0e1621,#f1f5fb);--quiet:light-dark(#46566a,#b6c4d6);--top:light-dark(#0a4ec2,#10264a);--bar:light-dark(#0a4ec2,#8ab6ff);--on:light-dark(#fff,#0c1420);--old:light-dark(#bcc8d8,#44556d);--soft:light-dark(#eaf1fd,#15233a);--mark:#ffd400}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 "Golos Text",Verdana,sans-serif;overflow-x:clip}
 .band{padding:clamp(24px,4vw,52px) max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}
 .top{background:var(--top);color:#fff;padding-bottom:150px}
 h1.big{margin-block:0 10px;font-size:clamp(32px,5vw,50px);line-height:1.05}
@@ -48,8 +48,8 @@ ul.plain{margin:0;padding-left:22px}ul.plain li{margin-bottom:8px;max-width:75ch
 @media(max-width:860px){.stage>div,.two{grid-template-columns:minmax(0,1fr)}.side{padding-top:0}.count b{font-size:72px}.bar{grid-template-columns:minmax(0,1fr);gap:0;margin:6px 0}.frame .app{height:640px}.top .pick{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:4px 16px}.top .pick button{flex:none}}
 </style></head><body>
 <section class="band top" aria-labelledby="t1"><div>
-<h1 class="big" id="t1">Одна клавіша на дію</h1>
-<p class="lead">Макет нового SensePath, друга версія. П'ять пунктів завжди під тими самими цифрами, дорога назад є на кожному екрані, а про зміни сайт каже «готово» лише тоді, коли їх підтвердив пристрій.</p>
+<h1 class="big" id="t1">SensePath для незрячих</h1>
+<p class="lead">Друга версія макета. П'ять пунктів завжди під тими самими цифрами, дорога назад є на кожному екрані, а про зміни сайт каже «готово» лише тоді, коли їх підтвердив пристрій.</p>
 <div class="pick" id="ways" role="group" aria-label="Як людина користується сайтом"></div>
 <div class="pick" id="tasks" role="group" aria-label="Що вона робить"></div>
 <div class="wrong"><label for="trouble">Що піде не так</label><select id="trouble"></select></div>

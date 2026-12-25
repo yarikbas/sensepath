@@ -1,6 +1,6 @@
 .app{
   --blue:#0a4ec2;--head:#0a4ec2;--ink:#0e1621;--paper:#fff;--panel:#eaf1fd;--line:#5a6b80;--quiet:#46566a;--link:#0a4ec2;--mark:#ffd400;--bad:#a50e0e;--strap:#c3d3ec;--body:#26364d;--light:#8fa1b8;
-  container-type:inline-size;scroll-padding:12px 0 90px;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:400 20px/1.45 "Atkinson Hyperlegible",Verdana,sans-serif}
+  container-type:inline-size;scroll-padding:12px 0 90px;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:400 20px/1.45 "Golos Text",Verdana,sans-serif}
 .app.dark{--blue:#8ab6ff;--head:#10264a;--ink:#f1f5fb;--paper:#0c1420;--panel:#15233a;--line:#8b9cb3;--quiet:#b6c4d6;--link:#a9c9ff;--bad:#ffb4ab;--strap:#33496b;--body:#5a708f;--light:#a9b8cc}
 @media(prefers-color-scheme:dark){.app.auto{--blue:#8ab6ff;--head:#10264a;--ink:#f1f5fb;--paper:#0c1420;--panel:#15233a;--line:#8b9cb3;--quiet:#b6c4d6;--link:#a9c9ff;--bad:#ffb4ab;--strap:#33496b;--body:#5a708f;--light:#a9b8cc}}
 .app *{box-sizing:border-box;min-width:0}
