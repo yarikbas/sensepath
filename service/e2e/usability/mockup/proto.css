@@ -1,51 +1,81 @@
+:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{margin:0}
 .app{
   --blue:#0a4ec2;--head:#0a4ec2;--ink:#0e1621;--paper:#fff;--panel:#eaf1fd;--line:#5a6b80;--quiet:#46566a;--link:#0a4ec2;--mark:#ffd400;--bad:#a50e0e;--strap:#c3d3ec;--body:#26364d;--light:#8fa1b8;
-  container-type:inline-size;scroll-padding:12px 0 90px;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:400 20px/1.45 "Golos Text",Verdana,sans-serif}
+  container-type:inline-size;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:400 20px/1.45 "Golos Text",Verdana,sans-serif}
 .app.dark{--blue:#8ab6ff;--head:#10264a;--ink:#f1f5fb;--paper:#0c1420;--panel:#15233a;--line:#8b9cb3;--quiet:#b6c4d6;--link:#a9c9ff;--bad:#ffb4ab;--strap:#33496b;--body:#5a708f;--light:#a9b8cc}
 @media(prefers-color-scheme:dark){.app.auto{--blue:#8ab6ff;--head:#10264a;--ink:#f1f5fb;--paper:#0c1420;--panel:#15233a;--line:#8b9cb3;--quiet:#b6c4d6;--link:#a9c9ff;--bad:#ffb4ab;--strap:#33496b;--body:#5a708f;--light:#a9b8cc}}
 .app *{box-sizing:border-box;min-width:0}
 .app [hidden]{display:none!important}
 .app button{font:inherit;cursor:pointer}
-.app header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--head);color:#fff}
-.app header button{min-height:48px;padding:4px 14px;border:2px solid #fff;border-radius:24px;background:transparent;color:#fff;font-size:17px;font-weight:700}
-.app header .logo{display:flex;align-items:center;gap:4px;padding:4px;border-color:transparent;font-size:19px;opacity:1;color:#fff}
+.app em{font-style:normal}
+.app p,.app h2,.app ul{margin:0;padding:0}
+.app ul{list-style:none}
+
+.app header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:10px 14px;background:var(--head);color:#fff}
+.app header button{min-height:48px;padding:4px 14px;border:2px solid #fff;border-radius:24px;background:transparent;color:#fff;font-size:17px;font-weight:700;white-space:nowrap}
+.app header .voice{justify-self:start}.app header .profile{justify-self:end}
+.app header .logo{display:flex;align-items:center;gap:4px;padding:4px;border-color:transparent;font-size:19px;opacity:1;touch-action:none}
 .app header .voice[aria-pressed=true]{background:var(--mark);border-color:var(--mark);color:#0e1621}
-.app header button{white-space:nowrap}
 @container(max-width:430px){.app header{padding:8px 10px;gap:4px}.app header button{padding:4px 11px;font-size:16px}.app header .logo{padding:2px;font-size:17px}.app header .logo svg{width:22px;height:22px}}
-.app main{flex:1;padding:22px 20px}
-.app form{display:grid;gap:18px;max-width:1040px;margin:0 auto}
-.app h1{margin:0 0 10px;font-size:34px;line-height:1.12;outline:none;overflow-wrap:break-word}
-.app p{margin:0}
-.app .step{margin:0 0 6px;font-weight:700;color:var(--link)}
-.app .code{margin-top:14px;font-size:54px;font-weight:700;line-height:1;letter-spacing:.04em}
-.app .do{display:grid;gap:10px;align-content:start}
-.app .note{padding:10px 14px;border:2px dashed var(--line);border-radius:8px;font-size:17px;color:var(--quiet)}
+
+.app main{flex:1;padding:22px 20px 28px}
+.app form{display:grid;gap:22px;margin:0 auto}
+.app h1{margin:0 0 12px;font-size:34px;line-height:1.12;outline:none;overflow-wrap:break-word;text-wrap:balance}
+.app h2{margin:0 0 10px;font-size:21px;line-height:1.2;color:var(--quiet)}
+.app #text{display:grid;gap:10px}
+.app #text b{color:var(--link)}
+.app .before{font-weight:700}
+.app .step{margin:0 0 8px;font-weight:700;color:var(--link)}
+.app .track{display:flex;gap:6px;margin:0 0 16px}
+.app .track i{flex:1;max-width:64px;height:8px;border-radius:4px;border:2px solid var(--link)}
+.app .track .on{background:var(--link)}
+.app .code{font-size:54px;font-weight:700;line-height:1.1;letter-spacing:.04em}
+.app .plain{display:grid}
+.app .plain li{padding:10px 0;border-bottom:1px solid var(--line)}
+.app .note{font-size:17px;color:var(--quiet)}
 .app #error{color:var(--bad);font-weight:700}
+.app .do,.app section{display:grid;gap:10px;align-content:start}
+.app .do{gap:24px}
+.app section h2{margin:0}
 /* The empty line stays on the page: a screen reader says nothing about a line that has only just appeared. */
 .app #news{min-height:1px}
-.app #news:not(:empty){margin:0 20px 16px;padding:14px 18px;border-radius:8px;background:var(--mark);color:#0e1621;font-weight:700}
+.app #news:not(:empty){position:sticky;bottom:0;z-index:1;padding:14px 20px;background:var(--mark);color:#0e1621;font-weight:700}
+.app #news.more:not(:empty){background:var(--panel);color:var(--ink);font-weight:400;border-top:2px solid var(--link)}
+
 .app #field{width:100%;min-height:60px;padding:8px 14px;border:2px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:24px}
-.app ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.app main button{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:8px 16px;border:2px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-weight:700;text-align:start}
+.app main ul:not(.plain){display:grid;gap:8px}
+.app main button{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:8px 16px;border:2px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-weight:700;text-align:start}
 .app main button span{flex:1}
 .app main button b{font-weight:400;font-size:17px}
 .app main button kbd{flex:none;width:36px;padding:3px 0;border-radius:6px;background:var(--mark);color:#0e1621;font:inherit;font-size:18px;text-align:center}
-.app .do>button:not([role]):first-of-type,.app .next{background:var(--blue);border-color:var(--blue);color:var(--paper)}
-.app .next{margin-top:14px}
+.app form:not(.menu) .do section:first-of-type>button:first-of-type,.app .next{background:var(--blue);border-color:var(--blue);color:var(--paper)}
+.app form:not(.menu) .do section:first-of-type li:first-child>button:not([role]){background:var(--blue);border-color:var(--blue);color:var(--paper)}
+.app .about .next{margin-top:16px}
 .app main button[aria-checked=true]{background:var(--panel);border-color:var(--link)}
-.app small{display:block;font-size:16px;font-weight:400}
+.app small{display:block;font-size:16px;line-height:1.35;font-weight:400}
 .app .status{padding:0 18px 16px;border-radius:14px;background:var(--panel);overflow:hidden}
-.app .picture{display:block;width:calc(100% + 36px);height:120px;margin:0 -18px 4px}
+.app .status #text{gap:4px}
+.app .picture{display:block;width:calc(100% + 36px);height:104px;margin:0 -18px 6px}
 .app .good{--light:#3ddc84}.app .wait{--light:#ffd400}.app .bad{--light:#ff6b5e}
-.app dl{margin:14px 0 0;display:grid;gap:6px;font-size:18px}.app dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px}.app dt{color:var(--quiet)}.app dd{margin:0;font-weight:700}
+.app dl{margin:16px 0 0;display:grid;gap:6px;font-size:18px}.app dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px}.app dt{color:var(--quiet)}.app dd{margin:0;font-weight:700}
+
 .app nav{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-top:2px solid var(--panel);background:var(--paper)}
 .app nav button{flex:1 1 auto;min-height:52px;padding:6px 12px;border:2px solid var(--link);border-radius:8px;background:var(--paper);color:var(--link);font-size:18px;font-weight:700}
 .app :focus-visible,.app main :focus:is(button,input),.app nav :focus{outline:4px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 2px var(--mark)}
-@container(min-width:760px){
-  .app main{padding:44px 40px}.app h1{font-size:46px}
-  .app form.has-status,.app form:has(.next){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;align-items:start}
-  .app form:not(.has-status){max-width:680px}
-  .app .picture{height:190px}.app nav{justify-content:center}.app nav button{flex:0 1 200px}
-  .app #news:not(:empty){align-self:center;max-width:680px}
-  .app main ul button{min-height:66px}
+.app h1:focus,.app h2:focus{outline:none;box-shadow:none}
+
+@container(min-width:860px){
+  .app header{padding:12px 32px}
+  .app main{padding:40px 40px 48px}.app h1{font-size:44px}.app h2{font-size:23px}
+  /* What the page says stands on the left, what can be done on the right. */
+  .app form{max-width:1180px;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:32px 56px;align-items:start}
+  .app .picture{height:150px}
+  .app nav{justify-content:center;padding:14px 32px}.app nav button{flex:0 1 190px}
+  .app main ul:not(.plain) button{min-height:66px}
+  .app .home .do{display:contents}.app .home .do .quick{grid-column:1/-1}
+  .app .home .quick ul{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .app .home .quick li button{height:100%}
+  .app .how,.app .history{grid-template-columns:minmax(0,760px);justify-content:center}
+  .app .start{min-height:calc(100dvh - 240px);align-content:center;align-items:center}
 }

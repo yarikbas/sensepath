@@ -1,5 +1,6 @@
 /**
- * Counts what a person has to press for the same six tasks on the built site and in the mock-up:
+ * Counts what a person has to press for the same six tasks on the built site and in the mock-up,
+ * and for the whole first setup in the mock-up:
  *   node usability/measure.mjs <folder with the build> [measurements.json]
  *
  * Rules, the same for both: a task starts on the first page after it has been read and ends when
@@ -147,30 +148,34 @@ async function onSite(browser, folder, task, phone) {
 }
 
 // ---- the mock-up ------------------------------------------------------------------------------------
-const WORKS = { signedIn: true, paired: true };
+const WORKS = { signedIn: true, paired: true, level: 1 };
 /** The item the person wants on each page; 0 is the main one, no entry means the end of the task. */
 const MOCK = {
-  A: { from: null, want: { start: 0, email: 0, words: 0 } },
-  B: { from: { signedIn: true }, want: { home: "Під'єднати пристрій", pair: 'answered' } },
-  C: { from: WORKS, want: { home: 'Голос і керування', sound: (s) => (s.volume === 60 ? 'Гучніше' : undefined) } },
-  D: { from: WORKS, want: { home: 'Додати річ', kind: 'Ключі', name: 0, consent: 'Дозволяю', photo: 0 } },
-  E: { from: WORKS, want: { home: 'Мої речі', things: (s) => (s.ready.Телефон ? 'Телефон' : undefined) } },
-  F: { from: WORKS, want: { home: 'Допомога', help: 0 } },
+  A: { from: null, want: { start: 0, welcome: 0, email: 0, words: 0 } },
+  B: { from: { signedIn: true, level: 1 }, want: { home: 'Підключити пристрій', pair: 'answered' } },
+  C: { from: WORKS, want: { home: 'Змінити гучність', volume: (s) => (s.volume === 60 ? 'Гучніше' : undefined) } },
+  D: { from: WORKS, want: { home: 'Додати власну річ', kind: 'Ключі', name: 0, consent: 'Дозволяю', photo: 0, saved: 'Оновити пристрій зараз' } },
+  E: { from: WORKS, want: { home: 'Конфігурація пристрою', config: 'Що розпізнає пристрій', recognise: 'Поточні предмети', current: (s) => (s.ready.Телефон ? 'Телефон' : undefined) } },
+  F: { from: WORKS, want: { home: 'Допомога', help: 'Звернення до підтримки', support: 0 } },
+  // From the first page to the main menu, always the first answer, with the first lesson.
+  setup: { from: null, want: { start: 0, welcome: 0, email: 0, words: 0, pair: 'answered', choose: 0, tune: 0, check: 0, first: 0, lesson: 0, level: 0 } },
+  // The same without the lesson.
+  short: { from: null, want: { start: 0, welcome: 0, email: 0, words: 0, pair: 'answered', choose: 0, tune: 0, check: 0, first: 'Завершити налаштування', level: 0 } },
 };
-const TYPED = { email: 'olena@example.com', words: 'яблуко річка вікно', help: 'Пристрій не вмикається' };
+const TYPED = { email: 'olena@example.com', words: 'яблуко річка вікно', support: 'Пристрій не вмикається' };
 
-async function onMockup(browser, url, task, phone, voice, seconds) {
-  const context = await browser.newContext({ locale: 'uk-UA', hasTouch: phone, isMobile: phone });
+async function onMockup(browser, url, task, phone, voice, seconds, level) {
+  const context = await browser.newContext({ locale: 'uk-UA', hasTouch: phone, isMobile: phone, ...(phone ? { viewport: { width: 390, height: 844 } } : {}) });
   const page = await context.newPage();
   await page.goto(url);
   const { from, want } = MOCK[task];
   await page.evaluate(
-    ([from, voice, phone]) => {
+    ([from, voice, phone, level]) => {
       window.heard = [];
       proto.listen((texts) => heard.push(...texts));
-      proto.reset({ ...from, phone, voice: from ? voice : false }, from ? 'home' : 'start');
+      proto.reset({ ...from, phone, voice: from ? voice : false, ...(level === undefined ? {} : { level }) }, from ? 'home' : 'start');
     },
-    [from, voice, phone],
+    [from, voice, phone, level],
   );
   let count = 0;
   const steps = [];
@@ -179,7 +184,7 @@ async function onMockup(browser, url, task, phone, voice, seconds) {
     count++;
   };
   for (let i = 0; i < 30; i++) {
-    const { now, state, items, here } = await page.evaluate(() => ({ now: proto.screen(), state: proto.state(), items: proto.items(), here: document.activeElement.dataset.i }));
+    const { now, state, items, here, blocks, next } = await page.evaluate(() => ({ now: proto.screen(), state: proto.state(), items: proto.items(), here: document.activeElement.dataset.i, blocks: [...document.querySelectorAll('section')].map((x) => x.querySelectorAll('[data-i]').length), next: !!document.querySelector('.next') }));
     const rule = want[now];
     const wanted = typeof rule === 'function' ? rule(state) : rule;
     if (wanted === undefined) break;
@@ -202,7 +207,10 @@ async function onMockup(browser, url, task, phone, voice, seconds) {
     } else if (phone) {
       if (now === 'start') await page.evaluate(() => proto.gesture.any());
       else {
-        const moves = field ? 0 : at - (here === undefined ? -1 : Number(here));
+        // Item by item, or over the first group with a swipe down, whichever is shorter.
+        const first = blocks[0] + Number(next), over = blocks.length > 1 && at >= first && !field;
+        if (over) { await page.evaluate(() => proto.gesture.block()); count++; }
+        const moves = field ? 0 : over ? at - first + 1 : at - (here === undefined ? -1 : Number(here));
         for (let j = 0; j < moves; j++) await page.evaluate(() => proto.gesture.next());
         count += moves;
         await page.evaluate(() => proto.gesture.double());
@@ -231,6 +239,13 @@ async function onMockup(browser, url, task, phone, voice, seconds) {
   return { count, steps, seconds: Math.round(heard.reduce((sum, x) => sum + seconds[x] + 0.18, 0)) };
 }
 
+/** The file window opens late now and then while several browsers share the machine. */
+async function siteCount(browser, task, phone) {
+  let result;
+  for (let i = 0; i < 4 && !result?.count; i++) result = await onSite(browser, process.argv[2], task, phone);
+  return result;
+}
+
 // ---- both -------------------------------------------------------------------------------------------
 const folder = new URL('./mockup/', import.meta.url);
 const server = createServer((request, response) => {
@@ -243,30 +258,33 @@ const server = createServer((request, response) => {
     response.end();
   }
 }).listen(0);
-const url = `http://localhost:${server.address().port}/proto.html`;
+const url = `http://localhost:${server.address().port}/index.html`;
 const seconds = JSON.parse(readFileSync(new URL('seconds.json', folder)));
 const browser = await chromium.launch();
 const out = { keyboard: {}, phone: {}, seconds: { keyboard: {}, phone: {} }, steps: {} };
 const jobs = [];
 for (const kind of ['keyboard', 'phone']) {
-  for (const task of Object.keys(SITE)) {
+  for (const task of Object.keys(MOCK)) {
     jobs.push(async () => {
       const phone = kind === 'phone';
-      const [site, reader, voice] = await Promise.all([
-        onSite(browser, process.argv[2], task, phone).then((x) => x.count === null ? onSite(browser, process.argv[2], task, phone) : x),
+      const [site, reader, voice, full, brief] = await Promise.all([
+        !SITE[task] ? { count: null, steps: [] } : siteCount(browser, task, phone),
         onMockup(browser, url, task, phone, false, seconds),
         onMockup(browser, url, task, phone, true, seconds),
+        MOCK[task].from && onMockup(browser, url, task, phone, true, seconds, 0),
+        MOCK[task].from && onMockup(browser, url, task, phone, true, seconds, 2),
       ]);
       out[kind][task] = [site.count, reader.count, voice.count];
-      out.seconds[kind][task] = voice.seconds;
+      // Detailed, ordinary, brief. The first visit is always detailed.
+      out.seconds[kind][task] = MOCK[task].from ? [full.seconds, voice.seconds, brief.seconds] : [voice.seconds];
       out.steps[`${kind} ${task}`] = { site: site.steps, reader: reader.steps, voice: voice.steps };
     });
   }
 }
-await Promise.all([0, 1, 2, 3].map(async () => { while (jobs.length) await jobs.shift()(); }));
+await Promise.all([0, 1, 2].map(async () => { while (jobs.length) await jobs.shift()(); }));
 await browser.close();
 server.close();
-for (const kind of ['keyboard', 'phone']) for (const task of Object.keys(SITE)) console.log(kind, task, ...out[kind][task], `${out.seconds[kind][task]} s`);
+for (const kind of ['keyboard', 'phone']) for (const task of Object.keys(MOCK)) console.log(kind, task, ...out[kind][task], `${out.seconds[kind][task].join('/')} s`);
 const order = (x) => Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)));
-const result = { how: 'Рахувала програма: ті самі шість завдань, від першої сторінки до моменту, коли зміна пішла на пристрій. На клавіатурі це Tab, Пробіл і Enter; хто знає швидкі клавіші NVDA, натисне менше і там, і там.', keyboard: order(out.keyboard), phone: order(out.phone), seconds: { keyboard: order(out.seconds.keyboard), phone: order(out.seconds.phone) }, steps: order(out.steps) };
+const result = { how: 'Рахувала програма: ті самі шість завдань (setup і short: усе перше налаштування, з уроком і без нього), від першої сторінки до моменту, коли зміна пішла на пристрій. На клавіатурі це Tab, Пробіл і Enter; хто знає швидкі клавіші NVDA, натисне менше і там, і там.', keyboard: order(out.keyboard), phone: order(out.phone), seconds: { keyboard: order(out.seconds.keyboard), phone: order(out.seconds.phone) }, steps: order(out.steps) };
 if (process.argv[3]) writeFileSync(process.argv[3], JSON.stringify(result, null, 1));

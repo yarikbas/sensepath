@@ -28,7 +28,7 @@ const server = createServer((request, response) => {
     response.end();
   }
 }).listen(0);
-const url = `http://localhost:${server.address().port}/proto.html`;
+const url = `http://localhost:${server.address().port}/index.html`;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const log = [];
 const note = (x) => { log.push(x); console.log(JSON.stringify(x)); };
@@ -45,12 +45,13 @@ async function walk(name, state, keys, query = '') {
   try {
     await page.goto(url + query);
     await page.bringToFront();
-    if (state) await page.evaluate((s) => window.proto.reset(s, 'home'), state);
+    if (state) await page.evaluate(({ page: name = 'home', ...s }) => window.proto.reset(s, name), state);
     await pause(2500);
     note({ walk: name, start: [...heard] });
     for (const key of keys) {
       const before = heard.length;
       if (key === 'answered') await page.evaluate(() => window.proto.answered());
+      else if (key.startsWith('focus:')) await page.evaluate((name) => document.querySelector(`[data-nav=${name}]`).focus(), key.slice(6));
       else if (key.startsWith('wait:')) await pause(Number(key.slice(5)));
       else if (nvda.keyboardCommands[key]) await nvda.perform(nvda.keyboardCommands[key]);
       else if (key.startsWith('type:')) await nvda.type(key.slice(5));
@@ -61,20 +62,23 @@ async function walk(name, state, keys, query = '') {
   } catch (e) { note({ walk: name, error: String(e) }); }
   finally { await nvda.stop(); await browser.close(); }
 }
-const inside = { signedIn: true, paired: true };
+const inside = { signedIn: true, paired: true, level: 1 };
 const F = 'reportCurrentFocus';
 const wait = 'wait:7000';
 const toItem = (n) => [...Array(n).fill('Tab'), 'Enter'];
-// The six tasks, then what goes wrong. The letters after `wait` are what NVDA says without being asked.
-await walk('sign-in-and-pair', null, ['Tab', 'Enter', F, 'type:olena@example.com', 'Enter', F, 'type:one two three', 'Enter', 'Tab', 'Enter', 'answered', wait, F]);
-await walk('wrong-address', null, ['Tab', 'Enter', 'type:olena', 'Enter', F]);
-await walk('louder', inside, [...toItem(3), ...toItem(1), wait, 'Escape', F]);
-await walk('switch-off-and-on', inside, [...toItem(1), ...toItem(2), wait, 'Enter', F]);
-await walk('switch-off-device-silent', { ...inside, trouble: 'offline' }, ['Tab', ...toItem(1), ...toItem(2), wait]);
-await walk('keys-blurred-photo', { ...inside, trouble: 'blur' }, [...toItem(2), ...toItem(1), 'Enter', ...toItem(1), ...toItem(1), F, 'moveToNextButton', 'Enter', wait]);
-await walk('update-refused', { ...inside, trouble: 'refused' }, [...toItem(3), ...toItem(1), wait]);
-await walk('no-internet', { ...inside, trouble: 'net' }, [...toItem(2)]);
-await walk('help', inside, [...toItem(5), 'type:my device is silent', 'Enter', F]);
+// The first setup in two halves, everyday tasks, then what goes wrong.
+await walk('first-setup', null, [...toItem(1), F, ...toItem(1), 'type:olena@example.com', 'Enter', 'type:one two three', 'Enter', 'answered', wait]);
+await walk('first-setup-goes-on', { ...inside, level: 0, setup: 4 }, [...toItem(1), ...toItem(1), ...toItem(1), ...toItem(1), ...toItem(1), ...toItem(1), ...toItem(1), ...toItem(1)]);
+await walk('home-by-headings', inside, ['moveToNextHeading', 'moveToNextHeading', 'moveToNextButton', 'moveToNextButton', 'Enter']);
+await walk('louder', inside, [...toItem(6), ...toItem(1), wait, 'Escape', F]);
+await walk('switch-off-and-on', { ...inside, page: 'current' }, [...toItem(3), wait, 'Enter']);
+await walk('own-keys', { ...inside, level: 0 }, [...toItem(5), ...toItem(1), 'Enter', ...toItem(1), ...toItem(1), ...toItem(1), wait]);
+await walk('details', { ...inside, page: 'config' }, ['focus:more', 'Enter', 'wait:3000', 'focus:how', 'Enter', 'Escape']);
+await walk('wrong-address', { page: 'email' }, ['type:olena', 'Enter', F]);
+await walk('update-refused', { ...inside, trouble: 'refused', page: 'volume' }, [...toItem(1), wait]);
+await walk('keys-blurred-photo', { ...inside, trouble: 'blur', consent: true, draft: { kind: 'Ключі', name: 'Мої ключі' }, page: 'photo' }, [...toItem(1), ...toItem(1)]);
+await walk('no-internet', { ...inside, trouble: 'net', page: 'support' }, ['type:my device is silent', 'Enter', 'Enter']);
+await walk('brief', { ...inside, level: 2 }, [...toItem(1), ...toItem(1)]);
 mkdirSync('out', { recursive: true });
 writeFileSync('out/nvda-mockup.json', JSON.stringify(log, null, 1));
 server.close();
