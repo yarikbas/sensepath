@@ -1,3 +1,4 @@
+import json
 import time
 
 import pytest
@@ -139,9 +140,58 @@ def test_a_person_hears_why_the_device_does_not_start(tmp_path, capsys, monkeypa
     assert f"Не готово. {said}" in capsys.readouterr().out
 
 
-def test_a_device_without_a_package_says_what_to_do(tmp_path, capsys):
+def test_a_new_device_connects_and_starts_when_its_package_comes(tmp_path, press, capsys, monkeypatch):
+    monkeypatch.setattr("sensepath_runtime.first_start.TICK_SECONDS", 0.005)
+
+    def heard(text):
+        def wait():
+            nonlocal said
+            until = time.monotonic() + 5
+            while text not in said and time.monotonic() < until:
+                time.sleep(0.005)
+                said += capsys.readouterr().out
+            assert text in said
+
+        return wait
+
+    def agent(state, name=""):
+        def answer():
+            request = json.loads((tmp_path / "connect-request.json").read_text(encoding="utf-8"))
+            note = {"id": request["id"], "state": state, "name": name}
+            (tmp_path / "connection.json").write_text(json.dumps(note), encoding="utf-8")
+
+        return answer
+
+    said = ""
+    press(
+        heard("натисніть центральну кнопку"),
+        "center",
+        agent("visible", "SensePath 2"),
+        heard("Моє ім’я: SensePath 2."),
+        agent("paired"),
+        heard("Під’єднано до сайту. Тепер завантажте"),
+        lambda: install_package(tmp_path, labels=("keys",)),
+        heard("Готово. Режим: пошук речей."),
+        "center",
+        heard("Ключі ліворуч"),
+    )
+
+    assert cli.main(["--home", str(tmp_path)]) == 0
+
+
+def test_a_first_package_that_does_not_start_says_why(tmp_path, press, capsys, monkeypatch):
+    monkeypatch.setattr("sensepath_runtime.first_start.TICK_SECONDS", 0.005)
+    monkeypatch.setattr(cli, "_camera", refuse(cli.NoCameraError()))
+    press(lambda: install_package(tmp_path), lambda: time.sleep(0.3), "center")
+
+    assert cli.main(["--home", str(tmp_path)]) == 0
+
+    assert "Камера не вмикається" in capsys.readouterr().out
+
+
+def test_without_a_package_and_without_anybody_to_press_the_button_the_program_ends(tmp_path, press):
+    press()
     assert cli.main(["--home", str(tmp_path)]) == 2
-    assert "ще немає моделі" in capsys.readouterr().out
 
 
 def test_the_reason_is_never_silent(tmp_path, monkeypatch):
@@ -171,8 +221,10 @@ def test_waits_until_the_reason_is_heard(tmp_path, monkeypatch):
             self.left -= 1
             return self.left > 0
 
+    install_package(tmp_path)
     speaker = Speaker()
     monkeypatch.setattr(cli, "_speaker", lambda *_: speaker)
+    monkeypatch.setattr(cli, "_camera", refuse(cli.CannotStartError()))
     cli.main(["--home", str(tmp_path)])
     assert speaker.left == 0
 

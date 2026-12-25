@@ -10,14 +10,22 @@ later still cannot make packages this device accepts; after a change of the key 
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from .api import ServiceApi, ServiceError
 from .package import InvalidPackageError
-from .store import AgentStore
+from .store import AgentStore, Pairing
+
+#: How often the device asks whether somebody on the website has taken it.
+SHOWN_EVERY_SECONDS = 2
+#: The website shows a device for three minutes. After this the answer will not come any more.
+GIVE_UP_SECONDS = 240
 
 log = logging.getLogger(__name__)
 
@@ -54,12 +62,49 @@ class Agent:
 
     def pair(self, code: str, name: str) -> str:
         pairing = self._api.pair(code.strip(), name)
+        self._accept(pairing)
+        return pairing.device_id
+
+    def connect(self, name: str, shown_as: Callable[[str], None], wait: Callable[[float], bool]) -> bool:
+        """Lets people in the same network see the device on the website until one of them takes it.
+
+        ``shown_as`` gets the name they see, ``wait`` returns True when nobody needs this any more.
+        False: nobody has taken it. Until somebody does, a paired device stays with its owner."""
+        old = self.store.pairing()
+        shown = (self._api.with_token(old.token) if old else self._api).show(name)
+        api = self._api.with_token(shown.token)
+        shown_as(shown.name)
+        until = time.monotonic() + GIVE_UP_SECONDS
+        try:
+            while time.monotonic() < until:
+                enough = wait(SHOWN_EVERY_SECONDS)
+                try:
+                    showing = api.hide() if enough else api.showing()
+                except ServiceError as error:
+                    log.info("cannot ask whether the device is taken: %s", error)
+                    if enough:
+                        return False
+                    continue
+                if showing.pairing:
+                    self._accept(showing.pairing)
+                    return True
+                if showing.over or enough:
+                    return False
+        except KeyboardInterrupt:
+            with contextlib.suppress(ServiceError):
+                api.hide()
+            raise
+        return False
+
+    def _accept(self, pairing: Pairing) -> None:
         self.store.save_keys({})
         self.store.save_pairing(pairing.device_id, pairing.owner_id, pairing.token)
         self._refused = None
-        self.store.save_keys(self._api.with_token(pairing.token).signing_keys())
         log.info("paired as device %s", pairing.device_id)
-        return pairing.device_id
+        try:
+            self.store.save_keys(self._api.with_token(pairing.token).signing_keys())
+        except ServiceError as error:  # the next check asks again
+            log.info("no signing keys yet: %s", error)
 
     def sync(self) -> SyncResult:
         pairing = self.store.pairing()

@@ -91,7 +91,7 @@ class Package:
 def load_current(home: Path) -> Package:
     current = home / "current.json"
     if not current.exists():
-        raise NoPackageError("No package installed yet: pair the device and run `sensepath-agent sync` (or `import` a zip).")
+        raise NoPackageError("No package installed yet: connect the device and load a configuration on the website.")
     pointer = json.loads(current.read_text(encoding="utf-8"))
     return _load(pointer["packageId"], Path(pointer.get("path") or home / "packages" / pointer["packageId"]))
 

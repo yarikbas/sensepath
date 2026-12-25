@@ -1,7 +1,7 @@
 """The wearable's behaviour: modes, joystick actions, voice commands (decision 11.8).
 
-Modes, switched with up/down: find things → what is around → read text → banknotes → settings. Reading and
-banknotes are left out where nothing is installed for them.
+Modes, switched with up/down: find things → what is around → read text → banknotes → settings →
+connecting to the website. Reading and banknotes are left out where nothing is installed for them.
 Left/right scroll inside a mode (in "find things": which class to look for); centre runs it.
 """
 
@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .connection import Connection
 from .guide import SEARCH_SECONDS, Guide, Search
 from .package import NoPackageError, Package
 from .personal import PersonalItems
@@ -37,7 +38,7 @@ from .what_can_be_said import what_can_be_said
 
 log = logging.getLogger(__name__)
 
-MODES = ("find", "around", "read", "money", "settings")
+MODES = ("find", "around", "read", "money", "settings", "connect")
 VOLUME_STEP = 10
 #: Speech is the only way out of silence, so the volume never reaches zero.
 MIN_VOLUME = 20
@@ -64,6 +65,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "check": ("перевір пристрій", "перевірка", "самоперевірка"),
         "status": ("стан", "статус"),
         "cancel": ("стоп", "замовкни", "зупинись", "досить", "годі"),
+        "connect": ("під'єднати", "під'єднати пристрій", "під'єднай пристрій", "покажи себе на сайті"),
         "powerOff": ("вимкнись", "вимкнути", "вимкни", "вимкни пристрій"),
         "notMine": (
             *("не мій", "не моя", "не моє", "не мої", "чужий", "чужа", "чуже", "чужі"),
@@ -82,6 +84,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "check": ("check the device", "self check"),
         "status": ("status",),
         "cancel": ("stop", "quiet"),
+        "connect": ("connect the device", "show yourself on the website"),
         "powerOff": ("turn off", "power off"),
         "notMine": ("not mine", "this is not mine"),
         "mineAfterAll": ("mine after all",),
@@ -143,6 +146,7 @@ class Runtime:
         self._listener = listener
         self._home = home
         self._updates = updates
+        self._connection = Connection(home, clock)
         self._refused = refused
         self._readers = readers or Readers()
         missing = {mode for mode, reader in (("read", self._readers.text), ("money", self._readers.money)) if reader is None}
@@ -342,6 +346,11 @@ class Runtime:
             if self._starting:
                 self._finish_start()
                 return
+            # It never cuts a sentence short.
+            if not self._speaker.speaking() and (news := self._connection.news()):
+                sentence, name = news
+                self._say(self.phrases.text(sentence, name=name))
+                return
             guide = self._guide
             if guide is None:
                 return
@@ -385,8 +394,18 @@ class Runtime:
                 self._say(self.phrases.text("noClasses"))
                 return
             self._find(self._targets[self._target])
+        elif mode == "connect":
+            self._on_connect()
         else:
             self._say(self.phrases.text("settingsSummary", rate=self.settings.speech_rate, volume=self._volume))
+
+    def _on_connect(self) -> None:
+        self._say(self.phrases.text("connecting"))
+        try:
+            self._connection.ask()
+        except OSError:
+            log.exception("cannot ask the agent to connect")
+            self._say(self.phrases.text("agentSilent"))
 
     def _on_volumeUp(self) -> None:  # noqa: N802
         self._change_volume(VOLUME_STEP)

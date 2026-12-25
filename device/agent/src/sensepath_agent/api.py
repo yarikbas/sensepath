@@ -19,12 +19,34 @@ class RemotePackage:
     already_installed: bool
 
 
+@dataclass(frozen=True)
+class Shown:
+    """The website shows this device under ``name``; ``token`` is its secret, and later its device token."""
+
+    name: str
+    token: str
+
+
+@dataclass(frozen=True)
+class Showing:
+    """``pairing``: somebody has taken the device. Without it: ``over`` once the website no longer shows it."""
+
+    pairing: Pairing | None = None
+    over: bool = False
+
+
 class ServiceError(Exception):
     """The service refused or could not be reached."""
 
 
 class ServiceApi(Protocol):
     def pair(self, code: str, name: str) -> Pairing: ...
+
+    def show(self, name: str) -> Shown: ...
+
+    def showing(self) -> Showing: ...
+
+    def hide(self) -> Showing: ...
 
     def with_token(self, token: str) -> ServiceApi: ...
 
@@ -54,6 +76,23 @@ class HttpServiceApi:
     def pair(self, code: str, name: str) -> Pairing:
         body = self._call("POST", "/device/pair", json={"code": code, "name": name}).json()
         return Pairing(body["deviceId"], body["ownerId"], body["token"])
+
+    def show(self, name: str) -> Shown:
+        """With the token of a paired device the service knows whose old record to end."""
+        body = self._call("POST", "/device/visible", json={"name": name}).json()
+        return Shown(body["name"], body["token"])
+
+    def showing(self) -> Showing:
+        return self._showing("GET")
+
+    def hide(self) -> Showing:
+        return self._showing("DELETE")
+
+    def _showing(self, method: str) -> Showing:
+        body = self._call(method, "/device/visible").json()
+        if body["state"] == "paired" and self._token:
+            return Showing(Pairing(body["deviceId"], body["ownerId"], self._token))
+        return Showing(over=body["state"] != "visible")
 
     def signing_keys(self) -> dict[str, str]:
         return {k["keyId"]: k["pem"] for k in self._call("GET", "/device/signing-keys").json()}

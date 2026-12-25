@@ -99,7 +99,7 @@ def test_joystick_moves_between_modes_and_describes_around(tmp_path):
     assert speaker.said[-1] == "Ключі прямо."
     runtime.gesture("up")
     runtime.gesture("up")
-    assert speaker.said[-1] == "Налаштування."
+    assert speaker.said[-1] == "Під’єднання до сайту."
 
 
 def test_find_mode_scrolls_through_classes_and_looks_for_one(tmp_path):
@@ -336,7 +336,7 @@ def test_volume_never_goes_silent(tmp_path):
 def test_the_menu_has_only_modes_that_work(tmp_path):
     runtime, _, speaker = make(tmp_path)
 
-    for _ in range(3):
+    for _ in range(4):
         runtime.gesture("down")
 
-    assert speaker.said == ["Що навколо.", "Налаштування.", "Пошук речей."]
+    assert speaker.said == ["Що навколо.", "Налаштування.", "Під’єднання до сайту.", "Пошук речей."]
