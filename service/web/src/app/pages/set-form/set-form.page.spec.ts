@@ -85,6 +85,21 @@ describe('SetFormPage', () => {
     expect(el.querySelector('.save-bar')!.textContent).toContain('Окуляри');
   });
 
+  it('waits for a thing that is still being added', async () => {
+    const { el, type, settle } = await setup();
+    let answer!: (thing: ObjectClass) => void;
+    api.createClass.mockReturnValue(new Promise<ObjectClass>((resolve) => (answer = resolve)));
+    type(NAME, 'Дім');
+    type('.thing-field', 'Окуляри');
+    el.querySelector<HTMLElement>('button.add-thing')!.click();
+    el.querySelector<HTMLElement>('button.save')!.click();
+    answer({ id: 'c3', key: 'okuliary', name: 'Окуляри', library: false });
+    await vi.waitFor(() => expect(api.createDataset).toHaveBeenCalledOnce());
+    await settle();
+    expect(api.createDataset.mock.calls[0][0].classIds).toEqual(['c3']);
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('chooses the thing of the catalogue when it is there already', async () => {
     const { el, type, press } = await setup();
     type('.thing-field', 'чашка');

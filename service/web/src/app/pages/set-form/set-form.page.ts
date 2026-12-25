@@ -96,6 +96,8 @@ export class SetFormPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly added = signal<Message | null>(null);
   protected readonly addError = signal<string | null>(null);
+  /** "Create" pressed right after "Add" has to count the new thing. */
+  private adding: Promise<void> = Promise.resolve();
 
   async ngOnInit(): Promise<void> {
     try {
@@ -128,7 +130,11 @@ export class SetFormPage implements OnInit {
   }
 
   /** A thing that is in the catalogue already is chosen there: it has photos. */
-  protected async add(field: HTMLInputElement): Promise<void> {
+  protected add(field: HTMLInputElement): Promise<void> {
+    return (this.adding = this.addThing(field));
+  }
+
+  private async addThing(field: HTMLInputElement): Promise<void> {
     this.added.set(null);
     this.addError.set(null);
     const name = field.value.trim();
@@ -173,6 +179,7 @@ export class SetFormPage implements OnInit {
       focusFirstInvalid(this.formRef()!.nativeElement);
       return;
     }
+    await this.adding;
     if (this.chosen().length === 0) {
       this.error.set('sets.form.chooseThing');
       return;
