@@ -187,6 +187,10 @@ echo "10g. support: a user opens a ticket and sees it in their list"
 ticket_id=$(curl -sf -X POST "$WEB/api/support/tickets" "${auth[@]}" -d '{"subject":"Smoke test","text":"Is anybody there?"}' | jq -r .id)
 curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id and .status == "open")' >/dev/null \
   || { echo "the new ticket is not in the user's list" >&2; exit 1; }
+curl -sf "$WEB/api/support/questions?language=uk" -H "Authorization: Bearer $access" | jq -e 'length > 0' >/dev/null \
+  || { echo "there are no frequent questions" >&2; exit 1; }
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/support/staff/tickets" -H "Authorization: Bearer $access") == 403 ]] \
+  || { echo "a regular user could read the tickets of others" >&2; exit 1; }
 
 echo "10h. admin statistics are for admins only"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/admin/stats" -H "Authorization: Bearer $access") == 403 ]] \
