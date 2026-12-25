@@ -25,7 +25,7 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 
 ## Signing in with spoken words
 
-1. Registration (`/auth/register`) or signing in on a new device (`/auth/code`) sends a letter with three everyday words and **no link**. The words are also in the subject, so a phone reads them out with the notification.
+1. Registration (`/auth/register`) or signing in on a new device (`/auth/code`) sends a letter with three everyday words and **no link**. The words are also in the subject, so a phone reads them out with the notification, and a letter in Ukrainian has a sound file that says them twice (mail programs do not play it by themselves). The file is put together from recordings inside the service (`Email/Voice/uk`, port `IRecordedVoice`), so no speech service sees the words. After a change of the words in `SpokenCode` record them with `service/web/tools/voice/letter.py`; a test finds the missing ones. English has no recordings yet.
 2. The browser that asked keeps the `codeId`. The person goes back to it and says (or types) the words; `/auth/code/confirm` takes both. The words alone are worth nothing on another device, so this confirms the device as well as the address.
 3. The email is now confirmed and the device stays signed in for 30 days.
 

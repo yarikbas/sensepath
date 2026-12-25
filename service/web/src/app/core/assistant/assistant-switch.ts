@@ -9,8 +9,8 @@ import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
 import { VoiceControlService } from '../voice/voice-control.service';
 import { Assistant } from './assistant';
 
-/** What a person is asked on arrival: who reads the site to them, or only about the microphone. */
-export type Question = 'reader' | 'microphone';
+/** What a person is asked on arrival: whether they want the assistant, or only for the microphone. */
+export type Question = 'welcome' | 'microphone';
 
 const STATE_KEY = 'sensepath.assistant';
 const RULES_KEY = 'sensepath.assistantRules';
@@ -21,9 +21,8 @@ const START_MS = 3000;
 
 /**
  * The voice assistant as one thing with one switch: it reads the site aloud and listens to the
- * person. It speaks first and asks who reads the site: the person's own screen reader or the site
- * itself. Only then it asks for the microphone. It is silent for those who do not want it until they
- * turn it on themselves.
+ * person. It speaks first and asks whether to go on with it. Only then it asks for the microphone.
+ * It is silent for those who do not want it until they turn it on themselves.
  */
 @Injectable({ providedIn: 'root' })
 export class AssistantSwitch {
@@ -144,6 +143,14 @@ export class AssistantSwitch {
       return;
     }
     const turn = this.next();
+    if (state !== 'on' && !this.narrator.hasOwnReader()) {
+      this.narrator.set(true);
+      this.question.set('welcome');
+      this.pageIsKnown();
+      const words = ['welcome', 'about', 'howToChoose'].map((key) => this.t(key));
+      await this.sayFirst(turn, words.join(' '));
+      return;
+    }
     const access = this.input.supported ? await this.input.access() : null;
     if (turn !== this.turn) {
       return;
@@ -155,12 +162,6 @@ export class AssistantSwitch {
       return;
     }
     this.narrator.set(true);
-    if (state !== 'on') {
-      // The microphone comes after the answer: with a reader of their own they may not need it.
-      this.question.set('reader');
-      await this.sayFirst(turn, this.t('greeting'), true);
-      return;
-    }
     const hello = this.t('welcomeBack');
     if (access !== 'ask') {
       if (access === 'granted') {
@@ -186,7 +187,8 @@ export class AssistantSwitch {
       return;
     }
     if ((await this.input.access()) === 'ask' && turn === this.turn) {
-      await this.voice.tell(this.t('askMicrophone'));
+      // The question of the browser comes at once; how to answer it is said meanwhile.
+      void this.voice.tell(this.t('askMicrophone'));
     }
     if (turn === this.turn) {
       await this.openMicrophone(turn, readAnyway);
@@ -247,9 +249,13 @@ export class AssistantSwitch {
   }
 
   private pageNow(): string {
-    // Every navigation puts the title into the live region as well.
-    this.narrator.willBeAnnounced(this.i18n.translate(`pages.${this.openPage.id()}`));
+    this.pageIsKnown();
     return this.assistant.overview();
+  }
+
+  /** Every navigation puts the title into the live region; it is not to be said once more. */
+  private pageIsKnown(): void {
+    this.narrator.willBeAnnounced(this.i18n.translate(`pages.${this.openPage.id()}`));
   }
 
   /**
@@ -260,10 +266,12 @@ export class AssistantSwitch {
     if (!this.output.supported) {
       return;
     }
-    const speak = async () =>
-      (await this.narrator.findVoice())
-        ? this.narrator.say(text, { firm })
-        : this.narrator.sayNoVoice();
+    const speak = async () => {
+      const found = await this.narrator.findVoice();
+      if (turn === this.turn) {
+        await (found ? this.narrator.say(text, { firm }) : this.narrator.sayNoVoice());
+      }
+    };
     const gesture = this.gesture();
     const first = speak();
     await Promise.race([first, gesture]);
@@ -299,6 +307,10 @@ export class AssistantSwitch {
         'keydown',
         (e) => {
           if (!IDLE_KEYS.includes(e.key)) {
+            if (e.key === 'Tab' && !this.output.heard && this.question() === 'welcome') {
+              // The welcome says how many times to press Tab, counted from the beginning.
+              e.preventDefault();
+            }
             done();
           }
         },

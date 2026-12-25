@@ -16,6 +16,7 @@ public sealed partial class AuthService(
     IRefreshTokenRepository refreshTokens,
     ISignInCodes codes,
     IEmailSender email,
+    IRecordedVoice voice,
     ILetterQuota letterQuota,
     IUnitOfWork unitOfWork,
     IIdentityEvents events,
@@ -243,7 +244,8 @@ public sealed partial class AuthService(
         var id = await codes.KeepAsync(receiver?.Id, SpokenCode.Normalize(string.Join(' ', words)), cancellationToken);
         if (receiver is not null)
         {
-            await email.SendAsync(CodeLetter.Create(receiver, words, _options.CodeLifetime), cancellationToken);
+            var sound = voice.SayPassword(receiver.PreferredLanguage, words);
+            await email.SendAsync(CodeLetter.Create(receiver, words, sound, _options.CodeLifetime), cancellationToken);
         }
 
         return id;
