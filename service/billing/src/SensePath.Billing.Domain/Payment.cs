@@ -2,6 +2,7 @@ namespace SensePath.Billing.Domain;
 
 public enum PaymentKind
 {
+    /// <summary>The site does not sell devices any more; earlier payments are still in the history.</summary>
     Device,
     Subscription,
 }
@@ -89,12 +90,6 @@ public sealed class Payment
         }
 
         return New(payerId, beneficiaryId, PaymentKind.Subscription, months, price, creditCents, prices.Currency, now);
-    }
-
-    public static Payment Device(Guid payerId, BillingSettings prices, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(prices);
-        return New(payerId, payerId, PaymentKind.Device, 0, prices.DeviceCents, 0, prices.Currency, now);
     }
 
     /// <summary>

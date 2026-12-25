@@ -190,7 +190,7 @@ public sealed class StripeApiTests : IAsyncDisposable
         var admin = _app.CreateClient();
         admin.DefaultRequestHeaders.Authorization = _factory.CreateClientFor(null, "admin").DefaultRequestHeaders.Authorization;
 
-        var response = await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(15_000, 49, 30), TestContext.Current.CancellationToken);
+        var response = await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(49, 30), TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("PriceBelowMinimum");

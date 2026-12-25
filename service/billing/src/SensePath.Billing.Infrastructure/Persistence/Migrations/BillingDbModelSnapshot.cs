@@ -38,9 +38,6 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("OpenedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("OwnsDevice")
-                        .HasColumnType("boolean");
-
                     b.Property<DateTimeOffset?>("PaidUntil")
                         .HasColumnType("timestamp with time zone");
 
@@ -63,9 +60,6 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
-
-                    b.Property<long>("DeviceCents")
-                        .HasColumnType("bigint");
 
                     b.Property<long>("MonthlyCents")
                         .HasColumnType("bigint");

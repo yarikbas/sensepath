@@ -1,12 +1,12 @@
 # billing
 
-Trials, subscriptions, the one-time device purchase, sponsored subscriptions and the contributor
+Trials, subscriptions, sponsored subscriptions and the contributor
 discount. Other services ask it over gRPC whether a user may make new configurations, train models
 or download packages. Without a subscription the device keeps working with its last package.
 
 | | |
 |---|---|
-| REST (through the gateway, `/api/billing`) | `GET /prices` (public), `GET /account`, `POST /subscription`, `POST /device`, `GET /payments`, `POST /payments/confirm` (the payer is back from the provider's page), `PUT /admin/prices` (admin; without `deviceCents` the price of the device stays), `GET /admin/journal` (admin: who changed the prices), `POST /payments/callback` (provider, public) |
+| REST (through the gateway, `/api/billing`) | `GET /prices` (public), `GET /account`, `POST /subscription`, `GET /payments`, `POST /payments/confirm` (the payer is back from the provider's page), `PUT /admin/prices` (admin), `GET /admin/journal` (admin: who changed the prices), `POST /payments/callback` (provider, public) |
 | gRPC (port 8081, HTTP/2) | `sensepath.billing.v1.EntitlementsService/Check` (`service/contracts/proto/sensepath/billing/v1/entitlements_api.proto`) |
 | Consumes | `identity.user-events` (`UserRegistered` opens an account with a trial; `UserDeleted` deletes the account, its credits and unpaid payments, while paid and refunded ones stay for the books) |
 | Database | `billing` (settings, accounts, payments, inbox) |

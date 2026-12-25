@@ -6,7 +6,7 @@ public sealed record AccountView(Account Account, SubscriptionStatus Status, Bil
 
 public sealed record CheckoutResult(Payment Payment, CheckoutForm? Form);
 
-/// <summary>Trials, subscriptions, device purchases and the discount from contributions.</summary>
+/// <summary>Trials, subscriptions and the discount from contributions.</summary>
 public sealed class BillingService(IBillingStore store, IPaymentProvider provider, TimeProvider clock)
 {
     public async Task<AccountView> AccountAsync(Caller caller, CancellationToken ct)
@@ -67,13 +67,6 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         }
 
         return await StartAsync(payment, $"SensePath subscription, {months} month(s)", beneficiary, ct);
-    }
-
-    public async Task<CheckoutResult> BuyDeviceAsync(Caller caller, CancellationToken ct)
-    {
-        var prices = await store.SettingsAsync(ct);
-        var payer = await AccountOfAsync(caller.UserId, string.Empty, prices, ct);
-        return await StartAsync(Payment.Device(payer.UserId, prices, clock.GetUtcNow()), "SensePath device", payer, ct);
     }
 
     /// <summary>
@@ -201,7 +194,7 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
 
     public Task<BillingSettings> SettingsAsync(CancellationToken ct) => store.SettingsAsync(ct);
 
-    public async Task<BillingSettings> ChangeSettingsAsync(Caller caller, long? deviceCents, long monthlyCents, int trialDays, CancellationToken ct)
+    public async Task<BillingSettings> ChangeSettingsAsync(Caller caller, long monthlyCents, int trialDays, CancellationToken ct)
     {
         if (!caller.IsAdmin)
         {
@@ -209,14 +202,13 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         }
 
         var settings = await store.SettingsAsync(ct);
-        var device = deviceCents ?? settings.DeviceCents;
-        if (Math.Min(device, monthlyCents) < provider.MinimumCents)
+        if (monthlyCents < provider.MinimumCents)
         {
             throw new DomainException("PriceBelowMinimum", $"The payment provider takes no less than {provider.MinimumCents} cents.");
         }
 
         var before = (settings.MonthlyCents, settings.TrialDays);
-        settings.Change(device, monthlyCents, trialDays);
+        settings.Change(monthlyCents, trialDays);
         if (before != (monthlyCents, trialDays))
         {
             store.Record(caller.UserId, "pricesChanged", settings.Currency, $"{before.MonthlyCents} {before.TrialDays} {monthlyCents} {trialDays}");
@@ -293,11 +285,7 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
 
     private void Apply(Payment payment, Account beneficiary)
     {
-        if (payment.Kind == PaymentKind.Device)
-        {
-            beneficiary.BuyDevice();
-        }
-        else
+        if (payment.Kind == PaymentKind.Subscription)
         {
             beneficiary.Extend(payment.Months, clock.GetUtcNow());
         }

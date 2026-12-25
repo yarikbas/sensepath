@@ -8,8 +8,8 @@ public enum SubscriptionStatus
 }
 
 /// <summary>
-/// One user's billing state: the free trial, the paid period, the earned discount (credits)
-/// and whether they bought a device. Opened when identity announces a new user.
+/// One user's billing state: the free trial, the paid period and the earned discount
+/// (credits). Opened when identity announces a new user.
 /// </summary>
 public sealed class Account
 {
@@ -30,8 +30,6 @@ public sealed class Account
 
     /// <summary>Discount earned by uploading labelled photos and verifying annotations (US cents).</summary>
     public long CreditCents { get; private set; }
-
-    public bool OwnsDevice { get; private set; }
 
     /// <summary>The later of the trial end and the paid period end.</summary>
     public DateTimeOffset ActiveUntil => PaidUntil is { } paid && paid > TrialEndsAt ? paid : TrialEndsAt;
@@ -57,8 +55,6 @@ public sealed class Account
         var start = ActiveUntil > now ? ActiveUntil : now;
         PaidUntil = start.AddMonths(months);
     }
-
-    public void BuyDevice() => OwnsDevice = true;
 
     /// <summary>For an account opened before its registration event arrived.</summary>
     public void SetEmail(string email) => Email = email.Trim().ToLowerInvariant();
