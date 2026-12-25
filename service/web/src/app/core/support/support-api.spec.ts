@@ -48,18 +48,10 @@ describe('SupportApi', () => {
     expect((await got).messages.length).toBe(2);
   });
 
-  it('reads the staff queue by status and the stats', async () => {
-    const queue = api.queue('open');
-    http.expectOne('/api/support/staff/tickets?status=open').flush([SUMMARY]);
-    expect(await queue).toEqual([SUMMARY]);
-
-    const all = api.queue(null);
-    http.expectOne('/api/support/staff/tickets').flush([]);
-    await all;
-
-    const stats = api.stats();
-    http.expectOne('/api/support/staff/stats').flush({ open: 1, answered: 2, closed: 3, total: 6 });
-    expect((await stats).total).toBe(6);
+  it('reads the frequent questions in the language of the site', async () => {
+    const questions = api.questions('uk');
+    http.expectOne('/api/support/questions?language=uk').flush([{ id: 'q1' }]);
+    expect(await questions).toHaveLength(1);
   });
 
   it('turns known problem codes into their own texts', () => {

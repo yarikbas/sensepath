@@ -114,6 +114,7 @@ public class GatewayTests(GatewayFactory factory) : IClassFixture<GatewayFactory
 
     [Theory]
     [InlineData("/api/devices/config", "user")]
+    [InlineData("/api/devices/support/people/1", "support", "admin")]
     [InlineData("/api/training/jobs", "helper", "admin")]
     [InlineData("/api/billing/account", "user", "helper", "admin")]
     [InlineData("/api/catalog/datasets", "user", "helper", "annotator", "admin")]

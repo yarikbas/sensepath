@@ -1,0 +1,106 @@
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.supportKnowledge' | transloco }}</h1>
+    <p>{{ 'knowledge.' + kind() + '.intro' | transloco }}</p>
+  </div>
+  <div class="actions">
+    <button mat-flat-button type="button" class="add" (click)="edit(null)">
+      {{ 'knowledge.' + kind() + '.add' | transloco }}
+    </button>
+  </div>
+</header>
+
+<div class="toolbar" role="group" [attr.aria-label]="'pages.supportKnowledge' | transloco">
+  @for (k of kinds; track k) {
+    <button
+      type="button"
+      class="chip"
+      [attr.data-kind]="k"
+      [attr.aria-pressed]="k === kind()"
+      (click)="show(k)"
+    >
+      {{ 'knowledge.' + k + '.title' | transloco }}
+    </button>
+  }
+</div>
+
+<p role="status">
+  @if (status(); as s) {
+    {{ s | transloco }}
+  }
+</p>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (editing(); as entry) {
+  @if (!entry.id) {
+    <div class="panel new">
+      <ng-container [ngTemplateOutlet]="form" [ngTemplateOutletContext]="{ $implicit: entry }" />
+    </div>
+  }
+}
+
+@if (entries(); as list) {
+  @if (list.length > 0) {
+    <ul class="entries">
+      @for (e of list; track e.id) {
+        <li class="panel" [attr.data-entry]="e.id">
+          @if (editing()?.id === e.id) {
+            <ng-container [ngTemplateOutlet]="form" [ngTemplateOutletContext]="{ $implicit: e }" />
+          } @else {
+            <h3>{{ e.title }}</h3>
+            <p class="text">{{ e.text }}</p>
+            <div class="buttons">
+              <button
+                mat-button
+                type="button"
+                class="change"
+                [attr.aria-label]="'knowledge.changeNamed' | transloco: { name: e.title }"
+                (click)="edit(e)"
+              >
+                {{ 'knowledge.change' | transloco }}
+              </button>
+              <button
+                mat-button
+                type="button"
+                class="remove"
+                [attr.aria-label]="'knowledge.removeNamed' | transloco: { name: e.title }"
+                (click)="remove(e)"
+              >
+                {{ 'knowledge.remove' | transloco }}
+              </button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  } @else if (!editing()) {
+    <div class="empty">
+      <p>{{ 'knowledge.' + kind() + '.empty' | transloco }}</p>
+    </div>
+  }
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}
+
+<ng-template #form let-entry>
+  <form
+    class="edit"
+    novalidate
+    (submit)="$event.preventDefault(); save(entry, title.value, text.value)"
+  >
+    <label>
+      {{ 'knowledge.' + kind() + '.name' | transloco }}
+      <input #title type="text" autocomplete="off" [maxLength]="maxTitle()" [value]="entry.title" />
+    </label>
+    <label>
+      {{ 'knowledge.' + kind() + '.text' | transloco }}
+      <textarea #text rows="5" [maxLength]="maxText" [value]="entry.text"></textarea>
+    </label>
+    <div class="buttons">
+      <button mat-flat-button type="submit">{{ 'common.save' | transloco }}</button>
+      <button mat-button type="button" (click)="cancel()">{{ 'common.cancel' | transloco }}</button>
+    </div>
+  </form>
+</ng-template>

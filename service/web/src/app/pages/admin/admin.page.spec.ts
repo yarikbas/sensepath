@@ -60,13 +60,13 @@ describe('AdminPage', () => {
       services: {
         ...STATS.services,
         identity: { ...identity!, counters: { ...identity!.counters, annotatorRequests: 2 } },
-        support: { counters: { open: 5 }, daily: {} },
+        support: { counters: { open: 9, waitingForAdmin: 5 }, daily: {} },
       },
     });
     const waiting = [...el.querySelectorAll('.waiting a')];
     expect(waiting.map((a) => a.getAttribute('href'))).toEqual([
       '/admin/users?requests=true',
-      '/support-queue',
+      '/admin/support',
     ]);
     expect(waiting[0].textContent).toContain('2');
     expect(waiting[1].textContent).toContain('5');

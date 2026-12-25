@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ISupportStore, SupportStore>();
         services.AddScoped<SupportService>();
+        services.AddScoped<KnowledgeService>();
         services.AddEventInbox<SupportDb>(configuration).Handle<UserDeleted, UserDeletedHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();

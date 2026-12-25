@@ -14,6 +14,7 @@ Device settings, pairing of wearables, signed packages and the delivery log.
 | `POST /packages` `{configurationId}` or `{modelId}` | user | Request a package with the current settings version (`202`): a configuration with its things only, or a model with all it knows and every own thing. `409 NothingKnown`: the model knows none of the things yet |
 | `GET /packages`, `GET /packages/{id}/file` | user | Package status (`Requested`, `Ready`, `Failed`, `Removed`), the personal items in it, and the zip |
 | `GET /deliveries` | user | What each device downloaded or installed |
+| `GET /support/people/{id}` | support, admin | Whether the person's devices are online, and the name and state of their newest package. No items, photos or settings |
 | `POST /device/visible` `{name}` | wearable | Become visible for 3 minutes; the answer has the name people see and a secret (rate limited per address). A paired wearable sends its token, and its old record is revoked when somebody takes it |
 | `GET /device/visible`, `DELETE /device/visible` | wearable, with the secret | `visible`, `paired` (with the device and its owner) or `expired`; `DELETE` ends it earlier |
 | `POST /device/pair` `{code, name}` | wearable | Exchange a code for a device token; the answer also says whose device it is (rate limited per address) |

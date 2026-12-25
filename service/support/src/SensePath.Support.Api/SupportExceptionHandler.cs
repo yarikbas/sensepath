@@ -7,7 +7,7 @@ namespace SensePath.Support.Api;
 /// <summary>Turns business errors into problem details with a stable <c>code</c> the web app translates.</summary>
 internal sealed class SupportExceptionHandler(IProblemDetailsService problems) : IExceptionHandler
 {
-    private static readonly HashSet<string> Conflicts = new(StringComparer.Ordinal) { "TicketClosed" };
+    private static readonly HashSet<string> Conflicts = new(StringComparer.Ordinal) { "TicketClosed", "TicketNotClosed", "TicketTaken" };
 
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {

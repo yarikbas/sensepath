@@ -29,7 +29,13 @@ const WAITING = [
     path: '/admin/users',
     query: { requests: 'true' },
   },
-  { key: 'tickets', service: 'support', counter: 'open', path: '/support-queue', query: null },
+  {
+    key: 'tickets',
+    service: 'support',
+    counter: 'waitingForAdmin',
+    path: '/admin/support',
+    query: null,
+  },
 ] as const;
 
 /** Where an admin starts (`/admin`): what waits for them, four numbers and what admins did lately. */

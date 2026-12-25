@@ -1,10 +1,11 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, CanMatchFn, Router, Routes } from '@angular/router';
-import { keepsOnlyItems } from './core/auth/access';
+import { CanActivateFn, CanMatchFn, Route, Router, Routes } from '@angular/router';
+import { Area, keepsOnlyItems } from './core/auth/access';
 import { areaGuard, authGuard, guestGuard } from './core/auth/auth.guards';
 import { AuthService } from './core/auth/auth.service';
-import { PAGES, START } from './core/site-map/site-map';
+import { PAGES, PageId, START } from './core/site-map/site-map';
 import { unsavedGuard } from './core/ui/unsaved';
+import type { Box } from './pages/support-desk/support-desk.page';
 
 /** With a device a person has items, not datasets; old links and bookmarks still work. */
 const datasetsGuard: CanActivateFn = (route, state) =>
@@ -27,6 +28,16 @@ const setForm = () => import('./pages/set-form/set-form.page').then((m) => m.Set
 const checkPhoto = () => import('./pages/check/check.page').then((m) => m.CheckPage);
 
 const hub = () => import('./pages/hub/hub.page').then((m) => m.HubPage);
+
+/** The team of support and the admins have the same page with different tickets. */
+const desk = (page: PageId, access: Area, box: Box): Route => ({
+  path: PAGES[page].path.slice(1),
+  title: `pages.${page}`,
+  canActivate: [areaGuard(access)],
+  data: { box },
+  loadComponent: () =>
+    import('./pages/support-desk/support-desk.page').then((m) => m.SupportDeskPage),
+});
 
 export const routes: Routes = [
   {
@@ -257,6 +268,18 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/support-queue/support-queue.page').then((m) => m.SupportQueuePage),
   },
+  {
+    path: 'support-queue/knowledge',
+    title: 'pages.supportKnowledge',
+    canActivate: [areaGuard('supportQueue')],
+    loadComponent: () =>
+      import('./pages/support-knowledge/support-knowledge.page').then(
+        (m) => m.SupportKnowledgePage,
+      ),
+  },
+  desk('supportAnswer', 'supportQueue', 'answer'),
+  desk('supportHistory', 'supportQueue', 'history'),
+  desk('adminSupport', 'admin', 'admin'),
   {
     path: 'admin',
     title: 'pages.admin',

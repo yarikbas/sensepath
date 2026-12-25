@@ -11,6 +11,8 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
 using Testcontainers.PostgreSql;
 
+// One database for all the tests, and some of them count its tickets: they take turns.
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
 [assembly: AssemblyFixture(typeof(SensePath.Support.IntegrationTests.SupportApiFactory))]
 
 namespace SensePath.Support.IntegrationTests;

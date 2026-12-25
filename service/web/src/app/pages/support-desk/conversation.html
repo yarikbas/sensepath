@@ -1,0 +1,291 @@
+@if (ticket(); as t) {
+  <article class="talk panel">
+    <header>
+      <div>
+        <h2>{{ t.subject }}</h2>
+        <p class="hint">
+          {{ t.ownerName || ('desk.somebody' | transloco) }} ·
+          {{ 'desk.status.' + t.status | transloco }}
+          @if (t.urgent && t.status !== 'closed') {
+            <span class="badge bad">{{ 'desk.urgent' | transloco }}</span>
+          }
+        </p>
+      </div>
+    </header>
+
+    <ol class="messages" [attr.aria-label]="'support.conversation' | transloco">
+      @for (m of t.messages; track m.id) {
+        <li [class.staff]="m.fromStaff" [class.internal]="m.internal">
+          <p class="author">
+            <strong>{{
+              m.mine ? ('support.you' | transloco) : m.authorName || ('support.staff' | transloco)
+            }}</strong>
+            @if (m.internal) {
+              <span class="badge warn">{{ 'desk.internal' | transloco }}</span>
+            }
+            <time>{{ m.sentAt | localDate }}</time>
+          </p>
+          <p class="text">{{ m.text }}</p>
+          @if (m.spoken) {
+            @if (sound()?.message === m.id) {
+              <audio controls autoplay [src]="sound()!.url"></audio>
+            } @else {
+              <button mat-stroked-button type="button" class="listen" (click)="listen(m.id)">
+                {{ 'desk.listen' | transloco }}
+              </button>
+            }
+          }
+        </li>
+      }
+    </ol>
+
+    <p role="status" class="said">
+      @if (status(); as s) {
+        {{ s | transloco }}
+      }
+    </p>
+    @if (error(); as e) {
+      <p role="alert" class="error">{{ e | transloco }}</p>
+    }
+
+    @if (taken()) {
+      <p class="notice">
+        {{
+          'desk.takenBy'
+            | transloco: { name: t.staff?.assigneeName || ('desk.colleague' | transloco) }
+        }}
+      </p>
+    } @else if (t.status === 'closed') {
+      <p class="notice">{{ 'desk.closedHint' | transloco }}</p>
+    }
+
+    @if (canReply()) {
+      <form (submit)="$event.preventDefault(); admin() ? note() : send(false)" novalidate>
+        <div class="reply-head">
+          <label for="reply">
+            {{ (admin() ? 'desk.adminReply' : 'desk.reply') | transloco }}
+          </label>
+          @if (!admin() && quickReplies().length > 0) {
+            <select
+              #ready
+              class="ready"
+              [attr.aria-label]="'desk.quick' | transloco"
+              (change)="insert(ready.value); ready.value = ''"
+            >
+              <option value="">{{ 'desk.quick' | transloco }}</option>
+              @for (q of quickReplies(); track q.id) {
+                <option [value]="q.id">{{ q.title }}</option>
+              }
+            </select>
+          }
+        </div>
+        <textarea
+          #field
+          id="reply"
+          rows="5"
+          [maxLength]="maxText"
+          [value]="reply()"
+          (input)="reply.set(field.value)"
+        ></textarea>
+        <div class="buttons">
+          @if (admin()) {
+            <button
+              mat-flat-button
+              type="submit"
+              class="note"
+              [disabled]="busy()"
+              disabledInteractive
+            >
+              {{ 'desk.toSupport' | transloco }}
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              class="send"
+              [disabled]="busy()"
+              disabledInteractive
+              (click)="send(false)"
+            >
+              {{ 'desk.toPerson' | transloco }}
+            </button>
+          } @else {
+            <button
+              mat-flat-button
+              type="submit"
+              class="send"
+              [disabled]="busy()"
+              disabledInteractive
+            >
+              {{ 'support.send' | transloco }}
+            </button>
+            <button
+              mat-stroked-button
+              type="button"
+              class="send-close"
+              [disabled]="busy()"
+              disabledInteractive
+              (click)="reply().trim() ? send(true) : close()"
+            >
+              {{ (reply().trim() ? 'desk.sendAndClose' : 'desk.close') | transloco }}
+            </button>
+          }
+        </div>
+      </form>
+    }
+
+    @if (!admin() && (canReply() || lastAnswer())) {
+      <div class="more">
+        @if (canReply()) {
+          <button
+            mat-button
+            type="button"
+            class="hand"
+            [attr.aria-expanded]="panel() === 'hand'"
+            (click)="toggle('hand')"
+          >
+            {{ 'desk.hand' | transloco }}
+          </button>
+          <button
+            mat-button
+            type="button"
+            class="ask-admin"
+            [attr.aria-expanded]="panel() === 'admin'"
+            (click)="toggle('admin')"
+          >
+            {{ 'desk.askAdmin' | transloco }}
+          </button>
+          <button
+            mat-button
+            type="button"
+            class="urgent"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="markUrgent(!t.urgent)"
+          >
+            {{ (t.urgent ? 'desk.notUrgent' : 'desk.makeUrgent') | transloco }}
+          </button>
+        }
+        @if (lastAnswer()) {
+          <button
+            mat-button
+            type="button"
+            class="make-question"
+            [attr.aria-expanded]="panel() === 'question'"
+            (click)="toggle('question')"
+          >
+            {{ 'desk.makeQuestion' | transloco }}
+          </button>
+        }
+      </div>
+    }
+
+    @switch (panel()) {
+      @case ('hand') {
+        <form class="extra" (submit)="$event.preventDefault(); handOver(to.value)">
+          <label>
+            {{ 'desk.toWhom' | transloco }}
+            <select #to>
+              <option value="">{{ 'desk.toEverybody' | transloco }}</option>
+              @for (c of colleagues() ?? []; track c.id) {
+                <option [value]="c.id">{{ c.name }}</option>
+              }
+            </select>
+          </label>
+          @if (colleagues()?.length === 0) {
+            <p class="hint">{{ 'desk.alone' | transloco }}</p>
+          }
+          <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+            {{ 'desk.handNow' | transloco }}
+          </button>
+        </form>
+      }
+      @case ('admin') {
+        <form class="extra" novalidate (submit)="$event.preventDefault(); askAdmin(question.value)">
+          <label>
+            {{ 'desk.askWhat' | transloco }}
+            <textarea #question rows="3" [maxLength]="maxText"></textarea>
+          </label>
+          <p class="hint">{{ 'desk.askHint' | transloco }}</p>
+          <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+            {{ 'desk.askNow' | transloco }}
+          </button>
+        </form>
+      }
+      @case ('question') {
+        <form
+          class="extra"
+          novalidate
+          (submit)="$event.preventDefault(); saveQuestion(asked.value, answer.value)"
+        >
+          <label>
+            {{ 'desk.question' | transloco }}
+            <input #asked type="text" [maxLength]="maxQuestion" [value]="t.subject" />
+          </label>
+          <label>
+            {{ 'desk.answerText' | transloco }}
+            <textarea #answer rows="4" [maxLength]="maxText" [value]="lastAnswer()"></textarea>
+          </label>
+          <p class="hint">{{ 'desk.questionHint' | transloco }}</p>
+          <button mat-flat-button type="submit">{{ 'desk.saveQuestion' | transloco }}</button>
+        </form>
+      }
+    }
+  </article>
+
+  <aside class="person panel" [attr.aria-label]="'desk.person.title' | transloco">
+    <h3>{{ t.ownerName || ('desk.somebody' | transloco) }}</h3>
+    @if (person(); as p) {
+      @if (p === 'unknown') {
+        <p class="hint">{{ 'desk.person.failed' | transloco }}</p>
+      } @else {
+        <h4>{{ 'desk.person.device' | transloco }}</h4>
+        @for (d of p.devices; track $index) {
+          <p>
+            {{ d.name }}
+            <span class="hint">
+              {{
+                (d.lastSeenAt ? 'desk.person.seen' : 'desk.person.neverSeen')
+                  | transloco: { date: d.lastSeenAt | localDate }
+              }}
+              {{ (d.newest ? 'desk.person.upToDate' : 'desk.person.notUpToDate') | transloco }}
+            </span>
+          </p>
+        } @empty {
+          <p class="hint">{{ 'desk.person.noDevice' | transloco }}</p>
+        }
+        <h4>{{ 'desk.person.configuration' | transloco }}</h4>
+        @if (p.configuration; as c) {
+          <p>
+            {{ c.name }}
+            <span class="hint">
+              {{ 'desk.person.package.' + c.status | transloco }} · {{ c.requestedAt | localDate }}
+            </span>
+          </p>
+        } @else {
+          <p class="hint">{{ 'desk.person.noConfiguration' | transloco }}</p>
+        }
+      }
+    }
+    @if (t.staff && !admin()) {
+      <h4>{{ 'desk.person.earlier' | transloco }}</h4>
+      @if (t.staff.earlier.length > 0) {
+        <ul>
+          @for (e of t.staff.earlier; track e.id) {
+            <li>
+              <a routerLink="/support-queue/history" [queryParams]="{ ticket: e.id }">{{
+                e.subject
+              }}</a>
+              <span class="hint">{{ 'desk.status.' + e.status | transloco }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="hint">{{ 'desk.person.first' | transloco }}</p>
+      }
+    }
+  </aside>
+} @else if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+} @else {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

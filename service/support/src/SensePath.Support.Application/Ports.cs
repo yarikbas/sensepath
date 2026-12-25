@@ -3,13 +3,17 @@ using SensePath.Support.Domain;
 namespace SensePath.Support.Application;
 
 /// <summary>How many tickets are in each state.</summary>
-public sealed record SupportStats(int Open, int Answered, int Closed)
+/// <param name="WaitingForAdmin">Support asked an admin and got no answer yet.</param>
+/// <param name="Helped">Closed tickets whose owner said that the answer helped.</param>
+public sealed record SupportStats(int Open, int Answered, int Closed, int Urgent, int WaitingForAdmin, int Helped, int NotHelped)
 {
     public int Total => Open + Answered + Closed;
 }
 
 /// <summary>Numbers for the admin dashboard: named counters and timestamped values since a moment (the API sums them per day).</summary>
 public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, IReadOnlyDictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>> Events);
+
+public sealed record Page<T>(IReadOnlyList<T> Items, int Total);
 
 /// <summary>Persistence of the support service.</summary>
 public interface ISupportStore
@@ -20,8 +24,14 @@ public interface ISupportStore
     /// <summary>The user's tickets with their messages, last updated first.</summary>
     Task<IReadOnlyList<Ticket>> OwnedByAsync(Guid ownerId, CancellationToken cancellationToken);
 
-    /// <summary>Tickets for support, oldest update first so the longest-waiting come first; all states when <paramref name="status"/> is null.</summary>
-    Task<IReadOnlyList<Ticket>> QueueAsync(TicketStatus? status, CancellationToken cancellationToken);
+    /// <summary>Tickets that wait for support: urgent first, then the longest-waiting.</summary>
+    Task<IReadOnlyList<Ticket>> WaitingAsync(CancellationToken cancellationToken);
+
+    /// <summary>Tickets that support asked an admin about: unanswered first, then the longest-waiting.</summary>
+    Task<IReadOnlyList<Ticket>> ForAdminAsync(CancellationToken cancellationToken);
+
+    /// <summary>Tickets that were answered or closed, newest first; of one member of the team when <paramref name="staffId"/> is given.</summary>
+    Task<Page<Ticket>> HistoryAsync(Guid? staffId, string? search, int page, int pageSize, CancellationToken cancellationToken);
 
     Task<SupportStats> StatsAsync(CancellationToken cancellationToken);
 
@@ -29,9 +39,37 @@ public interface ISupportStore
 
     void Add(TicketMessage message);
 
-    /// <summary>Deletes the user's tickets and their name on the replies they gave as support.</summary>
+    void Add(TicketRecording recording);
+
+    Task<TicketRecording?> FindRecordingAsync(Guid messageId, CancellationToken cancellationToken);
+
+    Task<Colleague?> FindColleagueAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Colleague>> ColleaguesAsync(DateTimeOffset seenSince, CancellationToken cancellationToken);
+
+    /// <summary>Remembers a member of the team, or that they came again.</summary>
+    Task SeenAsync(Guid id, string name, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<FrequentQuestion>> QuestionsAsync(string? language, CancellationToken cancellationToken);
+
+    Task<FrequentQuestion?> FindQuestionAsync(Guid id, CancellationToken cancellationToken);
+
+    void Add(FrequentQuestion question);
+
+    void Remove(FrequentQuestion question);
+
+    Task<IReadOnlyList<QuickReply>> QuickRepliesAsync(CancellationToken cancellationToken);
+
+    Task<QuickReply?> FindQuickReplyAsync(Guid id, CancellationToken cancellationToken);
+
+    void Add(QuickReply reply);
+
+    void Remove(QuickReply reply);
+
+    /// <summary>Deletes the user's tickets and their name on the replies they gave as support; what they held is free again.</summary>
     Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <exception cref="DomainException"><c>TicketTaken</c>: somebody changed the same ticket a moment earlier.</exception>
     Task SaveAsync(CancellationToken cancellationToken);
 
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>

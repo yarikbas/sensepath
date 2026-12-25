@@ -248,7 +248,17 @@ describe('App shell', () => {
   it.each([
     ['helper', ['/', '/datasets', '/training', '/models', '/support', '/profile']],
     ['annotator', ['/', '/labeling', '/labeling/history', '/support', '/profile']],
-    ['support', ['/', '/support-queue', '/admin/users', '/profile']],
+    [
+      'support',
+      [
+        '/',
+        '/support-queue',
+        '/support-queue/history',
+        '/support-queue/knowledge',
+        '/admin/users',
+        '/profile',
+      ],
+    ],
   ])('shows a person with the role %s only its pages', async (role, expected) => {
     auth.isAuthenticated.set(true);
     auth.roles.set([role]);

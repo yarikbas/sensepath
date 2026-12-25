@@ -15,6 +15,7 @@ internal static class GatewaySetup
     public const string AuthenticatedPolicy = "authenticated";
     public const string AdminPolicy = "admin";
     public const string DevicesPolicy = "devices";
+    public const string DevicesSupportPolicy = "devices-support";
     public const string TrainingPolicy = "training";
     public const string BillingPolicy = "billing";
     public const string CatalogPolicy = "catalog";
@@ -52,6 +53,7 @@ internal static class GatewaySetup
             .AddPolicy(AdminPolicy, p => p.RequireRole("admin"))
             // The first check of the split in docs/architecture.md, section 2; each service checks again, in more detail.
             .AddPolicy(DevicesPolicy, p => p.RequireRole("user"))
+            .AddPolicy(DevicesSupportPolicy, p => p.RequireRole("support", "admin"))
             .AddPolicy(TrainingPolicy, p => p.RequireRole("helper", "admin"))
             .AddPolicy(BillingPolicy, p => p.RequireRole("user", "helper", "admin"))
             .AddPolicy(CatalogPolicy, p => p.RequireRole("user", "helper", "annotator", "admin"));

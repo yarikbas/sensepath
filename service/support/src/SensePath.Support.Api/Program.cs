@@ -22,6 +22,7 @@ app.UseAuthorization();
 
 app.MapOpenApi();
 app.MapSupportEndpoints();
+app.MapKnowledgeEndpoints();
 app.MapAdminStats<ISupportStore>(async (store, since, ct) =>
 {
     var stats = await store.StatsAsync(since, ct);

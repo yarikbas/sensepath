@@ -20,7 +20,7 @@ public sealed class AdminStatsTests(SupportApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
-        counters.Keys.ShouldBe(["tickets", "open", "answered", "closed"], ignoreOrder: true);
+        counters.Keys.ShouldBe(["tickets", "open", "answered", "closed", "waitingForAdmin", "helped", "notHelped"], ignoreOrder: true);
         stats.Daily["tickets"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["tickets"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
         stats.Daily["tickets"][^1].Value.ShouldBeGreaterThanOrEqualTo(1);

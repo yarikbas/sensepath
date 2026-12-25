@@ -225,6 +225,25 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task Support_sees_the_devices_and_the_name_of_the_configuration_only()
+    {
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var (device, _) = await PairAsync(owner);
+        await device.GetAsync("/device/package", Ct);
+        var support = factory.CreateClientFor(null, "support");
+
+        var person = await ReadAsync<PersonForSupportResponse>(await support.GetAsync($"/support/people/{ownerId}", Ct));
+        person.Devices.ShouldHaveSingleItem().Name.ShouldBe("Окуляри");
+        (person.Devices[0].LastSeenAt is null, person.Devices[0].Newest, person.Configuration).ShouldBe((false, false, null));
+
+        await owner.PostAsJsonAsync("/packages", new RequestPackage(await PublishModelAsync("keys")), Ct);
+        person = await ReadAsync<PersonForSupportResponse>(await support.GetAsync($"/support/people/{ownerId}", Ct));
+        person.Configuration.ShouldNotBeNull().Status.ShouldBe("Requested");
+        person.Configuration.Name.ShouldNotBeEmpty();
+    }
+
+    [Fact]
     public async Task Wrong_or_reused_codes_and_bad_tokens_are_refused()
     {
         var owner = factory.CreateClientFor();
