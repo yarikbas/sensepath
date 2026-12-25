@@ -30,13 +30,15 @@ public sealed class Device
 
     public static Device Pair(Guid ownerId, string name, string tokenHash, DateTimeOffset now)
     {
-        var trimmed = name?.Trim() ?? string.Empty;
-        if (trimmed.Length is 0 or > MaxNameLength)
-        {
-            throw new DomainException("InvalidDeviceName", $"Device name is required (up to {MaxNameLength} characters).");
-        }
+        return new Device { Id = Guid.CreateVersion7(now), OwnerId = ownerId, Name = ValidName(name), TokenHash = tokenHash, PairedAt = now };
+    }
 
-        return new Device { Id = Guid.CreateVersion7(now), OwnerId = ownerId, Name = trimmed, TokenHash = tokenHash, PairedAt = now };
+    internal static string ValidName(string? name)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        return trimmed.Length is 0 or > MaxNameLength
+            ? throw new DomainException("InvalidDeviceName", $"Device name is required (up to {MaxNameLength} characters).")
+            : trimmed;
     }
 
     public void Seen(DateTimeOffset now) => LastSeenAt = now;

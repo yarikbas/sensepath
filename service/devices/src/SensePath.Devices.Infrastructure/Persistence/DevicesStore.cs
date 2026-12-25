@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SensePath.Devices.Application;
 using SensePath.Devices.Domain;
 
@@ -39,6 +40,23 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     }
 
     public void Add(PairingCode code) => db.PairingCodes.Add(code);
+
+    public async Task<IReadOnlyList<VisibleDevice>> VisibleDevicesAsync(string network, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.VisibleDevices.AsNoTracking().Where(v => v.Network == network && v.DeviceId == null && v.VisibleUntil > now)
+            .OrderBy(v => v.VisibleUntil).Take(MaxRows).ToListAsync(cancellationToken);
+
+    public Task<VisibleDevice?> FindVisibleDeviceAsync(Guid id, CancellationToken cancellationToken) =>
+        db.VisibleDevices.SingleOrDefaultAsync(v => v.Id == id, cancellationToken);
+
+    public Task<VisibleDevice?> FindVisibleDeviceByTokenAsync(string tokenHash, CancellationToken cancellationToken) =>
+        db.VisibleDevices.SingleOrDefaultAsync(v => v.TokenHash == tokenHash, cancellationToken);
+
+    public void Add(VisibleDevice device) => db.VisibleDevices.Add(device);
+
+    public void Remove(VisibleDevice device) => db.VisibleDevices.Remove(device);
+
+    public Task DeleteVisibleDevicesAsync(DateTimeOffset before, CancellationToken cancellationToken) =>
+        db.VisibleDevices.Where(v => v.VisibleUntil < before).ExecuteDeleteAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Device>> DevicesAsync(Guid ownerId, CancellationToken cancellationToken) =>
         await db.Devices.Where(d => d.OwnerId == ownerId).OrderByDescending(d => d.PairedAt).Take(MaxRows).ToListAsync(cancellationToken);
@@ -126,6 +144,7 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
         await db.Deliveries.Where(d => db.Devices.Any(device => device.Id == d.DeviceId && device.OwnerId == userId)).ExecuteDeleteAsync(cancellationToken);
         await db.Devices.Where(d => d.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.PairingCodes.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
+        await db.VisibleDevices.Where(v => v.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Packages.Where(p => p.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Configs.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.PersonalItems.Where(i => i.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
@@ -166,6 +185,20 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     }
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+
+    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
 
     public async Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken)
     {
