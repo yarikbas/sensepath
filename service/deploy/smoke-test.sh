@@ -258,8 +258,12 @@ starter_model | jq -e '.quality.photos > 0 and (.quality.items | length > 0)' >/
 wearable=$(mktemp -d)
 agent() { uv run --quiet --no-sync --project "$repo/device/agent" sensepath-agent --home "$wearable" --service "$WEB/api/devices" "$@"; }
 uv sync --quiet --locked --no-dev --project "$repo/device/agent"
-pair_code=$(curl -sf -X POST "$WEB/api/devices/pairing-codes" -H "Authorization: Bearer $access" | jq -r .code)
-agent pair "$pair_code" --name smoke-agent
+agent connect --name smoke-agent &
+connecting=$!
+visible_agent() { curl -sf "$WEB/api/devices/visible-devices" -H "Authorization: Bearer $access" | jq -er '.[] | select(.name == "smoke-agent") | .id'; }
+retry 30 visible_agent >/dev/null
+curl -sf -X POST "$WEB/api/devices/visible-devices/$(visible_agent)/pair" -H "Authorization: Bearer $access" -o /dev/null
+wait "$connecting" || { echo "the agent did not learn that it was paired" >&2; exit 1; }
 package_id=$(curl -sf -X POST "$WEB/api/devices/packages" "${auth[@]}" -d "{\"modelId\":\"$(starter_model | jq -r .id)\"}" | jq -r .id)
 package() { curl -sf "$WEB/api/devices/packages" -H "Authorization: Bearer $access" | jq -c --arg id "$package_id" '.[] | select(.id == $id)'; }
 package_over() { package | jq -e '.status != "Requested"' >/dev/null; }

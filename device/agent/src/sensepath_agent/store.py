@@ -9,6 +9,8 @@ current.json         which package the runtime uses
 history.json         install order (to know which old package to remove)
 running.json         written by the runtime: the package it has loaded, which is never removed, and one that did not start
 refusal.json         the package that did not start, once the website knows about it
+connect-request.json written by the runtime when the person presses "connect"; the agent takes it away
+connection.json      the answer to it: visible, paired, expired or offline
 ```
 
 A package is unpacked into a temporary folder and only then made current with an atomic rename,
@@ -33,6 +35,9 @@ KEEP_PACKAGES = 2
 
 #: An unpacking that began longer ago than this was cut off.
 STALE_SECONDS = 24 * 60 * 60
+
+#: Somebody who pressed "connect" longer ago than this does not expect the device to be visible now.
+REQUEST_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,22 @@ class AgentStore:
         if device is None or "ownerId" not in device or not token_file.exists():
             return None
         return Pairing(device["deviceId"], device["ownerId"], token_file.read_text(encoding="utf-8"))
+
+    # ---- the "connect" button, which the runtime hears ----
+
+    def connect_asked(self) -> bool:
+        return (self.root / "connect-request.json").exists()
+
+    def take_connect_request(self) -> str | None:
+        """The id to answer with, or None when nobody has pressed the button lately."""
+        request = self._read_json("connect-request.json")
+        (self.root / "connect-request.json").unlink(missing_ok=True)
+        if not isinstance(request, dict) or not request.get("id"):
+            return None
+        return request["id"] if abs(time.time() - request.get("at", 0)) < REQUEST_SECONDS else None
+
+    def answer_connect_request(self, request_id: str, state: str, name: str = "") -> None:
+        self._write_json("connection.json", {"id": request_id, "state": state, "name": name})
 
     # ---- trusted keys ----
 
@@ -219,8 +240,19 @@ class AgentStore:
     def _write_json(self, name: str, value: dict | list) -> None:
         tmp = self.root / f".{name}.tmp"
         _write_through(tmp, json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"))
-        os.replace(tmp, self.root / name)
+        _replace(tmp, self.root / name)
         _flush_folder(self.root)
+
+
+def _replace(new: Path, old: Path) -> None:
+    """Windows refuses while the other program is reading the old file, which takes it a moment."""
+    for _ in range(20):
+        try:
+            os.replace(new, old)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    os.replace(new, old)
 
 
 def _holds(folder: Path, package: VerifiedPackage) -> bool:

@@ -15,13 +15,13 @@ voice (Vosk, push to talk) ────────┘──────┘
 
 | Gesture | Default action |
 | --- | --- |
-| ↑ / ↓ | previous / next mode: find things → what is around → read text → banknotes → settings |
+| ↑ / ↓ | previous / next mode: find things → what is around → read text → banknotes → settings → connecting to the website |
 | ← / → | scroll inside a mode (in "find things": which object to look for) |
-| ● | run: say where the chosen object is, describe what is around, read the text or name the banknotes |
+| ● | run: say where the chosen object is, describe what is around, read the text, name the banknotes or connect to the website |
 | hold ↑ / ↓ | louder / quieter, never below 20 % |
 | hold ← | stop speaking |
 | hold → | repeat the last sentence |
-| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «яка це купюра», «гучніше», «повтори», «це не мої», «стан», «стоп», «вимкни» |
+| hold ● | push to talk: «що навколо», «знайди ключі», «прочитай», «яка це купюра», «гучніше», «повтори», «це не мої», «під'єднати пристрій», «стан», «стоп», «вимкни» |
 | ● ×2 | status: mode, model and settings versions |
 | ● long | power off |
 
@@ -37,10 +37,26 @@ Every start ends with a check (UC-01): the camera gives pictures and the microph
 | the camera needs a few seconds | «Вмикаюся, зачекайте.», and the rest when it is there |
 | no sound from the microphone | «Працюю, але мікрофон не чує, тому голосових команд не буде.» |
 | no pictures | «Не готово. Камера не працює. Перевірте кабель і перезапустіть пристрій.» |
-| no camera, no package or another failure | «Не готово.» with the reason, and the program ends |
+| no camera or another failure | «Не готово.» with the reason, and the program ends |
 
 «Перевір пристрій» repeats the check, tells the version of the model and names the own things that need better photos
 ([Personal items](#personal-items-мої-ключі-vs-ключі)).
+
+### A new device
+
+Without a package the device does not end: it says which button to press and waits. The [agent](../agent/README.md) has to run next to it
+(`sensepath-agent watch`).
+
+| What happens | What it says |
+| --- | --- |
+| turned on for the first time | «Пристрій ще не під’єднано до сайту. Щоб під’єднати, натисніть центральну кнопку.» |
+| ● | «Під’єднуюся, зачекайте.», then «Сайт бачить мене три хвилини. Моє ім’я: SensePath. …» |
+| somebody takes it on the website | «Під’єднано до сайту. Тепер завантажте на мене конфігурацію: …» |
+| nobody does | «Мене ніхто не під’єднав. …» |
+| no internet | «Немає зв’язку із сайтом. …» |
+| the configuration comes | «Конфігурацію отримано. Вмикаюся, зачекайте.», and it works |
+
+To connect a working device to another account, choose the mode "connecting to the website" (↑ from "find things") and press ●.
 
 ## What it says
 

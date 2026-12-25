@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from sensepath_agent.api import HttpServiceApi, RemotePackage, ServiceError
+from sensepath_agent.api import HttpServiceApi, RemotePackage, ServiceError, Showing, Shown
 from sensepath_agent.store import Pairing
 
 
@@ -64,3 +64,26 @@ def test_no_package_yet():
 def test_a_revoked_device_is_told_so():
     with pytest.raises(ServiceError, match="401"):
         api_with(lambda r: httpx.Response(401)).latest()
+
+
+def test_shows_the_device_and_learns_who_took_it():
+    state = {"state": "visible", "deviceId": None, "ownerId": None}
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/devices/device/visible"
+        seen.append((request.method, request.headers.get("authorization")))
+        if request.method == "POST":
+            assert json.loads(request.content) == {"name": "SensePath"}
+            return httpx.Response(201, json={"name": "SensePath 2", "token": "secret", "visibleUntil": "2026-12-25T12:03:00Z"})
+        return httpx.Response(200, json=state)
+
+    api = api_with(handler, token=None)
+    assert api.show("SensePath") == Shown("SensePath 2", "secret")
+    mine = api.with_token("secret")
+    assert mine.showing() == Showing()
+    state["state"] = "expired"
+    assert mine.hide() == Showing(over=True)
+    state.update(state="paired", deviceId="d", ownerId="o")
+    assert mine.showing() == Showing(Pairing("d", "o", "secret"))
+    assert seen == [("POST", None), ("GET", "Device secret"), ("DELETE", "Device secret"), ("GET", "Device secret")]

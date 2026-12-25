@@ -5,7 +5,7 @@ import pytest
 from helpers import OWNER, Key, package, sha256
 
 from sensepath_agent.agent import Agent, Failed, Installed, NothingNew, NotPaired
-from sensepath_agent.api import RemotePackage, ServiceError
+from sensepath_agent.api import RemotePackage, ServiceError, Showing, Shown
 from sensepath_agent.store import AgentStore, Pairing
 
 KEY = Key()
@@ -20,10 +20,31 @@ class FakeApi:
         self.token: str | None = None
         self.lost: set[str] = set()
         self.device_id = "dev1"
+        #: What the service answers while the device is visible: an answer for each question, the last one for the rest.
+        self.answers: list[Showing | Exception] = [Showing()]
+        self.shown: list[tuple[str, str | None]] = []
+        self.hidden = 0
 
     def pair(self, code: str, name: str) -> Pairing:
         assert code == "123456"
         return Pairing(self.device_id, OWNER, f"token-for-{name}")
+
+    def show(self, name: str) -> Shown:
+        if "show" in self.lost:
+            raise ServiceError("no network")
+        self.shown.append((name, self.token))
+        return Shown(f"{name} 2", "secret")
+
+    def showing(self) -> Showing:
+        assert self.token == "secret"
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def hide(self) -> Showing:
+        self.hidden += 1
+        return self.showing()
 
     def with_token(self, token: str) -> "FakeApi":
         self.token = token
@@ -152,8 +173,7 @@ def test_keys_missed_while_pairing_come_with_the_next_check(tmp_path, api):
     old = Key()
     agent.store.save_keys({old.key_id: old.pem})  # from an earlier pairing
     api.lost = {"keys"}
-    with pytest.raises(ServiceError):
-        agent.pair("123456", "Окуляри")
+    agent.pair("123456", "Окуляри")
     assert agent.store.trusted_keys() == {}
 
     api.lost = set()
@@ -303,3 +323,52 @@ def test_a_package_that_starts_after_all_is_reported_as_installed(agent, api):
     runtime_says(agent, packageId="p0", refused="p1")
     agent.sync()
     assert [r[:2] for r in api.reports[1:]] == [("p1", "failed"), ("p0", "installed")]
+
+
+TAKEN = Showing(Pairing("dev2", OWNER, "secret"))
+
+
+def test_becomes_visible_and_belongs_to_the_one_who_takes_it(tmp_path, api):
+    store = AgentStore(tmp_path / "h")
+    api.answers = [Showing(), ServiceError("no network"), TAKEN]
+    names, waits = [], []
+
+    assert Agent(store, api).connect("SensePath", names.append, waits.append) is True
+
+    assert names == ["SensePath 2"]
+    assert api.shown == [("SensePath", None)]
+    assert len(waits) == 3
+    assert store.pairing() == Pairing("dev2", OWNER, "secret")
+    assert store.trusted_keys() == {KEY.key_id: KEY.pem}
+
+
+def test_a_paired_device_stays_with_its_owner_until_somebody_takes_it(agent, api):
+    before = agent.store.pairing()
+    api.answers = [Showing(over=True)]
+
+    assert agent.connect("SensePath", lambda _: None, lambda _: False) is False
+
+    assert api.shown == [("SensePath", before.token)]
+    assert agent.store.pairing() == before
+
+
+def test_a_device_taken_at_the_moment_it_hides_is_taken(agent, api):
+    api.answers = [TAKEN]
+    assert agent.connect("SensePath", lambda _: None, lambda _: True) is True
+    assert api.hidden == 1
+
+
+def test_hides_when_the_program_is_stopped(agent, api):
+    def stopped(_seconds):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        agent.connect("SensePath", lambda _: None, stopped)
+    assert api.hidden == 1
+
+
+def test_gives_up_when_the_network_is_gone_for_good(agent, api, monkeypatch):
+    clock = iter(range(0, 10_000, 50))
+    monkeypatch.setattr("sensepath_agent.agent.time.monotonic", lambda: next(clock))
+    api.answers = [ServiceError("no network")]
+    assert agent.connect("SensePath", lambda _: None, lambda _: False) is False

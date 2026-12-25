@@ -20,6 +20,8 @@ from .adapters.fake_camera import FakeCamera, fake_money, fake_reader
 from .adapters.keyboard import run_keyboard
 from .adapters.piper import NoVoiceError, PiperSpeaker, PrintSpeaker
 from .adapters.text_reader import PageReader
+from .connection import Connection
+from .first_start import FirstStart
 from .namer import Namer, NamingCamera, naming_finder
 from .not_mine import NotMine
 from .package import NoPackageError, Package, Settings, load_current, load_last_running
@@ -46,18 +48,51 @@ def main(argv: list[str] | None = None) -> int:
 
     home = Path(args.home)
     try:
-        package, parts, refused = _start(home, args)
+        runtime = _open_runtime(home, args)
+    except NoPackageError:
+        return _wait_for_package(home, args)
     except NoVoiceError as error:  # there is nothing to say it with
         print(error)
         return 2
-    except (NoPackageError, CannotStartError) as error:
+    except CannotStartError as error:
         print(error)
         _say_why(home, args, error)
         return 2
     except Exception as error:
         _say_why(home, args, error)
         raise
+    _begin(runtime)
+    run_keyboard(runtime.gesture, lambda: runtime.stopped)
+    return 0
 
+
+def _wait_for_package(home: Path, args: argparse.Namespace) -> int:
+    """A new device: it is connected to an account first, and the package comes from there."""
+
+    def open_runtime() -> Runtime | None:
+        try:
+            return _open_runtime(home, args)
+        except Exception as error:
+            log.exception("the first package does not start")
+            _say_why(home, args, error)
+            return None
+
+    settings = Settings.from_json({})
+    try:
+        speaker = _speaker(settings.voice, args)
+    except NoVoiceError as error:
+        print(error)
+        return 2
+    speaker.configure(settings.volume, settings.speech_rate)
+    device = FirstStart(speaker, Connection(home), (home / "current.json").exists, open_runtime, _begin)
+    device.start()
+    threading.Thread(target=device.keep_waiting, name="first-start", daemon=True).start()
+    run_keyboard(device.gesture, lambda: device.stopped)
+    return 0 if device.runtime or device.stopped else 2
+
+
+def _open_runtime(home: Path, args: argparse.Namespace) -> Runtime:
+    package, parts, refused = _start(home, args)
     listener: Listener | None = None
     if args.vosk:
         from .adapters.vosk_listener import VoskListener
@@ -65,11 +100,12 @@ def main(argv: list[str] | None = None) -> int:
         listener = VoskListener(args.vosk)
 
     updates = (lambda: load_current(home), lambda new: _open(new, args))
-    runtime = Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused, _readers(args))
+    return Runtime(package, parts.camera, parts.speaker, listener, home, parts.personal, updates, refused, _readers(args))
+
+
+def _begin(runtime: Runtime) -> None:
     runtime.start()
     threading.Thread(target=runtime.keep_guiding, name="guide", daemon=True).start()
-    run_keyboard(runtime.gesture, lambda: runtime.stopped)
-    return 0
 
 
 def _start(home: Path, args: argparse.Namespace) -> tuple[Package, Parts, str | None]:
@@ -99,9 +135,7 @@ def _say_why(home: Path, args: argparse.Namespace, error: Exception) -> None:
         settings = load_current(home).settings
     except Exception:
         settings = Settings.from_json({})
-    reason = (
-        "noPackage" if isinstance(error, NoPackageError) else "noCamera" if isinstance(error, NoCameraError) else "cannotStart"
-    )
+    reason = "noCamera" if isinstance(error, NoCameraError) else "cannotStart"
     try:
         speaker = _speaker(settings.voice, args)
         speaker.configure(max(MIN_VOLUME, settings.volume), settings.speech_rate)
