@@ -38,6 +38,19 @@ A password is optional and is also set only with the words of a letter (`/auth/s
 
 The time of an answer does not tell which addresses exist: letters are sent in the background (`EmailQueue`), an unknown address gets a `codeId` as well, and login always hashes one password.
 
+## Letters about news
+
+`identity` knows the addresses, so it also sends what other services announce (`NewsLetters`, inbox):
+
+| Event | Letter |
+|---|---|
+| `ConfigurationTrained` (`devices.configuration-events`) | The model of a configuration has learned; a demonstration says that it is one |
+| `TicketAnswered` (`support.ticket-events`) | The answer of support as a whole, so nobody has to come to the site only to hear it |
+
+The news is in the subject, the link leads to the page about it (`Site:Url`; without it there is no link), and the language is that of the account. Nothing goes to an address that was not proven, to a blocked account or to one that is gone. An event that comes twice sends one letter. A letter that could not be sent is not sent again: the site tells the same news.
+
+## Sending letters
+
 Letters go through the `IEmailSender` port. Adapter: `EmailQueue`, which sends in the background through `SmtpEmailSender` (MailKit). Locally use **Mailpit** as a fake mail server and read the letters in its web UI:
 
 ```bash
@@ -54,7 +67,7 @@ A blocked person cannot sign in, set a new password or get letters. Refresh toke
 
 ## Events
 
-`identity.user-events`, through the transactional outbox: `UserRegistered`, and `UserDeleted` in the same transaction that deletes the account. Every service that holds something about a person deletes it on `UserDeleted`.
+`identity.user-events`, through the transactional outbox: `UserRegistered`, and `UserDeleted` in the same transaction that deletes the account. Every service that holds something about a person deletes it on `UserDeleted`. What it consumes is under "Letters about news".
 
 ## Structure
 

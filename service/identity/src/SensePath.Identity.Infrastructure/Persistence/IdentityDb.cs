@@ -36,6 +36,7 @@ public sealed class IdentityDb(DbContextOptions<IdentityDb> options)
 
         builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
         builder.AddOutbox();
+        builder.AddInbox();
         builder.AddAdminJournal();
 
         builder.Entity<SignInCode>(code =>

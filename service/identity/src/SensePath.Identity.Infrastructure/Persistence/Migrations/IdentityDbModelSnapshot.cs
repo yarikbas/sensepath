@@ -370,6 +370,29 @@ namespace SensePath.Identity.Infrastructure.Persistence.Migrations
                     b.ToTable("dead_letters", "identity");
                 });
 
+            modelBuilder.Entity("SensePath.Messaging.InboxMessage", b =>
+                {
+                    b.Property<string>("Consumer")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("EventId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Consumer", "EventId");
+
+                    b.ToTable("inbox_messages", "identity");
+                });
+
             modelBuilder.Entity("SensePath.Messaging.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
