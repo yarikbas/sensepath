@@ -1,57 +1,74 @@
-<h1>{{ 'pages.supportQueue' | transloco }}</h1>
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.supportQueue' | transloco }}</h1>
+    <p>{{ 'desk.start.intro' | transloco }}</p>
+  </div>
+</header>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
-@if (stats(); as s) {
-  <p class="stats">
-    {{
-      'support.stats'
-        | transloco: { open: s.open, answered: s.answered, closed: s.closed, total: s.total }
-    }}
-  </p>
-}
-
-<div class="field">
-  <label for="status">{{ 'support.filter' | transloco }}</label>
-  <select id="status" (change)="setStatus($event)">
-    <option value="" [selected]="status() === null">{{ 'support.all' | transloco }}</option>
-    @for (s of statuses; track s) {
-      <option [value]="s" [selected]="status() === s">
-        {{ 'support.status.' + s | transloco }}
-      </option>
-    }
-  </select>
-</div>
-
-@if (tickets(); as list) {
-  @if (list.length === 0) {
-    <p class="empty">{{ 'support.queueEmpty' | transloco }}</p>
-  } @else {
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{{ 'support.subject' | transloco }}</th>
-            <th scope="col">{{ 'support.owner' | transloco }}</th>
-            <th scope="col">{{ 'support.state' | transloco }}</th>
-            <th scope="col">{{ 'support.updated' | transloco }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (t of list; track t.id) {
-            <tr>
-              <td>
-                <a [routerLink]="['/support', t.id]">{{ t.subject }}</a>
-              </td>
-              <td>{{ t.ownerName }}</td>
-              <td>{{ 'support.status.' + t.status | transloco }}</td>
-              <td>{{ t.updatedAt | localDate }}</td>
-            </tr>
+<ul class="ways">
+  <li>
+    <a class="panel begin" routerLink="/support-queue/answer">
+      <mat-icon aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <path
+            d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H9l-4.5 2.5.9-4.4A7.5 7.5 0 0 1 9 4h3.5a7.5 7.5 0 0 1 7.5 7.5ZM8.5 10h7M8.5 13.5h4.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </mat-icon>
+      <h2>{{ 'desk.start.answer' | transloco }}</h2>
+      <p>
+        @if (stats(); as s) {
+          {{
+            (s.open ? 'desk.start.waiting' : 'desk.start.nothing') | transloco: { count: s.open }
+          }}
+          @if (s.urgent) {
+            {{ 'desk.start.urgent' | transloco: { count: s.urgent } }}
           }
-        </tbody>
-      </table>
-    </div>
-  }
-}
+        } @else {
+          {{ 'desk.start.answerHint' | transloco }}
+        }
+      </p>
+    </a>
+  </li>
+  <li>
+    <a class="panel history" routerLink="/support-queue/history">
+      <mat-icon aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+          <path
+            d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8M12 7.5V12l3 2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </mat-icon>
+      <h2>{{ 'desk.start.history' | transloco }}</h2>
+      <p>
+        @if (stats(); as s) {
+          {{ 'desk.start.closed' | transloco: { count: s.closed } }}
+          @if (s.helped + s.notHelped) {
+            {{
+              'desk.start.helped' | transloco: { helped: s.helped, total: s.helped + s.notHelped }
+            }}
+          }
+        } @else {
+          {{ 'desk.start.historyHint' | transloco }}
+        }
+      </p>
+    </a>
+  </li>
+</ul>
+
+<section class="how" aria-labelledby="how-title">
+  <h2 id="how-title">{{ 'desk.start.how' | transloco }}</h2>
+  <ol>
+    <li>{{ 'desk.start.how1' | transloco }}</li>
+    <li>{{ 'desk.start.how2' | transloco }}</li>
+    <li>{{ 'desk.start.how3' | transloco }}</li>
+  </ol>
+</section>

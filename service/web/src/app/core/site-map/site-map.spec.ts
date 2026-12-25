@@ -92,13 +92,7 @@ describe('site map', () => {
       choicesOf(auth, page).forEach((c) => seen.add(c));
     }
     // Opened from the pages where they are needed.
-    const inner: PageId[] = [
-      'setPassword',
-      'datasetNew',
-      'starter',
-      'trainingPlace',
-      'supportQueue',
-    ];
+    const inner: PageId[] = ['setPassword', 'datasetNew', 'starter', 'trainingPlace'];
     const missing = PAGE_IDS.filter((p) => canSee(auth, p) && !seen.has(p) && !inner.includes(p));
     expect(missing).toEqual([]);
   });
@@ -113,7 +107,7 @@ describe('site map', () => {
     expect(sectionOf(user, 'testPayment')).toBe('profile');
     expect(sectionOf(user, 'home')).toBe('home');
     expect(parentOf(fakeAuth('helper'), 'datasetNew')).toBe('datasets');
-    expect(parentOf(fakeAuth('support'), 'ticket')).toBe('supportQueue');
+    expect(parentOf(fakeAuth('support'), 'supportAnswer')).toBe('supportQueue');
   });
 
   it('finds the page that does the same in the current mode', () => {

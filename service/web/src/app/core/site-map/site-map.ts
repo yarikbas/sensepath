@@ -42,10 +42,14 @@ export const PAGES = {
   labeling: { path: '/labeling', access: 'labeling' },
   labelingHistory: { path: '/labeling/history', access: 'labeling' },
   supportQueue: { path: '/support-queue', access: 'supportQueue' },
+  supportAnswer: { path: '/support-queue/answer', access: 'supportQueue' },
+  supportHistory: { path: '/support-queue/history', access: 'supportQueue' },
+  supportKnowledge: { path: '/support-queue/knowledge', access: 'supportQueue' },
   adminUsers: { path: '/admin/users', access: 'users' },
   admin: { path: '/admin', access: 'admin' },
   adminModels: { path: '/admin/models', access: 'admin' },
   prices: { path: '/admin/prices', access: 'admin' },
+  adminSupport: { path: '/admin/support', access: 'admin' },
   adminStats: { path: '/admin/statistics', access: 'admin' },
 } as const satisfies Record<string, Page>;
 
@@ -60,12 +64,16 @@ const MENU: Record<Role | 'guest', readonly PageId[]> = {
   user: ['device', 'support', 'profile'],
   helper: ['datasets', 'training', 'models', 'support', 'profile'],
   annotator: ['labeling', 'labelingHistory', 'support', 'profile'],
-  support: ['supportQueue', 'adminUsers', 'profile'],
+  support: ['supportQueue', 'supportHistory', 'supportKnowledge', 'adminUsers', 'profile'],
   admin: ['admin', 'adminUsers', 'adminModels', 'prices', 'profile'],
 };
 
 /** Those who come to work start at once with their work; the others have the home page. */
-export const START: Partial<Record<Role, PageId>> = { annotator: 'labeling', admin: 'admin' };
+export const START: Partial<Record<Role, PageId>> = {
+  annotator: 'labeling',
+  support: 'supportQueue',
+  admin: 'admin',
+};
 
 /** Pages that lead further. A person who listens remembers up to five choices, so no more on a page. */
 const INSIDE: Partial<Record<PageId, readonly Choice[]>> = {
@@ -73,7 +81,8 @@ const INSIDE: Partial<Record<PageId, readonly Choice[]>> = {
   model: ['items', 'addItems'],
   addItems: ['itemNew', 'provided'],
   profile: ['billing', 'mode', 'siteVoice', 'deleteAccount', 'logout'],
-  admin: ['adminStats'],
+  supportQueue: ['supportAnswer'],
+  admin: ['adminSupport', 'adminStats'],
 };
 
 /** Pages of one thing belong to the list they are opened from; the first one that this person can open. */
@@ -89,7 +98,7 @@ const LISTS: Record<string, readonly PageId[]> = {
   trainedModel: ['models', 'adminModels'],
   labelingPhoto: ['labeling'],
   labelingFix: ['labelingHistory'],
-  ticket: ['support', 'supportQueue'],
+  ticket: ['support'],
   testPayment: ['billing'],
 };
 

@@ -1,0 +1,114 @@
+<header class="page-head">
+  <div>
+    <h1>{{ 'desk.' + box() + '.title' | transloco }}</h1>
+    <p>{{ 'desk.' + box() + '.intro' | transloco }}</p>
+  </div>
+</header>
+
+@if (box() === 'history') {
+  <div class="toolbar">
+    <form role="search" (submit)="find($event, searchField.value)">
+      <input
+        #searchField
+        type="search"
+        autocomplete="off"
+        [value]="search()"
+        [attr.aria-label]="'desk.history.search' | transloco"
+        [placeholder]="'desk.history.search' | transloco"
+      />
+      <button mat-stroked-button type="submit">{{ 'admin.find' | transloco }}</button>
+    </form>
+    <label class="everybody">
+      <input #whose type="checkbox" [checked]="everybody()" (change)="show(whose.checked)" />
+      {{ 'desk.history.everybody' | transloco }}
+    </label>
+  </div>
+}
+
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+@if (ticket()) {
+  <a class="back" [routerLink]="path()">{{ 'desk.back' | transloco }}</a>
+}
+
+<div class="desk" [class.open]="ticket()">
+  @if (tickets(); as list) {
+    @if (list.length > 0) {
+      <nav class="list panel" [attr.aria-label]="'desk.list' | transloco">
+        <ul>
+          @for (t of list; track t.ticket.id) {
+            <li>
+              <a
+                [routerLink]="path()"
+                [queryParams]="{ ticket: t.ticket.id }"
+                [attr.aria-current]="t.ticket.id === ticket() ? 'true' : null"
+                [attr.data-ticket]="t.ticket.id"
+              >
+                <span class="top">
+                  <strong>{{ t.ticket.ownerName || ('desk.somebody' | transloco) }}</strong>
+                  <time>{{ t.ticket.updatedAt | localDate }}</time>
+                </span>
+                <span class="subject">{{ t.ticket.subject }}</span>
+                <span class="last">{{ t.lastText }}</span>
+                <span class="marks">
+                  @if (t.ticket.urgent && t.ticket.status !== 'closed') {
+                    <span class="badge bad">{{ 'desk.urgent' | transloco }}</span>
+                  }
+                  @if (t.adminQuestion !== 'none' && t.ticket.status !== 'closed') {
+                    <span class="badge" [class.warn]="t.adminQuestion === 'waiting'">
+                      {{ 'desk.adminQuestion.' + t.adminQuestion | transloco }}
+                    </span>
+                  }
+                  @if (box() === 'history') {
+                    <span class="badge" [class.ok]="t.ticket.helped">
+                      {{
+                        (t.ticket.helped === null
+                          ? 'desk.status.' + t.ticket.status
+                          : t.ticket.helped
+                            ? 'desk.helped'
+                            : 'desk.notHelped'
+                        ) | transloco
+                      }}
+                    </span>
+                  } @else if (t.mine) {
+                    <span class="badge accent">{{ 'desk.mine' | transloco }}</span>
+                  } @else if (t.assigneeId) {
+                    <span class="badge">
+                      {{
+                        'desk.heldBy'
+                          | transloco: { name: t.assigneeName || ('desk.colleague' | transloco) }
+                      }}
+                    </span>
+                  }
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+        @if (page().total > page().pageSize) {
+          <mat-paginator
+            [length]="page().total"
+            [pageIndex]="page().page - 1"
+            [pageSize]="page().pageSize"
+            [hidePageSize]="true"
+            (page)="turn($event)"
+          />
+        }
+      </nav>
+    } @else if (!ticket()) {
+      <div class="empty">
+        <h2>{{ 'desk.' + box() + '.emptyTitle' | transloco }}</h2>
+        <p>{{ 'desk.' + box() + '.empty' | transloco }}</p>
+      </div>
+    }
+    @if (ticket(); as open) {
+      <app-conversation [id]="open" [box]="box()" (changed)="changed()" (finished)="done(open)" />
+    } @else if (list.length > 0) {
+      <p class="choose">{{ 'desk.choose' | transloco }}</p>
+    }
+  } @else if (!error()) {
+    <p>{{ 'common.loading' | transloco }}</p>
+  }
+</div>

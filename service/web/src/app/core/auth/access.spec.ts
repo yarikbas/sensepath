@@ -26,7 +26,7 @@ describe('access by role', () => {
     ]);
     expect(areas('annotator')).toEqual(['support', 'labeling']);
     expect(areas('support')).toEqual(['supportQueue', 'users']);
-    expect(areas('admin')).toEqual(['trainingPlace', 'models', 'supportQueue', 'users', 'admin']);
+    expect(areas('admin')).toEqual(['trainingPlace', 'models', 'users', 'admin']);
   });
 
   it('knows in which of the person’s modes a page is', () => {

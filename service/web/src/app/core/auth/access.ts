@@ -18,7 +18,7 @@ export const ACCESS = {
   billing: ['user', 'helper'],
   support: ['user', 'helper', 'annotator'],
   labeling: ['annotator'],
-  supportQueue: ['support', 'admin'],
+  supportQueue: ['support'],
   users: ['support', 'admin'],
   admin: ['admin'],
 } as const satisfies Record<string, readonly Role[]>;

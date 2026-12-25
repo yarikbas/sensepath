@@ -51,7 +51,7 @@
     "testPayment": "Test payment",
     "support": "Support",
     "ticket": "Ticket",
-    "supportQueue": "User tickets",
+    "supportQueue": "Tickets",
     "admin": "Overview",
     "adminUsers": "People",
     "prices": "Prices",
@@ -74,7 +74,11 @@
     "labelingHistory": "History",
     "labelingFix": "Correct a checked photo",
     "adminModels": "Models",
-    "adminStats": "Statistics"
+    "adminStats": "Statistics",
+    "supportAnswer": "Answer tickets",
+    "supportHistory": "Ticket history",
+    "supportKnowledge": "Answer library",
+    "adminSupport": "Tickets from support"
   },
   "home": {
     "answers": "Support has answered: {{subject}}",
@@ -506,7 +510,7 @@
       "siteVoice": ["language and voice of the site", "voice of the site", "site voice"],
       "deleteAccount": ["deleting the account", "delete the account", "delete my account"],
       "labeling": ["check photos", "labeling tasks", "labeling"],
-      "supportQueue": ["user tickets", "tickets"],
+      "supportQueue": ["tickets", "user tickets"],
       "adminUsers": ["people", "users and roles", "users"],
       "prices": ["change prices", "prices"],
       "admin": ["overview", "administration"],
@@ -519,6 +523,10 @@
       "labelingHistory": ["history"],
       "adminModels": ["models"],
       "adminStats": ["statistics"],
+      "supportAnswer": ["answer tickets"],
+      "supportHistory": ["ticket history"],
+      "supportKnowledge": ["answer library"],
+      "adminSupport": ["tickets from support"],
       "repeat": ["repeat", "say it again", "once more", "pardon"]
     },
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
@@ -1191,13 +1199,6 @@
     "reply": "Your reply",
     "reopenHint": "The ticket is closed. Your message opens it again.",
     "close": "Close ticket",
-    "stats": "Waiting: {{open}}, answered: {{answered}}, closed: {{closed}}, total: {{total}}",
-    "filter": "Show",
-    "all": "All",
-    "queueEmpty": "Nothing here.",
-    "owner": "User",
-    "state": "State",
-    "updated": "Updated",
     "askAssistant": "Ask the assistant first: it answers common questions at once.",
     "openQuestions": "Open the prepared answers",
     "answer": "Reply"
@@ -1207,7 +1208,10 @@
     "InvalidText": "The message must be 1–4000 characters.",
     "TicketClosed": "The ticket is closed; it can no longer be answered.",
     "NotFound": "Ticket not found.",
-    "Unknown": "Something went wrong. Please try again."
+    "Unknown": "Something went wrong. Please try again.",
+    "TicketTaken": "Somebody else of the team has taken this ticket. Reload the page.",
+    "InvalidQuestion": "Write a question of up to 200 characters and an answer.",
+    "InvalidTitle": "Write a name of up to 100 characters."
   },
   "prices": {
     "intro": "The new price applies at once to all new payments. Months that are paid already do not change.",
@@ -1301,7 +1305,10 @@
         "tickets": "All tickets",
         "open": "Waiting for support",
         "answered": "Answered",
-        "closed": "Closed"
+        "closed": "Closed",
+        "waitingForAdmin": "Waiting for an admin",
+        "helped": "The answer helped",
+        "notHelped": "The answer did not help"
       }
     },
     "series": {
@@ -1344,7 +1351,7 @@
     "waiting": {
       "title": "Needs attention",
       "annotators": "Ask to become annotators",
-      "tickets": "Requests without an answer",
+      "tickets": "Questions from support",
       "nothing": "Nothing waits, all is calm."
     },
     "numbers": {
@@ -1544,7 +1551,7 @@
       "testPayment": "This is a test payment, no money is taken. Choose whether it should succeed.",
       "support": "Write a subject and what happened. Below is the list of your tickets and replies. Frequent questions have a prepared answer: say “assistant”.",
       "ticket": "Here is the conversation with support. You can reply or close the ticket.",
-      "supportQueue": "Here are the users' tickets. Start with those waiting for support.",
+      "supportQueue": "Press \"Answer tickets\": the urgent ones come first.",
       "admin": "What waits for you, the main numbers and what administrators did lately.",
       "adminUsers": "Find a person by e-mail. On their card you can make them an annotator or block them.",
       "prices": "Here you change the price of a month and the trial period. The site asks again before it saves.",
@@ -1567,7 +1574,11 @@
       "adminStats": "Charts by day. Choose a period or save a table for a report.",
       "labelingPhoto": "Draw a box around every thing on the photo, check its name and press “Send”. If the photo does not fit, refuse it and choose a reason.",
       "labelingHistory": "Photos you have checked. Open one to correct your decision.",
-      "labelingFix": "Here you can correct the boxes or the decision about a photo you have checked."
+      "labelingFix": "Here you can correct the boxes or the decision about a photo you have checked.",
+      "supportAnswer": "Choose a ticket in the list and it becomes yours.",
+      "supportHistory": "Tickets that are answered already. Find one by its subject or a name.",
+      "supportKnowledge": "Frequent questions that everybody sees, and ready replies for the team.",
+      "adminSupport": "Tickets about which support asks the admins. Only support sees the answer."
     },
     "next": {
       "guest": "Next step: sign up or log in. Without an account I can only answer questions.",
@@ -2169,13 +2180,17 @@
     "training": "Train a model on a ready dataset and watch how it goes.",
     "models": "Trained models, their quality and who can use them.",
     "labeling": "Start checking or look at what is checked.",
-    "supportQueue": "Questions of people who are waiting for a reply.",
+    "supportQueue": "How many people wait for an answer, and the history of tickets.",
     "adminUsers": "Find a person by e-mail, give a role or block them.",
     "prices": "The price of the subscription and the length of the trial.",
     "admin": "What waits for you, the main numbers and what administrators did lately.",
     "labelingHistory": "Photos you have checked. A decision can be corrected.",
     "adminModels": "Models that everybody uses. A bad one can be taken down.",
-    "adminStats": "Charts by day and a table for a report."
+    "adminStats": "Charts by day and a table for a report.",
+    "supportAnswer": "Tickets that wait: the urgent ones first.",
+    "supportHistory": "Tickets that are answered already.",
+    "supportKnowledge": "Frequent questions for everybody and ready replies for the team.",
+    "adminSupport": "Tickets about which support asks for your advice."
   },
   "provided": {
     "intro": "These are items your model can already recognise but is silent about now. Tick the ones you need.",
@@ -2479,5 +2494,142 @@
   },
   "adminStats": {
     "intro": "How much of everything there was each day. Choose a period and download a table for a report."
+  },
+  "desk": {
+    "start": {
+      "intro": "People write when something does not work. Answer simply and shortly.",
+      "answer": "Answer tickets",
+      "answerHint": "The urgent ones first, then those that wait longest.",
+      "waiting": "Waiting for an answer: {{count}}.",
+      "nothing": "Nobody waits now.",
+      "urgent": "Urgent: {{count}}.",
+      "history": "Ticket history",
+      "historyHint": "Everything that is answered already.",
+      "closed": "Closed tickets: {{count}}.",
+      "helped": "The answer helped: {{helped}} of {{total}}.",
+      "how": "How it works",
+      "how1": "Open a ticket. It becomes yours, so that two people do not answer at once.",
+      "how2": "Write a reply, or put in a ready one and correct it. If you do not know, give the ticket to a colleague or ask an admin.",
+      "how3": "Close the ticket when all is solved. A new message of the person opens it again."
+    },
+    "answer": {
+      "title": "Answer tickets",
+      "intro": "The urgent ones first, then those that wait longest.",
+      "emptyTitle": "Nobody waits",
+      "empty": "Every ticket is answered. New ones appear here by themselves."
+    },
+    "history": {
+      "title": "Ticket history",
+      "intro": "Tickets you have answered.",
+      "emptyTitle": "Nothing found",
+      "empty": "Tickets with an answer will be here.",
+      "search": "Subject or name",
+      "everybody": "Show the tickets of the whole team"
+    },
+    "admin": {
+      "title": "Tickets from support",
+      "intro": "Support asks for your advice. You see the whole conversation.",
+      "emptyTitle": "No questions",
+      "empty": "When support asks something, the ticket appears here."
+    },
+    "list": "List of tickets",
+    "somebody": "A person without a name",
+    "colleague": "somebody else",
+    "urgent": "Urgent",
+    "mine": "Mine",
+    "heldBy": "Answering: {{name}}",
+    "adminQuestion": {
+      "waiting": "Waiting for an admin",
+      "answered": "An admin answered"
+    },
+    "status": {
+      "open": "Waiting for an answer",
+      "answered": "Answered",
+      "closed": "Closed"
+    },
+    "helped": "Helped",
+    "notHelped": "Did not help",
+    "choose": "Choose a ticket in the list.",
+    "internal": "Only the team sees this",
+    "listen": "Listen",
+    "takenBy": "Somebody else is answering: {{name}}. You can read the conversation.",
+    "closedHint": "The ticket is closed. If the person writes again, it opens again.",
+    "reply": "Your reply",
+    "adminReply": "Your answer to support",
+    "quick": "Put in a ready reply",
+    "toSupport": "Answer support",
+    "toPerson": "Write to the person",
+    "sendAndClose": "Send and close",
+    "close": "Close the ticket",
+    "sent": "The reply is sent.",
+    "closed": "The ticket is closed.",
+    "noted": "Support will see your answer.",
+    "handed": "The ticket is handed over.",
+    "returned": "The ticket is back in the common queue.",
+    "asked": "The question is sent to the admins.",
+    "questionSaved": "The question is added to the frequent ones.",
+    "hand": "Give to somebody else",
+    "toWhom": "To whom",
+    "toEverybody": "Anybody who is free",
+    "alone": "There is nobody else in support now, but the ticket can go back to the queue.",
+    "handNow": "Give",
+    "askAdmin": "Ask an admin",
+    "askWhat": "What to ask",
+    "askHint": "The admin will see the whole conversation. The person will not see this question.",
+    "askNow": "Send to the admins",
+    "makeUrgent": "Mark as urgent",
+    "notUrgent": "No longer urgent",
+    "makeQuestion": "Add to frequent questions",
+    "question": "Question",
+    "answerText": "Answer",
+    "questionHint": "Everybody will see this. Take out names and anything personal.",
+    "saveQuestion": "Add",
+    "person": {
+      "title": "About the person",
+      "failed": "Could not find out about the device.",
+      "device": "Device",
+      "noDevice": "No device is connected.",
+      "seen": "Last seen {{date}}.",
+      "neverSeen": "Not seen yet.",
+      "upToDate": "It has the newest configuration.",
+      "notUpToDate": "It does not have the newest configuration yet.",
+      "configuration": "Configuration",
+      "noConfiguration": "No configuration yet.",
+      "earlier": "Earlier tickets",
+      "first": "This is the first ticket.",
+      "package": {
+        "Requested": "Being prepared",
+        "Ready": "Ready",
+        "Failed": "Could not be prepared",
+        "Removed": "The file is removed"
+      }
+    },
+    "back": "Back to the list"
+  },
+  "knowledge": {
+    "questions": {
+      "title": "Frequent questions",
+      "intro": "Everybody sees them on the support page before writing.",
+      "add": "New question",
+      "name": "Question",
+      "text": "Answer",
+      "empty": "No frequent questions yet."
+    },
+    "replies": {
+      "title": "Ready replies",
+      "intro": "Only the team sees them. One press puts them into an answer.",
+      "add": "New ready reply",
+      "name": "Short name",
+      "text": "Text",
+      "empty": "No ready replies yet. Add what you write most often."
+    },
+    "required": "Fill in both fields.",
+    "saved": "Saved.",
+    "removed": "Removed.",
+    "confirm": "Remove: {{name}}?",
+    "remove": "Remove",
+    "removeNamed": "Remove: {{name}}",
+    "change": "Change",
+    "changeNamed": "Change: {{name}}"
   }
 }
