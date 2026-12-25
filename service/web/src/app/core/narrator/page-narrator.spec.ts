@@ -110,25 +110,43 @@ describe('PageNarrator', () => {
         page.insertAdjacentHTML('beforeend', dialog);
         $('[role=alertdialog] button').focus();
       }),
-    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати: Enter.']);
+    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати: 1.']);
   });
 
-  it('says typed characters, but never those of a password', async () => {
+  it('is silent while the person types and never says a password', async () => {
     await show(
       '<input aria-label="Назва"><input type="password" aria-label="Пароль" value="Secret1">',
     );
     const type = (el: HTMLElement, data: string | null, inputType = 'insertText') =>
       el.dispatchEvent(new InputEvent('input', { data, inputType, bubbles: true }));
     const [name, password] = page.querySelectorAll<HTMLInputElement>('input');
-    expect(await said(() => type(name, 'к'))).toEqual(['к']);
-    expect(await said(() => type(name, '@'))).toEqual(['равлик']);
-    expect(await said(() => type(name, '.'))).toEqual(['крапка']);
+    expect(await said(() => type(name, 'к'))).toEqual([]);
+    expect(await said(() => type(password, 'S'))).toEqual([]);
     expect(await said(() => type(name, null, 'deleteContentBackward'))).toEqual(['видалено']);
-    expect(await said(() => type(password, 'S'))).toEqual(['символ']);
     expect(await said(() => type(password, null, 'insertFromPaste'))).toEqual([
       'введено символів: 7',
     ]);
     expect((await said(() => password.focus())).join()).not.toContain('Secret1');
+  });
+
+  it('names the letter to which the arrows lead, so that a text can be checked', async () => {
+    await show(
+      '<input aria-label="Назва" value="к.@"><input type="password" value="ab"><input type="email" value="a@b">',
+    );
+    const [name, password, email] = page.querySelectorAll<HTMLInputElement>('input');
+    const lead = (el: HTMLInputElement, key: string, place: number) =>
+      said(() => {
+        if (el !== email) {
+          el.setSelectionRange(place, place);
+        }
+        el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+      });
+    expect(await lead(name, 'Home', 0)).toEqual(['к']);
+    expect(await lead(name, 'ArrowRight', 1)).toEqual(['крапка']);
+    expect(await lead(name, 'ArrowRight', 3)).toEqual([]);
+    expect(await lead(name, 'а', 0)).toEqual([]);
+    expect(await lead(password, 'ArrowLeft', 0)).toEqual([]);
+    expect(await lead(email, 'ArrowLeft', 0)).toEqual([]);
   });
 
   it('says the new value of a control', async () => {
@@ -150,7 +168,7 @@ describe('PageNarrator', () => {
 
   it('reads the screen anew when a pressed button has changed it and leads to its title', async () => {
     await show('<h2 tabindex="-1">Фото</h2><p>Готово.</p><button>Оновити</button>');
-    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Оновити: Enter.']);
+    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Оновити: 1.']);
   });
 
   it('leaves messages of a page that is being drawn to the one who tells the page', async () => {

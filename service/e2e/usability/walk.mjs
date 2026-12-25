@@ -3,7 +3,7 @@
  *   node usability/walk.mjs <folder with the build> [task] [--say] [--nvda] [--part=1/4]
  *
  * Every task is done twice. With the voice of the site the person presses only the key that the site
- * names (Enter or a digit). With an own screen reader the person goes on with Tab and Enter. Typed
+ * names (a digit, or Enter from a field). With an own screen reader the person goes on with Tab and Enter. Typed
  * letters and the file window of the system are not counted. `--say` prints what the site says too.
  * It fails when something cannot be reached or when the site is silent after a key.
  * `--nvda` does the walk with an own reader through NVDA (Windows) and prints what NVDA says, and
@@ -28,8 +28,8 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** What the person looks for, in order. `=text` is typed, `>` changes a slider, `photos` answers the file window. */
 const TASKS = {
-  'create an account': ['з голосовим', 'Створити акаунт|Зареєструватися|Реєстрація', '=Олена', 'Далі', '=olena@example.com', 'Далі', 'Погоджуюся', '=яблуко річка вікно', 'Увійти'],
-  'sign in': ['з голосовим', 'Вхід|Увійдіть', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Увійти'],
+  'create an account': ['з голосовим', 'Ні, зареєструватися', '=Олена', 'Далі', '=olena@example.com', 'Далі', 'Погоджуюся', '=яблуко річка вікно', 'Увійти'],
+  'sign in': ['з голосовим', 'Так, увійти', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Увійти'],
   'pair the device': ['Прив.язати', 'код'],
   'install a model': ['Конфігурація', 'Моделі', 'Готова модель', 'Встановити'],
   louder: ['Конфігурація', 'Голос і керування', 'Гучність', '>', 'Зберегти', 'Оновити пристрій', 'Оновити пристрій'],
@@ -39,7 +39,7 @@ const TASKS = {
   'be silent about the phone': ['Конфігурація', 'Моя модель', 'Поточні', 'Що впізнає', 'Телефон', 'Оновити пристрій'],
   'ask for help': ['Підтримка', 'Нове', '=Пристрій', 'Далі', '=Пристрій не вмикається', 'Надіслати'],
   pay: ['Профіль', 'Підписка', 'Оплатити підписку', 'Оплатити'],
-  'set a password': ['з голосовим', 'Вхід', 'звичайним паролем', 'Звичайний пароль|задати|Забули', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Далі', '=Parol-2026', 'Зберегти'],
+  'set a password': ['з голосовим', 'Так, увійти', 'звичайним паролем', 'Звичайний пароль|задати|Забули', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Далі', '=Parol-2026', 'Зберегти'],
   'delete the account': ['Профіль', 'Видалення', 'Надіслати', '=яблуко річка вікно', 'Так, видалити'],
 };
 const GUEST = ['create an account', 'sign in', 'set a password'];
@@ -158,8 +158,6 @@ async function walk(browser, folder, task, ownReader) {
         const key = await page.evaluate(([source, all, name]) => {
           const nameOf = new Function(`return ${name}`)();
           const wanted = new RegExp(source, 'i');
-          const welcome = document.querySelector('.welcome');
-          if (welcome) return wanted.test(nameOf(welcome.querySelector('.with'))) ? 'Enter' : null;
           const found = [...document.querySelectorAll('[data-key]')].find((e) => e.checkVisibility() && wanted.test(nameOf(e)));
           return found?.dataset.key ?? null;
         }, [wanted, controls, nameOf.toString()]);

@@ -65,6 +65,60 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.ToTable("config_versions", (string)null);
                 });
 
+            modelBuilder.Entity("SensePath.Devices.Domain.Configuration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Items")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.PrimitiveCollection<string[]>("Learned")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid>("ModelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<string[]>("Things")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Training")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("TrainingDueAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("TrainingDueAt");
+
+                    b.ToTable("configurations", (string)null);
+                });
+
             modelBuilder.Entity("SensePath.Devices.Domain.DatasetClassNames", b =>
                 {
                     b.Property<Guid>("DatasetId")
@@ -167,6 +221,16 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<int>("ConfigVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ConfigurationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConfigurationName")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int?>("ConfigurationRevision")
                         .HasColumnType("integer");
 
                     b.Property<string>("Error")

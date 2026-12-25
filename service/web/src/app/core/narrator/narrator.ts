@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
+import { Subject } from 'rxjs';
 import { SPEECH_OUTPUT, speechLang } from '../voice/speech';
 import { normalizeTranscript } from '../voice/voice-command-matcher';
 
@@ -7,7 +8,9 @@ const ON_KEY = 'sensepath.narration';
 const OWN_READER_KEY = 'sensepath.ownReader';
 
 /** The microphone hands over the end of our own phrase a moment after it was said. */
-const ECHO_MS = 1000;
+const ECHO_MS = 2500;
+/** One word may as well be an answer: only right after the phrase it is taken for ours. */
+const SHORT_ECHO_MS = 700;
 const LONG_ECHO = 4;
 /** The page answers a voice command within this time. */
 const ANSWER_MS = 3000;
@@ -50,6 +53,8 @@ export class Narrator {
   private lastSaid = { text: '', at: 0 };
   private handledElement: Element | null = null;
   private commandAt = -Infinity;
+  /** The site has just finished speaking or has been stopped. */
+  readonly ended = new Subject<void>();
   private readonly voiceControl = signal(false);
   /** What was said last, with everything that was joined to it. */
   private lastWords: Omit<Phrase, 'done'>[] = [];
@@ -157,6 +162,12 @@ export class Narrator {
     });
   }
 
+  /** These were the last words, e.g. the name of the button that has opened the page. */
+  wasLast(text: string): boolean {
+    const last = this.lastWords.at(-1);
+    return last !== undefined && normalizeTranscript(last.text) === normalizeTranscript(text);
+  }
+
   /** Says the last words again. */
   repeat(): void {
     const [first, ...others] = this.lastWords;
@@ -167,8 +178,18 @@ export class Narrator {
   }
 
   stop(): void {
+    const wasSpeaking = this.current !== null;
     this.drop(true);
     this.output.cancel();
+    if (wasSpeaking) {
+      this.ended.next();
+    }
+  }
+
+  /** The phrase that is being said now has these words, so the microphone may hear them from us. */
+  isSaying(words: string): boolean {
+    const now = this.current ? ` ${normalizeTranscript(this.current.text)} ` : '';
+    return now.includes(` ${words} `);
   }
 
   followVoiceControl(active: boolean): void {
@@ -199,13 +220,18 @@ export class Narrator {
    * may well be an answer, like an option from a list that was read out.
    */
   isEcho(transcript: string): boolean {
-    if (Date.now() - this.lastSaid.at >= ECHO_MS) {
+    const age = Date.now() - this.lastSaid.at;
+    if (age >= ECHO_MS) {
       return false;
     }
     const said = ` ${normalizeTranscript(this.lastSaid.text)} `;
     const heard = ` ${normalizeTranscript(transcript)} `;
     const words = heard.trim().split(' ').length;
-    return (words >= 2 && said.endsWith(heard)) || (words >= LONG_ECHO && said.includes(heard));
+    return (
+      (age < SHORT_ECHO_MS && said === heard) ||
+      (words >= 2 && said.endsWith(heard)) ||
+      (words >= LONG_ECHO && said.includes(heard))
+    );
   }
 
   /** The same text is about to appear in the screen reader's live region. */
@@ -224,6 +250,7 @@ export class Narrator {
   private next(): void {
     const phrase = this.queue.shift();
     if (!phrase) {
+      this.ended.next();
       return;
     }
     this.current = phrase;

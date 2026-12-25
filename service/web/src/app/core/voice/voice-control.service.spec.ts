@@ -145,16 +145,16 @@ describe('VoiceControlService', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('повтори правила');
-    expect(output.said.at(-1)).toContain('скажіть «натисни» і її назву');
+    expect(output.said.at(-1)).toContain('скажіть «ввести в форму»');
     input.heard.next('допомога');
-    expect(output.said.at(-1)).toContain('скажіть «натисни» і її назву');
+    expect(output.said.at(-1)).toContain('скажіть «ввести в форму»');
     expect(output.said.at(-1)).toContain(
       'Можна вибрати: Конфігурація пристрою, Підтримка, Профіль.',
     );
     const main = pageWith('');
     main.innerHTML = '<h1>Головна сторінка</h1><a href="/device">Конфігурація пристрою</a>';
     input.heard.next('що на екрані');
-    expect(output.said.at(-1)).toBe('Головна сторінка. Конфігурація пристрою: Enter.');
+    expect(output.said.at(-1)).toBe('Головна сторінка. Конфігурація пристрою: 1.');
     main.remove();
   });
 
@@ -326,7 +326,7 @@ describe('VoiceControlService', () => {
   it('says it did not understand unknown phrases', () => {
     voice.start();
     input.heard.next('яка погода');
-    expect(output.said.at(-1)).toBe('Не зрозумів команду «яка погода». Скажіть «допомога».');
+    expect(output.said.at(-1)).toBe('Не зрозумів. Скажіть інакше або скажіть «допомога».');
   });
 
   it('tells who speaks another language how to change it', () => {
@@ -338,6 +338,45 @@ describe('VoiceControlService', () => {
     }
     input.heard.next('синій паркан');
     expect(output.said.at(-1)).not.toContain('Я слухаю українською');
+  });
+
+  it('takes only "стоп" while it speaks, also before the phrase has ended', () => {
+    voice.start();
+    void voice.tell('Щоб почути ще раз, скажіть «повтори».');
+    output.speaking = true;
+    input.unfinished.next('ще раз скажіть');
+    expect(output.cancelled).toBe(0);
+    input.unfinished.next('ще раз скажіть повтори стоп');
+    expect(output.cancelled).toBe(1);
+    expect(input.forgotten).toBeGreaterThan(0);
+  });
+
+  it('does not stop itself when it says this word', () => {
+    voice.start();
+    void voice.tell('Щоб я замовк, скажіть «стоп».');
+    output.speaking = true;
+    input.unfinished.next('щоб я замовк скажіть стоп');
+    expect(output.cancelled).toBe(0);
+    input.unfinished.next('стоп');
+    expect(output.cancelled).toBe(1);
+  });
+
+  it('forgets what it has heard of itself when it ends speaking', async () => {
+    voice.start();
+    void voice.tell('Готово.');
+    expect(input.forgotten).toBe(0);
+    await output.finish();
+    expect(input.forgotten).toBe(1);
+  });
+
+  it('repeats the last words only when it is asked to', async () => {
+    voice.start();
+    input.heard.next('допомога');
+    await output.finish();
+    const { length } = output.said;
+    input.heard.next('повтори');
+    expect(output.said).toHaveLength(length + 1);
+    expect(output.said.at(-1)).toBe(output.said.at(-2));
   });
 
   it('ignores what it hears while it is speaking itself', () => {
@@ -432,7 +471,7 @@ describe('VoiceControlService', () => {
     voice.start();
     await vi.waitFor(() => {
       input.heard.next('поле назва');
-      expect(output.said.at(-1)).toContain('Назва. Диктуйте.');
+      expect(output.said.at(-1)).toContain('Назва. Говоріть.');
     });
     input.heard.next('мої ключі');
     expect(main.querySelector('input')!.value).toBe('Мої ключі');
@@ -453,7 +492,7 @@ describe('VoiceControlService', () => {
     input.heard.next('готово');
     expect(field.value).toBe('Ключі');
     expect(voice.active()).toBe(false);
-    expect(output.said.at(-1)).toBe('Готово.');
+    expect(output.said.at(-1)).toMatch(/^Записано: Ключі\./);
 
     await voice.dictate(field);
     await voice.dictate(field);
@@ -637,17 +676,17 @@ describe('VoiceControlService', () => {
     it('starts the form of the page after a «так»', async () => {
       vectors.same('давай усе впишемо', 'почати заповнення');
       await startWithModel();
-      expect(await answerTo('давай усе впишемо')).toContain('«заповни форму»');
+      expect(await answerTo('давай усе впишемо')).toContain('«ввести в форму»');
       input.heard.next('так');
-      expect(output.said.at(-1)).toContain('Назва. Диктуйте.');
+      expect(output.said.at(-1)).toContain('Назва. Говоріть.');
     });
 
     it('is not understood when it is ordinary talk or a page of another mode', async () => {
       vectors.same('скільки буде два плюс три', 'котра година');
       vectors.same('хто чим користується', 'користувачі та ролі');
       await startWithModel();
-      expect(await answerTo('скільки буде два плюс три')).toContain('Не зрозумів команду');
-      expect(await answerTo('хто чим користується')).toContain('Не зрозумів команду');
+      expect(await answerTo('скільки буде два плюс три')).toContain('Не зрозумів');
+      expect(await answerTo('хто чим користується')).toContain('Не зрозумів');
     });
 
     it('is forgotten when something else happens before the model has answered', async () => {

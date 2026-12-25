@@ -24,7 +24,7 @@ describe('Narrator', () => {
 
   it('remembers reading alone, but not reading as a part of the assistant', async () => {
     void create().turnOn();
-    await vi.waitFor(() => expect(speech.said.at(-1)).toContain('Alt зі стрілкою вниз'));
+    await vi.waitFor(() => expect(speech.said.at(-1)).toContain('Я називаю кнопки'));
     const narrator = create();
     expect(narrator.on()).toBe(true);
     narrator.set(false);
@@ -120,7 +120,7 @@ describe('Narrator', () => {
     expect(narrator.isEcho('назва диктуйте')).toBe(false);
     expect(narrator.isEcho('готово')).toBe(false);
     expect(narrator.isEcho('мої ключі')).toBe(false);
-    vi.setSystemTime(Date.now() + 1500);
+    vi.setSystemTime(Date.now() + 3000);
     expect(narrator.isEcho('скажіть готово')).toBe(false);
     vi.useRealTimers();
   });

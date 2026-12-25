@@ -12,10 +12,10 @@ import { Choices } from '../choices/choices';
     <h1>{{ 'profile.title' | transloco }}</h1>
     @if (auth.user(); as user) {
       <dl class="profile intro">
-        <dt>{{ 'profile.displayName' | transloco }}</dt>
-        <dd>{{ user.displayName }}</dd>
-        <dt>{{ 'profile.email' | transloco }}</dt>
-        <dd>{{ user.email }}</dd>
+        <dt data-unsaid>{{ 'profile.displayName' | transloco }}</dt>
+        <dd data-unsaid>{{ user.displayName }}</dd>
+        <dt data-unsaid>{{ 'profile.email' | transloco }}</dt>
+        <dd data-unsaid>{{ user.email }}</dd>
         <dt>{{ 'profile.language' | transloco }}</dt>
         <dd>{{ 'settings.languages.' + user.preferredLanguage | transloco }}</dd>
         <dt>{{ 'profile.roles' | transloco }}</dt>

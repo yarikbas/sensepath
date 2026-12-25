@@ -10,6 +10,12 @@ public enum DatasetKind
     /// device compares what the detector found with these photos to tell "my keys" from any keys.
     /// </summary>
     Personal = 1,
+
+    /// <summary>
+    /// Any thing of a kind the catalogue does not have ("парасоля"): its photos come from an open collection or
+    /// from annotators, not from the person who asked for it.
+    /// </summary>
+    Wanted = 2,
 }
 
 /// <summary>A user's collection of labelled photos for a set of classes; the input for training a model.</summary>
@@ -115,6 +121,11 @@ public sealed class Dataset
 
     public void EnsureAcceptsPhotos()
     {
+        if (Kind == DatasetKind.Wanted)
+        {
+            throw new DomainException("PhotosAreCollected", "The photos of this thing are collected for the person.");
+        }
+
         if (Status != DatasetStatus.Draft)
         {
             throw new DomainException("DatasetLocked", "Photos can be added only to a draft dataset.");
@@ -124,7 +135,7 @@ public sealed class Dataset
     /// <summary>Boxes drawn elsewhere come only into a draft: from then on an annotator changes them.</summary>
     public void AcceptLabels(DateTimeOffset now)
     {
-        if (Kind == DatasetKind.Personal)
+        if (Kind != DatasetKind.Training)
         {
             throw new DomainException("PersonalItem", "A personal item is not labelled.");
         }
@@ -155,7 +166,7 @@ public sealed class Dataset
 
     public void EnsureCanBeSent()
     {
-        if (Kind == DatasetKind.Personal)
+        if (Kind != DatasetKind.Training)
         {
             throw new DomainException("PersonalItem", "A personal item is not labelled; mark it ready instead.");
         }
@@ -277,7 +288,7 @@ public sealed class Dataset
         Description = Text.Optional(description, MaxDescriptionLength, "InvalidDescription");
 
         var chosen = classes.DistinctBy(c => c.Id).ToList();
-        if (Kind == DatasetKind.Personal && chosen.Count != 1)
+        if (Kind != DatasetKind.Training && chosen.Count != 1)
         {
             throw new DomainException("PersonalItemNeedsOneClass", "A personal item belongs to exactly one class, e.g. keys.");
         }

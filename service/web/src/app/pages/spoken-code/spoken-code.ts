@@ -77,7 +77,7 @@ type CodeCommand = 'again' | 'clear';
     </button>
     <p role="status" class="resent">
       @if (resent(); as key) {
-        {{ key | transloco: { email: letter.sent()?.email } }}
+        {{ key | transloco }}
       }
     </p>
   `,

@@ -67,10 +67,9 @@
   <button mat-button type="button" class="way" (click)="choose(!withPassword())">
     {{ (withPassword() ? 'auth.withCode' : 'auth.withPassword') | transloco }}
   </button>
-  <div class="choices">
-    @if (withPassword()) {
+  @if (withPassword()) {
+    <div class="choices">
       <a routerLink="/set-password">{{ 'pages.setPassword' | transloco }}</a>
-    }
-    <a routerLink="/register">{{ 'auth.noAccount' | transloco }}</a>
-  </div>
+    </div>
+  }
 </section>

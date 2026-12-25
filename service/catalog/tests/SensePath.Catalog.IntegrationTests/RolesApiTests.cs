@@ -40,6 +40,30 @@ public sealed class RolesApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task What_people_want_recognised_is_theirs_and_the_team_sees_only_how_many_want_it()
+    {
+        var id = Guid.NewGuid();
+        var name = $"Парасоля {id:N}";
+        var person = factory.CreateClientFor(id, "user");
+        var wanted = await CreateAsync(person, name, "wanted");
+        await CreateAsync(factory.CreateClientFor(null, "user"), name.ToUpperInvariant(), "wanted");
+
+        var listed = (await person.GetFromJsonAsync<DatasetPage>("/datasets?kind=wanted", Ct))!.Items.Single();
+        (listed.Id, listed.Kind).ShouldBe((wanted, "wanted"));
+        listed.ClassIds.Count.ShouldBe(1);
+        (await person.GetFromJsonAsync<DatasetPage>("/datasets?kind=personal", Ct))!.Items.ShouldBeEmpty();
+        (await factory.CreateClientFor(id, "helper").GetAsync($"/datasets/{wanted}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await factory.CreateClientFor(null, "admin").GetAsync($"/datasets/{wanted}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        (await person.GetAsync("/classes/wanted", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var asked = (await factory.CreateClientFor(null, "annotator").GetFromJsonAsync<List<WantedClassResponse>>("/classes/wanted", Ct))!
+            .Single(w => w.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        asked.People.ShouldBe(2);
+
+        (await person.DeleteAsync($"/datasets/{wanted}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task Somebody_with_both_roles_lists_one_kind_at_a_time()
     {
         var both = factory.CreateClientFor();

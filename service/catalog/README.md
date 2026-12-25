@@ -6,9 +6,10 @@ Object classes ("keys", "500 UAH") and datasets (a user's collection of photos f
 |---|---|
 | `GET /classes` | Library classes (each has ready photos) plus the caller's own, ordered by name |
 | `POST /classes` `{key, name}` | Personal class |
+| `GET /classes/wanted` | Annotators and admins: kinds of things people want recognised and the catalogue does not have (`name`, `people`, `since`), the most wanted first |
 | `DELETE /classes/{id}` | Only if no dataset uses it (`409 ClassInUse`) |
-| `GET /datasets?search=&status=&sort=&page=&pageSize=` | Caller's datasets; `returned` marks one an annotator sent back; `classes` are the names, `photos` and `checked` count the own photos. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
-| `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
+| `GET /datasets?kind=&search=&status=&sort=&page=&pageSize=` | Caller's datasets. `kind`: `training` (a helper's), `personal` (photos of one own thing) or `wanted` (any thing of a kind; its photos are collected for the person, who adds none); `returned` marks one an annotator sent back; `classes` are the names, `photos` and `checked` count the own photos. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
+| `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds, kind?}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
 | `GET /starter`, `GET /starter/photos` | The ready-made dataset: classes with photo counts and previews; every photo with its author and licence |
 | `POST /datasets/{id}/images` `{contentType, fileName?, classId?}` | Starts a photo upload of one class (a dataset with one class needs no `classId`): returns a signed `uploadUrl` (15 min) |
 | `POST /datasets/{id}/images/{imageId}/complete` | Checks the file in storage, marks it uploaded, publishes `ImageUploaded` (`409 UploadMissing` if not uploaded) |

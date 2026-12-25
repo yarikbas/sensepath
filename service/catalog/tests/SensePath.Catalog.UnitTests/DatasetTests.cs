@@ -122,4 +122,16 @@ public sealed class DatasetTests
         Should.Throw<DomainException>(() => dataset.MarkPersonalReady(10, 0, Now)).Code.ShouldBe("NotPersonalItem");
         Should.Throw<DomainException>(() => dataset.ReopenPersonal(Now)).Code.ShouldBe("NotPersonalItem");
     }
+
+    [Fact]
+    public void Any_thing_of_a_kind_needs_one_class_and_no_photos_of_its_owner()
+    {
+        var umbrella = Dataset.Create(Owner, "Парасоля", null, [Keys()], Now, DatasetKind.Wanted);
+
+        Should.Throw<DomainException>(() => Dataset.Create(Owner, "Парасоля", null, [], Now, DatasetKind.Wanted)).Code.ShouldBe("PersonalItemNeedsOneClass");
+        Should.Throw<DomainException>(umbrella.EnsureAcceptsPhotos).Code.ShouldBe("PhotosAreCollected");
+        Should.Throw<DomainException>(() => umbrella.EnsureCanBeSent()).Code.ShouldBe("PersonalItem");
+        Should.Throw<DomainException>(() => umbrella.AcceptLabels(Now)).Code.ShouldBe("PersonalItem");
+        Should.Throw<DomainException>(() => umbrella.MarkPersonalReady(5, 0, Now)).Code.ShouldBe("NotPersonalItem");
+    }
 }

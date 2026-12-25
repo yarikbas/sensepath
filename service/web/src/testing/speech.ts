@@ -49,6 +49,12 @@ export class FakeMicrophone implements SpeechInput {
   listening = 0;
   lang = '';
   readonly heard = new Subject<string>();
+  readonly unfinished = new Subject<string>();
+  forgotten = 0;
+
+  forget(): void {
+    this.forgotten++;
+  }
 
   listen(lang: string): Observable<string> {
     this.lang = lang;

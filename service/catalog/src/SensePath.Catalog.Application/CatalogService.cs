@@ -8,6 +8,9 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     public Task<IReadOnlyList<ObjectClass>> ListClassesAsync(Caller caller, CancellationToken ct) =>
         store.VisibleClassesAsync(caller.UserId, ct);
 
+    /// <summary>Kinds of things people want recognised and the catalogue does not have, the most wanted first.</summary>
+    public Task<IReadOnlyList<WantedClass>> WantedClassesAsync(CancellationToken ct) => store.WantedClassesAsync(ct);
+
     /// <summary>A class of the caller's own. Library classes come only with the photos of the ready-made dataset.</summary>
     public async Task<ObjectClass> CreateClassAsync(Caller caller, string key, string name, CancellationToken ct)
     {
@@ -59,7 +62,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
         var dataset = await store.FindDatasetAsync(id, ct);
         // Personal items ("мої ключі") are private to their owner. Admins moderate training data and
         // helpers see the starter, but neither may read another person's personal photos.
-        if (dataset is not null && dataset.Kind != DatasetKind.Personal && (caller.IsAdmin || (dataset.IsStarter && caller.IsHelper)))
+        if (dataset is not null && dataset.Kind == DatasetKind.Training && (caller.IsAdmin || (dataset.IsStarter && caller.IsHelper)))
         {
             return dataset;
         }
@@ -231,9 +234,9 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     {
         if (!caller.Keeps(kind))
         {
-            throw new ForbiddenException(kind == DatasetKind.Personal
-                ? "Personal items are for people who use a device."
-                : "Training datasets are for helpers.");
+            throw new ForbiddenException(kind == DatasetKind.Training
+                ? "Training datasets are for helpers."
+                : "Own items are for people who use a device.");
         }
     }
 

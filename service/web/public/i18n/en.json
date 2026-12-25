@@ -6,10 +6,6 @@
     "logout": "Log out of the account",
     "loggedOut": "You have logged out"
   },
-  "language": {
-    "other": "Українська",
-    "switch": "Українська: читати сайт українською"
-  },
   "library": {
     "keys": "Keys",
     "wallet": "Wallet",
@@ -73,7 +69,7 @@
     "model": "My model",
     "addItems": "Add items to recognise",
     "provided": "Choose from the provided items",
-    "siteVoice": "Voice of the site",
+    "siteVoice": "Language and voice of the site",
     "labelingPhoto": "Photo to check",
     "labelingHistory": "History",
     "labelingFix": "Correct a checked photo",
@@ -81,23 +77,21 @@
     "adminStats": "Statistics"
   },
   "home": {
-    "title": "Welcome to SensePath",
-    "guest": "SensePath helps blind people teach a wearable device to recognise their own items. Sign up or log in to start.",
-    "user": "Welcome, {{name}}!",
     "answers": "Support has answered: {{subject}}",
     "returned": "The annotator gave a dataset back: {{name}}",
     "newsTitle": "Waiting for you",
-    "voiceHint": "The voice assistant is turned on by the button at the top right or with Alt+V.",
     "closed": "This page is in another mode of the site: {{modes}}.",
-    "notYours": "This page is only for people who got the role from an admin."
+    "notYours": "This page is only for people who got the role from an admin.",
+    "hello": "Welcome",
+    "account": "Do you have an account?",
+    "accountYes": "Yes, sign in",
+    "accountNo": "No, sign up"
   },
   "auth": {
     "email": "Email",
     "password": "Password",
     "displayName": "Name",
     "submitLogin": "Log in",
-    "noAccount": "No account yet? Sign up",
-    "haveAccount": "Already have an account? Log in",
     "blocked": "An administrator of the site has blocked this account. If this is a mistake, contact them.",
     "sessionEnded": "Your session has ended. Please sign in again.",
     "invalidCredentials": "Wrong email or password. After 5 failed attempts this way is closed for 15 minutes. You can log in with a spoken password from a letter.",
@@ -155,7 +149,7 @@
     "back": "Go home"
   },
   "narrator": {
-    "turnedOn": "Reading aloud is on. Tab moves through buttons and fields. Alt with the down arrow reads the page on, Alt with the up arrow goes back.",
+    "turnedOn": "Reading of the site is on. I name the buttons, their numbers and everything that changes on the page.",
     "turnedOff": "Reading aloud is off.",
     "voiceMissing": "This browser has no English voice, so the site cannot read aloud. The Ukrainian site has its own voice.",
     "voiceMissingEnglish": "This browser has no English voice. The Ukrainian site has its own voice.",
@@ -186,7 +180,6 @@
     "disabled": "not available now",
     "empty": "empty",
     "hiddenValue": "characters typed: {{count}}",
-    "hiddenCharacter": "character",
     "deleted": "deleted",
     "end": "End of the page.",
     "start": "Start of the page.",
@@ -206,8 +199,8 @@
   },
   "dictation": {
     "button": "Dictate: {{name}}",
-    "text": "{{name}}. Dictate.",
-    "textFilled": "{{name}}. Now it holds: {{value}}. Dictate on or say “clear”.",
+    "text": "{{name}}. Speak.",
+    "textFilled": "{{name}}. Now it holds: {{value}}. Speak on or say “clear”.",
     "number": "{{name}}: {{value}}. Say a number.",
     "numberNamed": "{{name}}. Say a number.",
     "password": "{{name}}. A password is never entered by voice, because somebody may hear it. Type it on the keyboard, then say “next”.",
@@ -222,7 +215,7 @@
     "empty": "empty",
     "yes": "yes",
     "no": "no",
-    "erased": "The field is empty. Dictate.",
+    "erased": "The field is empty.",
     "done": "Done.",
     "last": "That was the last field.",
     "lastButton": "That was the last field. Next is the button “{{button}}”: say “press {{button}}” or press Enter.",
@@ -234,7 +227,7 @@
     "noFields": "There are no fields on this page.",
     "noField": "There is no field “{{said}}”. There are: {{names}}.",
     "noButton": "There is no button “{{said}}”. Say “what is here” to hear the buttons and fields.",
-    "pressing": "Pressing: {{name}}",
+    "pressing": "{{name}}.",
     "unavailable": "“{{name}}” is not available now.",
     "keyboardOnly": "The browser lets you choose a file only from the keyboard. Press Enter.",
     "several": "There are several: {{names}}. Say the number.",
@@ -244,7 +237,7 @@
     "here": "Page: {{page}}.",
     "fields": "Fields: {{names}}.",
     "buttons": "Buttons and links: {{names}}.",
-    "help": "To fill in the fields, say “fill in the form”, or “field” and its name. To press a button, say “press” and its name. There are also: tick, untick, what is here, where am I, go back. While you dictate into a field: next, back, clear, delete the last, read, spell, done.",
+    "help": "To fill in a field, say “fill in the form” and dictate, then “finish writing”. Correct it with “clear”, “delete the last” or “replace the first letter i with y”, and check it with “spell”. “Next” leads to the next field. To press a button, say its number or “press” and its name. There are also: tick, untick, what is here, where am I, back.",
     "politeWords": [
       "please",
       "ok",
@@ -264,7 +257,14 @@
     "politeEndings": ["please", "thank you"],
     "heardAsField": ["fields", "filled", "filed", "feel", "fill", "fill in"],
     "commands": {
-      "form": ["fill in the form", "fill the form", "fill in the fields"],
+      "form": [
+        "fill in the form",
+        "fill the form",
+        "fill in the fields",
+        "write in the form",
+        "start writing",
+        "start dictation"
+      ],
       "field": ["fill in the field", "field", "dictate into", "write in"],
       "press": ["press the button", "press", "click on", "click", "push"],
       "choose": ["tick", "check", "choose", "select"],
@@ -279,8 +279,8 @@
       "erase": ["clear", "clear the field"],
       "undo": ["delete the last", "undo the last"],
       "read": ["read", "read the field"],
-      "spell": ["spell", "spell it"],
-      "done": ["done", "finish", "stop"],
+      "spell": ["spell", "spell it", "read by letters"],
+      "done": ["finish writing", "done", "finish", "stop", "finish dictation", "end of writing"],
       "yes": ["yes", "tick", "turn on"],
       "no": ["no", "untick", "turn off"]
     },
@@ -336,7 +336,56 @@
       "ukr net": "ukr.net",
       "hot mail": "hotmail",
       "i cloud": "icloud"
-    }
+    },
+    "edit": {
+      "replace": ["replace", "change", "replace the", "change the"],
+      "letter": ["letter", "the letter", "character"],
+      "word": ["word", "the word", "words"],
+      "with": ["with", "to", "by"],
+      "places": {
+        "first": 1,
+        "second": 2,
+        "third": 3,
+        "fourth": 4,
+        "fifth": 5,
+        "sixth": 6,
+        "seventh": 7,
+        "eighth": 8,
+        "ninth": 9,
+        "tenth": 10,
+        "last": -1
+      },
+      "names": {
+        "dot": ".",
+        "full stop": ".",
+        "at": "@",
+        "at sign": "@",
+        "dash": "-",
+        "hyphen": "-",
+        "underscore": "_",
+        "space": " ",
+        "comma": ",",
+        "why": "y",
+        "eye": "i",
+        "be": "b",
+        "see": "c",
+        "sea": "c",
+        "are": "r",
+        "you": "u",
+        "tea": "t",
+        "pea": "p"
+      }
+    },
+    "ask": "{{name}}. Say “fill in the form” and dictate, or type it on the keyboard.",
+    "askFilled": "{{name}}: {{value}}. To leave it so, say “next”. To add to it, say “fill in the form” and dictate.",
+    "hintText": "When you say “finish writing”, I will read what I have written.",
+    "howToWrite": "To write this down, first say “fill in the form” and then dictate.",
+    "correct": "To correct it, say “clear” or “replace the first letter i with y”. To go on, say “next”.",
+    "nothingWritten": "The field is empty.",
+    "nothingToReplace": "There is no such letter or word in the field.",
+    "noWayBack": "This is the home page, there is nowhere to go back to.",
+    "numberWords": ["press the button", "press number", "press", "number", "button", "digit"],
+    "checkEmail": "Say “spell” to check what is written."
   },
   "latin": {
     "а": "a",
@@ -398,14 +447,13 @@
   },
   "voice": {
     "listening": "Listening",
-    "notice": "Your browser recognises speech, not SensePath. Chrome sends the sound from the microphone to Google servers, other browsers may send it to their makers. To turn the microphone on, press Alt+G or the button again.",
+    "notice": "Your browser recognises speech, not SensePath. Chrome sends the sound from the microphone to Google servers, other browsers may send it to their makers. To turn the microphone on, press the button again.",
     "noticeTitle": "Who hears your voice",
     "agree": "Turn on the microphone",
     "refuse": "Keep it off",
-    "stopReading": "Stop reading",
-    "failed": "I cannot hear you any more: there is no access to the microphone or to the internet. Check them, then turn the assistant off and on again with Alt+V.",
+    "failed": "I cannot hear you any more: there is no access to the microphone or to the internet. Check them, then turn the assistant off and on again.",
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
-    "notUnderstood": "I did not understand “{{text}}”. Say “help”.",
+    "notUnderstood": "I did not understand. Say it in another way or say “help”.",
     "didYouMean": "Did you mean “{{phrase}}”? Say “yes” or say it again.",
     "whichOne": "I am not sure what you meant: {{names}}. Say the number or say it again.",
     "yesPhrases": ["yes", "confirm"],
@@ -444,7 +492,7 @@
       "nextStep": ["what next", "what to do next", "what should i do next", "next step"],
       "go": ["go there", "go to it", "go"],
       "mode": ["mode of the site", "site mode", "mode", "change mode"],
-      "rules": ["repeat the rules", "rules"],
+      "rules": ["repeat the rules", "rules", "how to control"],
       "more": ["more about", "tell me more about", "details about"],
       "overview": ["what is on the screen", "what can i choose"],
       "assistantOff": ["turn off the assistant", "assistant off"],
@@ -455,7 +503,7 @@
       "addItems": ["add items to recognise", "add items", "add an item"],
       "itemNew": ["upload your own item", "upload my own", "own item", "new item"],
       "provided": ["choose from the provided items", "choose from the provided", "provided items"],
-      "siteVoice": ["voice of the site", "site voice"],
+      "siteVoice": ["language and voice of the site", "voice of the site", "site voice"],
       "deleteAccount": ["deleting the account", "delete the account", "delete my account"],
       "labeling": ["check photos", "labeling tasks", "labeling"],
       "supportQueue": ["user tickets", "tickets"],
@@ -470,7 +518,8 @@
       ],
       "labelingHistory": ["history"],
       "adminModels": ["models"],
-      "adminStats": ["statistics"]
+      "adminStats": ["statistics"],
+      "repeat": ["repeat", "say it again", "once more", "pardon"]
     },
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”.",
@@ -1586,7 +1635,7 @@
       },
       "voice": {
         "title": "How do I control the site by voice?",
-        "answer": "Turn on the assistant: it is the button at the top right, or Alt+V. Say “press” and the name of a button, “fill in the form”, “what is here” or “help”. To hear more, say “more about” and a name. Speech recognition works in Chrome and Edge.",
+        "answer": "Turn on the assistant: hold the space bar for one second or press the button “Assistant” at the top right. Say the number of a button, “fill in the form”, “what is here” or “help”. To hear more, say “more about” and a name. Speech recognition works in Chrome and Edge.",
         "ask": [
           "turn on voice control",
           "turn on the microphone",
@@ -1597,17 +1646,17 @@
       },
       "dictation": {
         "title": "How do I fill in a field by voice?",
-        "answer": "Press the button with a microphone next to the field, or Alt+G, and dictate. With the assistant on you can say “fill in the form”, or “field” and its name. “Next” goes to the next field, “done” finishes. Type passwords on the keyboard, so that nobody hears them.",
+        "answer": "Say “fill in the form” and dictate: the assistant keeps silent and writes. Say “finish writing”, and it reads what it has written. Correct it with “clear” or “replace the first letter i with y”, check it with “spell”. Without the assistant press the button with the microphone next to the field. Type passwords on the keyboard, so that nobody hears them.",
         "ask": ["how to dictate text", "fill in a form by voice", "can i say a password"]
       },
       "readAloud": {
         "title": "How do I turn on reading the site aloud?",
-        "answer": "Turn on the assistant: it is the button at the top right, or Alt+V. It tells about every page and names buttons when you press Tab. Alt with the down arrow reads the page on, and Escape stops the voice. Alt with the letter O turns on only the reading, without the microphone.",
+        "answer": "Turn on the assistant: hold the space bar for one second or press the button “Assistant” at the top right. It tells about every page and says the numbers of the buttons. A short press of the space bar repeats what was said, and Escape stops the voice.",
         "ask": ["listen to the page", "turn off reading aloud", "read aloud"]
       },
       "noVoice": {
         "title": "Why does the site not speak?",
-        "answer": "Most often the browser has no voice for the language of the site. The Ukrainian site has its own voice. Also check the volume and whether the assistant is on: Alt+V. If you said that you have a screen reader, the site is silent. Change this in the profile on the page “Voice of the site”.",
+        "answer": "Most often the browser has no voice for the language of the site. The Ukrainian site has its own voice. Also check the volume and whether the assistant is on: the button at the top right. If you said that you have a screen reader, the site is silent. Change this in the profile on the page “Language and voice of the site”.",
         "ask": ["no sound on the site", "i do not hear the site", "the site is silent"]
       },
       "micPrivacy": {
@@ -1617,7 +1666,7 @@
       },
       "shortcuts": {
         "title": "What keyboard shortcuts are there?",
-        "answer": "Alt+V turns the assistant on and off, Alt+Q opens the prepared answers, Alt+G turns on dictation into a field, Alt with the letter O turns on only the reading aloud, Escape stops the voice. While reading, Alt with the down and up arrows moves through the text of the page.",
+        "answer": "Digits press the buttons with these numbers, and Enter presses the first of them. The key to the left of one goes back, in a text field together with Control. The down and up arrows lead to the next and the previous button. The space bar repeats what was said, and held for one second it turns the assistant on or off. Escape stops the voice.",
         "ask": ["hot keys", "control from the keyboard", "key combinations"]
       },
       "siteLanguage": {
@@ -2079,11 +2128,11 @@
   },
   "code": {
     "label": "Spoken password, three words from the letter",
-    "sent": "The letter is on its way to {{email}}. Its subject has three words: your spoken password. Read the letter, come back here and say the words. They are valid for 15 minutes. If there is no letter in a few minutes, check the spam folder and the address.",
+    "sent": "We have sent you a letter. There are three words in its subject: this is your spoken password. Read the letter, come back here and say these words or type them with spaces between them. They work for 15 minutes. If there is no letter after a few minutes, check the spam folder.",
     "noLetter": "To get a letter with the spoken password, enter your email on the login page first.",
     "otherEmail": "Enter another email",
     "again": "Send a new letter",
-    "resent": "A new letter is on its way to {{email}}. Its words are different.",
+    "resent": "A new letter has been sent. The words in it are different.",
     "wrong": "The words did not match or are too old. Say all three again or send a new letter.",
     "checking": "Checking.",
     "filled": "Written down: {{words}}. Press Enter to go on.",
@@ -2093,7 +2142,8 @@
       "clear": ["clear", "start over"]
     },
     "welcome": "Thank you! The device is confirmed, you are logged in.",
-    "more": "I hear: {{words}}. Say the rest of the words from the letter."
+    "more": "I hear: {{words}}. Say the rest of the words from the letter.",
+    "address": "Address: {{email}}."
   },
   "choices": {
     "register": "Create an account. You need a name and an email address, and no password.",
@@ -2112,7 +2162,7 @@
     "profile": "Your details, the subscription, the voice of the site and logging out.",
     "billing": "Until what date you have access, payment and the discount.",
     "mode": "Switch the site to other work, for example to train new models as a helper.",
-    "siteVoice": "Whether the site speaks itself or your screen reader reads it.",
+    "siteVoice": "Ukrainian or English, and who reads the site: itself or your own program.",
     "deleteAccount": "Delete the account and all the data for good. A letter will come to confirm it.",
     "logout": "Log out on this device. To sign in again you will need three words from a new letter.",
     "datasets": "Sets of photos that models learn from. Here they are created and sent for checking.",
@@ -2160,16 +2210,19 @@
     "intro": "Choose who reads this site to you.",
     "choose": "Who reads the site",
     "self": "The site speaks itself",
-    "selfHint": "The assistant names buttons and fields and tells about every page. In English your browser's voice speaks: Edge sends the text it reads to Microsoft for that.",
+    "selfHint": "The assistant names buttons and fields and tells about every page. A word it does not know is said by the voice of the browser. Edge sends it to Microsoft for that.",
     "own": "My screen reader",
-    "ownHint": "The site is silent, so as not to speak at the same time. The assistant only listens to your commands."
+    "ownHint": "The site is silent, so as not to speak at the same time. The assistant only listens to your commands.",
+    "language": "Language of the site",
+    "uk": "Українська",
+    "en": "English"
   },
   "assistantSwitch": {
     "button": "Assistant",
     "title": "Voice assistant",
     "welcome": "Welcome to SensePath!",
     "about": "This is the site for a device that helps blind people find things.",
-    "howToChoose": "To continue with the voice assistant, press Enter. The browser will then ask at once for permission to use the microphone: allow it, so that the assistant can hear you. To continue without the voice assistant, press Tab twice and then Enter.",
+    "howToChoose": "To continue with the voice assistant, press one. To continue without it, press two. With the assistant the browser will ask for permission to use the microphone: allow it, so that I can hear you.",
     "withAssistant": "Continue with the voice assistant",
     "withoutAssistant": "Continue without the voice assistant",
     "readOnly": "All right, without the microphone I will only read the site to you.",
@@ -2180,16 +2233,18 @@
     "ownReader": "I have my own screen reader",
     "thanks": "Thank you!",
     "welcomeBack": "Welcome back!",
-    "rules": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. When something has to be written, speak: I will write it down and read what I have written. Then say “next” or press Enter. A button can be pressed by voice as well: say “press” and its name. I will tell the rules again if you say “repeat the rules”. Turn me off and on with Alt+V or with the button at the top right.",
+    "rules": "How to work with me. I say what is on the screen and the number of every button. Press this number on the keyboard or say it. The key to the left of one goes back. To fill in a field, say “fill in the form”. To hear everything again, say “repeat”. To make me silent, say “stop”. Turn me off and on with the space bar: hold it for one second.",
     "noMicrophone": "I have not found a microphone, so I can only speak.",
     "cannotListen": "This browser cannot recognise speech, so I can only speak. To talk to me, open the site in Chrome or Edge.",
-    "rulesKeys": "How to work with me. Enter presses the main thing on the screen, and digits press the other buttons: each time I say which digit does what. The down arrow leads to the next button, the up arrow to the previous one. Space repeats what was said, Escape goes back, Control stops me. Turn me off and on with Alt+V or with the button at the top right.",
-    "off": "The assistant is off. To turn it on, press Alt+V or the button at the top right.",
+    "rulesKeys": "How to work with me. I say what is on the screen and the number of every button. Press this number on the keyboard. The key to the left of one goes back. The space bar repeats what was said, and Escape stops me. Turn me off and on with the space bar: hold it for one second.",
+    "off": "The assistant is off. To turn it on, hold the space bar for one second.",
     "denied": "The assistant needs the microphone, but the browser does not allow it. Press the icon to the left of the site address, allow the microphone and turn the assistant on again.",
-    "ownReaderChosen": "All right, the site will be silent. To control it by voice, turn the assistant on with Alt+V.",
+    "ownReaderChosen": "All right, the site will be silent. To control it by voice, press the button “Assistant” at the top right.",
     "listening": "I am listening.",
-    "howToChooseTouch": "There are two buttons on the screen. The upper one turns the voice assistant on: the browser will ask at once for permission to use the microphone, allow it so that the assistant can hear you. The lower one leaves the site without the assistant.",
-    "rulesTouch": "How to work with me. I say what is on the screen. To press a button, say “press” and its name. When something has to be written, speak: I will write it down and read what I have written, and then say “next”. To hear the screen again, say “what is on the screen”. I will tell the rules again if you say “repeat the rules”. Turn me off and on with the button at the top right."
+    "howToChooseTouch": "There are two buttons on the screen. The upper one turns the voice assistant on: the browser will ask for permission to use the microphone, allow it, so that I can hear you. The lower one leaves the site without the assistant.",
+    "rulesTouch": "How to work with me. I say what is on the screen. To press a button, say “press” and its name. To fill in a field, say “fill in the form”. To hear everything again, say “repeat”. To make me silent, say “stop”. Turn me off and on in the top right corner of the screen.",
+    "offTouch": "The assistant is off. To turn it on, press in the top right corner of the screen.",
+    "pressKeyTouch": "Touch the screen and the assistant will speak: the browser does not let the site speak earlier."
   },
   "parts": {
     "step": "Step {{number}} of {{count}}",
@@ -2200,11 +2255,9 @@
     "rest": "There are more buttons: {{count}}. The down arrow leads to them.",
     "type": "{{name}}. Type it and press Enter.",
     "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
-    "help": "Enter: the main thing. Digits: other buttons. Down and up arrows: next and previous. Space: repeat. Escape: back. Control: silence.",
-    "repeat": "Read the screen again",
     "say": "{{name}}. Say it or type it and press Enter.",
-    "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: Enter.",
-    "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: Enter.",
+    "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: 1.",
+    "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: 1.",
     "below": "Down arrow: {{names}}."
   },
   "sets": {

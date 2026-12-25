@@ -18,7 +18,6 @@ import type { TextField } from './fields';
         [class.on]="on()"
         [attr.aria-pressed]="on()"
         [attr.aria-label]="'dictation.button' | transloco: { name: name() }"
-        aria-keyshortcuts="Alt+G"
         (click)="voice.dictate(for())"
       >
         <mat-icon aria-hidden="true">

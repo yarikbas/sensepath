@@ -1,21 +1,17 @@
 <h1>{{ 'pages.support' | transloco }}</h1>
 <p class="intro">{{ 'support.intro' | transloco }}</p>
-<!-- In the simple mode the same button is below every page. -->
-@if (!simple) {
-  <p>
-    {{ 'support.askAssistant' | transloco }}
-    <button
-      mat-stroked-button
-      type="button"
-      class="open-answers"
-      aria-haspopup="dialog"
-      aria-keyshortcuts="Alt+Q"
-      (click)="assistant.open()"
-    >
-      {{ 'support.openQuestions' | transloco }}
-    </button>
-  </p>
-}
+<p>
+  {{ 'support.askAssistant' | transloco }}
+  <button
+    mat-stroked-button
+    type="button"
+    class="open-answers"
+    aria-haspopup="dialog"
+    (click)="assistant.open()"
+  >
+    {{ 'support.openQuestions' | transloco }}
+  </button>
+</p>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>

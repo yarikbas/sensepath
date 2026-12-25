@@ -12,6 +12,9 @@ public enum DatasetSort
     CreatedAsc,
 }
 
+/// <param name="People">How many want it.</param>
+public sealed record WantedClass(string Name, int People, DateTimeOffset Since);
+
 public sealed record DatasetQuery(string? Search, DatasetStatus? Status, DatasetSort Sort, int Page, int PageSize, DatasetKind? Kind = null)
 {
     public const int MaxPageSize = 100;
@@ -49,6 +52,8 @@ public interface ICatalogStore
 
     /// <summary>Every dataset and personal item of the user.</summary>
     Task<IReadOnlyList<Dataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<WantedClass>> WantedClassesAsync(CancellationToken cancellationToken);
 
     Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, IReadOnlyCollection<DatasetKind> kinds, DatasetQuery query, CancellationToken cancellationToken);
 
