@@ -45,6 +45,8 @@ export class CheckPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
   protected readonly waiting = signal<number | null>(null);
+  /** Own photos, which somebody else has to check. */
+  protected readonly ownWaiting = signal(0);
   protected readonly boxes = signal<Box[]>([]);
   /** The thing that the next box will be. */
   protected readonly classId = signal('');
@@ -187,7 +189,9 @@ export class CheckPage implements OnInit {
   private async next(insteadOf?: string): Promise<void> {
     await this.load(() => this.api.nextPhoto(insteadOf));
     try {
-      this.waiting.set((await this.api.checkSummary()).waiting);
+      const summary = await this.api.checkSummary();
+      this.waiting.set(summary.waiting);
+      this.ownWaiting.set(summary.ownWaiting);
     } catch {
       this.waiting.set(null); // only a number next to the heading
     }

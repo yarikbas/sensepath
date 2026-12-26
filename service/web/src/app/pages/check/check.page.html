@@ -165,8 +165,13 @@
   <p>{{ 'common.loading' | transloco }}</p>
 } @else {
   <div class="empty">
-    <h1 tabindex="-1">{{ 'check.doneTitle' | transloco }}</h1>
-    <p>{{ 'check.done' | transloco }}</p>
+    @if (ownWaiting(); as count) {
+      <h1 tabindex="-1">{{ 'check.ownOnlyTitle' | transloco }}</h1>
+      <p>{{ 'check.ownOnly' | transloco: { count } }}</p>
+    } @else {
+      <h1 tabindex="-1">{{ 'check.doneTitle' | transloco }}</h1>
+      <p>{{ 'check.done' | transloco }}</p>
+    }
     <a mat-flat-button routerLink="/labeling">{{ 'check.toStart' | transloco }}</a>
   </div>
 }
