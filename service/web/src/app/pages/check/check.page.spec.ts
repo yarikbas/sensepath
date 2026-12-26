@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { CatalogApi } from '../../core/catalog/catalog-api';
-import { Box, CheckPhoto } from '../../core/catalog/catalog.models';
+import { Box, CheckPhoto, CheckSummary } from '../../core/catalog/catalog.models';
 import { translocoTesting } from '../../../testing/i18n';
 import { CheckPage } from './check.page';
 
@@ -32,11 +32,15 @@ describe('CheckPage', () => {
     correctClass: vi.fn(),
   };
 
-  async function setup(photo: CheckPhoto | null = PHOTO, id?: string) {
+  async function setup(
+    photo: CheckPhoto | null = PHOTO,
+    id?: string,
+    summary: Partial<CheckSummary> = { waiting: 12 },
+  ) {
     Object.values(api).forEach((f) => f.mockReset().mockResolvedValue(undefined));
     api.nextPhoto.mockResolvedValueOnce(photo).mockResolvedValue({ ...PHOTO, id: 'p2' });
     api.checkedPhoto.mockResolvedValue(photo);
-    api.checkSummary.mockResolvedValue({ waiting: 12 });
+    api.checkSummary.mockResolvedValue(summary);
     TestBed.configureTestingModule({
       imports: [CheckPage, translocoTesting()],
       providers: [provideRouter([]), { provide: CatalogApi, useValue: api }],
@@ -142,6 +146,12 @@ describe('CheckPage', () => {
   it('says when everything is checked', async () => {
     const { el } = await setup(null);
     expect(el.querySelector('.empty h1')!.textContent).toContain('Усе перевірено');
+  });
+
+  it('does not say that all is checked while the own photos wait for somebody else', async () => {
+    const { el } = await setup(null, undefined, { waiting: 0, ownWaiting: 4 });
+    expect(el.querySelector('.empty h1')!.textContent).toContain('Для вас фото немає');
+    expect(el.querySelector('.empty')!.textContent).toContain('Чекають лише ваші фото: 4');
   });
 
   it('corrects an own decision and goes back to the history', async () => {

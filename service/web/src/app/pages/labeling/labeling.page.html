@@ -24,12 +24,13 @@
       <h2>{{ 'check.start.begin' | transloco }}</h2>
       <p>
         @if (summary(); as s) {
-          {{
-            (s.waiting ? 'check.start.waiting' : 'check.start.nothing')
-              | transloco: { count: s.waiting }
-          }}
           @if (!s.waiting && s.ownWaiting) {
-            {{ 'check.start.own' | transloco }}
+            {{ 'check.ownOnly' | transloco: { count: s.ownWaiting } }}
+          } @else {
+            {{
+              (s.waiting ? 'check.start.waiting' : 'check.start.nothing')
+                | transloco: { count: s.waiting }
+            }}
           }
         } @else {
           {{ 'check.start.random' | transloco }}

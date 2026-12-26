@@ -33,6 +33,8 @@ describe('LabelingPage', () => {
 
   it('says that others check the own photos', async () => {
     const el = await setup({ waiting: 0, ownWaiting: 3, accepted: 0, refused: 0 });
-    expect(el.querySelector('.begin')!.textContent).toContain('перевірить хтось інший');
+    const text = el.querySelector('.begin')!.textContent;
+    expect(text).toContain('Чекають лише ваші фото: 3');
+    expect(text).not.toContain('усе перевірено');
   });
 });
