@@ -166,13 +166,14 @@ describe('PageKeys', () => {
     expect(document.activeElement!.id).toBe('f');
   });
 
-  it('writes no digits on the buttons while the person writes', async () => {
+  it('keeps digits for typing and offers Alt shortcuts', async () => {
     await show(`<input id="t">${three}`);
     const marks = () =>
       [...page.querySelectorAll('[data-key]')].map((b) => b.getAttribute('data-key'));
     expect(marks()).toEqual(['1', '2', '3']);
     page.querySelector<HTMLElement>('#t')!.focus();
-    expect(marks()).toEqual(['Enter']);
+    expect(marks()).toEqual(['Enter', 'Alt+2', 'Alt+3']);
+    expect(press('2', { altKey: true })).toBe(true);
     press('ArrowDown');
     expect(marks()).toEqual(['1', '2', '3']);
   });

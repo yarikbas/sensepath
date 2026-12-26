@@ -78,7 +78,7 @@ export class PageKeys {
     const keyed = this.screen.keyed();
     const here = this.document.activeElement ?? this.document.body;
     // While the person writes, a digit is only a digit.
-    this.show(isTextField(here) ? keyed.slice(0, 1) : keyed, isTextField(here) ? 'Enter' : '1');
+    this.show(keyed, isTextField(here) ? 'Enter' : '1');
     // Another button has become the main one: Enter must press the one that is told and marked.
     const [main] = keyed;
     if (here === this.onMain && here !== main && keyed.includes(here as Control)) {
@@ -107,7 +107,7 @@ export class PageKeys {
     const faces = controls.map((el) => el.closest(FACE) ?? el);
     this.marked.filter((el) => !faces.includes(el)).forEach((el) => el.removeAttribute('data-key'));
     faces.forEach((el, i) => {
-      const key = i === 0 ? first : keyName(i);
+      const key = i === 0 ? first : first === 'Enter' ? `Alt+${keyName(i)}` : keyName(i);
       if (el.getAttribute('data-key') !== key) {
         el.setAttribute('data-key', key);
       }
@@ -116,7 +116,19 @@ export class PageKeys {
   }
 
   private onKey(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.altKey || event.metaKey || event.shiftKey) {
+    if (event.defaultPrevented || event.metaKey || event.shiftKey) return;
+    if (event.altKey) {
+      if (
+        !event.ctrlKey &&
+        /^[1-9]$/.test(event.key) &&
+        isTextField(this.document.activeElement ?? this.document.body)
+      ) {
+        const control = this.screen.keyed()[+event.key - 1];
+        if (control) {
+          event.preventDefault();
+          if (!event.repeat) this.press(control);
+        }
+      }
       return;
     }
     if (isBackKey(event)) {

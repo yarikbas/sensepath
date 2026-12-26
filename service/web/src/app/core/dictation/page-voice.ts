@@ -391,7 +391,7 @@ export class PageVoice {
     }
     const edited = this.edited(field, said);
     if (edited === '') {
-      return this.t('nothingToReplace');
+      return this.t('nothingToReplace', { said });
     }
     return edited === null ? this.dictate(field, transcript, said) : this.write(field, edited);
   }

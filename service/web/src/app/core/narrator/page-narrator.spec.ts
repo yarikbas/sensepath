@@ -69,7 +69,7 @@ describe('PageNarrator', () => {
       <label><input type="checkbox" checked> Ключі</label>
       <label>Пошта <input type="email" value="a@b.co" required aria-invalid="true"></label>
       <label>Мова <select><option>українська</option><option>англійська</option></select></label>`);
-    expect(await said(() => $('button').focus())).toEqual(['Додати фото, кнопка. До 15 МБ.']);
+    expect(await said(() => $('button').focus())).toEqual(['Кнопка «Додати фото». До 15 МБ.']);
     expect(await said(() => $('[type=checkbox]').focus())).toEqual([
       'Ключі, прапорець, позначено.',
     ]);
@@ -188,7 +188,7 @@ describe('PageNarrator', () => {
         $('main').insertAdjacentHTML('beforeend', '<p role="alert">Неправильний пароль</p>');
         $('button').focus();
       }),
-    ).toEqual(['Увійти, кнопка.', 'Неправильний пароль', 'Код 4 8 2']);
+    ).toEqual(['Кнопка «Увійти».', 'Неправильний пароль', 'Код 4 8 2']);
   });
 
   it('does not cut an answer that came right after the focus', async () => {
@@ -200,7 +200,7 @@ describe('PageNarrator', () => {
     });
     expect(heard).toEqual(['Слухаю']);
     await speech.finish();
-    expect(heard).toEqual(['Слухаю', 'Голосове керування, кнопка.']);
+    expect(heard).toEqual(['Слухаю', 'Кнопка «Голосове керування».']);
   });
 
   it('says a value once when the label has it too', async () => {
@@ -236,7 +236,7 @@ describe('PageNarrator', () => {
       'тут.',
       'Стан.',
       'Стан: Готовий.',
-      'Зібрати, кнопка, зараз недоступно.',
+      'Кнопка «Зібрати», зараз недоступно.',
       'Кінець сторінки.',
       'Кінець сторінки.',
     ]);
@@ -272,7 +272,7 @@ describe('PageNarrator', () => {
 
     $('nav a').focus();
     narrator.noteCommand();
-    expect(await said(() => $('button').focus())).toEqual(['Далі, кнопка.']);
+    expect(await said(() => $('button').focus())).toEqual(['Кнопка «Далі».']);
     narrator.followVoiceControl(false);
     TestBed.tick();
     expect(await said(() => ($('[role=status]').textContent = 'Ще раз'))).toEqual([]);

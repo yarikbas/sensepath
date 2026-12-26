@@ -144,7 +144,7 @@ export class AssistantSwitch {
     }
   }
 
-  /** Control or Escape: the greeting stops, but the question stays on the page. */
+  /** Control: the greeting stops, but the question stays on the page. */
   hush(): void {
     if (this.question() !== null) {
       this.turn++;

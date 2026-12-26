@@ -129,11 +129,11 @@ describe('Screen', () => {
     expect(screen.read(true)).toBe('Вітаємо!');
   });
 
-  it('gives no digits to a person who writes: the arrow leads to the other buttons', () => {
+  it('announces Alt shortcuts while a person writes', () => {
     show(`<form><label>Пошта <input></label><button class="mat-mdc-unelevated-button">Далі</button>
       <button>Скасувати</button></form><a href="/x">Реєстрація</a>`);
     expect(screen.read(true)).toBe(
-      'Стрілкою вниз: Скасувати; Реєстрація. Пошта. Напишіть і натисніть Enter.',
+      'Скасувати: Alt+2. Реєстрація: Alt+3. Пошта. Напишіть і натисніть Enter.',
     );
   });
 

@@ -41,14 +41,14 @@ export class ReadyModelList {
     const names = model.labels.map((key) => list.nameOf(key).toLocaleLowerCase());
     const left = names.length - EXAMPLES;
     return [
-      this.i18n.translate(`readyModels.purpose.${model.purpose}`),
+      model.purpose === 'General'
+        ? ''
+        : this.i18n.translate(`readyModels.purpose.${model.purpose}`),
       this.i18n.translate(left > 0 ? 'readyModels.findsMore' : 'readyModels.finds', {
         names: names.slice(0, EXAMPLES).join(', '),
         count: left,
       }),
-      model.author && !model.starter
-        ? this.i18n.translate('model.author', { author: model.author })
-        : '',
+      model.author ? this.i18n.translate('model.author', { author: model.author }) : '',
     ]
       .filter(Boolean)
       .join(' ');

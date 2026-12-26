@@ -89,7 +89,9 @@ describe('PageVoice', () => {
     expect(voice.insist('гучність')).toContain('спершу скажіть «ввести в форму»');
     expect(voice.takes('стоп')).toBe(false);
     expect(voice.handle('заміни першу літеру м на т')).toBe('Записано: Тої ключі від дому.');
-    expect(voice.handle('заміни щ на т')).toBe('Такої літери чи слова в полі немає.');
+    expect(voice.handle('заміни щ на т')).toBe(
+      'Я почув «заміни щ на т». Такої літери чи слова в полі немає.',
+    );
     expect(voice.handle('очистити')).toBe('Поле порожнє.');
     voice.handle('ввести в форму');
     expect(voice.field()).toBe($('input'));

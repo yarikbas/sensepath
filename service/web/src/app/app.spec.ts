@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Back } from './core/screens/back';
 import { Router, provideRouter } from '@angular/router';
 import { Component, DestroyRef, signal } from '@angular/core';
 import { App } from './app';
@@ -326,12 +327,14 @@ describe('App shell', () => {
     expect(el.querySelector('[aria-keyshortcuts]')).toBeNull();
   });
 
-  it('is silent after Escape, and after Control where the site reads itself', async () => {
+  it('uses Escape for back and Control for silence', async () => {
     await render();
     const press = (key: string) =>
       document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 'Control' }));
+    const go = vi.spyOn(TestBed.inject(Back), 'go').mockImplementation(() => {});
     press('Escape');
-    expect(assistant.hush).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledOnce();
+    expect(assistant.hush).not.toHaveBeenCalled();
     press('Control');
     expect(assistant.hush).toHaveBeenCalledTimes(1);
     narrator.on.set(true);

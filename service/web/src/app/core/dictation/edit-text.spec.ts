@@ -6,6 +6,11 @@ const say = (value: string, said: string, latin = false) =>
   replaceSaid(value, said, uk.dictation.edit, latin ? uk.latin : null);
 
 describe('replaceSaid', () => {
+  it('edits spoken addresses', () => {
+    expect(say('olena', 'заміни о на а', true)).toBe('alena');
+    expect(say('olena', 'видали останню літеру', true)).toBe('olen');
+    expect(say('olena', 'поміняй букву о на букву а', true)).toBe('alena');
+  });
   it('replaces a letter by its place', () => {
     expect(say('Ілона', 'заміни першу літеру на о')).toBe('Олона');
     expect(say('Олена', 'заміни другу букву на н')).toBe('Онена');

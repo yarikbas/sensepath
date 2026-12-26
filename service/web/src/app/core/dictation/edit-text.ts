@@ -2,6 +2,7 @@
 export interface EditWords {
   /** "Заміни". */
   replace: string[];
+  remove: string[];
   /** "Літеру": what follows is a letter or its place. */
   letter: string[];
   word: string[];
@@ -23,6 +24,15 @@ export function replaceSaid(
   words: EditWords,
   latin: Record<string, string> | null,
 ): string | null {
+  const remove = after(said, words.remove);
+  if (remove) {
+    const [position, ...rest] = remove.split(' ');
+    const place = words.places[position];
+    if (place && words.letter.includes(rest.join(' '))) {
+      const start = at(value, place);
+      return start < 0 ? '' : value.slice(0, start) + value.slice(start + 1);
+    }
+  }
   const rest = after(said, words.replace);
   const between = words.with
     .map((word) => ({ word, at: rest?.lastIndexOf(` ${word} `) ?? -1 }))
@@ -45,7 +55,7 @@ export function replaceSaid(
   const length = old.length || 1;
   const replaced = value.slice(start, start + length);
   const isCapital = replaced[0] !== replaced[0].toLocaleLowerCase();
-  const text = written(to, words, latin);
+  const text = written(after(to, words.letter) || to, words, latin);
   return (
     value.slice(0, start) +
     (isCapital ? text[0].toLocaleUpperCase() + text.slice(1) : text) +

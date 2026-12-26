@@ -78,6 +78,16 @@ describe('VoiceControlService', () => {
     });
   }
 
+  it('pauses in hidden tabs', async () => {
+    voice.start();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(input.listening).toBe(0);
+    vi.restoreAllMocks();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(input.listening).toBe(1);
+  });
+
   it('listens in Ukrainian, and who turns it on says why', () => {
     voice.start();
     expect(voice.listening()).toBe(true);
