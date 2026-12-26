@@ -30,30 +30,6 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
 
     public void Remove(Configuration configuration) => db.Configurations.Remove(configuration);
 
-    public Task<PairingCode?> FindCodeAsync(string code, CancellationToken cancellationToken) =>
-        db.PairingCodes.SingleOrDefaultAsync(c => c.Code == code, cancellationToken);
-
-    public async Task<bool> CodeInUseAsync(string code, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var existing = await db.PairingCodes.SingleOrDefaultAsync(c => c.Code == code, cancellationToken);
-        if (existing is null)
-        {
-            return false;
-        }
-
-        if (existing.UsedAt is null && existing.ExpiresAt > now)
-        {
-            return true;
-        }
-
-        // An old code frees its number for reuse.
-        db.PairingCodes.Remove(existing);
-        await db.SaveChangesAsync(cancellationToken);
-        return false;
-    }
-
-    public void Add(PairingCode code) => db.PairingCodes.Add(code);
-
     public async Task<IReadOnlyList<VisibleDevice>> VisibleDevicesAsync(string network, DateTimeOffset now, CancellationToken cancellationToken) =>
         await db.VisibleDevices.AsNoTracking().Where(v => v.Network == network && v.DeviceId == null && v.VisibleUntil > now)
             .OrderBy(v => v.VisibleUntil).Take(MaxRows).ToListAsync(cancellationToken);
@@ -156,7 +132,6 @@ internal sealed class DevicesStore(DevicesDb db) : IDevicesStore
     {
         await db.Deliveries.Where(d => db.Devices.Any(device => device.Id == d.DeviceId && device.OwnerId == userId)).ExecuteDeleteAsync(cancellationToken);
         await db.Devices.Where(d => d.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
-        await db.PairingCodes.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.VisibleDevices.Where(v => v.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Packages.Where(p => p.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);
         await db.Configs.Where(c => c.OwnerId == userId).ExecuteDeleteAsync(cancellationToken);

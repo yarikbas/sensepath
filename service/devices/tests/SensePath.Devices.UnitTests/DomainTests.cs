@@ -86,24 +86,6 @@ public sealed class PairingTests
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Code_works_once_within_ten_minutes()
-    {
-        var code = PairingCode.Create(Guid.NewGuid(), "123456", Now);
-
-        code.ExpiresAt.ShouldBe(Now.AddMinutes(10));
-        code.Use(Now.AddMinutes(9));
-        Should.Throw<DomainException>(() => code.Use(Now.AddMinutes(9))).Code.ShouldBe("PairingCodeInvalid");
-    }
-
-    [Fact]
-    public void Expired_code_is_refused()
-    {
-        var code = PairingCode.Create(Guid.NewGuid(), "123456", Now);
-
-        Should.Throw<DomainException>(() => code.Use(Now.AddMinutes(11))).Code.ShouldBe("PairingCodeInvalid");
-    }
-
-    [Fact]
     public void Device_name_is_trimmed_and_required()
     {
         Device.Pair(Guid.NewGuid(), "  Окуляри  ", "hash", Now).Name.ShouldBe("Окуляри");

@@ -7,8 +7,6 @@ namespace SensePath.Devices.Api.Endpoints;
 
 public sealed record ConfigResponse(int Version, DeviceSettings Settings, DateTimeOffset CreatedAt);
 
-public sealed record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt);
-
 public sealed record DeviceResponse(Guid Id, string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Revoked, Guid? InstalledPackageId);
 
 /// <param name="Name">With the version, as packages call the model.</param>
@@ -64,10 +62,6 @@ public sealed record PackageResponse(
 
 public sealed record DeliveryResponse(Guid DeviceId, Guid PackageId, string Kind, string? Detail, DateTimeOffset At);
 
-public sealed record PairRequest(string Code, string Name);
-
-public sealed record PairResponse(Guid DeviceId, Guid OwnerId, string Token);
-
 public sealed record DevicePackageResponse(PackageResponse Package, bool AlreadyInstalled);
 
 public sealed record SigningKeyResponse(string KeyId, string Pem);
@@ -99,12 +93,6 @@ internal static class DevicesEndpoints
 
         api.MapGet("/config/history", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.ConfigHistoryAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
-
-        api.MapPost("/pairing-codes", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-        {
-            var code = await devices.CreatePairingCodeAsync(user.ToCaller(), ct);
-            return Results.Created((string?)null, new PairingCodeResponse(code.Code, code.ExpiresAt));
-        });
 
         api.MapGet("/devices", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.DevicesAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
@@ -161,15 +149,6 @@ internal static class DevicesEndpoints
 
         // ---- Called by the wearable ----
         app.MapShowing();
-
-        app.MapPost("/device/pair", async (PairRequest request, DevicesService devices, CancellationToken ct) =>
-            {
-                var pairing = await devices.PairAsync(request.Code, request.Name, ct);
-                return new PairResponse(pairing.Device.Id, pairing.Device.OwnerId, pairing.Token);
-            })
-            .AllowAnonymous()
-            .RequireRateLimiting(PairingRateLimit)
-            .WithTags("Device");
 
         var device = app.MapGroup("/device").AllowAnonymous().AddEndpointFilter<DeviceAuthFilter>().WithTags("Device");
 

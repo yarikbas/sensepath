@@ -26,13 +26,6 @@ public interface IDevicesStore
 
     void Remove(Configuration configuration);
 
-    Task<PairingCode?> FindCodeAsync(string code, CancellationToken cancellationToken);
-
-    /// <summary>Codes that are not used and not expired; used to avoid handing out the same code twice.</summary>
-    Task<bool> CodeInUseAsync(string code, DateTimeOffset now, CancellationToken cancellationToken);
-
-    void Add(PairingCode code);
-
     /// <summary>Devices in the network that wait to be paired, in the order they appeared.</summary>
     Task<IReadOnlyList<VisibleDevice>> VisibleDevicesAsync(string network, DateTimeOffset now, CancellationToken cancellationToken);
 

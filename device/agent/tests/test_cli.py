@@ -18,31 +18,37 @@ def run(tmp_path, api, *args):
     return main(["--home", str(tmp_path / "home"), *args], api_factory=lambda url: api)
 
 
-def test_pair_sync_status(tmp_path, capsys):
+def paired(tmp_path, api):
+    store = AgentStore(tmp_path / "home")
+    store.save_pairing("dev1", OWNER, "secret")
+    store.save_keys(api.keys)
+
+
+def test_sync_and_status(tmp_path, capsys):
     api = FakeApi()
     api.keys = {KEY.key_id: KEY.pem}
     data = package(KEY, "p1")
     api.files["p1"] = data
     api.latest_package = RemotePackage("p1", sha256(data), len(data), False)
 
-    assert run(tmp_path, api, "pair", "123 456", "--name", "Окуляри") == 0
+    paired(tmp_path, api)
     assert run(tmp_path, api, "sync") == 0
     assert run(tmp_path, api, "status") == 0
 
     out = capsys.readouterr().out
-    assert "Paired as device dev1" in out
+    assert "Device: dev1" in out
     assert "Installed package p1" in out
     assert "Current package: p1" in out
 
 
 def test_sync_before_pairing_says_what_to_do(tmp_path, capsys):
     assert run(tmp_path, FakeApi(), "sync") == 2
-    assert "pair" in capsys.readouterr().out
+    assert "sensepath-agent connect" in capsys.readouterr().out
 
 
 def test_import_refuses_an_unsigned_zip(tmp_path, capsys):
     api = FakeApi()
-    run(tmp_path, api, "pair", "123456")
+    paired(tmp_path, api)
     bad = tmp_path / "bad.zip"
     bad.write_bytes(package(Key(), "p2"))
 
@@ -53,7 +59,7 @@ def test_import_refuses_an_unsigned_zip(tmp_path, capsys):
 def test_going_back_to_an_older_package_takes_a_flag(tmp_path, capsys):
     api = FakeApi()
     api.keys = {KEY.key_id: KEY.pem}
-    run(tmp_path, api, "pair", "123456")
+    paired(tmp_path, api)
     new, old = tmp_path / "new.zip", tmp_path / "old.zip"
     new.write_bytes(package(KEY, "new", created_at="2026-12-20T10:00:00Z"))
     old.write_bytes(package(KEY, "old", created_at="2026-12-10T10:00:00Z"))
@@ -67,7 +73,7 @@ def test_going_back_to_an_older_package_takes_a_flag(tmp_path, capsys):
 
 def test_watching_survives_any_error(tmp_path, monkeypatch):
     api = FakeApi()
-    run(tmp_path, api, "pair", "123456")
+    paired(tmp_path, api)
     checks = []
 
     def latest():

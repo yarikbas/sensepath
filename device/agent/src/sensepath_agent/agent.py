@@ -60,11 +60,6 @@ class Agent:
         # A package this device will never accept: no need to download it at every check.
         self._refused: str | None = None
 
-    def pair(self, code: str, name: str) -> str:
-        pairing = self._api.pair(code.strip(), name)
-        self._accept(pairing)
-        return pairing.device_id
-
     def connect(self, name: str, shown_as: Callable[[str], None], wait: Callable[[float], bool]) -> bool:
         """Lets people in the same network see the device on the website until one of them takes it.
 

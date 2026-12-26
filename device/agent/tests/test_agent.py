@@ -25,10 +25,6 @@ class FakeApi:
         self.shown: list[tuple[str, str | None]] = []
         self.hidden = 0
 
-    def pair(self, code: str, name: str) -> Pairing:
-        assert code == "123456"
-        return Pairing(self.device_id, OWNER, f"token-for-{name}")
-
     def show(self, name: str) -> Shown:
         if "show" in self.lost:
             raise ServiceError("no network")
@@ -69,6 +65,13 @@ class FakeApi:
             self.latest_package = replace(self.latest_package, already_installed=True)  # as the service does
 
 
+def pair(agent: Agent, api: FakeApi) -> None:
+    before, api.answers = api.answers, [Showing(Pairing(api.device_id, OWNER, "secret"))]
+    assert agent.connect("SensePath", lambda _: None, lambda _: False)
+    api.answers = before
+    api.shown.clear()
+
+
 @pytest.fixture
 def api():
     return FakeApi()
@@ -77,22 +80,13 @@ def api():
 @pytest.fixture
 def agent(tmp_path, api):
     a = Agent(AgentStore(tmp_path / "home"), api)
-    a.pair("123456", "Окуляри")
+    pair(a, api)
     return a
 
 
 def offer(api: FakeApi, package_id: str, data: bytes, already: bool = False, digest: str | None = None) -> None:
     api.files[package_id] = data
     api.latest_package = RemotePackage(package_id, digest or sha256(data), len(data), already)
-
-
-def test_pairing_keeps_the_token_and_trusted_keys(tmp_path, api):
-    store = AgentStore(tmp_path / "h")
-
-    Agent(store, api).pair("123456", "Окуляри")
-
-    assert store.pairing() == Pairing("dev1", OWNER, "token-for-Окуляри")
-    assert store.trusted_keys() == {KEY.key_id: KEY.pem}
 
 
 def test_sync_needs_pairing(tmp_path, api):
@@ -111,7 +105,7 @@ def test_downloads_verifies_installs_and_reports(agent, api):
     assert result == Installed("p1")
     assert agent.store.current().package_id == "p1"
     assert api.reports == [("p1", "downloaded", None), ("p1", "installed", None)]
-    assert api.token == "token-for-Окуляри"
+    assert api.token == "secret"
 
 
 def test_does_not_download_what_is_already_installed(agent, api):
@@ -162,7 +156,7 @@ def test_pairing_again_takes_the_new_key_and_the_package(agent, api):
     offer(api, "p2", package(new_key, "p2"))
     agent.sync()
 
-    agent.pair("123456", "Окуляри")
+    pair(agent, api)
 
     assert agent.sync() == Installed("p2")
     assert list(agent.store.trusted_keys()) == [new_key.key_id]
@@ -173,7 +167,7 @@ def test_keys_missed_while_pairing_come_with_the_next_check(tmp_path, api):
     old = Key()
     agent.store.save_keys({old.key_id: old.pem})  # from an earlier pairing
     api.lost = {"keys"}
-    agent.pair("123456", "Окуляри")
+    pair(agent, api)
     assert agent.store.trusted_keys() == {}
 
     api.lost = set()
@@ -285,7 +279,7 @@ def test_tells_it_again_after_pairing_anew(agent, api):
     # The website makes a new record of the device, which knows nothing of what the old one told.
     api.device_id = "dev2"
     api.latest_package = replace(api.latest_package, already_installed=False)
-    agent.pair("123456", "Glasses")
+    pair(agent, api)
 
     agent.sync()
 

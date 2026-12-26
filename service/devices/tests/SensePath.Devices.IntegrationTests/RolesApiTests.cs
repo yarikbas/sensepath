@@ -9,7 +9,7 @@ public sealed class RolesApiTests(DevicesApiFactory factory)
     [InlineData("GET", "/config", "user")]
     [InlineData("GET", "/devices", "user")]
     [InlineData("GET", "/packages", "user")]
-    [InlineData("POST", "/pairing-codes", "user")]
+    [InlineData("GET", "/visible-devices", "user")]
     [InlineData("GET", "/support/people/11111111-1111-1111-1111-111111111111", "support", "admin")]
     public async Task Only_the_people_a_page_is_for_get_an_answer(string method, string path, params string[] allowed)
     {
