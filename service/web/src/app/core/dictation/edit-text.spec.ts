@@ -35,8 +35,8 @@ describe('replaceSaid', () => {
   });
 
   it('says that there is nothing to replace, and leaves other phrases alone', () => {
-    expect(say('Олена', 'заміни щ на ш')).toBe('');
-    expect(say('Олена', 'заміни дев’яту літеру на ш')).toBe('');
+    expect(say('Олена', 'заміни щ на ш')).toBe(false);
+    expect(say('Олена', 'заміни дев’яту літеру на ш')).toBe(false);
     expect(say('Олена', 'заміни')).toBeNull();
     expect(say('Олена', 'мої ключі на столі')).toBeNull();
   });

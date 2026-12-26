@@ -113,6 +113,31 @@ describe('PageVoice', () => {
     expect(voice.handle('далі')).toContain('Опис. Скажіть «ввести в форму»');
   });
 
+  it('asks which occurrence to change and protects subsequent keyboard edits', () => {
+    show(FORM);
+    const email = $('[type=email]');
+    email.value = 'anna@gmail.com';
+    voice.handle('поле пошта');
+    expect(voice.handle('заміни а на о')).toContain('позиція 4');
+    expect(email.value).toBe('anna@gmail.com');
+    voice.handle('два');
+    expect(email.value).toBe('anno@gmail.com');
+    voice.handle('заміни н на м');
+    email.value = 'new@example.org';
+    voice.handle('два');
+    expect(email.value).toBe('new@example.org');
+  });
+
+  it('removes the only letter and can undo it', () => {
+    show(FORM);
+    $('input').value = 'A';
+    voice.handle('поле назва');
+    voice.handle('видали останню літеру');
+    expect($('input').value).toBe('');
+    voice.handle('скасуй останнє');
+    expect($('input').value).toBe('A');
+  });
+
   it('writes Latin letters when an address is corrected', () => {
     show(FORM);
     $('[type=email]').value = 'iaryk@gmail.com';

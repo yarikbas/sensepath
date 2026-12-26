@@ -8,6 +8,7 @@ STRESS = {word.replace("+", ""): word for word in (Path(__file__).parent / "stre
 
 # What is not written with Ukrainian letters, as it is said.
 SAID = {
+    "control": "контро+л",
     "sensepath": "се+нсПас", "tab": "таб", "alt": "альт", "alt+v": "альт ві", "alt+g": "альт джі",
     "alt+q": "альт к'ю", "enter": "е+нтер", "escape": "еске+йп", "microsoft edge": "ма+йкрософт едж",
     "microsoft": "ма+йкрософт", "edge": "едж", "chrome": "хром", "google": "ґу+ґл", "windows": "ві+ндовс", "linux": "лі+нукс",
@@ -174,6 +175,7 @@ def stressed(text: str, guess: Callable[[str], str] | None = None) -> str:
     text = re.sub('[«»"“”„]', "", text)
     text = re.sub(r"\s*[(;]\s*|\s+[–—-]\s+|\s*·\s*", ", ", text).replace(")", "")
     text = re.sub(r"(\d+)[–-](\d+)", r"від \1 до \2", text)
+    text = re.sub(r"\balt\+(?=[1-9]\b)", "альт ", text)
     for written in sorted(SAID, key=len, reverse=True):
         edge = r"(?<![\w@])" if written[0].isalnum() else ""
         end = r"(?![\w@+])" if written[-1].isalnum() else ""

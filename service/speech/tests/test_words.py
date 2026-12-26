@@ -11,6 +11,8 @@ from sensepath_speech.words import phonemes, stressed, unstressed_words
         ("Користувач", "користува+ч"),  # from our own list, which knows better
         ("Мурчик", "му+рчик"),  # nobody knows it: the syllable before the last
         ("Перезапустіть", "перезапусті+ть"),  # what support asks for
+        ("Control", "контро+л"),
+        ("Alt+2", "альт два"),
         ("дім", "дім"),  # one syllable needs no mark
         ("Жовто-синій шарф", "жо+вто-си+ній шарф"),
     ],

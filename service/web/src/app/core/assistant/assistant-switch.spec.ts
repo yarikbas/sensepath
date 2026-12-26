@@ -11,7 +11,7 @@ import { Narrator } from '../narrator/narrator';
 import { SPEECH_INPUT, SPEECH_OUTPUT } from '../voice/speech';
 import { VoiceControlService } from '../voice/voice-control.service';
 import { Screen } from '../screens/screen';
-import { AssistantSwitch } from './assistant-switch';
+import { AssistantSwitch, SpeechDetail } from './assistant-switch';
 
 @Component({ template: '' })
 class Blank {}
@@ -264,6 +264,7 @@ describe('AssistantSwitch', () => {
     expect(TestBed.inject(Narrator).on()).toBe(false);
     expect(speech.said.at(-1)).toContain('Асистента вимкнено');
 
+    TestBed.inject(SpeechDetail).choose(false);
     // The rules are for the first time; later only "повтори правила" tells them.
     assistant.toggle();
     await settled();
@@ -421,7 +422,7 @@ describe('AssistantSwitch', () => {
     expect(TestBed.inject(Narrator).wasSaid('Мій пристрій')).toBe(true);
     expect(await go('/device?x=1')).toEqual([]);
     expect(await go('/device?part=list')).toHaveLength(1);
-    expect(await go('/device')).toEqual(['Мій пристрій. Далі: Enter.']);
+    expect(await go('/device')).toEqual(['Мій пристрій. Пояснення. Далі: Enter.']);
   });
 
   it('greets by the page those who chose reading without the microphone', async () => {

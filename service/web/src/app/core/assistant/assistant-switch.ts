@@ -25,6 +25,16 @@ import { VoiceControlService } from '../voice/voice-control.service';
 /** What a person is asked on arrival: whether they want the assistant, or only for the microphone. */
 export type Question = 'welcome' | 'microphone';
 
+@Injectable({ providedIn: 'root' })
+export class SpeechDetail {
+  private readonly key = 'sensepath.detail';
+  readonly detailed = signal(load(this.key) !== 'short');
+  choose(full: boolean): void {
+    this.detailed.set(full);
+    save(this.key, full ? 'full' : 'short');
+  }
+}
+
 const STATE_KEY = 'sensepath.assistant';
 const RULES_KEY = 'sensepath.assistantRules';
 /** Kept until the tab is closed: a guest who has chosen is not asked again on a reload of a form. */
@@ -67,8 +77,7 @@ export class AssistantSwitch {
   /** Null until the first mode of the visit is known. */
   private isAway: boolean | null = null;
   private path = '';
-  /** Screens the person has heard about since the site was opened: next time without explanations. */
-  private readonly known = new Set<string>();
+  private readonly detail = inject(SpeechDetail);
 
   /** Those who see the screen at their work do without it. */
   readonly offered = computed(() => assistantIn(this.auth.mode()));
@@ -367,9 +376,7 @@ export class AssistantSwitch {
       start.focus();
     }
     const asks = start && isTextField(start) ? await this.ask(start as TextField) : null;
-    const isNew = !this.known.has(path);
-    this.known.add(path);
-    return this.screen.read(isNew, asks === null ? undefined : () => asks);
+    return this.screen.read(this.detail.detailed(), asks === null ? undefined : () => asks);
   }
 
   /** Starts writing down what the person says; null when nobody listens. */
