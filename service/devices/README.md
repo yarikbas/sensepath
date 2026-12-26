@@ -7,7 +7,6 @@ Device settings, pairing of wearables, signed packages and the delivery log.
 | `GET /config`, `PUT /config`, `GET /config/history` | user | Settings: language, voice, speech rate, volume, how uncertainty and direction are spoken, confidence threshold, active classes, joystick mapping. Every save is a new version. |
 | `GET /visible-devices` | user | Wearables in the caller's network on which somebody has just pressed "connect" (`id`, `name`, `visibleUntil`) |
 | `POST /visible-devices/{id}/pair` | user | Take one of them. `404`: no longer visible, another network, or somebody else was first |
-| `POST /pairing-codes` | user | A 6-digit code, valid 10 minutes, one use |
 | `GET /devices`, `DELETE /devices/{id}` | user | Paired wearables; delete revokes the device's token |
 | `GET /models` | user | Models an admin published (from `training.model-events`): the caller's own and the shared ones, with the names their owners gave to the classes, the purpose, the author (shared models only) and how many things each model found on the check photos |
 | `GET /configurations`, `POST /configurations`, `PUT` and `DELETE /configurations/{id}` | user | What the wearable recognises, under a name the person gave: a ready model, `things` (class keys of the catalogue) and `items` (own things). `409 ConfigurationNameTaken`: names of one person differ |
@@ -17,7 +16,6 @@ Device settings, pairing of wearables, signed packages and the delivery log.
 | `GET /support/people/{id}` | support, admin | Whether the person's devices are online, and the name and state of their newest package. No items, photos or settings |
 | `POST /device/visible` `{name}` | wearable | Become visible for 3 minutes; the answer has the name people see and a secret (rate limited per address). A paired wearable sends its token, and its old record is revoked when somebody takes it |
 | `GET /device/visible`, `DELETE /device/visible` | wearable, with the secret | `visible`, `paired` (with the device and its owner) or `expired`; `DELETE` ends it earlier |
-| `POST /device/pair` `{code, name}` | wearable | Exchange a code for a device token; the answer also says whose device it is (rate limited per address) |
 | `GET /device/package` | wearable | Newest ready package (`204` when none) and whether it is installed |
 | `GET /device/packages/{id}/file`, `POST /device/packages/{id}/report` | wearable | Download (logged) and report `installed` / `failed` |
 | `GET /device/signing-keys` | wearable | Public keys the packager signs with (`keyId`, `pem`), read from `device-packages/keys/`. A wearable asks once, after pairing |

@@ -40,8 +40,6 @@ class ServiceError(Exception):
 
 
 class ServiceApi(Protocol):
-    def pair(self, code: str, name: str) -> Pairing: ...
-
     def show(self, name: str) -> Shown: ...
 
     def showing(self) -> Showing: ...
@@ -72,10 +70,6 @@ class HttpServiceApi:
 
     def with_token(self, token: str) -> HttpServiceApi:
         return HttpServiceApi(self._base_url, token, self._transport, self._timeout)
-
-    def pair(self, code: str, name: str) -> Pairing:
-        body = self._call("POST", "/device/pair", json={"code": code, "name": name}).json()
-        return Pairing(body["deviceId"], body["ownerId"], body["token"])
 
     def show(self, name: str) -> Shown:
         """With the token of a paired device the service knows whose old record to end."""

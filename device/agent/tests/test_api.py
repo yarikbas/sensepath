@@ -11,24 +11,6 @@ def api_with(handler, token: str | None = "t1") -> HttpServiceApi:
     return HttpServiceApi("http://service/api/devices", token, transport=httpx.MockTransport(handler))
 
 
-def test_pairs_without_a_token():
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/devices/device/pair"
-        assert "authorization" not in request.headers
-        assert json.loads(request.content) == {"code": "123456", "name": "Окуляри"}
-        return httpx.Response(200, json={"deviceId": "dev1", "ownerId": "o1", "token": "tok"})
-
-    assert api_with(handler, token=None).pair("123456", "Окуляри") == Pairing("dev1", "o1", "tok")
-
-
-def test_a_wrong_code_is_a_clear_error():
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(400, json={"code": "PairingCodeInvalid", "title": "The code is wrong or expired."})
-
-    with pytest.raises(ServiceError, match="PairingCodeInvalid"):
-        api_with(handler, token=None).pair("000000", "x")
-
-
 def test_device_calls_send_the_device_token():
     seen: list[httpx.Request] = []
 

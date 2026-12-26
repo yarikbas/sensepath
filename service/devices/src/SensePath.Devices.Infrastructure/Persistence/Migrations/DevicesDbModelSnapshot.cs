@@ -289,27 +289,6 @@ namespace SensePath.Devices.Infrastructure.Persistence.Migrations
                     b.ToTable("packages", (string)null);
                 });
 
-            modelBuilder.Entity("SensePath.Devices.Domain.PairingCode", b =>
-                {
-                    b.Property<string>("Code")
-                        .HasMaxLength(6)
-                        .HasColumnType("character varying(6)");
-
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("OwnerId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("UsedAt")
-                        .IsConcurrencyToken()
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Code");
-
-                    b.ToTable("pairing_codes", (string)null);
-                });
-
             modelBuilder.Entity("SensePath.Devices.Domain.PersonalItem", b =>
                 {
                     b.Property<Guid>("ItemId")

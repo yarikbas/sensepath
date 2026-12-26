@@ -14,8 +14,6 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<Configuration> Configurations => Set<Configuration>();
 
-    public DbSet<PairingCode> PairingCodes => Set<PairingCode>();
-
     public DbSet<VisibleDevice> VisibleDevices => Set<VisibleDevice>();
 
     public DbSet<Device> Devices => Set<Device>();
@@ -67,15 +65,6 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             c.Property(x => x.TrainingDueAt).IsConcurrencyToken();
             c.HasIndex(x => x.OwnerId);
             c.HasIndex(x => x.TrainingDueAt);
-        });
-
-        modelBuilder.Entity<PairingCode>(p =>
-        {
-            p.ToTable("pairing_codes");
-            p.HasKey(x => x.Code);
-            p.Property(x => x.Code).HasMaxLength(6);
-            // Two devices may enter the same code at the same moment: only one of them is paired.
-            p.Property(x => x.UsedAt).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<VisibleDevice>(v =>

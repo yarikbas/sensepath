@@ -1,7 +1,6 @@
 """``sensepath-agent``: connect, sync, watch, import a zip, show status.
 
     sensepath-agent connect               # the website in the same network sees the device for 3 minutes
-    sensepath-agent pair 123456 --name "Окуляри"
     sensepath-agent sync                  # once
     sensepath-agent watch                 # keep checking, and connect when the person presses the button
     sensepath-agent import E:/sensepath-hroshi-v3.zip
@@ -16,7 +15,6 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-import socket
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -37,9 +35,6 @@ def main(argv: Sequence[str] | None = None, api_factory: Callable[[str], Service
     parser.add_argument("--home", default=os.environ.get("SENSEPATH_HOME", str(Path.home() / ".sensepath")))
     parser.add_argument("--service", default=os.environ.get("SENSEPATH_SERVICE", DEFAULT_SERVICE))
     commands = parser.add_subparsers(dest="command", required=True)
-    pair = commands.add_parser("pair", help="pair with the 6-digit code from the website")
-    pair.add_argument("code")
-    pair.add_argument("--name", default=socket.gethostname())
     connect = commands.add_parser("connect", help="let the website in the same network see this device and take it")
     connect.add_argument("--name", default=DEFAULT_NAME)
     commands.add_parser("sync", help="install the newest package once")
@@ -56,10 +51,6 @@ def main(argv: Sequence[str] | None = None, api_factory: Callable[[str], Service
     logging.getLogger("httpx").setLevel(logging.WARNING)  # it writes a line for every question to the service
     agent = Agent(AgentStore(Path(args.home)), api_factory(args.service))
     try:
-        if args.command == "pair":
-            device_id = agent.pair(args.code.replace(" ", ""), args.name)
-            print(f"Paired as device {device_id}")
-            return EXIT_OK
         if args.command == "connect":
             return _connect(agent, args.name)
         if args.command == "sync":

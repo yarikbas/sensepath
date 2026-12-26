@@ -10,17 +10,12 @@ public sealed record DeviceCaller(Guid DeviceId, Guid OwnerId);
 /// <summary>What a device gets when it asks for its newest package.</summary>
 public sealed record PackageForDevice(DevicePackage Package, bool AlreadyInstalled);
 
-/// <summary>Result of pairing: the device keeps the token; the service only keeps its hash.</summary>
-public sealed record Pairing(Device Device, string Token);
-
 /// <summary>A device that has just become visible, and the secret only it knows.</summary>
 public sealed record Showing(VisibleDevice Device, string Token);
 
 /// <summary>Device settings, pairing, packages and the delivery log.</summary>
 public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IPackageFiles files, IEntitlements entitlements, TimeProvider clock)
 {
-    private const int MaxCodeAttempts = 20;
-
     private static readonly TimeSpan ForgetVisibleAfter = TimeSpan.FromHours(1);
 
     // ---- Settings ----
@@ -42,39 +37,6 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
     }
 
     // ---- Pairing ----
-
-    public async Task<PairingCode> CreatePairingCodeAsync(Caller caller, CancellationToken ct)
-    {
-        var now = clock.GetUtcNow();
-        for (var attempt = 0; attempt < MaxCodeAttempts; attempt++)
-        {
-            var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
-            if (await store.CodeInUseAsync(code, now, ct))
-            {
-                continue;
-            }
-
-            var pairing = PairingCode.Create(caller.UserId, code, now);
-            store.Add(pairing);
-            await store.SaveAsync(ct);
-            return pairing;
-        }
-
-        throw new InvalidOperationException("Could not find a free pairing code.");
-    }
-
-    public async Task<Pairing> PairAsync(string code, string deviceName, CancellationToken ct)
-    {
-        var now = clock.GetUtcNow();
-        var pairing = await store.FindCodeAsync(code?.Trim() ?? string.Empty, ct)
-            ?? throw new DomainException("PairingCodeInvalid", "The pairing code is wrong, used or expired.");
-        pairing.Use(now);
-        var token = NewToken();
-        var device = Device.Pair(pairing.OwnerId, deviceName, Hash(token), now);
-        store.Add(device);
-        await store.SaveAsync(ct);
-        return new Pairing(device, token);
-    }
 
     /// <summary>The person has pressed "connect" on the device: people in the same network see it on the website for a while.</summary>
     /// <param name="currentToken">The token of a device that is paired already; its old record goes when somebody takes it.</param>

@@ -51,6 +51,19 @@ package_over() { package | jq -e '.status != "Requested"' >/dev/null; }
 package_file() { api "/devices/packages/$package_id/file" -o "$1"; }
 starter_models() { api /devices/models | jq -ec 'map(select(.starter)) | if length > 0 then . else empty end'; }
 
+visible_device() { api /devices/visible-devices | jq -er '.[] | select(.name == "before") | .id'; }
+connect_device() {
+  if ! agent connect --help >/dev/null 2>&1; then # A version before ADR-0012 pairs with a code.
+    agent pair "$(api /devices/pairing-codes -X POST | jq -r .code)" --name before
+    return
+  fi
+  agent connect --name before &
+  local connecting=$!
+  retry 30 visible_device >/dev/null
+  api "/devices/visible-devices/$(visible_device)/pair" -X POST -o /dev/null
+  wait "$connecting" || fail "the agent did not learn that it was paired"
+}
+
 prepare() {
   kubectl -n "$NAMESPACE" rollout status deployment --timeout=5m
   retry 120 curl -sf -o /dev/null "$WEB/"
@@ -107,7 +120,7 @@ prepare() {
   package_file "$state/package.zip"
   keep package "$package_id"
   uv sync --quiet --locked --no-dev --project "$DEVICE/agent"
-  agent pair "$(api /devices/pairing-codes -X POST | jq -r .code)" --name before
+  connect_device
   [[ $(agent sync) == *"Installed package $package_id"* ]] || fail "the agent did not install the package"
   echo "Ready for the upgrade."
 }
