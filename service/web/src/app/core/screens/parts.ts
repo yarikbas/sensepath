@@ -19,6 +19,8 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Narrator } from '../narrator/narrator';
 import { OpenPage, PART } from '../site-map/site-map';
+import { Icon } from '../ui/icon';
+import { IconName } from '../ui/icons';
 import { Back } from './back';
 import { More, Paged } from './more';
 
@@ -43,7 +45,7 @@ class AnsweredWrong implements ErrorStateMatcher {
   // Every press of "Next" sends the form, so its questions that nobody has seen are not wrong yet.
   providers: [{ provide: ErrorStateMatcher, useClass: AnsweredWrong }],
   host: { '[class.open]': 'isOpen()', '[class.first]': 'first()', '[class.steps]': 'steps()' },
-  imports: [More, RouterLink, TranslocoPipe],
+  imports: [Icon, More, RouterLink, TranslocoPipe],
   template: `
     @if (now(); as part) {
       @if (steps() && isOpen()) {
@@ -57,7 +59,7 @@ class AnsweredWrong implements ErrorStateMatcher {
           tabindex="-1"
           [attr.aria-describedby]="part.control() ? null : 'part-' + part.id()"
         >
-          {{ part.title() | transloco }}
+          {{ part.name() ?? (part.title() | transloco) }}
         </h2>
       }
     }
@@ -66,9 +68,19 @@ class AnsweredWrong implements ErrorStateMatcher {
       <ul class="choices">
         @for (part of listed.shown(); track part.id()) {
           <li>
-            <a [routerLink]="[]" [queryParams]="{ part: part.id() }" queryParamsHandling="merge">{{
-              part.name() ?? (part.title() | transloco)
-            }}</a>
+            @if (part.icon(); as icon) {
+              <app-icon [name]="icon" />
+            }
+            @if (part.path(); as path) {
+              <a [routerLink]="path">{{ part.title() | transloco }}</a>
+            } @else {
+              <a
+                [routerLink]="[]"
+                [queryParams]="{ part: part.id() }"
+                queryParamsHandling="merge"
+                >{{ part.name() ?? (part.title() | transloco) }}</a
+              >
+            }
             @if (part.hint(); as hint) {
               <p>{{ hint }}</p>
             }
@@ -206,6 +218,10 @@ export class Part {
   readonly name = input<string | null>(null, { alias: 'partName' });
   /** A sentence about it in the list. */
   readonly hint = input<string | null>(null, { alias: 'partHint' });
+  /** A drawing next to its name in the list. */
+  readonly icon = input<IconName | null>(null, { alias: 'partIcon' });
+  /** The page that opens instead: its place is in this list, though it has an address of its own. */
+  readonly path = input<string | null>(null, { alias: 'partPath' });
   /** The part it continues: such a one is not in the list, and "back" leads to that part. */
   readonly after = input<string | null>(null, { alias: 'partAfter' });
   /** The answer to the question, checked before the next one. */

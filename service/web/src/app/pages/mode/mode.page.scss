@@ -47,6 +47,11 @@
   min-height: 2.75rem;
   color: var(--mat-sys-primary);
   font-weight: 650;
+
+  &::before {
+    content: '✓' / '';
+    margin-right: 0.5rem;
+  }
 }
 
 .error {

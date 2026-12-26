@@ -2,7 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { DevicesApi } from './devices-api';
-import { CONFIG, DEVICE, PACKAGE, PUBLISHED, SETTINGS } from '../../../testing/devices';
+import {
+  CONFIG,
+  CONFIGURATION,
+  DEVICE,
+  PACKAGE,
+  PUBLISHED,
+  SETTINGS,
+} from '../../../testing/devices';
 
 describe('DevicesApi', () => {
   let api: DevicesApi;
@@ -32,13 +39,7 @@ describe('DevicesApi', () => {
     expect((await saved).version).toBe(2);
   });
 
-  it('asks for a pairing code and lists and revokes devices', async () => {
-    const code = api.pairingCode();
-    const codeReq = http.expectOne('/api/devices/pairing-codes');
-    expect(codeReq.request.method).toBe('POST');
-    codeReq.flush({ code: '123456', expiresAt: '2026-12-10T10:10:00Z' });
-    expect((await code).code).toBe('123456');
-
+  it('lists and revokes devices', async () => {
     const list = api.devices();
     http.expectOne('/api/devices/devices').flush([DEVICE]);
     expect(await list).toEqual([DEVICE]);
@@ -48,6 +49,50 @@ describe('DevicesApi', () => {
     expect(revokeReq.request.method).toBe('DELETE');
     revokeReq.flush(null, { status: 204, statusText: 'No Content' });
     await revoke;
+  });
+
+  it('finds a device in the same network and takes it', async () => {
+    const found = api.visibleDevices();
+    const device = { id: 'v1', name: 'SensePath', visibleUntil: '2026-12-25T12:03:00Z' };
+    http.expectOne('/api/devices/visible-devices').flush([device]);
+    expect(await found).toEqual([device]);
+
+    const taken = api.pair('v1');
+    const request = http.expectOne('/api/devices/visible-devices/v1/pair');
+    expect(request.request.method).toBe('POST');
+    request.flush(DEVICE);
+    expect(await taken).toEqual(DEVICE);
+  });
+
+  it('keeps configurations and loads one onto the device', async () => {
+    const list = api.configurations();
+    http.expectOne('/api/devices/configurations').flush([CONFIGURATION]);
+    expect(await list).toEqual([CONFIGURATION]);
+
+    const body = { name: 'Дім', modelId: 'm1', things: ['keys'], items: [] };
+    const created = api.createConfiguration(body);
+    const post = http.expectOne('/api/devices/configurations');
+    expect([post.request.method, post.request.body]).toEqual(['POST', body]);
+    post.flush(CONFIGURATION);
+    await created;
+
+    const changed = api.changeConfiguration('c1', body);
+    const put = http.expectOne('/api/devices/configurations/c1');
+    expect([put.request.method, put.request.body]).toEqual(['PUT', body]);
+    put.flush(CONFIGURATION);
+    await changed;
+
+    const deleted = api.deleteConfiguration('c1');
+    const remove = http.expectOne('/api/devices/configurations/c1');
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(null, { status: 204, statusText: 'No Content' });
+    await deleted;
+
+    const loaded = api.loadConfiguration('c1');
+    const load = http.expectOne('/api/devices/packages');
+    expect(load.request.body).toEqual({ configurationId: 'c1' });
+    load.flush(PACKAGE);
+    expect(await loaded).toEqual(PACKAGE);
   });
 
   it('lists the ready items of the person', async () => {
@@ -63,17 +108,10 @@ describe('DevicesApi', () => {
     expect(await items).toEqual([keys]);
   });
 
-  it('lists published models, requests a package and downloads it as a file', async () => {
+  it('lists published models and downloads a package as a file', async () => {
     const models = api.models();
     http.expectOne('/api/devices/models').flush([PUBLISHED]);
     expect(await models).toEqual([PUBLISHED]);
-
-    const requested = api.requestPackage('m1');
-    const req = http.expectOne('/api/devices/packages');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ modelId: 'm1' });
-    req.flush({ ...PACKAGE, status: 'Requested' });
-    expect((await requested).status).toBe('Requested');
 
     const list = api.packages();
     http.expectOne('/api/devices/packages').flush([PACKAGE]);

@@ -210,8 +210,9 @@ internal static class SupportEndpoints
         if (caller.IsStaff && t.OwnerId != caller.UserId)
         {
             var earlier = caller.IsSupport ? await support.EarlierAsync(caller, t, ct) : [];
-            var name = (await support.ColleaguesAsync(caller, ct)).FirstOrDefault(c => c.Id == t.AssigneeId)?.Name;
-            view = new StaffView(t.AssigneeId, name, t.AssigneeId == caller.UserId, AdminQuestion(t), [.. earlier.Select(ToSummary)]);
+            var holder = support.HolderFor(caller, t);
+            var name = (await support.ColleaguesAsync(caller, ct)).FirstOrDefault(c => c.Id == holder)?.Name;
+            view = new StaffView(holder, name, holder == caller.UserId, AdminQuestion(t), [.. earlier.Select(ToSummary)]);
         }
 
         return new TicketResponse(
@@ -235,13 +236,17 @@ internal static class SupportEndpoints
     private static async Task<IReadOnlyList<StaffTicketResponse>> ToRowsAsync(Caller caller, IReadOnlyList<Ticket> tickets, SupportService support, CancellationToken ct)
     {
         var names = (await support.ColleaguesAsync(caller, ct)).ToDictionary(c => c.Id, c => c.Name);
-        return [.. tickets.Select(t => new StaffTicketResponse(
-            ToSummary(t),
-            Excerpt(Shown(t).LastOrDefault()?.Text ?? string.Empty),
-            t.AssigneeId,
-            t.AssigneeId is { } id ? names.GetValueOrDefault(id) : null,
-            t.AssigneeId == caller.UserId,
-            AdminQuestion(t)))];
+        return [.. tickets.Select(t =>
+        {
+            var holder = support.HolderFor(caller, t);
+            return new StaffTicketResponse(
+                ToSummary(t),
+                Excerpt(Shown(t).LastOrDefault()?.Text ?? string.Empty),
+                holder,
+                holder is { } id ? names.GetValueOrDefault(id) : null,
+                holder == caller.UserId,
+                AdminQuestion(t));
+        })];
     }
 
     private static string Excerpt(string text) => text.Length > MaxExcerpt ? text[..MaxExcerpt] + "…" : text;

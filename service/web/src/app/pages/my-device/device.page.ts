@@ -1,0 +1,268 @@
+import {
+  Component,
+  DestroyRef,
+  InjectionToken,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { DevicesApi } from '../../core/devices/devices-api';
+import { devicesErrorKey } from '../../core/devices/devices-errors';
+import { Configuration, Device, VisibleDevice } from '../../core/devices/devices.models';
+import {
+  DevicesKnowledge,
+  LoadState,
+  LoadedDevice,
+  MyDevices,
+  loadedDevices,
+  newestOf,
+} from '../../core/devices/loaded';
+import { More, Paged } from '../../core/screens/more';
+import { Overview, Part, Parts } from '../../core/screens/parts';
+import { Confirm } from '../../core/ui/confirm';
+import { Icon } from '../../core/ui/icon';
+import { IconName } from '../../core/ui/icons';
+import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
+
+/** How often the page asks what has changed. */
+export const DEVICE_POLL_MS = new InjectionToken<number>('DEVICE_POLL_MS', { factory: () => 2500 });
+
+/** After so many questions in vain the person hears what to check. */
+const LONG_SEARCH = 12;
+/** A device in a drawer may be off for days: then the page asks no more. */
+const MOST_CHECKS = 120;
+
+/** The configuration on the device is not what the person wants there, and loading it again helps. */
+const AGAIN: readonly LoadState[] = ['behind', 'failed', 'refused'];
+const ON_THE_WAY: readonly LoadState[] = ['preparing', 'waiting'];
+
+/** The same for the eye: the colour and the drawing next to the sentence. */
+const LOOKS: Record<LoadState, { colour: 'good' | 'wait' | 'bad' | ''; icon: IconName }> = {
+  empty: { colour: '', icon: 'device' },
+  preparing: { colour: 'wait', icon: 'wait' },
+  waiting: { colour: 'wait', icon: 'wait' },
+  working: { colour: 'good', icon: 'yes' },
+  behind: { colour: 'bad', icon: 'warning' },
+  failed: { colour: 'bad', icon: 'warning' },
+  refused: { colour: 'bad', icon: 'warning' },
+};
+
+/** Connect the device, load a configuration onto it, disconnect it (`/device`). */
+@Component({
+  selector: 'app-device-page',
+  imports: [Icon, MatButtonModule, More, Overview, Part, Parts, RouterLink, TranslocoPipe],
+  templateUrl: './device.page.html',
+  styleUrl: '../configurations/things.scss',
+})
+export class DevicePage implements OnInit {
+  private readonly api = inject(DevicesApi);
+  private readonly source = inject(MyDevices);
+  private readonly confirm = inject(Confirm);
+  private readonly saveFile = inject(SAVE_FILE);
+  private readonly pollMs = inject(DEVICE_POLL_MS);
+  private readonly i18n = inject(TranslocoService);
+
+  protected readonly looks = LOOKS;
+  private readonly parts = viewChild(Parts);
+  protected readonly known = signal<DevicesKnowledge | null>(null);
+  protected readonly devices = computed(() => {
+    const known = this.known();
+    return known ? loadedDevices(known) : [];
+  });
+  protected readonly configurations = computed(() => this.known()?.configurations ?? []);
+  protected readonly shown = new Paged(this.configurations);
+  /** The most needed part is the first. */
+  protected readonly order = computed(() =>
+    this.devices().length === 0
+      ? ['connect', 'load', 'settings']
+      : ['load', 'settings', 'connect', 'disconnect'],
+  );
+  /** The configuration to load again with one press. */
+  protected readonly again = computed(() => {
+    const id = this.newest()?.configurationId;
+    return this.devices().some((d) => AGAIN.includes(d.state))
+      ? (this.configurations().find((c) => c.id === id) ?? null)
+      : null;
+  });
+  private readonly newest = computed(() => newestOf(this.known()?.packages ?? []));
+  /** The file of the last configuration, for a device without the internet. */
+  protected readonly file = computed(() => {
+    const newest = this.newest();
+    return newest?.status === 'Ready' ? newest : null;
+  });
+
+  protected readonly found = signal<readonly VisibleDevice[]>([]);
+  protected readonly foundShown = new Paged(this.found);
+  private readonly searches = signal(0);
+  protected readonly isLong = computed(() => this.searches() >= LONG_SEARCH);
+  protected readonly news = signal<string>('');
+  protected readonly error = signal<string | null>(null);
+  protected readonly busy = signal(false);
+
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+  private stateTimer: ReturnType<typeof setTimeout> | undefined;
+  private checks = 0;
+  private isGone = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.isGone = true;
+      clearTimeout(this.searchTimer);
+      clearTimeout(this.stateTimer);
+    });
+    effect(() => {
+      clearTimeout(this.searchTimer);
+      if (this.isSearching()) {
+        this.found.set([]);
+        this.searches.set(0);
+        void this.search();
+      }
+    });
+  }
+
+  private readonly isSearching = computed(() => this.parts()?.now()?.id() === 'connect');
+
+  async ngOnInit(): Promise<void> {
+    try {
+      this.show(await this.source.load());
+    } catch (e) {
+      this.error.set(devicesErrorKey(e));
+    }
+  }
+
+  protected open(part: string | null): void {
+    this.parts()?.open(part);
+  }
+
+  /** "SensePath: працює конфігурація «Дім»." */
+  protected stateOf({ device, state, configuration }: LoadedDevice): string {
+    return this.i18n.translate(`device.state.${state}`, {
+      device: device.name,
+      name: configuration ?? this.i18n.translate('device.unnamed'),
+    });
+  }
+
+  protected about(configuration: Configuration): string {
+    const count = configuration.things.length + configuration.items.length;
+    const isThere = this.newest()?.configurationId === configuration.id;
+    return [
+      this.i18n.translate('configurations.count', { count }),
+      isThere ? this.i18n.translate('device.isLoaded') : '',
+    ].join(' ');
+  }
+
+  protected async connect(device: VisibleDevice): Promise<void> {
+    await this.run(async () => {
+      const taken = await this.api.pair(device.id);
+      const known = await this.source.load();
+      this.show(known);
+      this.news.set(this.i18n.translate('device.connected', { device: taken.name }));
+      const hasOne = loadedDevices(known).some(
+        (d) => d.device.id === taken.id && d.state !== 'empty',
+      );
+      // A device without a configuration is silent, so choosing one is the next step.
+      this.open(hasOne ? null : 'load');
+    });
+  }
+
+  protected async load(configuration: Configuration): Promise<void> {
+    await this.run(async () => {
+      await this.api.loadConfiguration(configuration.id);
+      this.checks = 0;
+      this.show(await this.source.load());
+      this.news.set(
+        this.devices().length > 0
+          ? ''
+          : this.i18n.translate('device.loadedFirst', { name: configuration.name }),
+      );
+      this.open(this.devices().length > 0 ? null : 'connect');
+    });
+  }
+
+  protected async download(): Promise<void> {
+    await this.run(async () => {
+      const file = this.file()!;
+      const name = file.configurationName ?? file.modelName;
+      this.saveFile(
+        await this.api.packageFile(file.id),
+        `sensepath-${fileSlug(name) || 'configuration'}.zip`,
+      );
+      this.news.set(this.i18n.translate('device.fileSaved'));
+    });
+  }
+
+  protected async disconnect(device: Device): Promise<void> {
+    const isSure = await this.confirm.ask({
+      title: 'device.confirmDisconnect',
+      text: 'device.confirmDisconnectText',
+      action: 'device.disconnectIt',
+      params: { device: device.name },
+    });
+    if (!isSure) {
+      return;
+    }
+    await this.run(async () => {
+      await this.api.revoke(device.id);
+      this.show(await this.source.load());
+      this.news.set(this.i18n.translate('device.disconnected', { device: device.name }));
+      this.open(null);
+    });
+  }
+
+  /** While a configuration is on its way, the page follows it. */
+  private show(known: DevicesKnowledge): void {
+    this.known.set(known);
+    clearTimeout(this.stateTimer);
+    const isMoving = this.devices().some((d) => ON_THE_WAY.includes(d.state));
+    if (this.isGone || !isMoving || this.checks++ > MOST_CHECKS) {
+      return;
+    }
+    this.stateTimer = setTimeout(async () => {
+      // A failed question changes nothing: the next one simply asks again.
+      const fresh = await this.source.load().catch(() => known);
+      if (!this.isGone && this.known() === known) {
+        this.show(fresh === known ? { ...known } : fresh);
+      }
+    }, this.pollMs);
+  }
+
+  private async search(): Promise<void> {
+    const found = await this.api.visibleDevices().catch(() => this.found());
+    if (this.isGone || !this.isSearching()) {
+      return;
+    }
+    // The same list again would be said again.
+    if (
+      found.map((d) => d.id).join() !==
+      this.found()
+        .map((d) => d.id)
+        .join()
+    ) {
+      this.found.set(found);
+    }
+    this.searches.update((n) => (found.length > 0 ? 0 : n + 1));
+    this.searchTimer = setTimeout(() => void this.search(), this.pollMs);
+  }
+
+  private async run(action: () => Promise<void>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    this.news.set('');
+    try {
+      await action();
+    } catch (e) {
+      this.error.set(devicesErrorKey(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

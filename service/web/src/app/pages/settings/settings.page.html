@@ -8,7 +8,7 @@
 @if (settings(); as s) {
   <form (submit)="$event.preventDefault(); save()">
     <app-parts #parts>
-      <section appPart="volume" partTitle="settings.volume">
+      <section appPart="volume" partTitle="settings.volume" partIcon="volume">
         <h2>{{ 'settings.volume' | transloco }}</h2>
         <label class="field">
           <span>{{ 'settings.volume' | transloco }}: {{ s.volume }}%</span>
@@ -25,7 +25,7 @@
         </label>
       </section>
 
-      <section appPart="speed" partTitle="settings.speechRate">
+      <section appPart="speed" partTitle="settings.speechRate" partIcon="speed">
         <h2>{{ 'settings.speechRate' | transloco }}</h2>
         <label class="field">
           <span>{{ 'settings.speechRate' | transloco }}: {{ s.speechRate }}×</span>
@@ -42,7 +42,7 @@
         </label>
       </section>
 
-      <section appPart="language" partTitle="settings.language">
+      <section appPart="language" partTitle="settings.language" partIcon="language">
         <h2>{{ 'settings.language' | transloco }}</h2>
         <label class="field">
           <span>{{ 'settings.language' | transloco }}</span>
@@ -61,7 +61,7 @@
         </label>
       </section>
 
-      <section appPart="certainty" partTitle="settings.certainty">
+      <section appPart="certainty" partTitle="settings.certainty" partIcon="certainty">
         <h2>{{ 'settings.certainty' | transloco }}</h2>
         <label class="field">
           <span>{{ 'settings.threshold' | transloco }}: {{ percent(s.confidenceThreshold) }}%</span>
@@ -109,7 +109,7 @@
         </fieldset>
       </section>
 
-      <section appPart="joystick" partTitle="settings.joystick">
+      <section appPart="joystick" partTitle="settings.joystick" partIcon="joystick">
         <h2>{{ 'settings.joystick' | transloco }}</h2>
         <p class="intro">{{ 'settings.joystickHint' | transloco }}</p>
         <div class="joystick">
@@ -152,14 +152,8 @@
           {{ s.key | transloco: s.params }}
         }
       </p>
-      @if (isSaved()) {
-        <a
-          mat-flat-button
-          class="update"
-          routerLink="/device/model/items"
-          [queryParams]="{ part: 'update' }"
-          >{{ 'items.updateTitle' | transloco }}</a
-        >
+      @if (isWaiting()) {
+        <a mat-flat-button class="update" routerLink="/device">{{ 'pages.device' | transloco }}</a>
       }
       @if (error(); as e) {
         <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
@@ -167,7 +161,6 @@
     </div>
   </form>
   <p class="intro">{{ 'settings.voiceHint' | transloco }}</p>
-  <p class="intro version">{{ 'settings.version' | transloco: { version: version() } }}</p>
 } @else if (!loadError()) {
   <p>{{ 'common.loading' | transloco }}</p>
 }

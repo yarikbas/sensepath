@@ -10,7 +10,7 @@ import { translocoTesting } from '../../../testing/i18n';
 import { ConfirmPage } from './confirm.page';
 
 describe('ConfirmPage', () => {
-  const auth = { confirmCode: vi.fn(), askForCode: vi.fn() };
+  const auth = { mode: () => null, confirmCode: vi.fn(), askForCode: vi.fn() };
   const assistant = { on: signal(false) };
   const tell = vi.fn();
   const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
@@ -74,6 +74,16 @@ describe('ConfirmPage', () => {
     expect(auth.confirmCode).toHaveBeenCalledWith('яблуко море літак');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
     expect(tell).not.toHaveBeenCalled();
+  });
+
+  it('leads to the registration where the letter may never come', async () => {
+    const known = await setup({ ...LETTER, isNew: true });
+    expect(known.el.querySelector('a[href="/register"]')).toBeNull();
+    expect(known.el.textContent).not.toContain('листа не буде');
+    TestBed.resetTestingModule();
+    const { el } = await setup();
+    expect(el.querySelector('a[href="/register"]')).not.toBeNull();
+    expect(el.textContent).toContain('листа не буде');
   });
 
   it('says thanks aloud when the assistant is on', async () => {

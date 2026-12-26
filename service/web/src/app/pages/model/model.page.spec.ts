@@ -150,7 +150,7 @@ describe('ModelPage', () => {
     type('author', ' Майстер ');
     await press('.share button[type=submit]');
     expect(api.share).toHaveBeenCalledWith('m1', 'Майстер');
-    expect(el.querySelector('.release')!.textContent).toContain('22 груд. 2026');
+    expect(el.querySelector('.release')!.textContent).toContain('22 грудня');
     expect(el.querySelector('[role=status]')!.textContent).toContain('можуть вибрати всі');
 
     await press('button.unshare');

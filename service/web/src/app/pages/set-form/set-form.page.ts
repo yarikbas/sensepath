@@ -18,7 +18,7 @@ import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { ObjectClass, StarterClass } from '../../core/catalog/catalog.models';
 import { injectClassKey } from '../../core/catalog/class-key';
-import { DatasetImportPanel } from '../dataset-form/dataset-import-panel';
+import { DatasetImportPanel } from './dataset-import-panel';
 import { focusFirstInvalid } from '../form-utils';
 
 export const MAX_SET_NAME = 100;

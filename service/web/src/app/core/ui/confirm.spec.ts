@@ -11,8 +11,12 @@ describe('Confirm', () => {
   };
 
   async function ask() {
+    return opened((confirm) => confirm.ask(question));
+  }
+
+  async function opened<T>(open: (confirm: Confirm) => Promise<T>) {
     TestBed.configureTestingModule({ imports: [translocoTesting()] });
-    const answer = TestBed.inject(Confirm).ask(question);
+    const answer = open(TestBed.inject(Confirm));
     await vi.waitFor(() => expect(document.querySelector('[role=alertdialog]')).not.toBeNull());
     TestBed.tick();
     return { answer, dialog: document.querySelector('[role=alertdialog]')! };
@@ -38,11 +42,30 @@ describe('Confirm', () => {
     expect(await answer).toBe(true);
   });
 
-  it('takes Escape as no', async () => {
-    const { answer } = await ask();
+  function pressEscape() {
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
     Object.defineProperty(escape, 'keyCode', { value: 27 });
     document.body.dispatchEvent(escape);
+  }
+
+  it('takes Escape as no', async () => {
+    const { answer } = await ask();
+    pressEscape();
     expect(await answer).toBe(false);
+  });
+
+  it('starts on the action when the other answer is harmless too, and tells Escape from both', async () => {
+    const choose = (confirm: Confirm) =>
+      confirm.choose({ ...question, action: 'common.save', refuse: 'common.doNotSave' });
+    const first = await opened(choose);
+    expect(first.dialog.querySelector('[cdkFocusInitial]')?.textContent.trim()).toBe('Зберегти');
+    first.dialog.querySelector<HTMLButtonElement>('button.refuse')!.click();
+    expect(await first.answer).toBe(false);
+  });
+
+  it('gives no answer when the question is closed', async () => {
+    const { answer } = await opened((confirm) => confirm.choose(question));
+    pressEscape();
+    expect(await answer).toBeUndefined();
   });
 });

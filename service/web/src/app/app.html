@@ -3,6 +3,7 @@
 @if (welcoming()) {
   <section
     #welcome
+    role="main"
     class="assistant-panel welcome"
     tabindex="-1"
     aria-labelledby="welcome-title"
@@ -52,7 +53,9 @@
   } @else {
     <ng-container [ngTemplateOutlet]="brand" />
     <nav [attr.aria-label]="'app.menu' | transloco">
-      <a routerLink="/" [attr.aria-current]="currentIn('home')">{{ 'nav.home' | transloco }}</a>
+      @if (hasHome()) {
+        <a routerLink="/" [attr.aria-current]="currentIn('home')">{{ 'nav.home' | transloco }}</a>
+      }
       @for (item of menu(); track item.id) {
         <a [routerLink]="item.path" [attr.aria-current]="currentIn(item.id)">
           {{ 'pages.' + item.id | transloco }}
@@ -70,35 +73,37 @@
     </nav>
   }
 
-  <button
-    type="button"
-    #assistantButton
-    class="assistant-switch"
-    [attr.aria-pressed]="assistant.on()"
-    [attr.aria-label]="'assistantSwitch.title' | transloco"
-    (click)="assistant.toggle()"
-  >
-    <mat-icon aria-hidden="true">
-      <svg viewBox="0 -960 960 960">
-        @if (assistant.on()) {
-          <path
-            d="M408-454q-29-31-29-75v-251q0-42 29.5-71t71.5-29q42 0 71.5 29t29.5 71v251q0 44-29 75t-72 31q-43 0-72-31Zm42 334v-136q-106-11-178-89t-72-184h60q0 91 64.5 153T480-314q91 0 155.5-62T700-529h60q0 106-72 184t-178 89v136h-60Z"
-          />
-        } @else {
-          <path
-            d="M408-453.92q-29-30.91-29-75.08v-251q0-41.67 29.44-70.83Q437.88-880 479.94-880t71.56 29.17Q581-821.67 581-780v251q0 44.17-29 75.08Q523-423 480-423t-72-30.92ZM480-651Zm-30 531v-136q-106-11-178-89t-72-184h60q0 91 64.29 153t155.5 62q91.21 0 155.71-62Q700-438 700-529h60q0 106-72 184t-178 89v136h-60Zm59.5-376.5Q521-510 521-529v-251q0-17-11.79-28.5T480-820q-17.42 0-29.21 11.5T439-780v251q0 19 11.5 32.5T480-483q18 0 29.5-13.5Z"
-          />
-        }
-      </svg>
-    </mat-icon>
-    {{ 'assistantSwitch.button' | transloco }}
-  </button>
+  @if (assistant.offered()) {
+    <button
+      type="button"
+      #assistantButton
+      class="assistant-switch"
+      [attr.aria-pressed]="assistant.on()"
+      [attr.aria-label]="'assistantSwitch.title' | transloco"
+      (click)="assistant.toggle()"
+    >
+      <mat-icon aria-hidden="true">
+        <svg viewBox="0 -960 960 960">
+          @if (assistant.on()) {
+            <path
+              d="M408-454q-29-31-29-75v-251q0-42 29.5-71t71.5-29q42 0 71.5 29t29.5 71v251q0 44-29 75t-72 31q-43 0-72-31Zm42 334v-136q-106-11-178-89t-72-184h60q0 91 64.5 153T480-314q91 0 155.5-62T700-529h60q0 106-72 184t-178 89v136h-60Z"
+            />
+          } @else {
+            <path
+              d="M408-453.92q-29-30.91-29-75.08v-251q0-41.67 29.44-70.83Q437.88-880 479.94-880t71.56 29.17Q581-821.67 581-780v251q0 44.17-29 75.08Q523-423 480-423t-72-30.92ZM480-651Zm-30 531v-136q-106-11-178-89t-72-184h60q0 91 64.29 153t155.5 62q91.21 0 155.71-62Q700-438 700-529h60q0 106-72 184t-178 89v136h-60Zm59.5-376.5Q521-510 521-529v-251q0-17-11.79-28.5T480-820q-17.42 0-29.21 11.5T439-780v251q0 19 11.5 32.5T480-483q18 0 29.5-13.5Z"
+            />
+          }
+        </svg>
+      </mat-icon>
+      {{ 'assistantSwitch.button' | transloco }}
+    </button>
+  }
 </header>
 
-@if (!simple()) {
-  <div class="way">
+@if (!simple() && way()) {
+  <nav class="way" [attr.aria-label]="'nav.back' | transloco">
     <ng-container [ngTemplateOutlet]="wayBack" />
-  </div>
+  </nav>
 }
 
 <!-- Only a picture: a person who listens has nothing to do with it. -->
@@ -171,6 +176,10 @@
       {{ 'voice.refuse' | transloco }}
     </button>
   </section>
+}
+
+@if (simple() && auth.isAuthenticated()) {
+  <app-news-bar [hidden]="welcoming()" />
 }
 
 <main id="main-content" tabindex="-1" [hidden]="welcoming()">

@@ -1,4 +1,4 @@
-import { ACCESS, Area, canOpen, keepsOnlyItems, modesWith } from './access';
+import { ACCESS, Area, canOpen, modesWith } from './access';
 import { Role } from './auth.models';
 import { fakeAuth } from '../../../testing/auth';
 
@@ -7,17 +7,9 @@ describe('access by role', () => {
     (Object.keys(ACCESS) as Area[]).filter((a) => canOpen(fakeAuth(mode), a));
 
   it('shows in every mode only what it works with', () => {
-    expect(areas('user')).toEqual([
-      'datasets',
-      'settings',
-      'devices',
-      'packages',
-      'billing',
-      'support',
-    ]);
+    expect(areas('user')).toEqual(['devices', 'billing', 'support']);
     expect(areas('helper')).toEqual([
       'datasets',
-      'starter',
       'training',
       'trainingPlace',
       'models',
@@ -33,11 +25,5 @@ describe('access by role', () => {
     expect(modesWith(fakeAuth('user'), 'training')).toEqual(['helper']);
     expect(modesWith(fakeAuth('user', 'admin'), 'models')).toEqual(['helper', 'admin']);
     expect(modesWith(fakeAuth('user'), 'labeling')).toEqual([]);
-  });
-
-  it('calls datasets "things" only in the mode for device users', () => {
-    expect(keepsOnlyItems(fakeAuth('user'))).toBe(true);
-    expect(keepsOnlyItems(fakeAuth('helper', 'user'))).toBe(false);
-    expect(keepsOnlyItems(fakeAuth('admin'))).toBe(false);
   });
 });

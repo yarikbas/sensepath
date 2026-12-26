@@ -43,6 +43,7 @@ export class Narrator {
   private readonly i18n = inject(TranslocoService);
 
   private readonly isOn = signal(load(ON_KEY) === 'on');
+  private readonly isPaused = signal(false);
   private readonly own = signal(load(OWN_READER_KEY) !== null);
   private readonly isVoiceMissing = signal(false);
   private readonly queue: Phrase[] = [];
@@ -65,7 +66,7 @@ export class Narrator {
   }
 
   /** The site reads itself aloud. */
-  readonly on = this.isOn.asReadonly();
+  readonly on = computed(() => this.isOn() && !this.isPaused());
   /** The person has a screen reader and wants the site to keep silent, unless they ask it to read. */
   readonly hasOwnReader = this.own.asReadonly();
   /** The person's own screen reader reads the site, so the site says nothing itself. */
@@ -109,6 +110,14 @@ export class Narrator {
     } else {
       save(ON_KEY, null);
     }
+  }
+
+  /** Silent for a while; what the person has chosen stays. */
+  pause(paused: boolean): void {
+    if (paused) {
+      this.stop();
+    }
+    this.isPaused.set(paused);
   }
 
   chooseReader(own: boolean): void {

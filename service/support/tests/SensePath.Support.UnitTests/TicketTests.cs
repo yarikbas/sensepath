@@ -118,8 +118,13 @@ public sealed class TicketTests
 
         ticket.Reply(Owner, "Olena", fromStaff: false, "Still silent.", T0.AddDays(5));
         Should.Throw<DomainException>(() => ticket.Take(other, T0.AddDays(5).AddHours(1))).Code.ShouldBe("TicketTaken");
+        ticket.HolderFor(other, T0.AddDays(5).AddHours(1)).ShouldBe(Staff);
+
+        ticket.HolderFor(other, T0.AddDays(7)).ShouldBeNull();
+        ticket.HolderFor(Staff, T0.AddDays(7)).ShouldBe(Staff);
         ticket.Take(other, T0.AddDays(7));
         ticket.AssigneeId.ShouldBe(other);
+        ticket.HolderFor(Staff, T0.AddDays(7)).ShouldBe(other);
     }
 
     [Fact]

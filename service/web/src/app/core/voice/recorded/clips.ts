@@ -1,8 +1,20 @@
 /** What is said in a recording (see `keyOf`) → the name of its file. */
 export type Clips = ReadonlyMap<string, string>;
 
-/** A part of a phrase: a recording, silence in milliseconds or words without a recording. */
-export type Step = { clip: string } | { pause: number } | { text: string };
+/** A recording, or silence in milliseconds. */
+type Sound = { clip: string } | { pause: number };
+/** Words without a recording. They may come with what to do when nobody can say them. */
+export interface Words {
+  text: string;
+  otherwise?: readonly Step[];
+}
+/** A sentence with a number: all of it is said or nothing, because a part of a sum is another sum. */
+export interface Whole {
+  whole: string;
+  steps: readonly (Sound | Words)[];
+}
+/** A part of a phrase. */
+export type Step = Sound | Words | Whole;
 
 /** The same as in tools/voice/texts.py, which makes the list of recordings. */
 const TOKENS = /\d+|\p{L}+(?:'\p{L}+)*|[%@+]|(?<=[\p{L}\d_])[._/:,-](?=[\p{L}\d_])/gu;
@@ -11,8 +23,16 @@ const THOUSANDS = /(?<=\d)[\u00a0\u202f](?=\d{3}(?!\d))/g;
 
 const AFTER_SENTENCE_MS = 280;
 const AFTER_PART_MS = 120;
+/** Their dot does not end a sentence. */
+const SHORTENED = new Set(['р', 'грн', 'хв', 'год']);
 /** Longer numbers are codes, and those are said by digits. */
 const MOST_DIGITS = 6;
+
+/** A sentence is choppy when it takes more recordings than this, and more than one for two words. */
+const FEW_PIECES = 3;
+/** A voice needs about a second for so many letters, and people wait for its first word. */
+const LONG_SENTENCE = 120;
+const SENTENCE = /.+?(?:[.!?…]+[»”"]?(?=\s+[^\p{Ll}]|\s*$)|\n|$)/gsu;
 
 interface Token {
   key: string;
@@ -20,25 +40,95 @@ interface Token {
   end: number;
 }
 
-/** Finds the longest recordings that make up the text. */
-export function stepsOf(text: string, clips: Clips): Step[] {
-  const written = text.normalize('NFC').replace(THOUSANDS, '');
-  const spelled = letters(written, clips);
-  if (spelled) {
-    return spelled;
+/**
+ * The same as `stepsOf` for a voice that can say anything: a sentence that would be put together from single
+ * words is said by it as a whole.
+ */
+export function liveStepsOf(text: string, clips: Clips): Step[] {
+  const written = normalized(text);
+  if (letters(written, clips)) {
+    return wholeNumbers(written, clips);
   }
+  const sentences = (written.match(SENTENCE) ?? []).map((sentence) => {
+    const steps = stepsOf(sentence, clips);
+    return isChoppy(sentence, steps) ? partsOf(sentence, clips) : wholeNumbers(sentence, clips);
+  });
+  if (!sentences.some((steps) => steps.some((step) => 'text' in step && step.otherwise))) {
+    return wholeNumbers(written, clips);
+  }
+  return sentences
+    .filter((steps) => steps.length > 0)
+    .flatMap((steps, i) => (i > 0 ? [{ pause: AFTER_SENTENCE_MS }, ...steps] : steps));
+}
+
+function isChoppy(sentence: string, steps: readonly Step[]): boolean {
+  const pieces = steps.filter((step) => !('pause' in step)).length;
+  return pieces > FEW_PIECES && pieces > tokensOf(sentence).length / 2;
+}
+
+function partsOf(sentence: string, clips: Clips): Step[] {
+  const parts: string[] = [];
+  for (const part of sentence.trim().split(/(?<=[,;:])\s+/)) {
+    const joined = `${parts.at(-1) ?? ''} ${part}`.trim();
+    if (parts.length > 0 && joined.length > LONG_SENTENCE) {
+      parts.push(part);
+    } else {
+      parts.splice(-1, 1, joined);
+    }
+  }
+  return parts.flatMap((part, i) => [
+    ...(i > 0 ? [{ pause: AFTER_PART_MS }] : []),
+    { text: part, otherwise: wholeNumbers(part, clips) },
+  ]);
+}
+
+function normalized(text: string): string {
+  return text.normalize('NFC').replace(THOUSANDS, '');
+}
+
+/** The same as `stepsOf`, with the sentences that have a number kept together. */
+function wholeNumbers(text: string, clips: Clips): Step[] {
+  const spelled = letters(text, clips);
+  if (spelled) {
+    return /\d/.test(text) ? [{ whole: text.trim(), steps: spelled }] : spelled;
+  }
+  const found = planOf(text, clips);
+  const steps: Step[] = [];
+  for (let from = 0; from < found.length;) {
+    const end = found.findIndex(
+      ({ step }, i) => i >= from && 'pause' in step && step.pause >= AFTER_SENTENCE_MS,
+    );
+    const to = end < 0 ? found.length : end;
+    const whole = text.slice(found[from].start, found[to + 1]?.start).trim();
+    const inside = found.slice(from, to).map(({ step }) => step);
+    steps.push(...(/\d/.test(whole) ? [{ whole, steps: inside }] : inside));
+    steps.push(...found.slice(to, to + 1).map(({ step }) => step));
+    from = to + 1;
+  }
+  return steps;
+}
+
+/** Finds the longest recordings that make up the text. */
+export function stepsOf(text: string, clips: Clips): (Sound | Words)[] {
+  const written = normalized(text);
+  return letters(written, clips) ?? planOf(written, clips).map(({ step }) => step);
+}
+
+/** The parts of a text and where their words begin in it. */
+function planOf(written: string, clips: Clips): { step: Sound | Words; start: number }[] {
   const tokens = tokensOf(written);
   const letter = tokens.length === 1 ? clips.get(`#${tokens[0].key}`) : undefined;
   if (letter !== undefined) {
     // What somebody types is said letter by letter: "в" is a letter there, not a preposition.
-    return [{ clip: letter }];
+    return [{ step: { clip: letter }, start: tokens[0].start }];
   }
   const longest = Math.max(1, ...lengths(clips));
-  const steps: Step[] = [];
+  const steps: { step: Sound | Words; start: number }[] = [];
   let unknown: { start: number; end: number } | null = null;
   const endUnknown = () => {
     if (unknown) {
-      steps.push({ text: written.slice(unknown.start, unknown.end) });
+      const text = written.slice(unknown.start, unknown.end);
+      steps.push({ step: { text }, start: unknown.start });
       unknown = null;
     }
   };
@@ -46,8 +136,10 @@ export function stepsOf(text: string, clips: Clips): Step[] {
   for (let i = 0; i < tokens.length;) {
     const [names, count] = known(tokens, i, Math.min(longest, tokens.length - i), clips);
     const last = tokens[i + count - 1];
-    const gap = written.slice(last.end, tokens[i + count]?.start);
-    const pause = i + count < tokens.length ? pauseOf(gap) : 0;
+    const next = tokens[i + count];
+    const gap = written.slice(last.end, next?.start);
+    const goesOnAfterDot = SHORTENED.has(last.key) && /^[\p{Ll}\d]/u.test(written[next?.start]);
+    const pause = next && !goesOnAfterDot ? pauseOf(gap) : 0;
     if (names === null) {
       unknown = { start: (unknown ?? last).start, end: last.end };
       const goesOn =
@@ -60,9 +152,10 @@ export function stepsOf(text: string, clips: Clips): Step[] {
       }
     }
     endUnknown();
-    steps.push(...(names ?? []).map((clip) => ({ clip })));
+    const { start } = tokens[i];
+    steps.push(...(names ?? []).map((clip) => ({ step: { clip }, start })));
     if (pause > 0) {
-      steps.push({ pause });
+      steps.push({ step: { pause }, start: last.end });
     }
     i += count;
   }
@@ -74,7 +167,7 @@ export function isLatin(word: string): boolean {
 }
 
 /** A text read letter by letter: "в, о, крапка". There "в" is the name of a letter as well. */
-function letters(text: string, clips: Clips): Step[] | null {
+function letters(text: string, clips: Clips): (Sound | Words)[] | null {
   const parts = text.toLowerCase().split(', ');
   const isOne = (part: string) => /^[\p{L}\d]$/u.test(part);
   if (parts.length < 2 || !parts.some(isOne) || !parts.every((p) => isOne(p) || clips.has(p))) {

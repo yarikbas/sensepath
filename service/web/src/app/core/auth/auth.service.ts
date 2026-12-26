@@ -176,7 +176,9 @@ export class AuthService {
     const { codeId } = await firstValueFrom(
       this.http.post<LetterResponse>(`${IDENTITY_API}/auth/${path}`, request),
     );
-    this.letter.keep(codeId, request.email);
+    const last = this.letter.sent();
+    const isNew = path === 'register' || (last?.email === request.email && last.isNew);
+    this.letter.keep(codeId, request.email, isNew);
   }
 
   private async enterWithLetter(path: string, words: Record<string, string>): Promise<void> {

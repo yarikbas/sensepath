@@ -44,7 +44,7 @@ status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/
 [[ $status == 401 ]] || { echo "login before a password is set returned $status" >&2; exit 1; }
 
 echo "4. Letter with three words and no link arrives in Mailpit"
-letters() { curl -sf "$MAILPIT/api/v1/search?query=to:$EMAIL"; }
+letters() { curl -sf "$MAILPIT/api/v1/search?query=to:${1:-$EMAIL}"; }
 letters_are() { [[ $(letters | jq '.messages | length') == "$1" ]]; }
 # The newest letter comes first; the words are in its subject after the colon.
 words() { letters | jq -r '.messages[0].Subject' | sed 's/.*: *//'; }
@@ -191,6 +191,32 @@ curl -sf "$WEB/api/support/questions?language=uk" -H "Authorization: Bearer $acc
   || { echo "there are no frequent questions" >&2; exit 1; }
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/support/staff/tickets" -H "Authorization: Bearer $access") == 403 ]] \
   || { echo "a regular user could read the tickets of others" >&2; exit 1; }
+
+echo "10g1. the team answers the ticket, and the answer comes by mail with the way back to it"
+staff_email="team-$(date +%s)-$RANDOM@example.com"
+staff_code_id=$(post /auth/register "{\"email\":\"$staff_email\",\"displayName\":\"Team\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
+staff_has_words() { [[ $(letters "$staff_email" | jq '.messages | length') == 1 ]]; }
+retry 60 staff_has_words
+# Only an admin gives this role, and a new site has no admin yet.
+kubectl -n "$NAMESPACE" exec postgres-0 -- psql -U postgres -d identity -qc "INSERT INTO identity.\"AspNetUserRoles\" (\"UserId\", \"RoleId\")
+  SELECT u.\"Id\", r.\"Id\" FROM identity.\"AspNetUsers\" u, identity.\"AspNetRoles\" r WHERE u.\"Email\" = '$staff_email' AND r.\"Name\" = 'support'"
+staff_access=$(post /auth/code/confirm "$(jq -n --arg i "$staff_code_id" --arg c "$(letters "$staff_email" | jq -r '.messages[0].Subject' | sed 's/.*: *//')" '{codeId:$i, code:$c}')" | jq -r .accessToken)
+curl -sf -o /dev/null -X POST "$WEB/api/support/tickets/$ticket_id/messages" -H "Authorization: Bearer $staff_access" -H 'Content-Type: application/json' \
+  -d '{"text":"Somebody is here."}' || { echo "the team could not answer" >&2; exit 1; }
+answer_is_in_the_mail() {
+  local id; id=$(letters | jq -r '.messages[0].ID')
+  curl -sf "$MAILPIT/api/v1/message/$id" | jq -r .Text | grep -q "Somebody is here\." \
+    && curl -sf "$MAILPIT/api/v1/message/$id" | jq -r .Text | grep -q "/support/$ticket_id"
+}
+retry 90 answer_is_in_the_mail
+
+echo "10g2. the voice says a name nobody has recorded, only for people who are signed in"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/speech/say" -H 'Content-Type: application/json' -d '{"text":"Чашка"}') == 401 ]] \
+  || { echo "a stranger can make the voice speak" >&2; exit 1; }
+curl -sf -X POST "$WEB/api/speech/say" "${auth[@]}" -d '{"text":"Ключі від дачі бабусі Орисі"}' -o /tmp/smoke-name.mp3 -w '%{content_type}' | grep -q '^audio/mpeg' \
+  || { echo "the voice said nothing" >&2; exit 1; }
+# A second takes about 4 kB; less than one second would be a broken sound.
+(( $(wc -c </tmp/smoke-name.mp3) > 4000 )) || { echo "the sound is too short" >&2; exit 1; }
 
 echo "10h. admin statistics are for admins only"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/admin/stats" -H "Authorization: Bearer $access") == 403 ]] \

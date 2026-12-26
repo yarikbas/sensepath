@@ -88,20 +88,12 @@ public sealed class PaymentTests
         Should.Throw<DomainException>(() => Payment.Subscription(Guid.NewGuid(), Guid.NewGuid(), months, Prices, 0, T0)).Code.ShouldBe("InvalidMonths");
     }
 
-    [Fact]
-    public void A_device_is_paid_in_full()
-    {
-        var payment = Payment.Device(Guid.NewGuid(), Prices, T0);
-
-        payment.Kind.ShouldBe(PaymentKind.Device);
-        payment.AmountCents.ShouldBe(Prices.DeviceCents);
-        payment.CreditCents.ShouldBe(0);
-    }
+    private static Payment Month() => Payment.Subscription(Guid.NewGuid(), Guid.NewGuid(), 1, Prices, 0, T0);
 
     [Fact]
     public void A_result_is_applied_once()
     {
-        var payment = Payment.Device(Guid.NewGuid(), Prices, T0);
+        var payment = Month();
 
         payment.Succeed(T0.AddMinutes(1)).ShouldBeTrue();
         payment.Succeed(T0.AddMinutes(2)).ShouldBeFalse();
@@ -113,7 +105,7 @@ public sealed class PaymentTests
     [Fact]
     public void A_second_card_can_pay_after_the_first_was_declined()
     {
-        var payment = Payment.Device(Guid.NewGuid(), Prices, T0);
+        var payment = Month();
 
         payment.Fail("declined", T0.AddMinutes(1)).ShouldBeTrue();
         payment.Succeed(T0.AddMinutes(2)).ShouldBeTrue();
@@ -126,7 +118,7 @@ public sealed class PaymentTests
     [Fact]
     public void Only_a_paid_payment_is_refunded_and_a_late_success_does_not_undo_it()
     {
-        var payment = Payment.Device(Guid.NewGuid(), Prices, T0);
+        var payment = Month();
 
         payment.Refund(T0).ShouldBeFalse();
         payment.Succeed(T0.AddMinutes(1)).ShouldBeTrue();
@@ -151,15 +143,13 @@ public sealed class SettingsTests
     }
 
     [Theory]
-    [InlineData(0, 500, 30, "InvalidPrice")]
-    [InlineData(15000, 0, 30, "InvalidPrice")]
-    [InlineData(1_000_001, 500, 30, "InvalidPrice")]
-    [InlineData(15000, 1_000_001, 30, "InvalidPrice")]
-    [InlineData(15000, 500, -1, "InvalidTrial")]
-    [InlineData(15000, 500, 366, "InvalidTrial")]
-    public void Wrong_settings_are_refused(long device, long monthly, int trial, string code)
+    [InlineData(0, 30, "InvalidPrice")]
+    [InlineData(1_000_001, 30, "InvalidPrice")]
+    [InlineData(500, -1, "InvalidTrial")]
+    [InlineData(500, 366, "InvalidTrial")]
+    public void Wrong_settings_are_refused(long monthly, int trial, string code)
     {
-        Should.Throw<DomainException>(() => BillingSettings.Default.Change(device, monthly, trial)).Code.ShouldBe(code);
+        Should.Throw<DomainException>(() => BillingSettings.Default.Change(monthly, trial)).Code.ShouldBe(code);
     }
 }
 

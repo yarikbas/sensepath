@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["numpy", "onnxruntime", "soundfile"]
-# ///
 """Records the words of the spoken password for the sound file of the letter (identity service).
 
 The voice is the one of the site, see record.py. The service puts a letter together from these pieces
@@ -9,7 +5,7 @@ by writing them one after another, so a piece is nothing but MP3 frames of one k
 the end. Run it again after a change of the words in SpokenCode.cs. letter.txt has their stress and, for
 the words that came out unclear, another length of the pause before them (see LONGER):
 
-    uv run tools/voice/letter.py <folder of the model> ../identity/src/SensePath.Identity.Infrastructure/Email/Voice/uk
+    uv run --project ../speech tools/voice/letter.py <folder of the model> ../identity/src/SensePath.Identity.Infrastructure/Email/Voice/uk
 """
 
 import os
@@ -19,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile
-from record import FRAME, LEAD, QUIET, RATE, Voice, finished, sounds_of
+from sensepath_speech.voice import FRAME, LEAD, QUIET, RATE, Voice, finished, sounds_of
 from texts import HERE
 
 PHRASES = {

@@ -27,7 +27,7 @@
         @for (m of takenDown(); track m.id) {
           <li class="panel" [attr.data-model]="m.id">
             <div class="about">
-              <h3>{{ 'community.named' | transloco: { name: m.name, version: m.version } }}</h3>
+              <h3>{{ 'models.named' | transloco: { name: m.name, version: m.version } }}</h3>
               @if (m.author) {
                 <p class="hint">{{ 'model.author' | transloco: { author: m.author } }}</p>
               }
@@ -60,7 +60,7 @@
             <div class="about">
               <h3>
                 <a [routerLink]="['/models', m.id]">{{
-                  'community.named' | transloco: { name: m.name, version: m.version }
+                  'models.named' | transloco: { name: m.name, version: m.version }
                 }}</a>
               </h3>
               <p class="hint">

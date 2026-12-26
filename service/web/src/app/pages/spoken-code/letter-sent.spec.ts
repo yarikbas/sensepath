@@ -11,6 +11,12 @@ describe('LetterSent', () => {
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).querySelector('#letter-sent')!;
     expect(text.textContent).toContain('olena@example.com');
-    expect(textOf(text)).toMatch(/^Ми надіслали вам лист\. .*Спам»\.$/);
+    expect(textOf(text)).toMatch(
+      /^Ми надіслали вам лист\. .*Спам»\. Якщо акаунта .*зареєструйтеся\.$/,
+    );
+
+    fixture.componentRef.setInput('known', true);
+    fixture.detectChanges();
+    expect(textOf(text)).toMatch(/Спам»\.$/);
   });
 });

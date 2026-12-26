@@ -1,0 +1,25 @@
+.error {
+  color: var(--mat-sys-error);
+}
+
+/* What a press of the button does, on the other side of the name. */
+small {
+  margin-inline-start: auto;
+  color: var(--mat-sys-primary);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+button[data-key]:has(small)::after {
+  margin-inline-start: 0.75rem;
+}
+
+h3 {
+  margin: 1.5rem 0 0.625rem;
+  font-size: 1.25rem;
+}
+
+.names {
+  columns: 11rem;
+  margin-top: 1.25rem !important;
+}

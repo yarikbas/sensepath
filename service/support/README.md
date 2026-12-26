@@ -21,7 +21,9 @@ first message; staff (role `support` or `admin`) see the queue and answer.
 | `GET /staff/stats` | support, admin | Counters |
 
 Consumes `identity.user-events` (`UserDeleted`: the person's tickets go; their name disappears from answers they gave as
-staff, and what they held is free again). Database `support`.
+staff, and what they held is free again). Emits `TicketAnswered` on `support.ticket-events` through the outbox each time the
+team writes to the person, and `identity` sends it as a letter; notes and questions to an admin are never announced. Database
+`support`.
 
 ## Rules
 

@@ -32,12 +32,39 @@ import { Choices } from '../choices/choices';
     <app-choices page="profile" />
   `,
   styles: `
-    .profile dt {
-      font-weight: 600;
-      margin-top: 0.75rem;
+    .profile {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 0.5rem 1.5rem;
+      margin: 0 0 1rem;
+      padding: 1rem 1.25rem;
+      border-radius: var(--site-radius);
+      background: var(--site-soft);
     }
-    .profile dd {
+
+    dt {
+      color: var(--mat-sys-on-surface-variant);
+    }
+
+    dd {
       margin: 0;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    small {
+      font-weight: 400;
+    }
+
+    @media (max-width: 30rem) {
+      .profile {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+
+      dd:not(:last-child) {
+        margin-bottom: 0.625rem;
+      }
     }
   `,
 })

@@ -29,7 +29,7 @@ import { safeReturnUrl, serviceErrorKey } from '../form-utils';
         <p class="form-error" role="alert">{{ key | transloco }}</p>
       }
       @if (letter.sent(); as sent) {
-        <app-letter-sent [email]="sent.email" />
+        <app-letter-sent [email]="sent.email" [known]="!!sent.isNew" />
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <app-spoken-code [control]="form.controls.code" (complete)="submit()" />
           <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
@@ -41,6 +41,9 @@ import { safeReturnUrl, serviceErrorKey } from '../form-utils';
       }
       <div class="choices">
         <a routerLink="/login">{{ 'code.otherEmail' | transloco }}</a>
+        @if (!letter.sent()?.isNew) {
+          <a routerLink="/register">{{ 'pages.register' | transloco }}</a>
+        }
       </div>
     </section>
   `,

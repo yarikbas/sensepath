@@ -8,7 +8,7 @@
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <app-parts steps>
       <div appPart="name" partTitle="auth.displayName" [partControl]="form.controls.displayName">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'auth.displayName' | transloco }}</mat-label>
           <input matInput #nameField formControlName="displayName" autocomplete="name" required />
           <app-dictate matSuffix [for]="nameField" />
@@ -18,7 +18,7 @@
         </mat-form-field>
       </div>
       <div appPart="email" partTitle="auth.email" [partControl]="form.controls.email">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'auth.email' | transloco }}</mat-label>
           <input
             matInput

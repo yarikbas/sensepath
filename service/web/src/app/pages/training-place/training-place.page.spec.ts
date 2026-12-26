@@ -126,7 +126,7 @@ describe('TrainingPlacePage', () => {
       'service/ml-worker/connect.sh https://site.example secret1',
     ]);
     expect(api.computers).toHaveBeenCalledTimes(2);
-    expect(el.querySelector('[role=status]')!.textContent).toContain('Комп’ютер підключено');
+    expect(el.querySelector('[role=status]')!.textContent).toContain('Комп’ютер під’єднано');
 
     el.querySelector<HTMLButtonElement>('.command button')!.click();
     await settle();

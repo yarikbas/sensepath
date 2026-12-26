@@ -108,17 +108,6 @@ time {
   }
 }
 
-:is(textarea, input, select) {
-  box-sizing: border-box;
-  max-width: 100%;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--mat-sys-outline);
-  border-radius: 10px;
-  background: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: inherit;
-}
-
 textarea,
 input {
   width: 100%;
@@ -127,10 +116,6 @@ input {
 textarea {
   display: block;
   resize: vertical;
-}
-
-select {
-  min-height: 44px;
 }
 
 .buttons,

@@ -139,8 +139,8 @@ public sealed class BillingApiTests(BillingApiFactory factory)
     public async Task A_declined_payment_changes_nothing_and_forged_callbacks_are_refused()
     {
         var me = factory.CreateClientFor();
-        var checkout = await ReadAsync<CheckoutResponse>(await me.PostAsync("/device", null, Ct));
-        checkout.Payment.AmountCents.ShouldBe(15_000);
+        var checkout = await ReadAsync<CheckoutResponse>(await me.PostAsJsonAsync("/subscription", new SubscribeRequest(3, false, null), Ct));
+        checkout.Payment.AmountCents.ShouldBe(1_500);
 
         (await CallbackAsync(me, checkout.Payment.Id, "failure")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await CallbackAsync(me, Guid.NewGuid(), "success")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -148,7 +148,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         garbage.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         var account = await ReadAsync<AccountResponse>(await me.GetAsync("/account", Ct));
-        account.OwnsDevice.ShouldBeFalse();
+        account.PaidUntil.ShouldBeNull();
         (await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct))).Single().Status.ShouldBe("failed");
     }
 
@@ -257,13 +257,13 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         async Task<long> RefundedAsync() => (await ReadAsync<StatsResponse>(await admin.GetAsync("/admin/stats", Ct))).Counters["refundedCents"];
         var before = await RefundedAsync();
         var me = factory.CreateClientFor();
-        var checkout = await ReadAsync<CheckoutResponse>(await me.PostAsync("/device", null, Ct));
+        var checkout = await ReadAsync<CheckoutResponse>(await me.PostAsJsonAsync("/subscription", new SubscribeRequest(3, false, null), Ct));
         await CallbackAsync(me, checkout.Payment.Id, "success");
 
         (await CallbackAsync(me, checkout.Payment.Id, "reversed")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct))).Single().Status.ShouldBe("refunded");
-        (await RefundedAsync()).ShouldBe(before + 15_000);
+        (await RefundedAsync()).ShouldBe(before + 1_500);
     }
 
     private async Task MakeOlderAsync(Guid paymentId, TimeSpan age)
@@ -312,7 +312,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
 
         using var buyer = strict.CreateClient();
         buyer.DefaultRequestHeaders.Authorization = curious.DefaultRequestHeaders.Authorization;
-        (await buyer.PostAsync("/device", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests, "every checkout is a page at the provider");
+        (await buyer.PostAsJsonAsync("/subscription", new SubscribeRequest(1, false, null), Ct)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests, "every checkout is a page at the provider");
     }
 
     [Fact]
@@ -345,7 +345,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
     [Fact]
     public async Task Only_an_admin_changes_prices_and_trial()
     {
-        var change = new ChangePricesRequest(20_000, 700, 14);
+        var change = new ChangePricesRequest(700, 14);
         (await factory.CreateClientFor().PutAsJsonAsync("/admin/prices", change, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         var admin = factory.CreateClientFor(null, "admin");
         var wrong = await admin.PutAsJsonAsync("/admin/prices", change with { TrialDays = 1000 }, Ct);
@@ -355,8 +355,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         saved.MonthlyCents.ShouldBe(700);
         var action = (await ReadAsync<List<SensePath.ServiceDefaults.AdminActionResponse>>(await admin.GetAsync("/admin/journal", Ct)))[0];
         (action.Kind, action.Subject, action.Details).ShouldBe(("pricesChanged", "USD", "500 30 700 14"));
-        (await ReadAsync<PricesResponse>(await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(null, 700, 14), Ct))).DeviceCents.ShouldBe(20_000);
-        await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(15_000, 500, 30), Ct); // restore for other tests
+        await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(500, 30), Ct); // restore for other tests
     }
 
     private Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid adminId, int boxes) => DeliverAsync(

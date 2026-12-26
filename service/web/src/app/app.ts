@@ -20,14 +20,16 @@ import { AssistantSwitch } from './core/assistant/assistant-switch';
 import { SpaceBar } from './core/assistant/space-bar';
 import { AuthService } from './core/auth/auth.service';
 import { Narrator } from './core/narrator/narrator';
+import { NewsBar } from './core/news/news-bar';
 import { News } from './core/news/news.service';
 import { Back } from './core/screens/back';
-import { OpenPage, PAGES, PageId, choicesOf, sectionOf } from './core/site-map/site-map';
+import { OpenPage, PAGES, PageId, START, choicesOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
 
 @Component({
   selector: 'app-root',
   imports: [
+    NewsBar,
     NgTemplateOutlet,
     RouterOutlet,
     RouterLink,
@@ -57,15 +59,16 @@ export class App {
   private readonly welcome = viewChild<string, ElementRef<HTMLElement>>('welcome', {
     read: ElementRef,
   });
-  private readonly assistantButton = viewChild.required<string, ElementRef<HTMLElement>>(
-    'assistantButton',
-    { read: ElementRef },
-  );
+  private readonly assistantButton = viewChild<string, ElementRef<HTMLElement>>('assistantButton', {
+    read: ElementRef,
+  });
 
   /** Those who only use a device, and guests: one thing at a time, all the ways are on the home page. */
   protected readonly simple = computed(
     () => !this.auth.isAuthenticated() || this.auth.mode() === 'user',
   );
+  /** Some start right at their work. */
+  protected readonly hasHome = computed(() => !START[this.auth.mode()!]);
   protected readonly menu = computed(() =>
     this.simple()
       ? []
@@ -121,7 +124,7 @@ export class App {
         }
       } else if (!this.assistant.asking() && this.isIn('.assistant-panel')) {
         // The browser may answer for the person while the focus is still in the question.
-        afterNextRender(() => this.assistantButton().nativeElement.focus(), { injector });
+        afterNextRender(() => this.assistantButton()?.nativeElement.focus(), { injector });
       }
     });
   }
@@ -177,7 +180,7 @@ export class App {
   /** A panel disappears together with the button that was pressed in it: the focus goes to the assistant. */
   private leave(panel: string): void {
     if (this.isIn(panel)) {
-      this.assistantButton().nativeElement.focus();
+      this.assistantButton()?.nativeElement.focus();
     }
   }
 

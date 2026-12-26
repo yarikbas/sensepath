@@ -2,8 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SensePath.Support.Api.Endpoints;
 using SensePath.Support.Domain;
+using SensePath.Support.Infrastructure.Persistence;
 
 namespace SensePath.Support.IntegrationTests;
 
@@ -72,6 +75,30 @@ public sealed class TeamApiTests(SupportApiFactory factory)
         (await ListAsync(b)).ShouldContain(t => t.Ticket.Id == ticket.Id && t.Mine && t.AssigneeName == "Test User");
         await ReadAsync<TicketResponse>(await StaffAsync(b, ticket.Id, "hand-over", new HandOverRequest(null)));
         (await ListAsync(a)).ShouldContain(t => t.Ticket.Id == ticket.Id && t.AssigneeId == null);
+    }
+
+    [Fact]
+    public async Task A_ticket_left_for_more_than_a_day_looks_free_to_the_others()
+    {
+        var ticket = await OpenAsync(factory.CreateClientFor());
+        var (a, b) = (factory.CreateClientFor(roles: "support"), factory.CreateClientFor(roles: "support"));
+        await ReadAsync<TicketResponse>(await StaffAsync(a, ticket.Id, "take"));
+        (await ListAsync(b)).Single(t => t.Ticket.Id == ticket.Id).AssigneeId.ShouldNotBeNull();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var longAgo = DateTimeOffset.UtcNow - Ticket.HoldsFor - TimeSpan.FromHours(1);
+            await scope.ServiceProvider.GetRequiredService<SupportDb>().Tickets.Where(t => t.Id == ticket.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.AssignedAt, longAgo).SetProperty(t => t.UpdatedAt, longAgo), Ct);
+        }
+
+        var row = (await ListAsync(b)).Single(t => t.Ticket.Id == ticket.Id);
+        (row.AssigneeId, row.AssigneeName).ShouldBe((null, null));
+        (await ReadAsync<TicketResponse>(await b.GetAsync($"/tickets/{ticket.Id}", Ct))).Staff!.AssigneeId.ShouldBeNull();
+        (await ListAsync(a)).Single(t => t.Ticket.Id == ticket.Id).Mine.ShouldBeTrue();
+
+        (await ReadAsync<TicketResponse>(await StaffAsync(b, ticket.Id, "take"))).Staff!.Mine.ShouldBeTrue();
+        (await ListAsync(a)).Single(t => t.Ticket.Id == ticket.Id).Mine.ShouldBeFalse();
     }
 
     [Fact]

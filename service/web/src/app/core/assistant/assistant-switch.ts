@@ -1,8 +1,18 @@
-import { DOCUMENT, DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import {
+  DOCUMENT,
+  DestroyRef,
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
+import { assistantIn } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
 import { Narrator } from '../narrator/narrator';
 import { TOUCH_ONLY } from '../ui/touch';
@@ -54,10 +64,14 @@ export class AssistantSwitch {
   /** Every answer of the person makes older questions pointless. */
   private turn = 0;
   private arrived = false;
+  /** Null until the first mode of the visit is known. */
+  private isAway: boolean | null = null;
   private path = '';
   /** Screens the person has heard about since the site was opened: next time without explanations. */
   private readonly known = new Set<string>();
 
+  /** Those who see the screen at their work do without it. */
+  readonly offered = computed(() => assistantIn(this.auth.mode()));
   /** What the person has not answered yet. */
   readonly asking = this.question.asReadonly();
   readonly on = computed(
@@ -76,10 +90,17 @@ export class AssistantSwitch {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.onPage());
+    effect(() => {
+      const offered = this.offered();
+      untracked(() => (offered ? this.comeBack() : this.stepAside()));
+    });
   }
 
   /** The button and the space bar held for a second. */
   toggle(): void {
+    if (!this.offered()) {
+      return;
+    }
     if (this.question() !== null) {
       this.readWith(false);
     } else if (this.on()) {
@@ -123,11 +144,6 @@ export class AssistantSwitch {
     }
   }
 
-  /** The whole screen once more, with the keys of its buttons. */
-  readAgain(): void {
-    void this.narrator.say(this.screen.read(true));
-  }
-
   /** Control or Escape: the greeting stops, but the question stays on the page. */
   hush(): void {
     if (this.question() !== null) {
@@ -135,6 +151,34 @@ export class AssistantSwitch {
       this.isMute.set(false);
     }
     this.voice.silence();
+  }
+
+  /** In another mode the site works without a voice, and what the person has chosen is kept for the way back. */
+  private stepAside(): void {
+    const wasHere = this.isAway === false && this.on();
+    this.next();
+    this.voice.stop();
+    this.narrator.pause(true);
+    this.isAway = true;
+    if (wasHere) {
+      const [mode, user] = [this.auth.mode(), 'user'].map((m) => this.i18n.translate(`roles.${m}`));
+      void this.voice.tell(this.i18n.translate('assistantSwitch.notHere', { mode, user }));
+    }
+  }
+
+  private comeBack(): void {
+    const isBack = this.isAway === true;
+    this.isAway = false;
+    if (!isBack) {
+      return;
+    }
+    this.narrator.pause(false);
+    if (this.auth.isAuthenticated()) {
+      void this.arrive();
+    } else {
+      // The account has just been left, and the page may say so: the next one greets.
+      this.arrived = false;
+    }
   }
 
   private onPage(): void {
@@ -153,6 +197,9 @@ export class AssistantSwitch {
 
   /** The first page of a visit. */
   private async arrive(): Promise<void> {
+    if (!this.offered()) {
+      return;
+    }
     const state = load(STATE_KEY);
     const isGuest = !this.auth.isAuthenticated();
     if (isGuest && (this.openPage.id() === 'home' || load(VISIT_KEY, sessionStorage) === null)) {

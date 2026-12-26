@@ -36,6 +36,9 @@ dependencies:
   - name: packager
     version: 0.1.0
     repository: file://../../../packager/chart
+  - name: speech
+    version: 0.1.0
+    repository: file://../../../speech/chart
   - name: media
     version: 0.1.0
     repository: file://../../../media/chart

@@ -45,7 +45,7 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 
 ## M5 — Admin, cloud, report (28.12 – 03.01)
 
-- `billing`: plans, one-time device purchase, monthly subscription with free trial, sponsored subscriptions, contributor discounts (1 cent per labelled upload / verified annotation), LiqPay and Stripe in test mode, payment history, entitlements via gRPC.
+- `billing`: plans, monthly subscription with free trial, sponsored subscriptions, contributor discounts (1 cent per labelled upload / verified annotation), LiqPay and Stripe in test mode, payment history, entitlements via gRPC.
 - `support`: tickets.
 - Admin dashboard: users/roles, statistics with charts (users, datasets, labels, trainings, devices, revenue, contributions), reports for a chosen period with a CSV file.
 - Playwright end-to-end tests for the main flows; load sanity check.

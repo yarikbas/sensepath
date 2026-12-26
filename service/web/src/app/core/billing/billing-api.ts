@@ -34,10 +34,6 @@ export class BillingApi {
     return firstValueFrom(this.http.post<CheckoutResult>(`${BILLING_API}/subscription`, body));
   }
 
-  buyDevice(): Promise<CheckoutResult> {
-    return firstValueFrom(this.http.post<CheckoutResult>(`${BILLING_API}/device`, {}));
-  }
-
   payments(): Promise<Payment[]> {
     return firstValueFrom(this.http.get<Payment[]>(`${BILLING_API}/payments`));
   }

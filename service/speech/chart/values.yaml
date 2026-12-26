@@ -1,0 +1,16 @@
+image:
+  repository: ghcr.io/yarikbas/sensepath-speech
+  tag: ""
+  pullPolicy: IfNotPresent
+replicas: 1
+service:
+  type: ClusterIP
+probes:
+  liveness: /health/live
+  readiness: /health/ready
+# The model takes 460 MB, and up to 200 MB more while it says a long sentence.
+resources:
+  requests: { cpu: 50m, memory: 512Mi }
+  limits: { memory: 1Gi }
+env:
+  Speech__Threads: "2"

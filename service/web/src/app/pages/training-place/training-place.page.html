@@ -1,7 +1,11 @@
-<h1>{{ 'pages.trainingPlace' | transloco }}</h1>
-<p>{{ 'trainingPlace.intro' | transloco }}</p>
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.trainingPlace' | transloco }}</h1>
+    <p>{{ 'trainingPlace.intro' | transloco }}</p>
+  </div>
+</header>
 
-<div role="status">
+<div role="status" class="status">
   @if (status(); as s) {
     {{ s | transloco }}
   }
@@ -14,21 +18,24 @@
   <form>
     <fieldset>
       <legend>{{ 'trainingPlace.choice' | transloco }}</legend>
-      @for (p of places; track p) {
-        <label class="choice">
-          <input
-            #option
-            type="radio"
-            name="place"
-            [value]="p"
-            [checked]="current === p"
-            [attr.aria-describedby]="'hint-' + p"
-            (change)="choose(p, option)"
-          />
-          {{ 'trainingPlace.places.' + p | transloco }}
-        </label>
-        <p class="hint" [id]="'hint-' + p">{{ 'trainingPlace.hints.' + p | transloco }}</p>
-      }
+      <div class="places">
+        @for (p of places; track p) {
+          <label class="place">
+            <input
+              #option
+              type="radio"
+              name="place"
+              [value]="p"
+              [checked]="current === p"
+              (change)="choose(p, option)"
+            />
+            <span>
+              <strong>{{ 'training.places.' + p | transloco }}</strong>
+              <span class="hint">{{ 'training.placeHints.' + p | transloco }}</span>
+            </span>
+          </label>
+        }
+      </div>
     </fieldset>
   </form>
   @if (willWait()) {
@@ -38,16 +45,24 @@
   <section aria-labelledby="computers-heading">
     <h2 id="computers-heading">{{ 'trainingPlace.computers' | transloco }}</h2>
     @if (computers().length > 0) {
-      <ul class="computers">
+      <ul class="panel computers">
         @for (c of computers(); track c.id) {
           <li>
             <div>
-              <strong>{{ c.name }}</strong> · {{ 'trainingPlace.roles.' + c.place | transloco }}
-              <br />
-              {{ (c.online ? 'trainingPlace.online' : 'trainingPlace.offlineState') | transloco }}
-              @if (!c.online && c.lastSeenAt) {
-                · {{ 'trainingPlace.lastSeen' | transloco: { time: (c.lastSeenAt | localDate) } }}
-              }
+              <p class="name">
+                <strong>{{ c.name }}</strong>
+                <span class="badge" [class.ok]="c.online">
+                  {{
+                    (c.online ? 'trainingPlace.online' : 'trainingPlace.offlineState') | transloco
+                  }}
+                </span>
+              </p>
+              <p class="hint">
+                {{ 'trainingPlace.roles.' + c.place | transloco }}
+                @if (!c.online && c.lastSeenAt) {
+                  · {{ 'trainingPlace.lastSeen' | transloco: { time: (c.lastSeenAt | localDate) } }}
+                }
+              </p>
             </div>
             <button
               mat-stroked-button
@@ -67,27 +82,25 @@
     }
   </section>
 
-  <section aria-labelledby="connect-heading">
+  <section aria-labelledby="connect-heading" class="panel">
     <h2 id="connect-heading">{{ 'trainingPlace.connectTitle' | transloco }}</h2>
     <p>{{ 'trainingPlace.connectHelp' | transloco }}</p>
     <form class="connect" (submit)="connect($event)">
-      <label class="field">
-        <span>{{ 'trainingPlace.name' | transloco }}</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'trainingPlace.name' | transloco }}</mat-label>
         <input
+          matInput
           type="text"
           name="computerName"
           maxlength="50"
           autocomplete="off"
-          aria-describedby="name-hint"
           [value]="name()"
           (input)="name.set($any($event.target).value)"
-          #computerField
         />
-      </label>
-      <app-dictate [for]="computerField" />
-      <p class="hint" id="name-hint">{{ 'trainingPlace.nameHint' | transloco }}</p>
+        <mat-hint>{{ 'trainingPlace.nameHint' | transloco }}</mat-hint>
+      </mat-form-field>
       @if (isAdmin) {
-        <label class="choice">
+        <label class="server">
           <input
             type="checkbox"
             name="server"
@@ -122,7 +135,7 @@
           >
             {{ 'trainingPlace.copy' | transloco }}
           </button>
-          <span role="status">
+          <span role="status" class="copied">
             @if (copied() === command.system) {
               {{ 'trainingPlace.copied' | transloco }}
             }

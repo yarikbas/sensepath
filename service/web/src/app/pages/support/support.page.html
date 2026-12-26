@@ -1,64 +1,117 @@
 <h1>{{ 'pages.support' | transloco }}</h1>
-<p class="intro">{{ 'support.intro' | transloco }}</p>
-<p>
-  {{ 'support.askAssistant' | transloco }}
-  <button
-    mat-stroked-button
-    type="button"
-    class="open-answers"
-    aria-haspopup="dialog"
-    (click)="assistant.open()"
-  >
-    {{ 'support.openQuestions' | transloco }}
-  </button>
-</p>
 
 @if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
-<app-parts [whole]="!simple">
-  <form (submit)="submit($event)" novalidate>
-    <section appPart="new" partTitle="support.newTitle" aria-labelledby="new-heading">
-      <h2 id="new-heading">{{ 'support.newTitle' | transloco }}</h2>
-      <div class="field">
-        <label for="subject">{{ 'support.subject' | transloco }}</label>
-        <input
-          #subjectField
-          id="subject"
-          type="text"
-          autocomplete="off"
-          [maxLength]="maxSubject"
-          [value]="subject()"
-          (input)="setSubject($event)"
-        />
-        <app-dictate [for]="subjectField" />
-      </div>
-    </section>
-    <div appPart="text" partTitle="support.text" partAfter="new" class="field">
-      <label for="text">{{ 'support.text' | transloco }}</label>
-      <textarea
-        #textField
-        id="text"
-        rows="5"
-        [maxLength]="maxText"
-        [value]="text()"
-        (input)="setText($event)"
-      ></textarea>
-      <app-dictate [for]="textField" />
-    </div>
-    @if (!simple || writing()) {
-      @if (simple && writing() === 'new') {
-        <button mat-flat-button type="submit" data-next>{{ 'common.next' | transloco }}</button>
-      } @else {
-        <button mat-flat-button type="submit" data-voice-confirm [disabled]="busy()">
-          {{ 'support.send' | transloco }}
-        </button>
+<app-parts [whole]="!simple" [class.whole]="!simple">
+  <p appOverview class="intro">{{ 'support.intro' | transloco }}</p>
+
+  <section
+    appPart="questions"
+    [class.panel]="!simple"
+    partTitle="support.questionsTitle"
+    partIcon="question"
+    aria-labelledby="questions-heading"
+  >
+    <h2 id="questions-heading">{{ 'support.questionsTitle' | transloco }}</h2>
+    @if (noQuestions(); as reason) {
+      <p class="empty">{{ reason | transloco }}</p>
+    }
+    @if (simple) {
+      <ul class="choices questions">
+        @for (q of asked.shown(); track q.id) {
+          <li>
+            <a [routerLink]="[]" [queryParams]="{ part: q.id }">{{ q.question }}</a>
+          </li>
+        }
+      </ul>
+      <app-more [list]="asked" />
+    } @else {
+      @for (q of questions(); track q.id) {
+        <details>
+          <summary>{{ q.question }}</summary>
+          <p>{{ q.answer }}</p>
+        </details>
       }
     }
-  </form>
+  </section>
+  @if (simple) {
+    @for (q of questions(); track q.id) {
+      <section [appPart]="q.id" [partName]="q.question" partAfter="questions" class="answer">
+        <p>{{ q.answer }}</p>
+        <button mat-flat-button type="button" (click)="askAbout(q)">
+          {{ 'support.notHelped' | transloco }}
+        </button>
+      </section>
+    }
+  }
 
-  <section appPart="mine" partTitle="support.mineTitle" aria-labelledby="mine-heading">
+  <section
+    appPart="new"
+    [class.panel]="!simple"
+    partTitle="support.newTitle"
+    partIcon="write"
+    aria-labelledby="new-heading"
+  >
+    <h2 id="new-heading">{{ 'support.newTitle' | transloco }}</h2>
+    @if (about(); as question) {
+      <p class="about">{{ 'support.about' | transloco: { question } }}</p>
+    }
+    <form (submit)="submit($event)" novalidate>
+      <div class="field">
+        <label for="text">{{ 'support.text' | transloco }}</label>
+        <textarea
+          #textField
+          id="text"
+          rows="5"
+          [maxLength]="maxText"
+          [value]="text()"
+          (input)="setText(textField.value)"
+        ></textarea>
+        <app-dictate [for]="textField" />
+      </div>
+      <app-keep-voice [note]="voice" />
+      @if (simple) {
+        <mat-checkbox class="urgent" [checked]="urgent()" (change)="urgent.set($event.checked)">{{
+          'support.urgent' | transloco
+        }}</mat-checkbox>
+        <p class="hint">{{ 'support.urgentHint' | transloco }}</p>
+      }
+      <button
+        mat-flat-button
+        type="submit"
+        data-voice-confirm
+        [disabled]="busy()"
+        disabledInteractive
+      >
+        {{ 'support.send' | transloco }}
+      </button>
+    </form>
+  </section>
+  @if (simple) {
+    <section appPart="sent" partTitle="support.sent" partAfter="mine" class="sent">
+      <p>{{ 'support.sentText' | transloco }}</p>
+      @if (sent()?.urgent) {
+        <p>{{ 'support.sentUrgent' | transloco }}</p>
+      }
+      <a mat-flat-button routerLink="/">{{ 'support.home' | transloco }}</a>
+      @if (sent(); as t) {
+        <a mat-stroked-button [routerLink]="['/support', t.id]">{{
+          'support.openTalk' | transloco
+        }}</a>
+      }
+    </section>
+  }
+
+  <section
+    appPart="mine"
+    [class.panel]="!simple"
+    partTitle="support.mineTitle"
+    partIcon="list"
+    [partHint]="answered()"
+    aria-labelledby="mine-heading"
+  >
     <h2 id="mine-heading">{{ 'support.mineTitle' | transloco }}</h2>
     @if (tickets(); as list) {
       @if (list.length === 0) {
@@ -67,6 +120,9 @@
         <ul class="choices tickets">
           @for (t of mine.shown(); track t.id) {
             <li>
+              @if (simple) {
+                <app-icon [name]="icons[t.status]" />
+              }
               <a [routerLink]="['/support', t.id]">{{ t.subject }}</a>
               <p>{{ 'support.status.' + t.status | transloco }} · {{ t.updatedAt | localDate }}</p>
             </li>

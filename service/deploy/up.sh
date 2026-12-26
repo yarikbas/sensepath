@@ -22,13 +22,14 @@ docker build -t sensepath-support:dev -f service/support/Dockerfile service
 docker build -t sensepath-media:dev -f service/media/Dockerfile service
 docker build -t sensepath-ml-worker:dev -f service/ml-worker/Dockerfile service
 docker build -t sensepath-packager:dev -f service/packager/Dockerfile service
+docker build -t sensepath-speech:dev service/speech
 docker build -t sensepath-gateway:dev service/gateway
 docker build -t sensepath-web:dev service/web
-for svc in identity catalog training devices billing support media ml-worker packager gateway web; do
+for svc in identity catalog training devices billing support media ml-worker packager speech gateway web; do
   kind load docker-image "sensepath-$svc:dev" --name "$CLUSTER"
 done
 
-for chart in service/identity/chart service/catalog/chart service/training/chart service/devices/chart service/billing/chart service/support/chart service/media/chart service/ml-worker/chart service/packager/chart service/gateway/chart service/web/chart service/deploy/helm/sensepath; do
+for chart in service/identity/chart service/catalog/chart service/training/chart service/devices/chart service/billing/chart service/support/chart service/media/chart service/ml-worker/chart service/packager/chart service/speech/chart service/gateway/chart service/web/chart service/deploy/helm/sensepath; do
   helm dependency update "$chart" >/dev/null
 done
 
@@ -39,8 +40,8 @@ helm upgrade --install sensepath service/deploy/helm/sensepath \
 
 if [[ $installed == yes ]]; then
   # Pods keep the same image tag (dev); restart them so freshly built images are picked up.
-  kubectl -n "$NAMESPACE" rollout restart deployment identity catalog training devices billing support media ml-worker packager gateway web
-  kubectl -n "$NAMESPACE" rollout status deployment identity catalog training devices billing support media ml-worker packager gateway web --timeout 5m
+  kubectl -n "$NAMESPACE" rollout restart deployment identity catalog training devices billing support media ml-worker packager speech gateway web
+  kubectl -n "$NAMESPACE" rollout status deployment identity catalog training devices billing support media ml-worker packager speech gateway web --timeout 5m
 fi
 
 echo

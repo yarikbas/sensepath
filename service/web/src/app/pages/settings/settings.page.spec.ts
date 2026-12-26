@@ -4,12 +4,19 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { SettingsPage } from './settings.page';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
-import { CONFIG, SETTINGS } from '../../../testing/devices';
+import { CONFIG, CONFIGURATION, PACKAGE, SETTINGS } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { later } from '../../../testing/later';
 
 describe('SettingsPage', () => {
-  const api = { config: vi.fn(), saveConfig: vi.fn() };
+  const api = {
+    config: vi.fn(),
+    saveConfig: vi.fn(),
+    packages: vi.fn(),
+    configurations: vi.fn(),
+    loadConfiguration: vi.fn(),
+  };
+  const loaded = { ...PACKAGE, configurationId: 'c1', configurationRevision: 2 };
   let handler: PageVoiceHandler | null;
   const removed = vi.fn();
   const voice = {
@@ -26,6 +33,9 @@ describe('SettingsPage', () => {
     api.saveConfig
       .mockReset()
       .mockImplementation(async (settings) => ({ ...CONFIG, version: 2, settings }));
+    api.packages.mockReset().mockResolvedValue([loaded]);
+    api.configurations.mockReset().mockResolvedValue([CONFIGURATION]);
+    api.loadConfiguration.mockReset().mockResolvedValue(loaded);
     await TestBed.configureTestingModule({
       imports: [SettingsPage, translocoTesting()],
       providers: [
@@ -54,11 +64,10 @@ describe('SettingsPage', () => {
     }
   }
 
-  it('shows the saved settings with their version', async () => {
+  it('shows the saved settings', async () => {
     const { el } = await setup();
 
     expect(el.querySelector('h1')!.textContent).toContain('Голос і керування');
-    expect(el.textContent).toContain('Версія 1');
     expect(el.querySelector<HTMLSelectElement>('select[name=language]')!.value).toBe('uk');
     expect(el.querySelector<HTMLInputElement>('input[name=volume]')!.value).toBe('80');
     expect(
@@ -91,11 +100,42 @@ describe('SettingsPage', () => {
       volume: 50,
       direction: 'clock',
     });
-    expect(el.querySelector('[role=status]')!.textContent).toContain('Збережено. Версія 2');
-    // The device gets it only with an update, so that comes next.
-    expect(el.querySelector('.mat-mdc-unelevated-button')!.getAttribute('href')).toBe(
-      '/device/model/items?part=update',
-    );
+  });
+
+  async function saved(el: HTMLElement, fixture: ComponentFixture<unknown>) {
+    choose(el, 'input[name=volume]', '50');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.save')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return el.querySelector('[role=status]')!.textContent;
+  }
+
+  it('sends the changes to the device by itself', async () => {
+    const { fixture, el } = await setup();
+
+    expect(await saved(el, fixture)).toContain('Пристрій отримає зміни, щойно');
+    expect(api.loadConfiguration).toHaveBeenCalledWith('c1');
+    expect(el.querySelector('a.update')).toBeNull();
+  });
+
+  it('does not send changes of the configuration that the person has not asked to load', async () => {
+    const { fixture, el } = await setup();
+    api.configurations.mockResolvedValue([{ ...CONFIGURATION, revision: 3 }]);
+
+    expect(await saved(el, fixture)).toContain('завантажте на нього конфігурацію');
+    expect(api.loadConfiguration).not.toHaveBeenCalled();
+    expect(el.querySelector('a.update')!.getAttribute('href')).toBe('/device');
+  });
+
+  it('tells that the device has nothing yet when it could not be sent', async () => {
+    const { fixture, el } = await setup();
+    api.packages.mockResolvedValue([]);
+    expect(await saved(el, fixture)).toContain('завантажте на нього конфігурацію');
+    api.packages.mockResolvedValue([loaded]);
+    api.loadConfiguration.mockRejectedValue(new Error('down'));
+    choose(el, 'input[name=volume]', '60');
+    expect(await saved(el, fixture)).toContain('завантажте на нього конфігурацію');
   });
 
   it('does not save a joystick where two actions share a gesture', async () => {
@@ -130,6 +170,7 @@ describe('SettingsPage', () => {
 
   it('answers next to the save button, not at the top of a long page', async () => {
     const { fixture, el } = await setup();
+    api.packages.mockResolvedValue([]);
     const save = el.querySelector<HTMLButtonElement>('button.save')!;
     await lastActions(fixture);
 

@@ -53,8 +53,8 @@ describe('voice control in English', () => {
   it('listens and speaks English', () => {
     expect(input.lang).toBe('en-US');
     say('my devices');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/devices');
-    expect(output.said.at(-1)).toBe('Opening: My devices');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/device');
+    expect(output.said.at(-1)).toBe('Opening: My device');
   });
 
   it('fills in a form', async () => {
@@ -138,7 +138,7 @@ describe('voice control in English', () => {
   });
 
   it('answers questions', () => {
-    expect(say('how do I pair a device')).toContain('press “Get a code”');
-    expect(say('more about community models')).toContain('Ready models');
+    expect(say('how do I pair a device')).toContain('press its middle button');
+    expect(say('more about ready models')).toContain('sets of things');
   });
 });

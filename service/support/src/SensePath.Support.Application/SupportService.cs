@@ -3,7 +3,7 @@ using SensePath.Support.Domain;
 namespace SensePath.Support.Application;
 
 /// <summary>Users ask, the support team answers. An admin helps with the tickets that support shows them.</summary>
-public sealed class SupportService(ISupportStore store, TimeProvider time)
+public sealed class SupportService(ISupportStore store, ISupportEvents events, TimeProvider time)
 {
     public const int HistoryPageSize = 25;
 
@@ -46,10 +46,15 @@ public sealed class SupportService(ISupportStore store, TimeProvider time)
             ticket.Take(caller.UserId, now);
         }
 
-        store.Add(ticket.Reply(caller.UserId, caller.Name, fromStaff, text, now));
-        if (fromStaff && caller.IsAdmin)
+        var message = ticket.Reply(caller.UserId, caller.Name, fromStaff, text, now);
+        store.Add(message);
+        if (fromStaff)
         {
-            ticket.AdminAnswered(now);
+            events.TicketAnswered(ticket, message);
+            if (caller.IsAdmin)
+            {
+                ticket.AdminAnswered(now);
+            }
         }
 
         await store.SaveAsync(cancellationToken);
@@ -170,6 +175,8 @@ public sealed class SupportService(ISupportStore store, TimeProvider time)
             },
             cancellationToken);
     }
+
+    public Guid? HolderFor(Caller caller, Ticket ticket) => ticket.HolderFor(caller.UserId, time.GetUtcNow());
 
     public Task<IReadOnlyList<Colleague>> ColleaguesAsync(Caller caller, CancellationToken cancellationToken)
     {

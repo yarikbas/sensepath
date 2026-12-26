@@ -2,14 +2,13 @@ using System.Net;
 
 namespace SensePath.Billing.IntegrationTests;
 
-/// <summary>A subscription is for device users and helpers, the device for its user, the discount for helpers, the prices for admins.</summary>
+/// <summary>A subscription is for device users and helpers, the discount for helpers, the prices for admins.</summary>
 public sealed class RolesApiTests(BillingApiFactory factory)
 {
     [Theory]
     [InlineData("GET", "/account", "user", "helper", "annotator")]
     [InlineData("GET", "/payments", "user", "helper")]
     [InlineData("GET", "/contributions", "helper", "annotator")]
-    [InlineData("POST", "/device", "user")]
     [InlineData("PUT", "/admin/prices", "admin")]
     public async Task Only_the_people_a_page_is_for_get_an_answer(string method, string path, params string[] allowed)
     {

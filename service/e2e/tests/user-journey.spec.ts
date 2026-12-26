@@ -4,9 +4,10 @@ import { wordsFromLetter } from './mailpit';
 
 /**
  * One new user goes through the main flows in the browser, in order: register, confirm the device
- * with the three words from the letter, set a password, find the way in the menu, create datasets,
- * pay for a month with the test payment page, connect a training computer, ask support, delete the
- * account. The words are typed here: a test has no voice, and the site takes them both ways.
+ * with the three words from the letter, set a password, make a configuration and an own item, look
+ * for a device, switch to helping, create datasets, pay for a month with the test payment page,
+ * connect a training computer, ask support, delete the account. The words are typed here: a test has
+ * no voice, and the site takes them both ways.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -36,6 +37,7 @@ test.describe('a new user', () => {
     const assistant = page.getByRole('button', { name: 'Голосовий асистент' });
     await expect(assistant).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('button', { name: 'Продовжити без голосового асистента' })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: "Ім'я" })).toBeVisible(); // the way back comes with the page
     // The top line for the keyboard: past it to the page, the way back, the assistant.
     for (const next of [
       page.getByRole('link', { name: 'Перейти до основного вмісту' }),
@@ -87,30 +89,71 @@ test.describe('a new user', () => {
     await keepTokens(page);
   });
 
-  test('finds the way to every part of the device and switches to helping', async ({ browser }) => {
+  test('makes the first configuration and adds an own item', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const page = await signedIn(browser);
+    const choices = page.getByRole('main').locator('.choices').getByRole('link');
+    await page.goto('/');
+    // The pages themselves lead on: no menu, and the header keeps the way back and home.
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+    await expect(choices).toHaveText(['Мої конфігурації', 'Мої предмети', 'Мій пристрій', 'Підтримка', 'Профіль']);
+
+    await page.getByRole('link', { name: 'Створити конфігурацію' }).click();
+    const name = page.getByRole('textbox', { name: 'Як назвати конфігурацію' });
+    await expect(name).toHaveValue('Моя конфігурація');
+    // The model that comes with the release is there a little after the first start.
+    const model = page.locator('.models button').first();
+    await expect(async () => {
+      // From the beginning, not a reload: that would stay at the question about the model.
+      await page.goto('/configurations/new');
+      await name.fill('Дім');
+      await page.keyboard.press('Enter');
+      await expect(model).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 120_000 });
+    await model.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Дім');
+    await page.getByRole('link', { name: 'Переглянути або прибрати речі' }).click();
+    const thing = page.locator('.inside button').first();
+    const removed = (await thing.getAttribute('aria-label'))!.replace('Прибрати: ', '');
+    await thing.click();
+    await expect(page.getByRole('status').filter({ hasText: `Прибрано: ${removed}` })).toBeVisible();
+    await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
+    await expect(page.getByText('Конфігурацію «Дім» збережено.')).toBeVisible();
+
+    await page.goto('/items/new');
+    await page.getByRole('textbox', { name: 'Як назвати предмет' }).fill('Мої ключі');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Саме моя річ' }).click();
+    await expect(page).toHaveURL(/\/items\/[0-9a-f-]{36}$/);
+    await page.getByRole('button', { name: 'Так', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Фото 1 з 6: спереду' })).toBeVisible();
+    await keepTokens(page);
+  });
+
+  test('looks for a device in the network and tunes its voice', async ({ browser }) => {
+    const page = await signedIn(browser);
+    await page.goto('/device');
+    await expect(page.getByText('Пристрій ще не під’єднано')).toBeVisible();
+    await page.getByRole('link', { name: 'Під’єднати пристрій' }).click();
+    await expect(page.getByText('Шукаю')).toBeVisible();
+    await page.goto('/settings?part=volume');
+    await page.getByRole('slider', { name: 'Гучність' }).fill('60');
+    await page.getByRole('button', { name: 'Зберегти' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Збережено' })).toBeVisible();
+    await keepTokens(page);
+  });
+
+  test('switches to helping', async ({ browser }) => {
     const page = await signedIn(browser);
     const menu = page.getByRole('navigation');
     const choices = page.getByRole('main').getByRole('link');
     await page.goto('/');
-    // The pages themselves lead on: no menu, and the header keeps the way back and home.
-    await expect(menu).toHaveCount(0);
-
-    await choices.filter({ hasText: 'Конфігурація пристрою' }).click();
-    await expect(choices).toHaveText(['Моделі ком’юніті', 'Моя модель', 'Голос і керування', 'Мої пристрої', 'Пакети']);
-    await choices.filter({ hasText: 'Моя модель' }).click();
-    await choices.filter({ hasText: 'Поточні предмети для розпізнавання' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Поточні предмети для розпізнавання');
-    await page.getByRole('link', { name: 'Назад: Моя модель' }).click();
-    await choices.filter({ hasText: 'Додати предмети для розпізнавання' }).click();
-    await expect(choices).toHaveText(['Завантажити власний предмет', 'Вибрати з наданих предметів']);
-
-    await page.getByRole('link', { name: 'Головна', exact: true }).click();
     await choices.filter({ hasText: 'Профіль' }).click();
     await choices.filter({ hasText: 'Режим на сайті' }).click();
     await page.getByRole('button', { name: 'Перейти в режим «Помічник»' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Увімкнено режим «Помічник»' })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Навчання', exact: true })).toBeVisible();
-    await expect(menu.getByRole('link', { name: 'Конфігурація пристрою' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Мій пристрій' })).toHaveCount(0);
     await keepTokens(page);
   });
 
@@ -159,9 +202,10 @@ test.describe('a new user', () => {
 
     await page.goto('/datasets/new');
     await page.getByText('Маю архів із фото й рамками').click();
+    // The consent to process photos was given for the own item, so it is not asked for again.
+    const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Вибрати архів' }).click();
-    await page.getByRole('button', { name: 'Погоджуюся на обробку фото' }).click();
-    await page.locator('app-dataset-import input[type=file]').setInputFiles(archive);
+    await (await chooser).setFiles(archive);
     await expect(page).toHaveURL(/\/datasets\/[0-9a-f-]{36}$/, { timeout: 180_000 });
     await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: ключі');
 
@@ -202,10 +246,10 @@ test.describe('a new user', () => {
   test('chooses to train on the own computer and gets the command for it', async ({ browser }) => {
     const page = await signedIn(browser);
     await page.goto('/settings/training');
-    await page.getByRole('radio', { name: 'на моєму комп’ютері' }).check();
+    await page.getByRole('radio', { name: 'Локально' }).check();
     await expect(page.getByText('Збережено.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Назва комп’ютера' }).fill('Ноутбук');
-    await page.getByRole('button', { name: 'Підключити', exact: true }).click();
+    await page.getByRole('button', { name: 'Під’єднати', exact: true }).click();
     await expect(page.locator('.command code').first()).toContainText('connect.ps1 -Site http');
     await expect(page.locator('.computers li')).toContainText('Не на зв’язку');
 
@@ -217,14 +261,18 @@ test.describe('a new user', () => {
   test('asks support and sees the conversation', async ({ browser }) => {
     const page = await signedIn(browser);
     await page.goto('/support');
-    await page.getByRole('textbox', { name: 'Тема' }).fill('Пристрій мовчить');
-    await page.getByRole('textbox', { name: 'Що сталося' }).fill('Після оновлення не говорить.');
+    await expect(page.getByRole('link', { name: 'Часті питання' })).toHaveCount(0); // a helper sees everything at once
+    await page.getByText('Чи працює пристрій без інтернету?').click();
+    await expect(page.getByText('Інтернет потрібен лише')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Що сталося?' }).fill('Після оновлення не говорить. Що робити?');
     await page.getByRole('button', { name: 'Надіслати' }).click();
     await expect(page).toHaveURL(/\/support\/[0-9a-f-]{36}$/);
-    await expect(page.locator('.status')).toHaveText('Чекає на підтримку');
-    await expect(page.locator('ol.messages li')).toContainText('Після оновлення не говорить.');
-    await page.getByRole('button', { name: 'Закрити звернення' }).click();
-    await expect(page.locator('.status')).toHaveText('Закрито');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Після оновлення не говорить');
+    await expect(page.locator('.state')).toHaveText('Чекає на відповідь');
+    await expect(page.locator('ol.messages li')).toContainText('Що робити?');
+    await page.getByRole('textbox', { name: 'Ваша відповідь' }).fill('Уже говорить.');
+    await page.getByRole('button', { name: 'Надіслати' }).click();
+    await expect(page.locator('ol.messages li')).toHaveCount(2);
     await keepTokens(page);
   });
 

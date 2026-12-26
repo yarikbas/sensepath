@@ -12,9 +12,18 @@
 <app-parts [whole]="!usesDevice">
   @if (account(); as a) {
     <section appOverview aria-labelledby="state-heading">
-      <h2 id="state-heading">{{ 'billing.stateTitle' | transloco }}</h2>
-      <p class="status">
-        {{ 'billing.status.' + a.status | transloco: { date: (a.activeUntil | localDate) } }}
+      <h2 id="state-heading" [class.cdk-visually-hidden]="usesDevice">
+        {{ 'billing.stateTitle' | transloco }}
+      </h2>
+      <p
+        class="status state"
+        [class.good]="a.status !== 'expired'"
+        [class.bad]="a.status === 'expired'"
+      >
+        <app-icon [name]="a.status === 'expired' ? 'warning' : 'yes'" />
+        <span>{{
+          'billing.status.' + a.status | transloco: { date: (a.activeUntil | localDate: 'day') }
+        }}</span>
       </p>
       @if (earns || a.creditCents > 0) {
         <p class="credits">
@@ -24,16 +33,18 @@
           }
         </p>
       }
-      @if (usesDevice && a.ownsDevice) {
-        <p>{{ 'billing.deviceOwned' | transloco }}</p>
-      }
     </section>
 
     @if (a.prices.provider === 'Stripe') {
       <p class="test-mode">{{ 'billing.testMode' | transloco }}</p>
     }
 
-    <section appPart="pay" partTitle="billing.payTitle" aria-labelledby="pay-heading">
+    <section
+      appPart="pay"
+      partTitle="billing.payTitle"
+      partIcon="pay"
+      aria-labelledby="pay-heading"
+    >
       <h2 id="pay-heading">{{ 'billing.payTitle' | transloco }}</h2>
       <p>{{ intro | transloco: { price: money(a.prices.monthlyCents) } }}</p>
       <div class="field">
@@ -81,28 +92,16 @@
         </button>
       }
     </section>
-
-    @if (usesDevice && !a.ownsDevice) {
-      <section appPart="device" partTitle="billing.buyDevice" aria-labelledby="device-heading">
-        <h2 id="device-heading">{{ 'billing.deviceTitle' | transloco }}</h2>
-        <p>{{ 'billing.deviceIntro' | transloco: { price: money(a.prices.deviceCents) } }}</p>
-        <button
-          mat-flat-button
-          type="button"
-          class="buy-device"
-          data-voice-confirm
-          [disabled]="busy()"
-          (click)="buyDevice()"
-        >
-          {{ 'billing.buyDevice' | transloco }}
-        </button>
-      </section>
-    }
   } @else if (!error()) {
     <p>{{ 'common.loading' | transloco }}</p>
   }
 
-  <section appPart="history" partTitle="billing.historyTitle" aria-labelledby="history-heading">
+  <section
+    appPart="history"
+    partTitle="billing.historyTitle"
+    partIcon="history"
+    aria-labelledby="history-heading"
+  >
     <h2 id="history-heading">{{ 'billing.historyTitle' | transloco }}</h2>
     @if (payments().length > 0) {
       <ul class="cards payments">

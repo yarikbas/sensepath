@@ -1,0 +1,48 @@
+.answer > p {
+  white-space: pre-line;
+}
+
+.about {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+details {
+  border-bottom: 1px solid var(--site-line);
+
+  summary {
+    padding: 0.75rem 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  p {
+    margin: 0 0 1rem;
+    white-space: pre-line;
+  }
+}
+
+.whole {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  gap: 1rem;
+
+  .intro {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  #part-questions {
+    grid-row: span 2;
+  }
+
+  .choices {
+    grid-template-columns: 1fr;
+    margin-block: 0;
+  }
+
+  details:last-of-type {
+    border-bottom: 0;
+  }
+}

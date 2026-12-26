@@ -29,6 +29,7 @@ import { More, Paged } from '../../core/screens/more';
 import { Overview, Part, Parts } from '../../core/screens/parts';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { Dictate } from '../../core/dictation/dictate';
+import { Icon } from '../../core/ui/icon';
 
 /** What to say to a payer who is back, by the payment's status or by `?paid=` of the test page and of "back" on Stripe's. */
 const RETURNED = new Map([
@@ -76,10 +77,20 @@ export const OPEN_CHECKOUT = new InjectionToken<(form: CheckoutForm) => void>('O
   },
 });
 
-/** Trial and subscription state, paying (also for someone else), the device, history and discounts (`/billing`). */
+/** Trial and subscription state, paying (also for someone else), history and discounts (`/billing`). */
 @Component({
   selector: 'app-billing-page',
-  imports: [Dictate, MatButtonModule, More, Overview, Part, Parts, TranslocoPipe, LocalDatePipe],
+  imports: [
+    Dictate,
+    Icon,
+    MatButtonModule,
+    More,
+    Overview,
+    Part,
+    Parts,
+    TranslocoPipe,
+    LocalDatePipe,
+  ],
   templateUrl: './billing.page.html',
   styleUrl: './billing.page.scss',
 })
@@ -149,10 +160,6 @@ export class BillingPage implements OnInit {
         beneficiaryEmail: email || null,
       }),
     );
-  }
-
-  protected async buyDevice(): Promise<void> {
-    await this.checkout(() => this.api.buyDevice());
   }
 
   private async checkout(start: () => Promise<CheckoutResult>): Promise<void> {

@@ -13,7 +13,7 @@
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <app-parts steps>
       <div appPart="email" partTitle="auth.email" [partControl]="form.controls.email">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'auth.email' | transloco }}</mat-label>
           <input
             matInput
@@ -33,7 +33,7 @@
       </div>
       @if (withPassword()) {
         <div appPart="password" partTitle="auth.password" [partControl]="form.controls.password">
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ 'auth.password' | transloco }}</mat-label>
             <input
               matInput

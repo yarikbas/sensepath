@@ -1,7 +1,3 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["numpy", "onnxruntime", "soundfile"]
-# ///
 """Records what the site says in Ukrainian into public/voice/uk/.
 
 Most browsers have no Ukrainian voice, and a good one is too heavy for a browser (323 MB). So it speaks
@@ -9,117 +5,26 @@ here, once, and the site plays the recordings. Run it again after a change of te
 pieces are recorded, and those no longer needed are deleted. Without it a changed text is still read,
 word by word.
 
-The voice is HolosTTS, speaker 36 (MIT, https://huggingface.co/patriotyk/HolosTTS). Download the
-folder `onnx-int8` of revision 5d40fbaa99e55ebd3359a161bc86728ffdbd5c5f, then:
+The voice is the one of the speech service (../speech), which says at once what nobody could record: the names
+people give and what support writes. Download its model (see voice.py there), then:
 
-    uv run tools/voice/record.py <folder>
+    uv run --project ../speech tools/voice/record.py <folder of the model>
 """
 
 import hashlib
 import json
 import os
-import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-import numpy as np
-import onnxruntime
-import soundfile
+from sensepath_speech.voice import Voice, check, finished, mp3, sounds_of
+from sensepath_speech.words import unstressed_words
 from texts import HERE, recordings
-from words import phonemes, unstressed_words
 
-HASHES = {
-    "encoder.onnx": "1dbb302b305c57c40a77d08b512214fa1714561aba9dda188b45da2e79d1b1a9",
-    "prosody.onnx": "2d2b33b32bf5584c837af24c4c8b4cf4f7a0370256ea72908a4cc3216d2f650c",
-    "decoder.onnx": "e112001b5d1bb3849545e8df814cfdeb1060eabeb3e60e197e7d1c3cbbd925c3",
-    "holos_onnx.json": "a9480fa95168180683d5502694227ffa6518743f3ef2352ae02aac46bb6c407d",
-    "voices.npz": "5124ef2311e03c89228cc62ffdf8cefd88f8c07f0d8161063a03538af8f1b436",
-}
-SPEAKER = "Speaker_36"
-RATE = 24_000
 OUT = HERE.parents[1] / "public/voice/uk"
-LOUDNESS = 0.08
-SILENCE = 0.004
-MARGIN = RATE // 25
-# The model starts everything with a vowel of its own ("вчитає" for "читає"). So a word goes first and
-# is cut off where the voice is quietest. After this one nothing of it is left behind.
-LEAD = phonemes("до+бре. ")
-QUIET = 0.004
-FRAME = RATE // 200
-# Where the pause is looked for: this many frames before the place where the model puts the first sound.
-PAUSE = (75, 20)
 # Part of every name: a change here records everything again.
 RECIPE = "speaker-36 int8 speed-1 mp3 lead v4"
-
-
-class Voice:
-    def __init__(self, folder: Path) -> None:
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = 1
-        self.encoder, self.prosody, self.decoder = (
-            onnxruntime.InferenceSession(folder / f"{name}.onnx", options, providers=["CPUExecutionProvider"])
-            for name in ("encoder", "prosody", "decoder")
-        )
-        vocabulary = json.loads((folder / "holos_onnx.json").read_text(encoding="utf-8"))["vocab"]
-        self.ids = {sound: i for i, sound in enumerate(vocabulary)}
-        voices = np.load(folder / "voices.npz")
-        names = [str(name) for name in voices["names"]]
-        self.speaker = voices["values"][names.index(SPEAKER)][None].astype("float32")
-
-    def say(self, sounds: str) -> np.ndarray:
-        """The sounds as a wave, from their beginning."""
-        return without_lead(*self.speak(LEAD + sounds, len(LEAD)))
-
-    def speak(self, sounds: str, before: int, longer: int = 0) -> tuple[np.ndarray, int]:
-        """The voice and about where the sound number `before` starts in it, after a `longer` pause."""
-        tokens = np.array([[0, *(self.ids[s] for s in sounds), 0]], "int64")
-        acoustic, prosodic, durations = self.encoder.run(
-            None, {"tokens": tokens, "voice": self.speaker, "speed": np.ones(1, "float32")}
-        )
-        lengths = durations[0].astype(int)
-        lengths[before] += longer
-        frames = np.repeat(np.arange(tokens.shape[1]), lengths).astype("int64")
-        f0, energy = self.prosody.run(
-            None, {"prosodic_tokens": prosodic, "frame_to_token": frames, "voice": self.speaker}
-        )
-        sound: np.ndarray = self.decoder.run(
-            None,
-            {
-                "acoustic_tokens": acoustic,
-                "frame_to_token": frames,
-                "f0": f0,
-                "energy": energy,
-                "voice": self.speaker,
-            },
-        )[0][0]
-        start = int(lengths[: 1 + before].sum()) * len(sound) // len(frames)
-        return sound, start
-
-
-def without_lead(sound: np.ndarray, start: int) -> np.ndarray:
-    """What comes after the pause before `start`."""
-    whole = sound[: len(sound) // FRAME * FRAME].reshape(-1, FRAME)
-    loudness = np.convolve(np.sqrt((whole**2).mean(1)), np.ones(3) / 3, "same")
-    first = max(0, start // FRAME - PAUSE[0])
-    pause = loudness[first : start // FRAME - PAUSE[1]]
-    quiet = np.flatnonzero(pause <= max(pause.min() * 1.5, QUIET))
-    sound = sound[(first + quiet[-1]) * FRAME :].copy()
-    sound[:FRAME] *= np.linspace(0, 1, FRAME)
-    return sound
-
-
-def finished(sound: np.ndarray) -> np.ndarray:
-    """Without silence around it and as loud as the others."""
-    loud = np.flatnonzero(np.abs(sound) > SILENCE)
-    sound = sound[max(0, loud[0] - MARGIN) : loud[-1] + MARGIN]
-    voiced = sound[np.abs(sound) > SILENCE]
-    gain = min(LOUDNESS / np.sqrt(np.mean(voiced**2)), 0.95 / np.abs(sound).max())
-    return sound * gain
-
-
-def sounds_of(said: str) -> str:
-    return phonemes(said if re.search(r"[.!?…:]$", said) else f"{said}.")
 
 
 def name_of(sounds: str) -> str:
@@ -134,21 +39,12 @@ def record(folder: Path, sounds: str) -> None:
     _voice = _voice or Voice(folder)
     path = OUT / f"{name_of(sounds)}.mp3"
     unfinished = path.with_suffix(".part")
-    soundfile.write(
-        unfinished,
-        finished(_voice.say(sounds)),
-        RATE,
-        format="MP3",
-        bitrate_mode="CONSTANT",
-        compression_level=0.86,
-    )
+    unfinished.write_bytes(mp3(finished(_voice.say(sounds))))
     unfinished.rename(path)
 
 
 def main(folder: Path) -> None:
-    for name, expected in HASHES.items():
-        if hashlib.sha256((folder / name).read_bytes()).hexdigest() != expected:
-            sys.exit(f"{name} is not the version this script was made for")
+    check(folder)
     said = recordings()
     unknown = sorted({word for text in said.values() for word in unstressed_words(text)})
     if unknown:

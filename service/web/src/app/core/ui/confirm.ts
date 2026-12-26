@@ -9,6 +9,8 @@ export interface Question {
   title: string;
   text: string;
   action: string;
+  /** The other answer when both are harmless, like "do not save"; the question starts on `action` then. */
+  refuse?: string;
   params?: Record<string, unknown>;
 }
 
@@ -23,12 +25,27 @@ const TEXT_ID = 'confirm-text';
       question.text | transloco: question.params
     }}</mat-dialog-content>
     <mat-dialog-actions>
-      <button mat-button type="button" class="refuse" cdkFocusInitial [mat-dialog-close]="false">
-        {{ 'common.cancel' | transloco }}
-      </button>
-      <button mat-flat-button type="button" class="accept" [mat-dialog-close]="true">
-        {{ question.action | transloco }}
-      </button>
+      @if (question.refuse; as refuse) {
+        <button
+          mat-flat-button
+          type="button"
+          class="accept"
+          cdkFocusInitial
+          [mat-dialog-close]="true"
+        >
+          {{ question.action | transloco }}
+        </button>
+        <button mat-button type="button" class="refuse" [mat-dialog-close]="false">
+          {{ refuse | transloco }}
+        </button>
+      } @else {
+        <button mat-button type="button" class="refuse" cdkFocusInitial [mat-dialog-close]="false">
+          {{ 'common.cancel' | transloco }}
+        </button>
+        <button mat-flat-button type="button" class="accept" [mat-dialog-close]="true">
+          {{ question.action | transloco }}
+        </button>
+      }
     </mat-dialog-actions>
   `,
 })
@@ -44,12 +61,17 @@ export class Confirm {
 
   /** Closing the dialog in any other way than with the action button means no. */
   async ask(question: Question): Promise<boolean> {
+    return (await this.choose(question)) === true;
+  }
+
+  /** Both buttons are answers; `undefined` when the person closed the question without one. */
+  async choose(question: Question): Promise<boolean | undefined> {
     const dialog = this.dialog.open<ConfirmDialog, Question, boolean>(ConfirmDialog, {
       data: question,
       role: 'alertdialog',
       ariaDescribedBy: TEXT_ID,
       maxWidth: '32rem',
     });
-    return (await firstValueFrom(dialog.afterClosed())) === true;
+    return firstValueFrom(dialog.afterClosed());
   }
 }

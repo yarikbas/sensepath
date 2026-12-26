@@ -10,7 +10,7 @@
     <form class="panel new" (ngSubmit)="start()">
       <h2>{{ 'training.new' | transloco }}</h2>
       <div class="fields">
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'training.dataset' | transloco }}</mat-label>
           <select
             matNativeControl
@@ -31,7 +31,7 @@
             </mat-hint>
           }
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'model.name' | transloco }}</mat-label>
           <input
             matInput
@@ -42,7 +42,7 @@
             [(ngModel)]="name"
           />
         </mat-form-field>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'purposes.label' | transloco }}</mat-label>
           <select matNativeControl name="purpose" [(ngModel)]="purpose">
             @for (p of purposes; track p) {
@@ -83,7 +83,7 @@
 
       <details>
         <summary>{{ 'training.epochsNow' | transloco: { count: epochs } }}</summary>
-        <mat-form-field appearance="outline">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'training.epochs' | transloco }}</mat-label>
           <input
             matInput

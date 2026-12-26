@@ -1,6 +1,6 @@
 import uk from '../../../../../public/i18n/uk.json';
 import index from '../../../../../public/voice/uk/clips.json';
-import { Clips, stepsOf } from './clips';
+import { Clips, Step, liveStepsOf, stepsOf } from './clips';
 
 /** Every recording is named after what is said in it. */
 function clips(...said: string[]): Clips {
@@ -8,15 +8,25 @@ function clips(...said: string[]): Clips {
 }
 
 /** Pauses as "|" and "||", unknown words in angle brackets. */
-function plan(text: string, known: Clips): string[] {
-  return stepsOf(text, known).map((step) =>
+function plan(
+  text: string,
+  known: Clips,
+  steps: (text: string, clips: Clips) => Step[] = stepsOf,
+): string[] {
+  return written(steps(text, known));
+}
+
+function written(steps: readonly Step[]): string[] {
+  return steps.map((step) =>
     'pause' in step
       ? step.pause > 200
         ? '||'
         : '|'
       : 'clip' in step
         ? step.clip
-        : `<${step.text}>`,
+        : 'text' in step
+          ? `<${step.text}>`
+          : `{${written(step.steps).join(' ')}}`,
   );
 }
 
@@ -53,6 +63,21 @@ describe('stepsOf', () => {
     expect(plan('10\u00a0007', known)).toEqual(['10', '#тисяч', '7']);
     expect(plan('7,5%', known)).toEqual(['7', '#,', '5', '%']);
     expect(plan('0', known)).toEqual(['0']);
+  });
+
+  it('does not stop after a shortened word inside a sentence', () => {
+    const known = clips('3 січня', '2027 р', 'о 14', '0', '5', 'готово', 'до');
+    expect(plan('До 3 січня 2027\u00a0р. о 14:05. Готово', known)).toEqual([
+      'до',
+      '3 січня',
+      '2027 р',
+      'о 14',
+      '0',
+      '5',
+      '||',
+      'готово',
+    ]);
+    expect(plan('До 2027 р. Готово', known)).toEqual(['до', '2027 р', '||', 'готово']);
   });
 
   it('says a long number and one with a zero in front by digits', () => {
@@ -120,5 +145,73 @@ describe('the recordings of the site', () => {
     const said =
       'Крок 3: «Мої пристрої», посилання, поточна сторінка. 24 груд. 2026 р., 13:17. 5,50 USD.';
     expect(stepsOf(said, recorded).filter((step) => 'text' in step)).toEqual([]);
+  });
+});
+
+describe('liveStepsOf', () => {
+  const known = clips('відповідь підтримки', 'натисніть', 'кнопку', 'і', 'тримайте', 'її');
+  const live = (text: string) => plan(text, known, liveStepsOf);
+
+  it('keeps a text that is recorded in large pieces, with a name in it', () => {
+    expect(live('Відповідь підтримки: «Аня».')).toEqual(['відповідь підтримки', '|', '<Аня>']);
+  });
+
+  it('takes a sentence of single words as a whole and remembers what to do without a voice', () => {
+    const steps = liveStepsOf('Відповідь підтримки. Натисніть кнопку і тримайте її!', known);
+    expect(written(steps)).toEqual([
+      'відповідь підтримки',
+      '||',
+      '<Натисніть кнопку і тримайте її!>',
+    ]);
+    const whole = steps.at(-1) as { otherwise: readonly Step[] };
+    expect(written(whole.otherwise)).toEqual(['натисніть', 'кнопку', 'і', 'тримайте', 'її']);
+  });
+
+  it('cuts a long sentence at its signs, so that the first words come soon', () => {
+    const part = 'натисніть кнопку і тримайте її десять секунд';
+    expect(live(`${part}, ${part}: ${part}, ${part}.`)).toEqual([
+      `<${part}, ${part}:>`,
+      '|',
+      `<${part}, ${part}.>`,
+    ]);
+  });
+
+  it('does not touch what is read letter by letter', () => {
+    expect(live('а, н, а, н, а')).toEqual(['#а', '|', '#н', '|', '#а', '|', '#н', '|', '#а']);
+  });
+
+  it('gives numbers without the space inside them', () => {
+    expect(live('Їм треба аж 10\u00a0000 гривень завтра')).toEqual([
+      '{<Їм треба аж 10000 гривень завтра>}',
+    ]);
+  });
+
+  describe('with a number in it', () => {
+    const numbers = clips('ціна', 'натисніть', 'кнопку', '5', '50', 'usd', '7', 'і', 'в');
+
+    it('keeps the parts of its sentence together: a part of a sum is another sum', () => {
+      const steps = liveStepsOf('Натисніть кнопку. Ціна 50 USD! Натисніть.', numbers);
+      expect(written(steps)).toEqual([
+        'натисніть',
+        'кнопку',
+        '||',
+        '{ціна 50 usd}',
+        '||',
+        'натисніть',
+      ]);
+      expect(steps[3]).toMatchObject({ whole: 'Ціна 50 USD!' });
+    });
+
+    it('keeps a code together that is read by digits', () => {
+      const steps = liveStepsOf('5, 7, 5', numbers);
+      expect(written(steps)).toEqual(['{5 | 7 | 5}']);
+      expect(steps[0]).toMatchObject({ whole: '5, 7, 5' });
+    });
+
+    it('does so also where nobody can say the sentence as a whole', () => {
+      const [step] = liveStepsOf('Натисніть 5 і 7 і 50 і 5.', numbers);
+      const { otherwise } = step as { otherwise: readonly Step[] };
+      expect(written(otherwise)).toEqual(['{натисніть 5 і 7 і 50 і 5}']);
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { Clips } from './clips';
-import { ClipPlayer } from './recorded-speech';
+import { ClipPlayer, LiveSound } from './recorded-speech';
 
 const FOLDER = 'voice/uk';
 /** A browser that allows sound starts it much sooner; one that does not never answers. */
@@ -9,7 +9,7 @@ const MOST_KEPT = 200;
 
 type Fetch = (url: string) => Promise<Response>;
 
-/** Adapter: recordings from the site itself, played with the Web Audio API. */
+/** Adapter: recordings from the site itself and sounds made now, played with the Web Audio API. */
 export class WebAudioPlayer implements ClipPlayer {
   private readonly create: (new () => AudioContext) | undefined;
   private readonly fetch: Fetch;
@@ -28,12 +28,19 @@ export class WebAudioPlayer implements ClipPlayer {
     return this.create !== undefined;
   }
 
-  load(clip: string): void {
+  load(clip: string, live?: LiveSound): void {
     // The one who plays it finds out that it could not be loaded.
-    this.sound(clip).catch(() => undefined);
+    this.sound(clip, live).catch(() => undefined);
   }
 
-  async play(clip: string): Promise<'played' | 'blocked' | 'missing'> {
+  ready(clips: readonly string[]): Promise<boolean> {
+    return Promise.all(clips.map((clip) => this.sound(clip))).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  async play(clip: string, live?: LiveSound): Promise<'played' | 'blocked' | 'missing'> {
     const turn = ++this.turn;
     const context = this.audio();
     if (context.state !== 'running') {
@@ -42,7 +49,7 @@ export class WebAudioPlayer implements ClipPlayer {
         return 'blocked';
       }
     }
-    const buffer = await this.sound(clip).catch(() => null);
+    const buffer = await this.sound(clip, live).catch(() => null);
     if (buffer === null || turn !== this.turn) {
       return 'missing';
     }
@@ -70,12 +77,12 @@ export class WebAudioPlayer implements ClipPlayer {
     return (this.context ??= new this.create!());
   }
 
-  private sound(clip: string): Promise<AudioBuffer> {
+  private sound(clip: string, live?: LiveSound): Promise<AudioBuffer> {
     const kept = this.sounds.get(clip);
     if (kept) {
       return kept;
     }
-    const sound = this.decode(clip);
+    const sound = this.decode(live ?? (() => this.recording(clip)));
     this.sounds.set(clip, sound);
     sound.catch(() => this.sounds.delete(clip));
     if (this.sounds.size > MOST_KEPT) {
@@ -84,12 +91,16 @@ export class WebAudioPlayer implements ClipPlayer {
     return sound;
   }
 
-  private async decode(clip: string): Promise<AudioBuffer> {
+  private async decode(sound: LiveSound): Promise<AudioBuffer> {
+    return this.audio().decodeAudioData(await sound());
+  }
+
+  private async recording(clip: string): Promise<ArrayBuffer> {
     const response = await this.fetch(`${FOLDER}/${clip}.mp3`);
     if (!response.ok) {
       throw new Error(`No recording ${clip}`);
     }
-    return this.audio().decodeAudioData(await response.arrayBuffer());
+    return response.arrayBuffer();
   }
 }
 

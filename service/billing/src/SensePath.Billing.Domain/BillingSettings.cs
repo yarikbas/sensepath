@@ -16,21 +16,19 @@ public sealed class BillingSettings
     /// <summary>Always 1: the table has a single row.</summary>
     public int Id { get; private set; } = 1;
 
-    public long DeviceCents { get; private set; }
-
     public long MonthlyCents { get; private set; }
 
     public int TrialDays { get; private set; }
 
     public string Currency { get; private set; } = DefaultCurrency;
 
-    public static BillingSettings Default => new() { DeviceCents = 15_000, MonthlyCents = 500, TrialDays = 30 };
+    public static BillingSettings Default => new() { MonthlyCents = 500, TrialDays = 30 };
 
-    public void Change(long deviceCents, long monthlyCents, int trialDays)
+    public void Change(long monthlyCents, int trialDays)
     {
-        if (deviceCents is <= 0 or > MaxPriceCents || monthlyCents is <= 0 or > MaxPriceCents)
+        if (monthlyCents is <= 0 or > MaxPriceCents)
         {
-            throw new DomainException("InvalidPrice", $"Prices must be above zero and at most {MaxPriceCents} cents.");
+            throw new DomainException("InvalidPrice", $"The price must be above zero and at most {MaxPriceCents} cents.");
         }
 
         if (trialDays is < 0 or > MaxTrialDays)
@@ -38,7 +36,6 @@ public sealed class BillingSettings
             throw new DomainException("InvalidTrial", $"The trial is 0 to {MaxTrialDays} days.");
         }
 
-        DeviceCents = deviceCents;
         MonthlyCents = monthlyCents;
         TrialDays = trialDays;
     }

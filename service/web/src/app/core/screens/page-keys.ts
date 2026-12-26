@@ -1,6 +1,7 @@
 import { DOCUMENT, DestroyRef, Injectable, effect, inject } from '@angular/core';
 import { nameOf } from '../dictation/fields';
 import { Narrator } from '../narrator/narrator';
+import { NEWS_KEY } from '../news/news-key';
 import { Back } from './back';
 import { Control, Screen, isDial, isTextField, keyName } from './screen';
 
@@ -161,11 +162,22 @@ export class PageKeys {
           focused instanceof HTMLSelectElement && choose(focused, key === 'ArrowLeft' ? -1 : 1)
         );
     }
+    if (key === NEWS_KEY && !isTyping) {
+      return this.openNews();
+    }
     const control = /^[1-9]$/.test(key) && !isTyping ? this.screen.keyed()[+key - 1] : undefined;
     if (control) {
       this.press(control);
     }
     return control !== undefined;
+  }
+
+  private openNews(): boolean {
+    const news = this.document.querySelector<HTMLElement>(`[data-key='${NEWS_KEY}']`);
+    if (news) {
+      this.press(news);
+    }
+    return news !== null;
   }
 
   private enter(focused: Element): boolean {

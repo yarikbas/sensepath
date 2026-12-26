@@ -116,7 +116,7 @@ function passport(dataset: Dataset, photos: Photo[], names: string[]): DatasetPa
   return {
     format: 'sensepath-dataset',
     version: 1,
-    kind: dataset.kind ?? 'training',
+    kind: dataset.kind === 'personal' ? 'personal' : 'training',
     name: dataset.name,
     description: dataset.description,
     classes: dataset.classes.map(({ key, name }) => ({ key, name })),

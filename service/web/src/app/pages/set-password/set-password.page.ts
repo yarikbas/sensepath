@@ -35,7 +35,7 @@ import { SpokenCode } from '../spoken-code/spoken-code';
   styleUrl: '../auth-form.scss',
 })
 export class SetPasswordPage {
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly i18n = inject(TranslocoService);

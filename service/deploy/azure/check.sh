@@ -21,7 +21,7 @@ site=$(render)
 echo "ok: only the site is public"
 
 images=$(grep -oE 'image: "?[^" ]*sensepath-[^" ]+' <<<"$site" | sort -u)
-[[ $(wc -l <<<"$images") == 10 ]] || fail "expected 10 services, got: $images"
+[[ $(wc -l <<<"$images") == 11 ]] || fail "expected 11 services, got: $images"
 ! grep -v ':0123abc$' <<<"$images" || fail "a service has its own version"
 echo "ok: all services have one version"
 

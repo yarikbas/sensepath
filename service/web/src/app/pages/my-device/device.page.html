@@ -1,0 +1,155 @@
+<h1>{{ 'pages.device' | transloco }}</h1>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+<p role="status" class="done">{{ news() }}</p>
+
+@if (known()) {
+  <app-parts>
+    <div appOverview class="overview">
+      <div role="status" aria-atomic="true" class="states">
+        @for (d of devices(); track d.device.id) {
+          @let look = looks[d.state];
+          <p class="state {{ look.colour }}">
+            <app-icon [name]="look.icon" /><span>{{ stateOf(d) }}</span>
+          </p>
+        } @empty {
+          <p class="state">
+            <app-icon name="device" /><span>{{ 'device.none' | transloco }}</span>
+          </p>
+        }
+      </div>
+      @if (again(); as c) {
+        <button
+          mat-flat-button
+          type="button"
+          class="again"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="load(c)"
+        >
+          {{ 'device.loadAgain' | transloco: { name: c.name } }}
+        </button>
+      }
+    </div>
+
+    @for (part of order(); track part) {
+      @switch (part) {
+        @case ('connect') {
+          <section
+            appPart="connect"
+            partTitle="device.connect"
+            partIcon="connect"
+            aria-labelledby="connect-title"
+          >
+            <h2 id="connect-title">{{ 'device.connect' | transloco }}</h2>
+            <p>{{ 'device.howToConnect' | transloco }}</p>
+            <div role="status" aria-atomic="true" class="search">
+              @if (found().length === 1) {
+                <p>{{ 'device.foundOne' | transloco: { device: found()[0].name } }}</p>
+              } @else if (found().length > 1) {
+                <p>{{ 'device.foundSeveral' | transloco }}</p>
+              } @else if (isLong()) {
+                <p>{{ 'device.notFound' | transloco }}</p>
+              } @else {
+                <p>{{ 'device.searching' | transloco }}</p>
+              }
+            </div>
+            <ul class="choices found" [class.leading]="found().length === 1">
+              @for (v of foundShown.shown(); track v.id) {
+                <li>
+                  <app-icon name="device" />
+                  <button
+                    type="button"
+                    [disabled]="busy()"
+                    [attr.cdkFocusInitial]="found().length === 1 ? '' : null"
+                    (click)="connect(v)"
+                  >
+                    {{ 'device.connectNamed' | transloco: { device: v.name } }}
+                  </button>
+                </li>
+              }
+            </ul>
+            <app-more [list]="foundShown" />
+          </section>
+        }
+        @case ('load') {
+          <section
+            appPart="load"
+            partTitle="device.load"
+            partIcon="load"
+            aria-labelledby="load-title"
+          >
+            <h2 id="load-title">{{ 'device.load' | transloco }}</h2>
+            @if (configurations().length === 0) {
+              <p>{{ 'device.noConfigurations' | transloco }}</p>
+              <a mat-flat-button routerLink="/configurations/new">{{
+                'pages.configurationNew' | transloco
+              }}</a>
+            } @else {
+              <p>{{ 'device.whichToLoad' | transloco }}</p>
+            }
+            <ul class="choices configurations">
+              @for (c of shown.shown(); track c.id) {
+                <li>
+                  <app-icon name="configurations" />
+                  <button type="button" [disabled]="busy()" (click)="load(c)">{{ c.name }}</button>
+                  <p>{{ about(c) }}</p>
+                </li>
+              }
+            </ul>
+            <app-more [list]="shown" />
+            @if (file()) {
+              <p class="offline">{{ 'device.fileText' | transloco }}</p>
+              <button
+                mat-stroked-button
+                type="button"
+                class="file"
+                [disabled]="busy()"
+                disabledInteractive
+                (click)="download()"
+              >
+                {{ 'device.file' | transloco }}
+              </button>
+            }
+          </section>
+        }
+        @case ('settings') {
+          <div
+            appPart="settings"
+            partTitle="pages.settings"
+            partIcon="sound"
+            partPath="/settings"
+          ></div>
+        }
+        @case ('disconnect') {
+          <section
+            appPart="disconnect"
+            partTitle="device.disconnect"
+            partIcon="disconnect"
+            aria-labelledby="disconnect-title"
+          >
+            <h2 id="disconnect-title">{{ 'device.disconnect' | transloco }}</h2>
+            <p>{{ 'device.disconnectText' | transloco }}</p>
+            <ul class="choices">
+              @for (d of devices(); track d.device.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="disconnect"
+                    [disabled]="busy()"
+                    (click)="disconnect(d.device)"
+                  >
+                    {{ 'device.disconnectNamed' | transloco: { device: d.device.name } }}
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      }
+    }
+  </app-parts>
+} @else if (!error()) {
+  <p>{{ 'common.loading' | transloco }}</p>
+}

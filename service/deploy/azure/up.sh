@@ -108,6 +108,7 @@ helm upgrade --install sensepath service/deploy/helm/sensepath --namespace "$NAM
   --set-string global.imageTag="$TAG" \
   --set ingress.host="$HOST" \
   --set-string identity.env.Auth__AdminEmails__0="$ADMIN_EMAIL" \
+  --set identity.env.Site__Url="https://$HOST" \
   --set catalog.env.Storage__PublicUrl="https://$HOST" \
   --set billing.env.Payments__ResultUrl="https://$HOST/billing" \
   --set billing.env.Payments__CallbackUrl="https://$HOST/api/billing/payments/callback" \

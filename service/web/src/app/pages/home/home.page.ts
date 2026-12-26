@@ -9,6 +9,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { LinkPipe } from '../../core/site-map/link.pipe';
+import { Icon } from '../../core/ui/icon';
 import { Choices } from '../choices/choices';
 
 /** Nothing to press; and a returned dataset is already among the news. */
@@ -26,7 +27,7 @@ const SILENT: readonly Step[] = [
 
 @Component({
   selector: 'app-home-page',
-  imports: [Choices, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [Choices, Icon, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     @if (auth.user(); as user) {
       <h1>
@@ -53,27 +54,19 @@ const SILENT: readonly Step[] = [
         </section>
       } @else if (step() === null && auth.mode() === 'user') {
         <!-- With nothing left to do the other keys still stay where they were. -->
-        <a mat-flat-button class="usual" routerLink="/device/model/items">{{
-          'pages.items' | transloco
-        }}</a>
+        <a mat-flat-button class="usual" routerLink="/items/new">
+          <app-icon name="add" />{{ 'pages.itemNew' | transloco }}
+        </a>
       }
       <app-choices page="home" />
-      @if (news.answers().length + news.returned().length > 0) {
+      @if (waiting(); as list) {
         <section class="news" aria-labelledby="news-title">
           <h2 id="news-title">{{ 'home.newsTitle' | transloco }}</h2>
-          <ul>
-            @for (t of news.answers(); track t.id) {
+          <ul class="choices">
+            @for (n of list; track n.id) {
               <li>
-                <a [routerLink]="['/support', t.id]">{{
-                  'home.answers' | transloco: { subject: t.subject }
-                }}</a>
-              </li>
-            }
-            @for (d of news.returned(); track d.id) {
-              <li>
-                <a [routerLink]="['/datasets', d.id]">{{
-                  'home.returned' | transloco: { name: d.name }
-                }}</a>
+                <app-icon name="news" />
+                <a [routerLink]="n.path">{{ n.key | transloco: n.params }}</a>
               </li>
             }
           </ul>
@@ -102,7 +95,12 @@ export class HomePage {
       ? { key: 'home.closed', modes: modes.join(', ') }
       : { key: 'home.notYours', modes: '' };
   });
-  protected readonly news = inject(News);
+  private readonly news = inject(News);
+  /** Without the one that is told above the page. */
+  protected readonly waiting = computed(() => {
+    const rest = this.news.all().filter((n) => n.id !== this.news.shown()?.id);
+    return rest.length > 0 ? rest : null;
+  });
   private readonly nextStep = inject(NextStep);
   /** Null when there is nothing left to do, undefined until it is known. */
   protected readonly step = signal<Advice | null | undefined>(undefined);

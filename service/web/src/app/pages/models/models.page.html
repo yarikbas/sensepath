@@ -15,7 +15,7 @@
           <a class="panel model" [routerLink]="['/models', m.id]">
             <span class="top">
               <strong>{{
-                'community.named' | transloco: { name: m.name, version: m.version }
+                'models.named' | transloco: { name: m.name, version: m.version }
               }}</strong>
               <app-model-badge [model]="m" />
             </span>

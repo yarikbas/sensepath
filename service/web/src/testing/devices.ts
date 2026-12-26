@@ -1,4 +1,5 @@
 import {
+  Configuration,
   DeviceConfig,
   DevicePackage,
   DeviceSettings,
@@ -80,4 +81,16 @@ export const PACKAGE: DevicePackage = {
   error: null,
   requestedAt: '2026-12-10T10:00:00Z',
   readyAt: '2026-12-10T10:00:05Z',
+};
+
+export const CONFIGURATION: Configuration = {
+  id: 'c1',
+  name: 'Дім',
+  modelId: 'm1',
+  modelName: 'Гроші (v3)',
+  things: ['keys', 'cup'],
+  items: [{ itemId: 'i1', classKey: 'keys' }],
+  revision: 2,
+  updatedAt: '2026-12-25T10:00:00Z',
+  training: null,
 };

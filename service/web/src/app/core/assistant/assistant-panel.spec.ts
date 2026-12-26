@@ -59,10 +59,10 @@ describe('Assistant panel', () => {
     const status = replyOf(dialog);
     await ask(dialog, 'як прив’язати пристрій?');
     expect(replyOf(dialog)).toBe(status);
-    expect(status.textContent).toContain('Отримати код');
+    expect(status.textContent).toContain('центральну кнопку');
     const link = dialog.querySelector<HTMLAnchorElement>('.reply a')!;
-    expect(link.getAttribute('href')).toBe('/devices');
-    expect(link.textContent).toContain('Відкрити: Мої пристрої');
+    expect(link.getAttribute('href')).toBe('/device');
+    expect(link.textContent).toContain('Відкрити: Мій пристрій');
   });
 
   it('shows close questions, or the way to support, when it does not know', async () => {
@@ -88,7 +88,7 @@ describe('Assistant panel', () => {
     button.click();
     await settle();
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(status.textContent).toContain('Найшвидший шлях');
+    expect(status.textContent).toContain('Потрібні два кроки');
     button.click();
     await settle();
     expect(status.textContent?.trim()).toBe('');
@@ -97,7 +97,7 @@ describe('Assistant panel', () => {
   it('lists only the questions of the current mode, and answers the others', async () => {
     const dialog = await open();
     const all = dialog.querySelector('details')!;
-    expect(all.textContent).toContain('Як прив’язати пристрій?');
+    expect(all.textContent).toContain('Як під’єднати пристрій?');
     expect(all.textContent).not.toContain('Як навчити модель?');
     expect(all.textContent).not.toContain('Навчання моделей');
     await ask(dialog, 'як навчити модель?');
@@ -105,14 +105,14 @@ describe('Assistant panel', () => {
   });
 
   it('tells the next step', async () => {
-    next.find.mockResolvedValue({ step: 'device', page: 'devices', path: '/devices?part=pair' });
+    next.find.mockResolvedValue({ step: 'device', page: 'devices', path: '/device?part=connect' });
     const dialog = await open();
     dialog.querySelector<HTMLButtonElement>('button.next-step')!.click();
     TestBed.tick();
     expect(replyOf(dialog).textContent).toContain('Перевіряю');
     await settle();
-    expect(replyOf(dialog).textContent).toContain('прив’яжіть пристрій');
-    expect(dialog.querySelector('.reply a')?.getAttribute('href')).toBe('/devices?part=pair');
+    expect(replyOf(dialog).textContent).toContain('під’єднайте пристрій');
+    expect(dialog.querySelector('.reply a')?.getAttribute('href')).toBe('/device?part=connect');
   });
 
   it('closes on the way to another page and moves the focus to its content', async () => {

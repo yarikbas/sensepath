@@ -8,6 +8,7 @@ import { translocoTesting } from '../../../testing/i18n';
 
 describe('DeleteAccountPage', () => {
   const auth = {
+    mode: () => null,
     deleteAccount: vi.fn(),
     askForCode: vi.fn(),
     roles: vi.fn(),

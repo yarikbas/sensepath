@@ -67,6 +67,14 @@ describe('PageKeys', () => {
     expect(press('4')).toBe(false);
   });
 
+  it('opens with 0 the news above the page', async () => {
+    await show(three);
+    expect(press('0')).toBe(false);
+    page.insertAdjacentHTML('afterbegin', '<a id="news" href="#" data-key="0">Відкрити</a>');
+    expect(press('0')).toBe(true);
+    expect(clicked).toEqual(['news']);
+  });
+
   it('takes a key that is held down for one press', async () => {
     await show(three + '<input id="d">');
     page.querySelector<HTMLElement>('main')?.focus();

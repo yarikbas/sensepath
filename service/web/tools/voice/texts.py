@@ -3,9 +3,10 @@
 import json
 import re
 import unicodedata
+from collections.abc import Iterator
 from pathlib import Path
 
-from words import STRESS, number, stressed
+from sensepath_speech.words import STRESS, number, stressed
 
 HERE = Path(__file__).parent
 LANGUAGE_FILE = HERE.parents[1] / "public/i18n/uk.json"
@@ -50,6 +51,13 @@ def _pieces(text: str) -> list[str]:
     ]
 
 
+def _dates() -> Iterator[str]:
+    """What the browser writes: "3 січня 2027 р. о 14:05". A number there is not said as a number."""
+    for month in "січня лютого березня квітня травня червня липня серпня вересня жовтня листопада грудня".split():
+        yield from (f"{day} {month}" for day in range(1, 32))
+    yield from (f"{year} р" for year in range(2025, 2036))
+
+
 def recordings() -> dict[str, str]:
     """Address of a recording → what the voice says in it."""
     said: dict[str, str] = {}
@@ -67,6 +75,10 @@ def recordings() -> dict[str, str]:
             said.setdefault(key, stressed(ALONE.get(key, word)))
     for value in [*range(100), *range(100, 1000, 100), *range(1000, 10000, 1000)]:
         said[str(value)] = number(value)
+    for hour in range(24):
+        said[f"о {hour}"] = stressed(f"о {hour}:00")
+    for said_as in _dates():
+        said[key_of(said_as)] = stressed(said_as)
     for line in (HERE / "extra.txt").read_text(encoding="utf-8").splitlines():
         if " = " in line and not line.startswith("# "):
             written, sound = line.split(" = ")

@@ -45,8 +45,6 @@
     "trainedModel": "Model",
     "settings": "Voice and controls",
     "trainingPlace": "Where to train models",
-    "devices": "My devices",
-    "packages": "Packages",
     "billing": "Subscription",
     "testPayment": "Test payment",
     "support": "Support",
@@ -56,19 +54,14 @@
     "adminUsers": "People",
     "prices": "Prices",
     "starter": "Catalogue of things",
-    "items": "Items recognised now",
-    "itemNew": "Upload your own item",
-    "itemEdit": "Edit item",
+    "items": "My items",
+    "itemNew": "Add my own item",
     "item": "My item",
     "labeling": "Check photos",
     "mode": "Mode of the site",
     "confirm": "Spoken password",
     "deleteAccount": "Deleting the account",
-    "device": "Device configuration",
-    "community": "Community models",
-    "model": "My model",
-    "addItems": "Add items to recognise",
-    "provided": "Choose from the provided items",
+    "device": "My device",
     "siteVoice": "Language and voice of the site",
     "labelingPhoto": "Photo to check",
     "labelingHistory": "History",
@@ -78,11 +71,13 @@
     "supportAnswer": "Answer tickets",
     "supportHistory": "Ticket history",
     "supportKnowledge": "Answer library",
-    "adminSupport": "Tickets from support"
+    "adminSupport": "Tickets from support",
+    "configurations": "My configurations",
+    "configurationNew": "New configuration",
+    "configuration": "Configuration",
+    "catalogue": "Catalogue of things"
   },
   "home": {
-    "answers": "Support has answered: {{subject}}",
-    "returned": "The annotator gave a dataset back: {{name}}",
     "newsTitle": "Waiting for you",
     "closed": "This page is in another mode of the site: {{modes}}.",
     "notYours": "This page is only for people who got the role from an admin.",
@@ -134,7 +129,7 @@
     "discountHint": "Grows with every photo you check and lowers the price of the subscription."
   },
   "deleteAccount": {
-    "what": "Your photos, datasets, models, packages, settings, paired devices, subscription with the discount and support tickets go for good together with the account.",
+    "what": "Your photos, items, datasets, configurations, models, devices, subscription with its discount and support requests disappear for good together with the account.",
     "stays": "Only the amounts and dates of payments stay for the books, without your name or email. The data leaves the backups after 14 days.",
     "adminFirst": "Give the administrator role to another person first. The site cannot be left without an administrator.",
     "open": "Send the words to confirm",
@@ -157,6 +152,7 @@
     "turnedOff": "Reading aloud is off.",
     "voiceMissing": "This browser has no English voice, so the site cannot read aloud. The Ukrainian site has its own voice.",
     "voiceMissingEnglish": "This browser has no English voice. The Ukrainian site has its own voice.",
+    "unsaid": "A sentence with a number could not be said now. Say “repeat” a little later.",
     "role": {
       "button": "button",
       "link": "link",
@@ -428,21 +424,19 @@
   "nextStep": {
     "title": "Next step",
     "expired": "Pay for the subscription",
-    "model": "Write to support about a model",
-    "package": "Install a model",
-    "building": "See whether the package is ready",
-    "device": "Pair the device",
-    "install": "Check when the device was online",
+    "device": "Connect the device",
     "photos": "Add photos to “{{name}}”, at least {{count}} more",
-    "finish": "Mark “{{name}}” as ready",
-    "update": "Update the device",
-    "newer": "Install the newer model",
-    "refused": "Update the device once more",
+    "finish": "Save the item “{{name}}”",
+    "refused": "Load the configuration once more",
     "item": "Add your own item",
     "train": "Train a model",
     "label": "See how “{{name}}” is being checked",
     "fill": "Add photos to the dataset “{{name}}”",
-    "dataset": "Make the first dataset"
+    "dataset": "Make the first dataset",
+    "configuration": "Make a configuration",
+    "load": "Load a configuration onto the device",
+    "waiting": "See whether the device has got the configuration",
+    "behind": "Load the changes onto the device"
   },
   "unsaved": {
     "title": "Leave without saving?",
@@ -481,8 +475,6 @@
       "training": ["training", "train a model"],
       "models": ["models", "my models"],
       "settings": ["voice and controls", "settings", "device settings"],
-      "devices": ["devices", "my devices", "pair a device"],
-      "packages": ["packages", "my packages"],
       "billing": ["subscription", "billing", "payment"],
       "support": ["support", "contact support", "write to support"],
       "assistant": ["assistant", "open the assistant"],
@@ -500,13 +492,9 @@
       "more": ["more about", "tell me more about", "details about"],
       "overview": ["what is on the screen", "what can i choose"],
       "assistantOff": ["turn off the assistant", "assistant off"],
-      "device": ["device configuration", "configuration", "my device"],
-      "community": ["community models", "ready models", "models"],
-      "model": ["my model", "own model"],
-      "items": ["items recognised now", "current items", "my items"],
-      "addItems": ["add items to recognise", "add items", "add an item"],
-      "itemNew": ["upload your own item", "upload my own", "own item", "new item"],
-      "provided": ["choose from the provided items", "choose from the provided", "provided items"],
+      "device": ["my device", "my devices", "device", "connect the device", "pair the device"],
+      "items": ["my items", "my things", "own items"],
+      "itemNew": ["add my own item", "add an item", "own item", "new item"],
       "siteVoice": ["language and voice of the site", "voice of the site", "site voice"],
       "deleteAccount": ["deleting the account", "delete the account", "delete my account"],
       "labeling": ["check photos", "labeling tasks", "labeling"],
@@ -527,7 +515,11 @@
       "supportHistory": ["ticket history"],
       "supportKnowledge": ["answer library"],
       "adminSupport": ["tickets from support"],
-      "repeat": ["repeat", "say it again", "once more", "pardon"]
+      "repeat": ["repeat", "say it again", "once more", "pardon"],
+      "configurations": ["my configurations", "configurations", "my model", "ready models", "models"],
+      "configurationNew": ["new configuration", "make a configuration", "create a configuration"],
+      "catalogue": ["catalogue of things", "catalogue"],
+      "news": ["open the news", "open the answer", "read the answer", "news"]
     },
     "helpSettings": "On the settings page: volume 60, louder, quieter, speed 1.5, faster, slower, threshold 70, Ukrainian, English, in words, in percent, left right, clock, read settings, save.",
     "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”.",
@@ -544,7 +536,8 @@
     "cancel": "Cancel",
     "cannotUndo": "This cannot be undone.",
     "loading": "Loading…",
-    "next": "Next"
+    "next": "Next",
+    "doNotSave": "Do not save"
   },
   "paginator": {
     "itemsPerPage": "Items per page:",
@@ -555,49 +548,13 @@
     "range": "{{from}}–{{to}} of {{total}}",
     "empty": "0 of 0"
   },
-  "datasetStatus": {
-    "Draft": "Draft",
-    "Labeling": "Labeling",
-    "InReview": "In review",
-    "Ready": "Ready",
-    "Returned": "Sent back for changes"
-  },
   "datasets": {
-    "title": "My datasets",
-    "create": "Create dataset",
     "filters": "Search and filters",
     "search": "Search by name",
     "status": "Status",
     "allStatuses": "All",
     "find": "Search",
-    "found": "Datasets found: {{count}}",
-    "empty": "No datasets yet. Take the ready-made one with photos of household things, or create your own to teach the device to recognise your things.",
-    "name": "Name",
-    "classes": "Classes",
-    "updated": "Updated",
-    "starter": "Take the ready-made dataset"
-  },
-  "datasetForm": {
-    "titleNew": "New dataset",
-    "titleEdit": "Edit dataset",
-    "name": "Name",
-    "description": "Description",
-    "classes": "What the device should recognize",
-    "library": "SensePath library",
-    "own": "My classes",
-    "noClasses": "No classes yet. Add your own below.",
-    "newClass": "New class",
-    "className": "Class name",
-    "classKey": "Key in Latin letters",
-    "classKeyHint": "Lowercase letters, digits and hyphens, e.g. my-keys",
-    "addClass": "Add class",
-    "classAdded": "Class “{{name}}” added and selected",
-    "required": "Required",
-    "tooLong": "At most {{max}} characters",
-    "kindPersonalHint": "Mark what it is, for example \"Keys\", and add at least 3 photos from different sides on the next page. The device will say \"my keys\", not just \"keys\", or \"looks like my keys\" when it is not sure.",
-    "libraryHint": "Only classes SensePath has ready photos of are here.",
-    "libraryLink": "See and take the ready photos",
-    "kind": "What kind of thing it is"
+    "found": "Datasets found: {{count}}"
   },
   "catalogErrors": {
     "ClassKeyTaken": "A class with this key already exists",
@@ -631,7 +588,6 @@
   "import": {
     "title": "Or from an archive",
     "hint": "A ZIP archive downloaded from this site, or one with boxes in the COCO format from another program. The photos are processed like those added by hand. The boxes of the archive are kept, and an annotator only checks them.",
-    "hintPersonal": "A ZIP archive with your own item downloaded from this site.",
     "choose": "Choose an archive",
     "reading": "Reading the archive.",
     "progress": "Adding photos: {{done}} of {{total}}. Keep this page open.",
@@ -642,14 +598,12 @@
       "TooLarge": "The archive is too large. The limit is 1 GB.",
       "NoAnnotations": "The archive has no description of the dataset in the COCO format.",
       "NoPhotos": "The archive has none of the photos it describes.",
-      "TooMany": "The archive has more than 2000 photos. Split it into several.",
-      "NotItem": "This is not an archive of a personal item."
+      "TooMany": "The archive has more than 2000 photos. Split it into several."
     }
   },
   "export": {
     "title": "A copy on your computer",
     "hint": "A ZIP archive with the processed photos and the boxes in the COCO format, which other labeling and training programs open.",
-    "hintPersonal": "A ZIP archive with the processed photos of this item.",
     "start": "Download the archive",
     "started": "Preparing the archive. Keep this page open.",
     "progress": "Preparing the archive: {{done}} of {{total}} photos",
@@ -657,59 +611,40 @@
     "failed": "The archive could not be made. Check the internet connection and try again."
   },
   "dataset": {
-    "photoHint": {
-      "Dark": "{{name}}: dark. Turn on the light or go to a window and take it again.",
-      "Blurry": "{{name}}: blurry. Wipe the camera and hold the phone still, 30 to 50 centimetres from the item."
-    },
-    "edit": "Edit",
+    "photoHint": {},
     "delete": "Delete dataset",
     "confirmDeleteTitle": "Delete the dataset?",
-    "confirmDeletePersonalTitle": "Delete the personal item?",
     "confirmDelete": "Delete “{{name}}” with all its photos, trainings and models? Packages already built with these models keep working. This cannot be undone.",
-    "confirmDeletePersonal": "Delete “{{name}}” with all its photos and the built packages that contain them? The device keeps working with what it has until you build a new package. This cannot be undone.",
     "confirm": "Yes, delete",
-    "status": "Status",
     "description": "Description",
     "classes": "Classes",
-    "noClasses": "No classes chosen yet",
-    "updated": "Updated",
-    "locked": "The dataset is being labeled or reviewed, so it cannot be changed now.",
-    "photos": "Photos ({{count}})",
-    "noPhotos": "No photos yet",
     "upload": "Add photos",
-    "uploadHint": "JPEG, PNG or WebP, up to 15 MB each. You can pick several.",
     "uploading": "Uploading {{done}} of {{total}}…",
-    "uploaded": "Photos uploaded: {{count}}",
-    "cleaned": "The photos are processed. Usable: {{fit}}.",
-    "cleanedSome": "The photos are processed. Usable: {{fit}}, rejected: {{rejected}} ({{names}}).",
     "uploadFailed": "Could not upload “{{name}}”: {{reason}}",
     "photoAlt": "Photo {{name}}",
     "deletePhoto": "Delete photo {{name}}",
     "confirmDeletePhoto": "Delete photo {{name}}?",
     "photoDeleted": "Photo deleted",
-    "processing": "Processing: removing metadata and blurring faces…",
-    "facesBlurred": "Faces blurred: {{count}}",
-    "duplicateOf": "Looks like «{{name}}»",
     "rejection": {
       "Unreadable": "The image could not be read",
       "TooSmall": "The image is too small (under 32 pixels)",
       "NotProcessed": "The photo could not be processed within a day, so it was deleted. Upload it again",
       "TooLarge": "The image is too large (over 50 megapixels)"
-    },
-    "checkFaces": "Look through the processed photos: small faces may still be visible. Delete such photos.",
-    "photosList": "See the photos",
-    "details": "About the item"
+    }
   },
   "consent": {
     "title": "Consent to photo processing",
-    "intro": "To add photos, agree to their processing. We ask only once.",
     "cleaning": "We remove the location and camera data from a photo, blur the faces we find and delete the original.",
     "whoSees": "The photos are seen by you and by annotators, who check whether the thing is on the photo. A model learns from these photos.",
     "storage": "Photos are kept as long as the dataset exists. When you delete it, they disappear from the site. Of photos that have earned a discount a short number stays, so that they do not count twice. No picture can be made of it. Photos of personal items stay in the packages already built for your device.",
     "others": "Do not add photos of other people without their permission.",
-    "agree": "I agree to photo processing",
     "saved": "Your consent is saved. You can add photos now.",
-    "given": "You agreed to photo processing on {{date}}."
+    "given": "You agreed to photo processing on {{date}}.",
+    "short": "To add photos we need your consent to process them. We blur faces and remove the place of shooting. Do you agree?",
+    "yes": "Yes",
+    "no": "No",
+    "more": "More details",
+    "refused": "All right. Photos cannot be added without your consent, but you can agree at any time."
   },
   "jobStatus": {
     "Queued": "Queued",
@@ -720,22 +655,23 @@
   },
   "training": {
     "none": "A dataset can be trained when all its photos are checked. Make a new one or finish one you began.",
-    "datasetSummary": "{{classes}} things, {{photos}} photos",
+    "datasetSummary": "Things: {{classes}}, photos: {{photos}}",
     "epochs": "How many times the model looks at all photos",
     "epochsHint": "More passes make a better model but take longer. Usually 50–100.",
     "epochsRange": "The number of passes must be from 1 to {{max}}.",
     "start": "Start training",
     "jobs": "My trainings",
-    "jobLine": "{{status}} · epoch {{epoch}} of {{epochs}}",
+    "pass": "Pass {{epoch}} of {{epochs}}",
     "worker": "Running on: {{worker}}",
     "waitingWorker": "In the queue: waiting for a server to connect. The model is not being trained yet.",
     "waitingOwnComputer": "Waiting for your computer. Start the training program on it.",
     "progress": "Training progress",
     "chartTitle": "How the model learned",
-    "chartHint": "Loss should fall and mAP rise. The same numbers are in the table below.",
-    "epoch": "Epoch",
-    "loss": "Loss",
-    "map50": "mAP@0.5",
+    "chartHint": "The error should fall and the score rise.",
+    "table": "The numbers of every pass",
+    "epoch": "Pass",
+    "loss": "Error",
+    "map50": "Score (mAP)",
     "cancel": "Cancel training",
     "confirmCancel": "Cancel the training?",
     "confirmCancelText": "Everything the model has learned so far will be lost. To get a model, the training has to start again.",
@@ -744,7 +680,7 @@
     "result": "Model quality on validation photos",
     "openModel": "Open the model",
     "epochsNow": "More: passes over the photos {{count}}",
-    "ofDataset": "Trained from the dataset “{{name}}”.",
+    "ofDataset": "Dataset “{{name}}”.",
     "title": "Training",
     "intro": "A model learns to recognise things from the photos of a ready dataset.",
     "new": "New model",
@@ -779,7 +715,6 @@
     "confirmUnpublish": "Take “{{name}}” off the list of ready models?",
     "confirmUnpublishText": "People will not be able to choose this model any more. On devices that have it, it goes on working. It can be released again at any time.",
     "trained": "Trained on {{date}}.",
-    "numbers": "F1: {{f1}}%, precision: {{precision}}%, recall: {{recall}}%.",
     "title": "My models",
     "noneTitle": "No models yet",
     "right": "named correctly",
@@ -789,7 +724,8 @@
       "good": "Can be released",
       "weak": "Still weak",
       "takenDown": "Taken down"
-    }
+    },
+    "named": "{{name}}, version {{version}}"
   },
   "purposes": {
     "label": "What the model is for",
@@ -886,14 +822,6 @@
   "trainingPlace": {
     "intro": "Training a model needs a powerful computer and takes from a few minutes to a few hours.",
     "choice": "Train my models",
-    "places": {
-      "RemoteServer": "in the cloud",
-      "OwnComputer": "locally, on my computer"
-    },
-    "hints": {
-      "RemoteServer": "A shared computer with a graphics card. Trainings wait in one queue with everyone else’s.",
-      "OwnComputer": "Your laptop or PC. It works without an NVIDIA card too, only slower."
-    },
     "saved": "Saved.",
     "offline": "None of your computers is online now. A new training will wait until you start the program on one.",
     "computers": "Connected computers",
@@ -910,7 +838,7 @@
     "confirmDisconnect": "Disconnect the computer {{name}}?",
     "confirmDisconnectText": "If it is training a model now, that training stops. To bring the computer back, connect it again and run a new command.",
     "connectTitle": "Connect a computer",
-    "connectHelp": "It needs the uv program and the folder with the SensePath code. After connecting, the site shows the command to run.",
+    "connectHelp": "The computer needs the folder with the SensePath code and the uv program. The site gives you one command to run in that folder.",
     "name": "Computer name",
     "nameHint": "For example, “Laptop”.",
     "server": "This is the remote server: it trains models for all users",
@@ -927,10 +855,9 @@
     "plainAddress": "The site is open without encryption, so the program will refuse to work. Open the site at an https address."
   },
   "settings": {
-    "intro": "How the device speaks and how the joystick works. Changes reach the device with the next package.",
-    "voiceHint": "Everything can be changed by voice: turn the assistant on and say, for example, \"volume 60\", then \"save\".",
-    "version": "Version {{version}}",
-    "saved": "Saved. Version {{version}}. Update the device so that it gets the changes.",
+    "intro": "How the device speaks and how the joystick works.",
+    "voiceHint": "You can do it by voice. Say to the assistant, for example, “volume 60”, and then “save”.",
+    "saved": "Saved. For the device to get the changes, load a configuration onto it.",
     "speech": "Speech",
     "language": "Device language",
     "languages": {
@@ -954,7 +881,8 @@
     "joystick": "Joystick",
     "joystickHint": "Every action has its own joystick move.",
     "joystickClash": "Two actions have the same joystick move. Choose a different one for each.",
-    "certainty": "Certainty and direction"
+    "certainty": "Certainty and direction",
+    "savedAndSent": "Saved. The device gets the changes as soon as it has internet."
   },
   "settingsVoice": {
     "saving": "Saving…",
@@ -1016,72 +944,6 @@
       "long-center": "long press"
     }
   },
-  "devices": {
-    "intro": "Your wearables. A paired device downloads new packages by itself when it is online.",
-    "pairTitle": "Pair a new device",
-    "pairHelp": "Get a code and say it to the device or type it in the device app. The code works for 10 minutes, once.",
-    "pair": "Get a code",
-    "codeFor": "Code for the device:",
-    "codeExpires": "Valid until {{time}}.",
-    "listTitle": "Paired devices",
-    "name": "Device",
-    "pairedAt": "Paired",
-    "lastSeen": "Last seen",
-    "never": "not yet",
-    "state": "State",
-    "active": "Active",
-    "revoked": "Disconnected",
-    "actions": "Actions",
-    "revoke": "Disconnect",
-    "revokeNamed": "Disconnect device {{name}}",
-    "confirmRevoke": "Disconnect {{name}}?",
-    "confirmRevokeText": "It will get no new packages. To bring it back you will have to pair it again with a new code.",
-    "revokedNow": "{{name}} is disconnected.",
-    "none": "No devices yet. Get a code above to pair the first one.",
-    "logTitle": "What devices downloaded",
-    "when": "When",
-    "event": "Event",
-    "pairAgain": "Get a new code"
-  },
-  "deliveryKind": {
-    "Downloaded": "Downloaded",
-    "Installed": "Installed",
-    "Failed": "Install failed"
-  },
-  "packages": {
-    "intro": "A package holds the model and your settings, signed by SensePath. The device checks the signature before installing.",
-    "failedHint": "Please build it again. If it happens again, write to support.",
-    "removedHint": "The package contained photos of an item you deleted. Build a new one.",
-    "build": "Build a new package",
-    "listTitle": "My packages",
-    "news": {
-      "Requested": "Building the package “{{name}}”, version {{version}}…",
-      "Ready": "The package “{{name}}”, version {{version}}, is ready. You can download it.",
-      "Failed": "The package “{{name}}”, version {{version}}, could not be built.",
-      "Removed": "The package “{{name}}”, version {{version}}, is deleted."
-    },
-    "howToInstall": "A paired device downloads a ready package by itself. Without internet, download the zip and copy it to the device by cable or USB stick.",
-    "model": "Model",
-    "config": "Settings",
-    "configVersion": "version {{version}}",
-    "state": "State",
-    "size": "Size",
-    "megabytes": "{{size}} MB",
-    "actions": "Actions",
-    "download": "Download zip",
-    "downloadNamed": "Download zip of package {{name}}, version {{version}}",
-    "none": "No packages yet.",
-    "buildTitle": "New package",
-    "buildHint": "The package will hold the model “{{name}}”, your items and settings.",
-    "noModel": "A package needs a model, and there are none yet.",
-    "leftOut": "Left out: {{names}}. The model does not know such kinds of items."
-  },
-  "packageStatus": {
-    "Requested": "Building",
-    "Ready": "Ready",
-    "Failed": "Build failed",
-    "Removed": "Deleted"
-  },
   "devicesErrors": {
     "InvalidLanguage": "The device does not support this language yet.",
     "InvalidVoice": "No voice selected.",
@@ -1092,23 +954,11 @@
     "InvalidJoystick": "Every joystick action needs its own move.",
     "PackageNotReady": "The package is still being built. Try again in a minute.",
     "Unknown": "Something went wrong. Please try again.",
-    "SubscriptionRequired": "The trial or subscription has ended. The device keeps its last package; to change settings, build or download a package, pay on the Subscription page."
-  },
-  "personal": {
-    "title": "Personal item",
-    "intro": "Add at least {{min}} photos of the item from different sides and press \"Item ready\". No labeling needed.",
-    "morePhotos": "Different photos: {{count}}. That is enough to save the item, but with six photos from different sides the device will recognise it more often.",
-    "markReady": "Item ready",
-    "ready": "Done. The device will recognise this item after the next package.",
-    "reopen": "Change photos",
-    "readyIf": "Done. The device will recognise this item after the next package, if its model knows this kind of items.",
-    "saved": "The photos are saved.",
-    "kind": {
-      "elsewhere": "The model of your device does not know the kind “{{kind}}” yet, so this item will not get into the package. Install a model that knows it.",
-      "nowhere": "No model knows the kind “{{kind}}” yet, so this item will not get into the package. For the device to name it, edit the item and choose a similar kind that the model already knows.",
-      "muted": "The kind “{{kind}}” is off, so the device will be silent about this item. Turn this kind on."
-    },
-    "photos": "Photos of the item"
+    "SubscriptionRequired": "The trial or subscription has ended. The device keeps its last package; to change settings, build or download a package, pay on the Subscription page.",
+    "ConfigurationNameTaken": "There is already a configuration with this name. Choose another one.",
+    "InvalidConfigurationName": "Write a name for the configuration, up to 60 letters.",
+    "NothingInConfiguration": "Add at least one thing to the configuration.",
+    "NothingKnown": "The model cannot look for anything in this configuration yet. Add at least one thing from the catalogue."
   },
   "billingErrors": {
     "TooManyAttempts": "Too many attempts. Try again in an hour.",
@@ -1121,13 +971,12 @@
   "billing": {
     "stateTitle": "Status",
     "payTitle": "Pay for the subscription",
-    "deviceTitle": "Device",
     "historyTitle": "Payment history",
     "contributionsTitle": "What earned your discount",
     "status": {
-      "trial": "Free trial until {{date}}.",
-      "active": "Subscription active until {{date}}.",
-      "expired": "The subscription ended on {{date}}. The device keeps working with its last package, but new settings, trainings and packages are not available."
+      "trial": "Free trial until {{date}}",
+      "active": "Subscription active until {{date}}",
+      "expired": "The subscription ended on {{date}}. The device goes on with what is loaded on it, but nothing can be changed or trained."
     },
     "credits": "Your discount: {{amount}}.",
     "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
@@ -1137,9 +986,6 @@
     "beneficiary": "Pay for someone else (optional)",
     "beneficiaryHint": "The email they registered with in SensePath. Empty: pay for yourself.",
     "pay": "Pay {{amount}}",
-    "deviceIntro": "The SensePath device is bought once: {{price}}.",
-    "deviceOwned": "Device bought.",
-    "buyDevice": "Buy the device",
     "date": "Date",
     "what": "What",
     "amount": "Amount",
@@ -1169,7 +1015,7 @@
       "processing": "Stripe is still processing the payment. Reload the page in a minute."
     },
     "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card.",
-    "payIntroDevice": "The subscription lets you change device settings and build packages. A month costs {{price}}.",
+    "payIntroDevice": "With a subscription you can load configurations onto the device and train the model on your own items. A month costs {{price}}.",
     "payIntroTraining": "The subscription lets you train models. A month costs {{price}}."
   },
   "testPayment": {
@@ -1179,29 +1025,49 @@
     "decline": "Decline the payment"
   },
   "support": {
-    "intro": "Tell us what happened and we will answer here. The answer appears in your tickets.",
+    "intro": "The answer may be in the frequent questions already. If not, write to us.",
     "newTitle": "New ticket",
-    "subject": "Subject",
-    "text": "What happened",
+    "text": "What has happened?",
     "send": "Send",
-    "required": "Write a subject and a message.",
+    "required": "Write or say what has happened.",
     "replyRequired": "Write a message.",
     "mineTitle": "My tickets",
     "empty": "No tickets yet.",
     "status": {
-      "open": "Waiting for support",
+      "open": "Waiting for an answer",
       "answered": "Answered",
-      "closed": "Closed"
+      "closed": "Finished"
     },
     "conversation": "Conversation",
     "you": "You",
     "staff": "Support",
     "reply": "Your reply",
-    "reopenHint": "The ticket is closed. Your message opens it again.",
-    "close": "Close ticket",
-    "askAssistant": "Ask the assistant first: it answers common questions at once.",
-    "openQuestions": "Open the prepared answers",
-    "answer": "Reply"
+    "reopenHint": "Your message opens this request again.",
+    "answer": "Reply",
+    "questionsTitle": "Frequent questions",
+    "noQuestions": "There are no frequent questions yet. Write to us.",
+    "questionsFailed": "Could not load the frequent questions. Write to us or try again later.",
+    "notHelped": "This did not help, write to support",
+    "about": "About the question “{{question}}”",
+    "urgent": "The device does not work at all",
+    "urgentHint": "We look at such requests first.",
+    "voice": "Add the recording of my voice",
+    "voiceHint": "Support reads the text and can listen to how you said it.",
+    "sent": "The request is sent",
+    "sentText": "When support answers, the site tells you, and a letter comes.",
+    "sentUrgent": "You have marked that the device does not work, so we look at it among the first.",
+    "home": "To the home page",
+    "openTalk": "Open the conversation",
+    "answers": "Answered: {{count}}",
+    "answerTitle": "The answer of support",
+    "yourTitle": "You wrote",
+    "whole": "The whole conversation",
+    "didHelp": "Did the answer help?",
+    "helpedYes": "Yes, it helped",
+    "helpedNo": "No, it did not",
+    "thanks": "Thank you for telling us!",
+    "stillWrong": "We are sorry. Write what is still wrong, and we will come back to your request.",
+    "replySent": "The message is sent."
   },
   "supportErrors": {
     "InvalidSubject": "The subject must be 1–150 characters.",
@@ -1283,12 +1149,12 @@
         "succeededJobs": "Succeeded",
         "failedJobs": "Failed",
         "models": "Models",
-        "publishedModels": "Published models"
+        "publishedModels": "Released models"
       },
       "devices": {
         "devices": "Paired devices",
-        "packages": "Ready packages",
-        "failedPackages": "Failed packages",
+        "packages": "Built configurations",
+        "failedPackages": "Failed to build",
         "configs": "Users with settings",
         "personalItems": "Personal items"
       },
@@ -1296,7 +1162,6 @@
         "accounts": "Accounts",
         "paying": "Paid subscription",
         "onTrial": "On trial",
-        "devicesSold": "Devices sold",
         "revenueCents": "Revenue",
         "refundedCents": "Refunded",
         "creditsEarnedCents": "Discounts earned"
@@ -1322,7 +1187,7 @@
         "jobs": "Training runs"
       },
       "devices": {
-        "packages": "Package requests"
+        "packages": "Configurations loaded"
       },
       "billing": {
         "revenueCents": "Revenue",
@@ -1408,7 +1273,7 @@
     "annotatorDeclined": "{{name}}: the annotator role is declined."
   },
   "starter": {
-    "intro": "These things have photos already: {{classes}} things, {{photos}} photos, with everything marked. Add them to your datasets.",
+    "intro": "These things have photos already, with everything marked. Things: {{classes}}, photos: {{photos}}. Add them to your datasets.",
     "preparing": "The catalogue is still being prepared: the service is processing its photos. Look again in a few minutes.",
     "none": "There is no catalogue on this server.",
     "creditsTitle": "Photo authors",
@@ -1525,7 +1390,7 @@
       "voice": "Voice and keyboard",
       "data": "Datasets and photos",
       "training": "Training models",
-      "device": "Packages and the device",
+      "device": "Configurations and the device",
       "account": "Subscription, support, account"
     },
     "hints": {
@@ -1543,32 +1408,25 @@
       "trainingJob": "Here you see how the model is learning. You can close the page, the training goes on. When it succeeds, go to the models.",
       "models": "Here are the trained models, the newest first. Open a model to see its measures, rename it or share it.",
       "trainedModel": "First you see whether the model can be released, then its numbers. Detailed tables open on demand.",
-      "settings": "Here you change how the device speaks and how the joystick works. Do not forget to save and then build a new package.",
+      "settings": "Here you change how the device speaks and how the joystick works. Do not forget to save.",
       "trainingPlace": "Choose where to train models: on a remote server or on your computer. Your computer has to be connected first.",
-      "devices": "Get a code here to pair a device. Below are your devices and when they were online.",
-      "packages": "A package takes the model and the settings to the device. A paired device downloads it by itself, and without the internet you can take a zip file. Say “press build a new package” if you need another one.",
       "billing": "Here you see until what date you have access. You can pay for yourself or for someone else and use the discount.",
       "testPayment": "This is a test payment, no money is taken. Choose whether it should succeed.",
-      "support": "Write a subject and what happened. Below is the list of your tickets and replies. Frequent questions have a prepared answer: say “assistant”.",
+      "support": "Here are your requests and frequent questions. To write to us, open “New request”.",
       "ticket": "Here is the conversation with support. You can reply or close the ticket.",
       "supportQueue": "Press \"Answer tickets\": the urgent ones come first.",
       "admin": "What waits for you, the main numbers and what administrators did lately.",
       "adminUsers": "Find a person by e-mail. On their card you can make them an annotator or block them.",
       "prices": "Here you change the price of a month and the trial period. The site asks again before it saves.",
       "notFound": "There is no such page. Go to the home page or ask a question.",
-      "items": "Here is everything the device recognises now. To remove something, say “press remove” and the name of the item. After the changes press “Update the device”.",
-      "itemNew": "Give the item a name and tick what it is, for example “Keys”. You will add photos on the next page.",
-      "itemEdit": "Here you can change the name of the item and its description.",
-      "item": "Add at least 3 photos of the item from different sides: go to the button “Add photos” with the Tab key and press Enter, because files can be chosen only from the keyboard. Then press “Item ready”.",
+      "items": "Here are the things you have added yourself. Open an item to change its photos or delete it.",
+      "itemNew": "Say the name of the item, then choose whether it is this very thing of yours or any such thing. A thing of yours needs six photos.",
+      "item": "Add the photos one by one, I say which one is needed now. A file can be chosen or a photo taken only by touch or by a key: the browser does not allow it by voice.",
       "mode": "What each role does and for whom it is. Press “Switch” next to the one you need.",
       "labeling": "Press “Start checking” or open the history.",
       "confirm": "Confirm the sign-in: open the letter, remember the three words from its subject, come back here and say them. Say “send a new letter” if there is no letter.",
       "deleteAccount": "Here you can delete the account with all its data for good. Three words will come by email to confirm it.",
-      "device": "Here is everything about your device.",
-      "community": "Here are ready models. Choose one and press “Install”.",
-      "model": "Here are the items that your device recognises.",
-      "addItems": "New items can be added in two ways.",
-      "provided": "Tick the items the device has to name. By voice: “tick” and the name. Then press “Add the chosen”.",
+      "device": "Here you hear what is on the device now. You can connect a device, load a configuration onto it or change its voice.",
       "siteVoice": "Choose whether the site speaks itself or your screen reader reads it.",
       "adminModels": "These are the models everybody uses. A bad one can be taken down with a reason, which its author sees.",
       "adminStats": "Charts by day. Choose a period or save a table for a report.",
@@ -1578,24 +1436,22 @@
       "supportAnswer": "Choose a ticket in the list and it becomes yours.",
       "supportHistory": "Tickets that are answered already. Find one by its subject or a name.",
       "supportKnowledge": "Frequent questions that everybody sees, and ready replies for the team.",
-      "adminSupport": "Tickets about which support asks the admins. Only support sees the answer."
+      "adminSupport": "Tickets about which support asks the admins. Only support sees the answer.",
+      "configurations": "Here are your configurations: what the device looks for. Open one to change it, or make a new one.",
+      "configurationNew": "Give the configuration a name, then choose a ready model. You can add or remove things on the next page.",
+      "configuration": "Here you can add a thing, remove one and save the configuration. Say “add” and the name of a thing or “is there” and the name.",
+      "catalogue": "Ask whether a thing is in the catalogue, for example “is there an umbrella”."
     },
     "next": {
       "guest": "Next step: sign up or log in. Without an account I can only answer questions.",
-      "expired": "Your access has ended. Next step: pay for the subscription. Meanwhile the device works with the last package.",
+      "expired": "Your access has ended. Next step: pay for the subscription. Meanwhile the device works with what it already has.",
       "returned": "The dataset “{{name}}” was returned for corrections. Next step: open it and read what to correct.",
-      "model": "There is no ready model for your device yet, so a package cannot be built. Next step: write to support that you are waiting for a model.",
-      "package": "Next step: install a model, so that the device can recognise items. Open the community models, choose one and press “Install”.",
-      "building": "Your package is being built. Wait a few minutes, then it can be installed.",
-      "device": "The package is ready. Next step: pair the device, so that it downloads the package by itself.",
-      "install": "The package is ready and the device is paired. Next step: turn the device on where there is internet, and it will install the package by itself.",
+      "device": "Next step: connect the device. Turn it on and press its middle button.",
       "photos": "The item “{{name}}” needs more photos. Next step: open it and add at least {{count}}.",
-      "finish": "The item “{{name}}” has enough photos. Next step: open it and press “Item ready”.",
-      "update": "The device does not have your last changes yet. Next step: open the list of items and press “Update the device”.",
-      "newer": "There is a newer ready-made model than the one in your package. Next step: open the community models and install the ready-made SensePath model. Its version is next to the name.",
-      "refused": "The device could not start the last package and works with the one before it. Next step: open the list of items and press “Update the device” once more. If that does not help, write to support.",
-      "item": "The device is set up. Next step: add your own item, for example keys, so that the device tells it from those of others.",
-      "done": "The main things are done: the model, the device and your own items. If you change the settings or the items, update the device.",
+      "finish": "The item “{{name}}” has enough photos. Next step: open it and save it.",
+      "refused": "The device has not got the last configuration and works with the one before it. Next step: load it once more. If that does not help, write to support.",
+      "item": "The device is set up. You can add your own item, for example keys, so that the device tells them from those of others.",
+      "done": "The main things are done: a configuration, the device and your own items. If you change the configuration, load it onto the device once more.",
       "unknown": "Your state could not be checked now. Try in a minute or ask a question.",
       "train": "The dataset is ready. Next step: open “Training” and train a model.",
       "fill": "The dataset “{{name}}” is not finished. Next step: open it, add photos and send it for a check.",
@@ -1604,7 +1460,11 @@
       "label": "An annotator is checking the photos of “{{name}}”. Nothing to do for you now.",
       "quiet": "Nobody is waiting for you now.",
       "dataset": "You have no datasets yet. Next step: create one from things of the catalogue, a model can be trained on it at once.",
-      "answer": "Your work here: users' tickets. Start with those waiting for support."
+      "answer": "Your work here: users' tickets. Start with those waiting for support.",
+      "configuration": "Next step: make a configuration, so that the device knows what to look for. It is a name and a ready model.",
+      "load": "The device is connected, but there is no configuration on it yet. Next step: load one.",
+      "waiting": "The configuration is on its way to the device. Turn it on where there is internet, and it takes it by itself.",
+      "behind": "The device does not have your last changes yet. Next step: open “My device” and load the configuration once more."
     },
     "questions": {
       "whatIs": {
@@ -1614,7 +1474,7 @@
       },
       "start": {
         "title": "Where do I start?",
-        "answer": "The shortest way has three steps. Open “Community models” and install the ready-made SensePath model. Then pair the device on the page “My devices”. It will download everything by itself when it has internet. After that you can add your own items.",
+        "answer": "It takes two steps. First make a configuration: open “My configurations”, press “New configuration”, give it a name and choose a ready model. Then open “My device”, connect the device and load the configuration onto it. After that you can add your own items.",
         "ask": ["how to begin", "what to do first", "first steps", "getting started"]
       },
       "register": {
@@ -1682,7 +1542,7 @@
       },
       "siteLanguage": {
         "title": "How do I change the language of the site?",
-        "answer": "Press the button “Українська” at the top right or say “site in Ukrainian” to the assistant. The page opens again in Ukrainian. The language of the device stays the same, choose it on the page “Voice and controls”.",
+        "answer": "Say “site in Ukrainian” to the assistant or open “Language and voice of the site” in the profile. The page opens again in Ukrainian. The language of the device stays the same, choose it in “Voice and controls”.",
         "ask": [
           "change the language",
           "site in another language",
@@ -1692,7 +1552,7 @@
       },
       "dataset": {
         "title": "What is a dataset?",
-        "answer": "A dataset is a set of photos with a box around every item. A model learns to recognise items from it. Datasets are collected in the helper mode. For the device to recognise your own item no dataset is needed: a few photos on the page “Upload your own item” are enough.",
+        "answer": "A dataset is a set of photos with a box around every item. A model learns to recognise items from it. Datasets are collected in the helper mode. For the device to look for your own item no dataset is needed: six photos in “My items” are enough.",
         "ask": ["why is a dataset needed", "what does dataset mean"]
       },
       "createDataset": {
@@ -1711,7 +1571,7 @@
       },
       "photos": {
         "title": "How do I add photos and what should they be like?",
-        "answer": "Open your item or dataset and press “Add photos”. JPEG, PNG or WebP up to 15 megabytes will do, you can choose several. Before the first photo the site asks you to agree to the processing. Take the item from different sides and in different light.",
+        "answer": "An item of your own needs six photos: front, back, left, right, top and its usual place. The site tells which photo to take now and checks at once that it is not dark or blurred. JPEG, PNG or WebP up to 15 megabytes will do. Helpers can add many photos to a dataset at once.",
         "ask": [
           "upload photos",
           "add pictures",
@@ -1724,7 +1584,7 @@
       },
       "photoPrivacy": {
         "title": "Who sees my photos?",
-        "answer": "Your photos are seen by you and by annotators, who check whether the thing is on the photo. The site removes the place where a photo was taken and blurs the faces it finds, but it can miss small ones, so look through the photos after processing. When you delete the dataset, the photos disappear from the site.",
+        "answer": "Photos of your own items are seen only by you. Photos of a helper's dataset are also seen by annotators, who check whether the thing is there. The site removes the place where a photo was taken and blurs the faces it finds, but it can miss small ones. When you delete the item or the dataset, its photos disappear from the site.",
         "ask": [
           "is it safe to upload photos",
           "are faces in the photos blurred",
@@ -1732,8 +1592,8 @@
         ]
       },
       "exportDataset": {
-        "title": "How do I save my photos or a dataset to my computer?",
-        "answer": "Open the item or the dataset and press “Download the archive”. The site saves a ZIP with the processed photos, and for a dataset also with the boxes. Keep the page open until the archive is ready.",
+        "title": "How do I save a dataset to my computer?",
+        "answer": "Open the dataset and press “Download the archive”. The site saves a ZIP with the processed photos and the boxes. Keep the page open until the archive is ready.",
         "ask": [
           "export a dataset",
           "download a dataset",
@@ -1742,8 +1602,8 @@
         ]
       },
       "importDataset": {
-        "title": "How do I add a dataset or an item from an archive?",
-        "answer": "On the page where you create it, find “Or from an archive” and press “Choose an archive”. A ZIP archive from this site will do, and for a dataset also an archive from another program with boxes in the COCO format. Do not close the page until all the photos are added.",
+        "title": "How do I add a dataset from an archive?",
+        "answer": "On the page “New dataset” find “Or from an archive” and press “Choose an archive”. A ZIP archive from this site will do, or one from another program with boxes in the COCO format. Do not close the page until all the photos are added.",
         "ask": [
           "import a dataset",
           "restore a dataset from an archive",
@@ -1753,7 +1613,7 @@
       },
       "deleteDataset": {
         "title": "How do I delete an item, a dataset or a photo?",
-        "answer": "Open the item or the dataset. A button on a photo deletes it until the dataset is sent for a check. The button that deletes an item or a dataset removes everything with its photos for good, and a dataset also with the models trained on it.",
+        "answer": "Open the item or the dataset and press the button that deletes it. An item disappears for good with its photos, also from all your configurations. With a dataset the models trained on it disappear too. To remove a thing only from one configuration, open that configuration and press “View or remove things”.",
         "ask": [
           "delete a photo",
           "delete a dataset",
@@ -1772,8 +1632,8 @@
         ]
       },
       "personalItem": {
-        "title": "How do I teach the device to recognise my keys?",
-        "answer": "Open “Upload your own item”, give it a name and tick what it is, for example “Keys”. Add at least 3 photos from different sides, better 6, and press “Item ready”. Then update the device. The model has to know this kind of items. The device sometimes takes a very similar thing of somebody else for yours.",
+        "title": "How do I teach the device to look for my keys?",
+        "answer": "Open “My items” and press “Add my own item”. Say the name, choose “My very own thing” and take six photos, the site tells which ones. Then add the item to a configuration and load it onto the device. The device may miss your thing or take a similar one for it, so check by touch.",
         "ask": [
           "add my own item",
           "make the device find my thing",
@@ -1781,7 +1641,8 @@
           "add my cup",
           "add my keys",
           "add a personal thing",
-          "adding an item"
+          "adding an item",
+          "teach the device to recognise my keys"
         ]
       },
       "train": {
@@ -1805,7 +1666,7 @@
       },
       "trainingPlace": {
         "title": "How do I train a model on my computer?",
-        "answer": "On the page “Model training” open “Change where to train”, choose “on my computer” and connect it. The site shows a command to run in a terminal. Without an NVIDIA graphics card the training works too, but slower.",
+        "answer": "On the page “Training” choose “Locally, on my computer”, open “My computers” and connect it. The site gives a command to run in a terminal. Without an NVIDIA graphics card the training works too, but slower.",
         "ask": [
           "which computer trains the models",
           "connect a computer for training",
@@ -1830,55 +1691,36 @@
       "publish": {
         "title": "Why can I not release my model?",
         "answer": "Only a model that is right in at least 70% of what it names and finds at least half of the things on photos it has not seen can be released. The numbers are on the page of the model. If they are too low, add more different photos to the dataset and train a new version.",
-        "ask": [
-          "why can I not release a model",
-          "the model is not released",
-          "how to release a model"
-        ]
+        "ask": ["why can I not release a model", "the model is not released", "how to release a model"]
       },
       "shareModel": {
         "title": "Do others see my model?",
         "answer": "No, until you release it. Open “Models”, then your model, write the author's signature and press “Release for everyone”. Others will see the name, the measures, the names of the things and the signature, but not your photos. The signature can be a pen name. You can take the model back.",
         "ask": ["how to share a model", "release the model for everyone", "sign a model"]
       },
-      "package": {
-        "title": "What is a package?",
-        "answer": "A package is a file for the device: the model, your settings and the photos of your own items together, with the signature of SensePath. The device checks the signature and only then installs the package.",
-        "ask": ["why is a package needed", "what is inside a package"]
-      },
-      "buildPackage": {
-        "title": "How do I build a package for the device?",
-        "answer": "Open “Packages” and press “Build a new package”. When the state changes to “Ready”, a paired device downloads it by itself. A new package is needed after every change of the model, the items or the settings.",
-        "ask": [
-          "how to update the device",
-          "put a model on the device",
-          "create a new package",
-          "building a package",
-          "installing a model"
-        ]
-      },
       "offlineInstall": {
-        "title": "How do I install a package without the internet?",
-        "answer": "On the page “Packages” download the zip file, copy it to the device with a cable or a flash drive and import it in the program of the device. The device must already be paired with your account.",
+        "title": "How do I update the device without the internet?",
+        "answer": "Open “My device”, then “Load a configuration”, and press “Save the file”. Copy the file to the device with a cable or a flash drive and import it in the program of the device. The device must already be connected to your account.",
         "ask": [
-          "copy a package to a flash drive",
-          "download the package zip",
+          "copy a configuration to a flash drive",
+          "download the zip file",
           "update the device offline"
         ]
       },
       "pairDevice": {
-        "title": "How do I pair a device?",
-        "answer": "On the page “My devices” press “Get a code”. It works for 10 minutes and only once. Enter the code in the program of the device. For now this is a command in a terminal, so you may need the help of a sighted person.",
+        "title": "How do I connect a device?",
+        "answer": "Turn the device on and press its middle button. On the site open “My device” and “Connect the device”: the site finds it by itself. The device and the site have to be in the same Wi-Fi network. If the site does not see it, turn off mobile internet and VPN on the phone.",
         "ask": [
-          "connect a device",
-          "where to get a code for the device",
-          "the code does not work",
+          "pair a device",
+          "the device is not found",
+          "the site does not see the device",
+          "connect the glasses",
           "pair the glasses"
         ]
       },
       "lostDevice": {
         "title": "What if the device is lost?",
-        "answer": "On the page “My devices” press “Disconnect” next to it. It will get no more of your packages. What is already installed stays on it. If you find the device, pair it with a new code.",
+        "answer": "Open “My device” and press “Disconnect the device”. It will get no more of your configurations, but what is already on it stays. If you find the device, connect it again.",
         "ask": ["i lost the device", "the device was stolen", "disconnect a device", "lost device"]
       },
       "deviceControl": {
@@ -1903,7 +1745,7 @@
       },
       "settings": {
         "title": "How do I change the volume, speed or language of the device?",
-        "answer": "Open “Voice and controls”, change what you need and press “Save”. With the assistant on, say there, for example, “volume 60” or “slower”, and then “save”. For the device to get the changes, build a new package.",
+        "answer": "Open “My device”, then “Voice and controls”, change what you need and press “Save”. With the assistant on, say there, for example, “volume 60” or “slower”, and then “save”. The device gets the changes when it has internet.",
         "ask": [
           "change the volume",
           "change the speed of speech",
@@ -1916,7 +1758,7 @@
       },
       "settingsNotApplied": {
         "title": "Why does the device work with the old settings?",
-        "answer": "Changes reach the device only with a new package. Save the settings, build a package on the page “Packages” and turn the device on where there is internet.",
+        "answer": "The device takes changes when it is on and has internet. Open “My device”: it says whether the device has got them. If not, press the button that loads the configuration once more.",
         "ask": [
           "the settings have not changed on the device",
           "the device does not update",
@@ -1925,7 +1767,7 @@
       },
       "notMine": {
         "title": "What if the device takes somebody else's thing for mine?",
-        "answer": "Within a minute after its answer hold the joystick pressed and say “not mine”. The device remembers that thing and confuses it less often. If you were wrong, say “mine after all”. New photos of your thing help too: six from different sides, in good light. Then update the device.",
+        "answer": "Within a minute after its answer hold the joystick pressed and say “not mine”. The device remembers that thing and confuses it less often. If you were wrong, say “mine after all”. New photos of your thing in good light help too. Then load the configuration onto the device once more.",
         "ask": [
           "the device confused my keys with others",
           "the device took a stranger's thing for mine",
@@ -1936,7 +1778,7 @@
       },
       "deviceSilent": {
         "title": "Why is the device silent about an item?",
-        "answer": "It is silent when it is not sure or when the item is not among the current ones. Check the list on the page “Items recognised now” and the confidence threshold on the page “Voice and controls”, then update the device. If the device does not speak at all, check the volume and the headphones or write to support.",
+        "answer": "It is silent when it is not sure or when the thing is not in its configuration. Open your configuration and check that the thing is there, and look at the confidence threshold in “Voice and controls”. If the device does not speak at all, check the volume and the headphones or write to support.",
         "ask": [
           "why is the device silent",
           "the device says nothing",
@@ -1955,7 +1797,7 @@
       },
       "offline": {
         "title": "Does the device work without the internet?",
-        "answer": "Yes. The device recognises items, speaks and understands commands without the internet. The internet is needed only for the site and to download a new package.",
+        "answer": "Yes. The device recognises items, speaks and understands commands without the internet. The internet is needed only for the site and to load a new configuration.",
         "ask": [
           "does the device need the internet",
           "work without a network",
@@ -1964,7 +1806,7 @@
       },
       "recognises": {
         "title": "What can the device recognise?",
-        "answer": "What the model on your device knows. The list is on the page “Items recognised now”. The ready-made model knows household items. You can add others yourself or take a community model.",
+        "answer": "What is in the configuration on your device: things from the catalogue and your own. To find out whether a thing is in the catalogue, open “Catalogue of things” and ask, for example: “is there an umbrella?”. What is not there can be added as your own item.",
         "ask": [
           "what items does the device know",
           "list of items",
@@ -1995,18 +1837,17 @@
       },
       "price": {
         "title": "How much does SensePath cost?",
-        "answer": "The device is bought once, and the subscription is paid every month. First there is a free trial. The exact prices and the date until which you have access are on the page “Subscription”.",
+        "answer": "On the site you pay for the subscription, every month. First there is a free trial. The exact price and the date until which you have access are on the page “Subscription”.",
         "ask": [
           "price of the subscription",
           "how much is the subscription",
-          "cost of the device",
           "is it free",
           "free trial"
         ]
       },
       "expired": {
         "title": "What happens when the subscription ends?",
-        "answer": "The device goes on working with the last package. But changing settings, training models, building and downloading packages is possible only after a payment.",
+        "answer": "The device goes on working with what it already has. But changing configurations and settings, training models and loading something onto the device is possible only after a payment.",
         "ask": [
           "the trial has ended",
           "no subscription",
@@ -2016,7 +1857,7 @@
       },
       "cancelSubscription": {
         "title": "How do I cancel the subscription?",
-        "answer": "There is nothing to cancel. You pay for the chosen number of months in advance, and the site never takes the next payment by itself. When the term ends, the device goes on working with the last package.",
+        "answer": "There is nothing to cancel. You pay for the chosen number of months in advance, and the site never takes the next payment by itself. When the term ends, the device goes on working with what it already has.",
         "ask": ["give up the subscription", "is money taken every month"]
       },
       "payOther": {
@@ -2046,7 +1887,7 @@
       },
       "deleteAccount": {
         "title": "How do I delete my account?",
-        "answer": "On the page “Profile” open “Deleting the account”. Three words will come by email to confirm it. Your photos, datasets, models, packages and settings disappear for good. This cannot be undone.",
+        "answer": "On the page “Profile” open “Deleting the account”. Three words will come by email to confirm it. Your photos, datasets, models, configurations and settings disappear for good. This cannot be undone.",
         "ask": ["delete all my data", "close the account for good"]
       },
       "spokenPassword": {
@@ -2060,9 +1901,10 @@
         ]
       },
       "ownModel": {
-        "title": "How do I create my own model?",
-        "answer": "A model is what the device knows about items. The easiest way is to start with a ready community model and fit it to yourself: on the page “My model” remove what you do not need and add your own items by photos. To teach a model quite new kinds of items, open “Mode of the site” in the profile and choose “Helper”: there people collect photos, send them for checking and run the training. This takes eyesight, so you may need help.",
+        "title": "How do I teach a model new things?",
+        "answer": "For yourself it is enough to add your own item to a configuration: the model learns by itself, and the site tells when it is ready. To make a model for everybody, open “Mode of the site” in the profile and choose “Helper”: there people collect photos, send them for checking and run the training. This takes eyesight, so you may need help.",
         "ask": [
+          "create my own model",
           "creating my own model",
           "make my own model",
           "create a model",
@@ -2093,6 +1935,26 @@
           "how to help the project"
         ],
         "answer": "Open “Mode of the site” and press “Switch” next to the mode “Helper”. There is no permission to wait for. A helper collects datasets of photos, sends them for checking and trains models, so it takes eyesight. You can go back to the user mode at any time."
+      },
+      "configuration": {
+        "title": "What is a configuration?",
+        "answer": "A configuration tells the device which things to look for. It starts from a ready model, then you add things from the catalogue and your own items or remove what you do not need. You can have several, for example for home and for the summer house, and one of them works on the device. Your voice and controls go to the device with it.",
+        "ask": [
+          "why is a configuration needed",
+          "what is a ready model",
+          "what is inside a configuration"
+        ]
+      },
+      "loadConfiguration": {
+        "title": "How do I load a configuration onto the device?",
+        "answer": "Open “My device”, choose “Load a configuration” and press the one you need. The site prepares it in a minute, and the device takes it by itself as soon as it is on and has internet. After you change the configuration, load it once more.",
+        "ask": [
+          "update the device",
+          "put a model on the device",
+          "change the configuration on the device",
+          "installing a model",
+          "load a model onto the device"
+        ]
       }
     },
     "choices": "You can choose: {{choices}}.",
@@ -2100,46 +1962,269 @@
     "inOtherMode": "This is done in another mode of the site: {{modes}}."
   },
   "items": {
-    "title": "Items recognised now",
-    "titleNew": "Upload your own item",
-    "titleEdit": "Edit item",
     "delete": "Delete the item",
     "state": {
-      "new": "You can start with the model {{name}}. It is not installed yet.",
-      "building": "Chosen model: {{name}}. The package with it is being prepared.",
-      "ready": "Chosen model: {{name}}. The package is ready, but the device has not reported installing it yet.",
-      "removed": "Chosen model: {{name}}. The package with it is deleted. To build a new one, update the device.",
-      "installed": "Model on the device: {{name}}."
+      "any": "Any such thing. We collect the photos.",
+      "unfinished": "Photos are still missing.",
+      "ready": "It has photos."
     },
-    "reported": "The device “{{device}}” last reported another model: {{name}}.",
-    "late": "The device “{{device}}” still works with the previous package, so the last changes do not count on it yet.",
-    "refused": "The device “{{device}}” could not start the last package and works with the one before it. Update the device once more, and if that does not help, write to support.",
-    "known": "What the model recognises",
-    "knownCount": "Items: {{count}}.",
     "remove": "Remove",
     "removeNamed": "Remove: {{name}}",
-    "removed": "Removed: {{name}}. For the device to stop naming it, update the device.",
-    "lastOne": "This is the last item; without it the device would be silent. Add another one first.",
-    "own": "Your own items",
-    "noOwn": "You have no items of your own yet.",
-    "ownReady": "ready",
-    "ownDraft": "not finished: open it and add photos",
-    "updateTitle": "Update the device",
-    "updateHint": "The changes reach the device with a new package.",
-    "behind": "Not on the device yet: {{what}}.",
-    "settings": "the changed settings",
-    "newer": "There is a newer ready-made model than the one in your package. You can install it here:",
-    "update": "Update the device",
-    "noModel": "There is no model for your device yet. When one appears among the community models, you can install it.",
-    "ownUnknown": "(the model does not know this kind, so it will not get into the package)",
-    "ownMuted": "(the device is silent about this kind: it is off)",
-    "kindsKnown": "The model of your device knows these",
-    "kindsUnknown": "The model of your device does not know these yet",
-    "kindsUnknownHint": "An item of such a kind is saved, but it does not get into the package until you install a model that knows it."
+    "own": "My items",
+    "catalogue": "Things from the catalogue",
+    "intro": "The things you have added yourself. You can use them in any configuration.",
+    "empty": "You have no items of your own yet. Add what the catalogue does not have, or your very own thing to tell it from others.",
+    "nameIt": "What to call the item",
+    "nameHint": "For example: my keys from the country house.",
+    "nameRequired": "Write the name of the item.",
+    "nameTaken": "You already have an item “{{name}}”. Add whose it is or what it is for: for example, “Olena’s keys”.",
+    "mineOrAny": "Is it your very own thing or any such one",
+    "alike": "You already have something similar: {{names}}.",
+    "mine": "My very own thing",
+    "mineHint": "To tell it from other people’s things. It takes 6 of your photos.",
+    "any": "Any such thing",
+    "anyHint": "Nothing is needed from you: we will collect the photos.",
+    "anyIsHere": "The catalogue already has it: {{name}}. No photos are needed.",
+    "inCatalogue": "{{name}} is in the catalogue. Open your configuration and add this thing.",
+    "anySaved": "Saved: {{name}}. We will collect photos of such things. You can already add the item to a configuration.",
+    "anyText": "This is any such thing. We collect the photos for it; nothing is needed from you.",
+    "photoOf": "Photo {{number}} of {{count}}: {{side}}",
+    "photo": "Photo {{side}}",
+    "side": {
+      "front": {
+        "name": "front",
+        "how": "Put the thing on a table with its face up and take a photo from above, from the distance of a forearm. No other things nearby and no hand in the picture."
+      },
+      "back": {
+        "name": "back",
+        "how": "Turn the thing over. It is good if it now lies on another surface, for example on a sofa."
+      },
+      "left": {
+        "name": "left side",
+        "how": "Turn the left side of the thing to the phone."
+      },
+      "right": {
+        "name": "right side",
+        "how": "Now turn the right side to the phone."
+      },
+      "top": {
+        "name": "top",
+        "how": "Put the thing the way it usually stands and take a photo from above."
+      },
+      "place": {
+        "name": "in its usual place",
+        "how": "Take a photo of the thing where it usually lies."
+      }
+    },
+    "pick": "Add a photo",
+    "pickAnother": "Choose another photo",
+    "keepPhoto": "Keep this photo",
+    "flaw": {
+      "Dark": {
+        "title": "The photo is dark",
+        "text": "The thing is hard to see. Switch on the light and take it again."
+      },
+      "Blurry": {
+        "title": "The photo is blurred",
+        "text": "Hold the phone still and a little farther from the thing, then take it again."
+      }
+    },
+    "photoAdded": "Added: {{sides}}.",
+    "photoRemoved": "Removed: {{side}}.",
+    "sending": "Sending: {{side}}…",
+    "tooMany": "There are {{count}} photos in all; the rest were not added.",
+    "checking": "Checking the photos, it takes a few seconds…",
+    "rejected": "The photo “{{side}}” did not fit.",
+    "same": "The photo “{{side}}” is the same as “{{other}}”. Take another one.",
+    "enough": "Enough photos, save",
+    "allPhotos": "All the photos are here",
+    "allPhotosText": "Save the item or replace a photo.",
+    "ready": "The item is saved",
+    "readyKnown": "The device will compare things with your photos. It may miss this thing or take a similar one for it, so check by touch.",
+    "readyUnknown": "The device cannot look for this thing yet: the model does not know this kind. Add it to a configuration, and the model will learn to find it.",
+    "backTo": "Back to the configuration “{{name}}”",
+    "addTo": "Add to the configuration “{{name}}”",
+    "addedTo": "Added: {{name}}. Now save the configuration.",
+    "changePhotos": "Change the photos",
+    "reopenText": "While you change the photos, the item does not go to the device.",
+    "reopen": "Start changing",
+    "retakeText": "Press a photo to remove it and take another one.",
+    "removePhoto": "Remove the photo: {{side}}",
+    "deleteText": "The item and all its photos will disappear for good, from all your configurations too.",
+    "deleteNow": "Yes, delete for good",
+    "deleted": "The item “{{name}}” has been deleted.",
+    "refusal": {
+      "UnsupportedImageType": "This is not a photo. JPEG, PNG and WebP files fit.",
+      "EmptyFile": "This file is empty. Choose another photo.",
+      "FileTooLarge": "The photo is too large. Photos up to 15 megabytes fit."
+    },
+    "readyLearning": "The ready model does not know this kind of things, so the device cannot look for this one yet. The model has to learn it. When it has, we will say so on the site and by e-mail.",
+    "openIn": "Open the configuration “{{name}}”"
+  },
+  "mode": {
+    "now": "Mode: {{mode}}"
+  },
+  "adminModels": {
+    "intro": "Models that everybody can use. Only a model that names at least {{precision}}% of things right and finds at least {{recall}}% can be released. If a model is still bad, take it down.",
+    "computers": "Computers for training",
+    "releasedTitle": "Released",
+    "downTitle": "Taken down",
+    "none": "There are no released models yet.",
+    "ours": "A SensePath model.",
+    "since": "Released {{date}}.",
+    "takeDownShort": "Take down",
+    "takeDownNamed": "Take down the model “{{name}}”",
+    "takeDown": "Take the model down",
+    "why": "Why do you take the model down? Its author will see the reason.",
+    "giveBack": "Give back",
+    "takenDown": "The model “{{name}}” is taken down. Its author will see the reason.",
+    "givenBack": "Everybody can use the model “{{name}}” again."
+  },
+  "adminStats": {
+    "intro": "How much of everything there was each day. Choose a period and download a table for a report."
+  },
+  "desk": {
+    "start": {
+      "intro": "People write when something does not work. Answer simply and shortly.",
+      "answer": "Answer tickets",
+      "answerHint": "The urgent ones first, then those that wait longest.",
+      "waiting": "Waiting for an answer: {{count}}.",
+      "nothing": "Nobody waits now.",
+      "urgent": "Urgent: {{count}}.",
+      "history": "Ticket history",
+      "historyHint": "Everything that is answered already.",
+      "closed": "Closed tickets: {{count}}.",
+      "helped": "The answer helped: {{helped}} of {{total}}.",
+      "how": "How it works",
+      "how1": "Open a ticket. It becomes yours, so that two people do not answer at once.",
+      "how2": "Write a reply, or put in a ready one and correct it. If you do not know, give the ticket to a colleague or ask an admin.",
+      "how3": "Close the ticket when all is solved. A new message of the person opens it again."
+    },
+    "answer": {
+      "title": "Answer tickets",
+      "intro": "The urgent ones first, then those that wait longest.",
+      "emptyTitle": "Nobody waits",
+      "empty": "Every ticket is answered. New ones appear here by themselves."
+    },
+    "history": {
+      "title": "Ticket history",
+      "intro": "Tickets you have answered.",
+      "emptyTitle": "Nothing found",
+      "empty": "Tickets with an answer will be here.",
+      "search": "Subject or name",
+      "everybody": "Show the tickets of the whole team"
+    },
+    "admin": {
+      "title": "Tickets from support",
+      "intro": "Support asks for your advice. You see the whole conversation.",
+      "emptyTitle": "No questions",
+      "empty": "When support asks something, the ticket appears here."
+    },
+    "list": "List of tickets",
+    "somebody": "A person without a name",
+    "colleague": "somebody else",
+    "urgent": "Urgent",
+    "mine": "Mine",
+    "heldBy": "Answering: {{name}}",
+    "adminQuestion": {
+      "waiting": "Waiting for an admin",
+      "answered": "An admin answered"
+    },
+    "status": {
+      "open": "Waiting for an answer",
+      "answered": "Answered",
+      "closed": "Closed"
+    },
+    "helped": "Helped",
+    "notHelped": "Did not help",
+    "choose": "Choose a ticket in the list.",
+    "internal": "Only the team sees this",
+    "listen": "Listen",
+    "takenBy": "Somebody else is answering: {{name}}. You can read the conversation.",
+    "closedHint": "The ticket is closed. If the person writes again, it opens again.",
+    "reply": "Your reply",
+    "adminReply": "Your answer to support",
+    "quick": "Put in a ready reply",
+    "toSupport": "Answer support",
+    "toPerson": "Write to the person",
+    "sendAndClose": "Send and close",
+    "close": "Close the ticket",
+    "sent": "The reply is sent.",
+    "closed": "The ticket is closed.",
+    "noted": "Support will see your answer.",
+    "handed": "The ticket is handed over.",
+    "returned": "The ticket is back in the common queue.",
+    "asked": "The question is sent to the admins.",
+    "questionSaved": "The question is added to the frequent ones.",
+    "missed": "The action on the ticket “{{subject}}” did not go through. Open it and try again.",
+    "hand": "Give to somebody else",
+    "toWhom": "To whom",
+    "toEverybody": "Anybody who is free",
+    "alone": "There is nobody else in support now, but the ticket can go back to the queue.",
+    "handNow": "Give",
+    "askAdmin": "Ask an admin",
+    "askWhat": "What to ask",
+    "askHint": "The admin will see the whole conversation. The person will not see this question.",
+    "askNow": "Send to the admins",
+    "makeUrgent": "Mark as urgent",
+    "notUrgent": "No longer urgent",
+    "makeQuestion": "Add to frequent questions",
+    "question": "Question",
+    "answerText": "Answer",
+    "questionHint": "Everybody will see this. Take out names and anything personal.",
+    "saveQuestion": "Add",
+    "person": {
+      "title": "About the person",
+      "failed": "Could not find out about the device.",
+      "device": "Device",
+      "noDevice": "No device is connected.",
+      "seen": "Last seen {{date}}.",
+      "neverSeen": "Not seen yet.",
+      "upToDate": "It has the newest configuration.",
+      "notUpToDate": "It does not have the newest configuration yet.",
+      "configuration": "Configuration",
+      "noConfiguration": "No configuration yet.",
+      "earlier": "Earlier tickets",
+      "first": "This is the first ticket.",
+      "package": {
+        "Requested": "Being prepared",
+        "Ready": "Ready",
+        "Failed": "Could not be prepared",
+        "Removed": "The file is removed"
+      }
+    },
+    "back": "Back to the list"
+  },
+  "knowledge": {
+    "questions": {
+      "title": "Frequent questions",
+      "intro": "Everybody sees them on the support page before writing.",
+      "add": "New question",
+      "name": "Question",
+      "text": "Answer",
+      "empty": "No frequent questions yet."
+    },
+    "replies": {
+      "title": "Ready replies",
+      "intro": "Only the team sees them. One press puts them into an answer.",
+      "add": "New ready reply",
+      "name": "Short name",
+      "text": "Text",
+      "empty": "No ready replies yet. Add what you write most often."
+    },
+    "required": "Fill in both fields.",
+    "saved": "Saved.",
+    "removed": "Removed.",
+    "confirm": "Remove: {{name}}?",
+    "remove": "Remove",
+    "removeNamed": "Remove: {{name}}",
+    "change": "Change",
+    "changeNamed": "Change: {{name}}"
   },
   "code": {
     "label": "Spoken password, three words from the letter",
     "sent": "We have sent you a letter. There are three words in its subject: this is your spoken password. Read the letter, come back here and say these words or type them with spaces between them. They work for 15 minutes. If there is no letter after a few minutes, check the spam folder.",
+    "onlyKnown": "If there is no account with this address yet, no letter will come. Then register first.",
     "noLetter": "To get a letter with the spoken password, enter your email on the login page first.",
     "otherEmail": "Enter another email",
     "again": "Send a new letter",
@@ -2159,17 +2244,11 @@
   "choices": {
     "register": "Create an account. You need a name and an email address, and no password.",
     "login": "Sign in to your account. Three words to say on the site will come by email.",
-    "device": "What your device recognises, how it speaks and whether it is paired with your account.",
-    "community": "Ready models that other people have shared. The model decides what the device recognises. Choose one and install it.",
-    "model": "The items that your own device recognises. You can look through them, remove some or add new ones.",
-    "items": "Everything the device recognises now. You can remove what you do not need.",
-    "addItems": "Teach the device to recognise more: by your photos or from the list of provided items.",
-    "itemNew": "Add your own item, for example your own keys. It takes at least 3 photos from different sides.",
-    "provided": "Turn on items that the model already knows. No photos are needed.",
+    "device": "Connect a device, load a configuration onto it, change its voice.",
+    "items": "Things you have added yourself, for example your own keys.",
+    "itemNew": "Teach the device to look for a thing of yours. It takes six photos.",
     "settings": "Volume, speed and language of the device, and the joystick gestures.",
-    "devices": "Pair a device with the account, see when it was online, or disconnect it.",
-    "packages": "A package takes the model and the settings to the device. Here you can build or download it.",
-    "support": "Write to us if something does not work, and read the replies.",
+    "support": "Write to us, read the answers and frequent questions.",
     "profile": "Your details, the subscription, the voice of the site and logging out.",
     "billing": "Until what date you have access, payment and the discount.",
     "mode": "Switch the site to other work, for example to train new models as a helper.",
@@ -2190,36 +2269,10 @@
     "supportAnswer": "Tickets that wait: the urgent ones first.",
     "supportHistory": "Tickets that are answered already.",
     "supportKnowledge": "Frequent questions for everybody and ready replies for the team.",
-    "adminSupport": "Tickets about which support asks for your advice."
-  },
-  "provided": {
-    "intro": "These are items your model can already recognise but is silent about now. Tick the ones you need.",
-    "choose": "Items",
-    "add": "Add the chosen",
-    "nothingChosen": "Tick at least one item first.",
-    "added": "Added: {{names}}. For the device to start naming them, update it.",
-    "allOn": "All the items that your model knows are already chosen.",
-    "others": "Other models also know: {{names}}. For the device to recognise them, install another model."
-  },
-  "community": {
-    "intro": "One model works on the device. A new model replaces the present one together with the list of items.",
-    "state": {
-      "building": "Chosen. The package for the device is being prepared.",
-      "ready": "Chosen. The package is ready, but the device has not reported installing the model yet.",
-      "removed": "Chosen, but the package is deleted. Install the model again.",
-      "installed": "Installed on the device."
-    },
-    "reported": "The device “{{device}}” last reported this model.",
-    "items": "Recognises: {{names}}.",
-    "more": "and {{count}} more",
-    "starter": "Ready-made SensePath model",
-    "install": "Install",
-    "installNamed": "Install the model “{{name}}”",
-    "none": "There are no models yet. They will appear here when somebody trains a model and allows others to use it.",
-    "named": "{{name}}, version {{version}}",
-    "honest": "The scores were counted on photos similar to the training ones. In real life there will be more mistakes.",
-    "mine": "Your model.",
-    "yard": "This model does not warn about obstacles and does not replace a cane."
+    "adminSupport": "Tickets about which support asks for your advice.",
+    "configurations": "What the device looks for. Here you make and change sets of things.",
+    "configurationNew": "A name and a ready model, then you can add your own things.",
+    "catalogue": "Find out whether the device can find a thing."
   },
   "siteVoice": {
     "intro": "Choose who reads this site to you.",
@@ -2259,7 +2312,8 @@
     "howToChooseTouch": "There are two buttons on the screen. The upper one turns the voice assistant on: the browser will ask for permission to use the microphone, allow it, so that I can hear you. The lower one leaves the site without the assistant.",
     "rulesTouch": "How to work with me. I say what is on the screen. To press a button, say “press” and its name. To fill in a field, say “fill in the form”. To hear everything again, say “repeat”. To make me silent, say “stop”. Turn me off and on in the top right corner of the screen.",
     "offTouch": "The assistant is off. To turn it on, press in the top right corner of the screen.",
-    "pressKeyTouch": "Touch the screen and the assistant will speak: the browser does not let the site speak earlier."
+    "pressKeyTouch": "Touch the screen and the assistant will speak: the browser does not let the site speak earlier.",
+    "notHere": "In the “{{mode}}” mode the assistant is silent. To bring it back, switch to the “{{user}}” mode."
   },
   "parts": {
     "step": "Step {{number}} of {{count}}",
@@ -2436,7 +2490,7 @@
   },
   "modes": {
     "intro": "Choose what you are going to do. The site shows only what this role needs. You can change the role at any time, everything is kept.",
-    "current": "✓ You are here now",
+    "current": "You are here now",
     "switch": "Switch",
     "switchNamed": "Switch to “{{mode}}”",
     "switched": "The mode is now “{{mode}}”.",
@@ -2473,163 +2527,245 @@
       "again": "Ask again"
     }
   },
-  "mode": {
-    "now": "Mode: {{mode}}"
-  },
-  "adminModels": {
-    "intro": "Models that everybody can use. Only a model that names at least {{precision}}% of things right and finds at least {{recall}}% can be released. If a model is still bad, take it down.",
-    "computers": "Computers for training",
-    "releasedTitle": "Released",
-    "downTitle": "Taken down",
-    "none": "There are no released models yet.",
-    "ours": "A SensePath model.",
-    "since": "Released {{date}}.",
-    "takeDownShort": "Take down",
-    "takeDownNamed": "Take down the model “{{name}}”",
-    "takeDown": "Take the model down",
-    "why": "Why do you take the model down? Its author will see the reason.",
-    "giveBack": "Give back",
-    "takenDown": "The model “{{name}}” is taken down. Its author will see the reason.",
-    "givenBack": "Everybody can use the model “{{name}}” again."
-  },
-  "adminStats": {
-    "intro": "How much of everything there was each day. Choose a period and download a table for a report."
-  },
-  "desk": {
-    "start": {
-      "intro": "People write when something does not work. Answer simply and shortly.",
-      "answer": "Answer tickets",
-      "answerHint": "The urgent ones first, then those that wait longest.",
-      "waiting": "Waiting for an answer: {{count}}.",
-      "nothing": "Nobody waits now.",
-      "urgent": "Urgent: {{count}}.",
-      "history": "Ticket history",
-      "historyHint": "Everything that is answered already.",
-      "closed": "Closed tickets: {{count}}.",
-      "helped": "The answer helped: {{helped}} of {{total}}.",
-      "how": "How it works",
-      "how1": "Open a ticket. It becomes yours, so that two people do not answer at once.",
-      "how2": "Write a reply, or put in a ready one and correct it. If you do not know, give the ticket to a colleague or ask an admin.",
-      "how3": "Close the ticket when all is solved. A new message of the person opens it again."
-    },
-    "answer": {
-      "title": "Answer tickets",
-      "intro": "The urgent ones first, then those that wait longest.",
-      "emptyTitle": "Nobody waits",
-      "empty": "Every ticket is answered. New ones appear here by themselves."
-    },
-    "history": {
-      "title": "Ticket history",
-      "intro": "Tickets you have answered.",
-      "emptyTitle": "Nothing found",
-      "empty": "Tickets with an answer will be here.",
-      "search": "Subject or name",
-      "everybody": "Show the tickets of the whole team"
-    },
-    "admin": {
-      "title": "Tickets from support",
-      "intro": "Support asks for your advice. You see the whole conversation.",
-      "emptyTitle": "No questions",
-      "empty": "When support asks something, the ticket appears here."
-    },
-    "list": "List of tickets",
-    "somebody": "A person without a name",
-    "colleague": "somebody else",
-    "urgent": "Urgent",
-    "mine": "Mine",
-    "heldBy": "Answering: {{name}}",
-    "adminQuestion": {
-      "waiting": "Waiting for an admin",
-      "answered": "An admin answered"
-    },
-    "status": {
-      "open": "Waiting for an answer",
-      "answered": "Answered",
-      "closed": "Closed"
-    },
-    "helped": "Helped",
-    "notHelped": "Did not help",
-    "choose": "Choose a ticket in the list.",
-    "internal": "Only the team sees this",
-    "listen": "Listen",
-    "takenBy": "Somebody else is answering: {{name}}. You can read the conversation.",
-    "closedHint": "The ticket is closed. If the person writes again, it opens again.",
-    "reply": "Your reply",
-    "adminReply": "Your answer to support",
-    "quick": "Put in a ready reply",
-    "toSupport": "Answer support",
-    "toPerson": "Write to the person",
-    "sendAndClose": "Send and close",
-    "close": "Close the ticket",
-    "sent": "The reply is sent.",
-    "closed": "The ticket is closed.",
-    "noted": "Support will see your answer.",
-    "handed": "The ticket is handed over.",
-    "returned": "The ticket is back in the common queue.",
-    "asked": "The question is sent to the admins.",
-    "questionSaved": "The question is added to the frequent ones.",
-    "hand": "Give to somebody else",
-    "toWhom": "To whom",
-    "toEverybody": "Anybody who is free",
-    "alone": "There is nobody else in support now, but the ticket can go back to the queue.",
-    "handNow": "Give",
-    "askAdmin": "Ask an admin",
-    "askWhat": "What to ask",
-    "askHint": "The admin will see the whole conversation. The person will not see this question.",
-    "askNow": "Send to the admins",
-    "makeUrgent": "Mark as urgent",
-    "notUrgent": "No longer urgent",
-    "makeQuestion": "Add to frequent questions",
-    "question": "Question",
-    "answerText": "Answer",
-    "questionHint": "Everybody will see this. Take out names and anything personal.",
-    "saveQuestion": "Add",
-    "person": {
-      "title": "About the person",
-      "failed": "Could not find out about the device.",
-      "device": "Device",
-      "noDevice": "No device is connected.",
-      "seen": "Last seen {{date}}.",
-      "neverSeen": "Not seen yet.",
-      "upToDate": "It has the newest configuration.",
-      "notUpToDate": "It does not have the newest configuration yet.",
-      "configuration": "Configuration",
-      "noConfiguration": "No configuration yet.",
-      "earlier": "Earlier tickets",
-      "first": "This is the first ticket.",
-      "package": {
-        "Requested": "Being prepared",
-        "Ready": "Ready",
-        "Failed": "Could not be prepared",
-        "Removed": "The file is removed"
+  "things": {
+    "words": {
+      "skip": [
+        "is",
+        "are",
+        "there",
+        "a",
+        "an",
+        "the",
+        "do",
+        "does",
+        "you",
+        "have",
+        "in",
+        "catalogue",
+        "catalog",
+        "list",
+        "say",
+        "please",
+        "such",
+        "thing",
+        "item",
+        "can",
+        "find",
+        "some",
+        "any"
+      ],
+      "mine": [
+        "my",
+        "mine",
+        "our",
+        "own"
+      ],
+      "of": [
+        "of",
+        "for",
+        "from",
+        "with",
+        "to",
+        "on",
+        "in",
+        "by",
+        "without"
+      ],
+      "alike": {
+        "phone": [
+          "smartphone",
+          "mobile",
+          "mobile phone",
+          "cell phone",
+          "iphone"
+        ],
+        "remote-control": [
+          "remote",
+          "tv remote",
+          "clicker"
+        ],
+        "headphones": [
+          "earphones",
+          "earbuds",
+          "headset"
+        ],
+        "bag": [
+          "backpack",
+          "handbag",
+          "purse"
+        ],
+        "wallet": [
+          "billfold"
+        ],
+        "cup": [
+          "mug"
+        ],
+        "chair": [
+          "armchair"
+        ],
+        "bottle": [
+          "flask"
+        ],
+        "keys": [
+          "key ring"
+        ]
       }
     },
-    "back": "Back to the list"
+    "voice": {
+      "ask": [
+        "is there",
+        "is there a",
+        "is there an",
+        "are there",
+        "do you have",
+        "do you have a",
+        "do you have an"
+      ],
+      "add": [
+        "add",
+        "add a",
+        "add an",
+        "add my",
+        "i want to add"
+      ],
+      "remove": [
+        "remove",
+        "remove a",
+        "remove an",
+        "remove my",
+        "take away",
+        "delete"
+      ]
+    },
+    "state": {
+      "any": "Your item: any such thing. We collect the photos.",
+      "unfinished": "Your item. Photos are still missing.",
+      "ready": "Your item. It has photos."
+    }
   },
-  "knowledge": {
-    "questions": {
-      "title": "Frequent questions",
-      "intro": "Everybody sees them on the support page before writing.",
-      "add": "New question",
-      "name": "Question",
-      "text": "Answer",
-      "empty": "No frequent questions yet."
+  "readyModels": {
+    "starter": "Things at home",
+    "purpose": {
+      "General": "",
+      "Kitchen": "For the kitchen.",
+      "Home": "For home.",
+      "Yard": "For the yard. It does not warn about obstacles and does not replace a cane.",
+      "Shop": "For shopping."
     },
-    "replies": {
-      "title": "Ready replies",
-      "intro": "Only the team sees them. One press puts them into an answer.",
-      "add": "New ready reply",
-      "name": "Short name",
-      "text": "Text",
-      "empty": "No ready replies yet. Add what you write most often."
+    "finds": "Finds: {{names}}.",
+    "findsMore": "Finds: {{names}} and {{count}} more."
+  },
+  "configurations": {
+    "intro": "A configuration tells the device which things to look for. You can have several, for example for home and for the country house. One works on the device.",
+    "empty": "There are no configurations yet. Create the first one: it is a name and a few presses.",
+    "count": "Things: {{count}}.",
+    "neverSaved": "Not saved yet.",
+    "unsaved": "There are unsaved changes.",
+    "onDevice": "Works on the device {{device}}.",
+    "behind": "Works on the device {{device}}, but without the latest changes.",
+    "learning": "The model is learning to find: {{names}}. Ready at {{time}}.",
+    "learned": "The model has finished learning: {{names}}.",
+    "demo": "This is a demonstration: real training will come later, so the device cannot look for these things yet."
+  },
+  "configuration": {
+    "nameIt": "What to call the configuration",
+    "nameHint": "You can keep this name.",
+    "usualName": "My configuration",
+    "model": "Which ready model to start from",
+    "modelHint": "The model can already find things. Then you can add your own or remove some.",
+    "noModels": "There are no ready models yet. Write to support.",
+    "noModel": "a model that is no longer there",
+    "madeOf": "Ready model: {{model}}. Things: {{count}}.",
+    "add": "Add a thing",
+    "which": "Which thing to add",
+    "addIt": "Add",
+    "addNamed": "Add: {{name}}",
+    "added": "Added: {{name}}. Name another thing or save the configuration.",
+    "already": "{{name}} is already in this configuration.",
+    "saveAll": "Save the configuration",
+    "several": "Which one to add",
+    "isOwn": "Your item.",
+    "isCatalogue": "From the catalogue.",
+    "missing": "The catalogue has no such thing",
+    "missingText": "You can add “{{name}}” as your own item: from your photos, or ask us to collect photos of such things.",
+    "addOwn": "Add my own item",
+    "another": "Name another thing",
+    "hasAll": "Everything from the catalogue is already in this configuration.",
+    "things": "View or remove things",
+    "howToRemove": "Press a thing to remove it from this configuration.",
+    "nothing": "It is empty here. Add at least one thing.",
+    "removed": "Removed: {{name}}.",
+    "notHere": "{{name}}: there is no such thing in this configuration.",
+    "whichToRemove": "There are several: {{names}}. Say the full name.",
+    "yes": "Yes, there is: {{name}}. To add it, say “add”.",
+    "rename": "Change the name",
+    "name": "Name of the configuration",
+    "delete": "Delete the configuration",
+    "deleteText": "The configuration will disappear from the site. Your items will stay, and the device will go on working with what is already loaded onto it.",
+    "deleteNow": "Yes, delete",
+    "keep": "No, keep it",
+    "deleted": "The configuration “{{name}}” has been deleted.",
+    "saved": "The configuration “{{name}}” has been saved. You can load it onto the device in “My device”.",
+    "savedLearning": "The configuration “{{name}}” has been saved. The model is learning to find: {{names}}. Ready at {{time}}. I will say so here and send you a letter.",
+    "savedLearningDemo": "The configuration “{{name}}” has been saved. The model is learning to find: {{names}}. Ready at {{time}}; I will say so here and send you a letter. For now this is a demonstration: real training will come later.",
+    "saveFirst": "Save the changes?",
+    "saveFirstText": "You have changed the configuration “{{name}}” and have not saved it yet."
+  },
+  "catalogue": {
+    "intro": "Things in the catalogue: {{count}}. The device finds them without your photos.",
+    "ask": "Which thing are you looking for",
+    "find": "Check if it is here",
+    "yes": "Yes, there is: {{names}}. You can add it in your configuration.",
+    "no": "No, “{{name}}” is not in the catalogue. You can add your own item.",
+    "addOwn": "Add my own item",
+    "all": "Show the whole catalogue",
+    "hide": "Hide the list"
+  },
+  "device": {
+    "none": "The device is not connected yet.",
+    "unnamed": "the previous model",
+    "state": {
+      "empty": "{{device}} is connected. It has no configuration yet.",
+      "preparing": "{{device}}: preparing the configuration “{{name}}”, it takes up to a minute.",
+      "failed": "{{device}}: the configuration “{{name}}” could not be prepared. Load it again.",
+      "waiting": "{{device}}: the configuration “{{name}}” is ready. The device will take it by itself as soon as it is on and has the internet.",
+      "refused": "{{device}} could not start the configuration “{{name}}” and works with the previous one. Load it again, and if that does not help, write to support.",
+      "working": "{{device}}: the configuration “{{name}}” is working.",
+      "behind": "{{device}}: the configuration “{{name}}” is working, but without the latest changes from the site."
     },
-    "required": "Fill in both fields.",
-    "saved": "Saved.",
-    "removed": "Removed.",
-    "confirm": "Remove: {{name}}?",
-    "remove": "Remove",
-    "removeNamed": "Remove: {{name}}",
-    "change": "Change",
-    "changeNamed": "Change: {{name}}"
+    "loadAgain": "Load “{{name}}” again",
+    "connect": "Connect the device",
+    "howToConnect": "Switch the device on and press its centre button. It has to be in the same Wi-Fi network as this site.",
+    "searching": "Looking for the device…",
+    "foundOne": "Found a device. Its name is {{device}}. The device has just said it aloud.",
+    "foundSeveral": "There are several devices nearby. Choose the one whose name your device has said.",
+    "notFound": "The device cannot be seen yet. Check that the site is open through the same Wi-Fi, not mobile internet or a VPN. Then press the centre button again. I keep looking.",
+    "connectNamed": "Connect {{device}}",
+    "connected": "{{device}} is connected.",
+    "load": "Load a configuration",
+    "whichToLoad": "Which configuration to load onto the device? It will replace the present one.",
+    "isLoaded": "It was loaded last.",
+    "noConfigurations": "There are no configurations yet. Create the first one and then come back here.",
+    "loadedFirst": "Preparing the configuration “{{name}}”. Now connect the device.",
+    "fileText": "If the device has no internet, save the configuration as a file and copy it onto the device by cable.",
+    "file": "Save the file",
+    "fileSaved": "The file is in your downloads.",
+    "disconnect": "Disconnect the device",
+    "disconnectText": "A disconnected device goes on working but gets no new configurations.",
+    "disconnectNamed": "Disconnect {{device}}",
+    "disconnectIt": "Disconnect",
+    "confirmDisconnect": "Disconnect {{device}}?",
+    "confirmDisconnectText": "To connect it again, the button on the device will have to be pressed.",
+    "disconnected": "{{device}} is disconnected."
+  },
+  "news": {
+    "answered": "Support has answered your request “{{subject}}”",
+    "learned": "The model has finished learning for the configuration “{{name}}”",
+    "returned": "An annotator has returned the dataset “{{name}}”",
+    "open": "Open",
+    "later": "Later",
+    "how": "To open it, say “open the news” or press 0.",
+    "where": "The “Open” button stands before the heading of the page.",
+    "none": "There is no news."
   }
 }

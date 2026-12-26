@@ -25,8 +25,8 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
         var defaults = BillingSettings.Default;
         await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO settings ("Id", "DeviceCents", "MonthlyCents", "TrialDays", "Currency")
-            VALUES ({defaults.Id}, {defaults.DeviceCents}, {defaults.MonthlyCents}, {defaults.TrialDays}, {defaults.Currency})
+            INSERT INTO settings ("Id", "MonthlyCents", "TrialDays", "Currency")
+            VALUES ({defaults.Id}, {defaults.MonthlyCents}, {defaults.TrialDays}, {defaults.Currency})
             ON CONFLICT DO NOTHING
             """,
             cancellationToken);
@@ -115,7 +115,6 @@ internal sealed class BillingStore(BillingDb db) : IBillingStore
             ["accounts"] = await db.Accounts.CountAsync(cancellationToken),
             ["paying"] = await db.Accounts.CountAsync(a => a.PaidUntil > now, cancellationToken),
             ["onTrial"] = await db.Accounts.CountAsync(a => a.TrialEndsAt > now && (a.PaidUntil == null || a.PaidUntil <= now), cancellationToken),
-            ["devicesSold"] = await db.Accounts.CountAsync(a => a.OwnsDevice, cancellationToken),
             ["revenueCents"] = await paid.SumAsync(p => p.AmountCents, cancellationToken),
             ["refundedCents"] = await db.Payments.Where(p => p.Status == PaymentStatus.Refunded).SumAsync(p => p.AmountCents, cancellationToken),
             ["creditsEarnedCents"] = await db.Contributions.SumAsync(c => c.CreditCents, cancellationToken),
