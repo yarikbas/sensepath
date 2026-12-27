@@ -101,6 +101,14 @@ test.describe('a new user', () => {
     await page.getByRole('link', { name: 'Створити конфігурацію' }).click();
     const name = page.getByRole('textbox', { name: 'Як назвати конфігурацію' });
     await expect(name).toHaveValue('Моя конфігурація');
+    // At 400% zoom on a 1280px display all three controls must still fit.
+    const original = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: 640 });
+    const header = page.getByRole('banner');
+    await expect(header.getByRole('link', { name: 'Головна', exact: true })).toBeVisible();
+    await expect(header.locator('button.assistant-switch')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.setViewportSize(original);
     // The model that comes with the release is there a little after the first start.
     const model = page.locator('.models button').first();
     await expect(async () => {
