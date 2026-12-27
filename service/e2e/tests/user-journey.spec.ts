@@ -126,7 +126,9 @@ test.describe('a new user', () => {
     await thing.click();
     await expect(page.getByRole('status').filter({ hasText: `Прибрано: ${removed}` })).toBeVisible();
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
-    await expect(page.getByText('Конфігурацію «Дім» збережено.')).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Конфігурацію «Дім» збережено.' }),
+    ).toBeVisible();
 
     await page.goto('/items/new');
     await page.getByRole('textbox', { name: 'Як назвати предмет' }).fill('Мої ключі');
