@@ -51,6 +51,7 @@ header {
 
 :host-context(.simple) header {
   display: grid;
+  padding-inline: max(1.25rem, calc(50% - 22rem));
   grid-template-columns: 1fr auto 1fr;
   gap: 0.5rem;
 
@@ -199,12 +200,14 @@ nav {
   }
 
   :host-context(.simple) header {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    padding-inline: 0.75rem;
+    grid-template-columns: auto 1fr auto;
     gap: 0;
     font-size: 1rem;
   }
 
   .home {
+    justify-self: center;
     gap: 0.375rem;
     padding: 0 0.375rem;
   }
@@ -223,6 +226,20 @@ nav {
   header nav {
     order: 1;
     flex-basis: 100%;
+  }
+}
+
+@media (max-width: 26rem) {
+  // Keep the logo as a full-size home link, including its accessible name.
+  .home {
+    font-size: 0;
+    gap: 0;
+    min-width: 48px;
+    justify-content: center;
+  }
+
+  :host-context(.simple) .back[data-key]::after {
+    display: none;
   }
 }
 

@@ -45,7 +45,7 @@
     @if (firstSteps()) {
       <ng-container [ngTemplateOutlet]="brand" />
     } @else {
-      <a class="home" routerLink="/">
+      <a class="home" routerLink="/" [attr.aria-label]="'nav.home' | transloco">
         <img src="icons/mark.svg" alt="" width="28" height="28" />
         {{ 'nav.home' | transloco }}
       </a>
