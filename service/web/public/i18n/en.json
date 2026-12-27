@@ -2684,6 +2684,15 @@
     "modelHint": "The model can already find things. Then you can add your own or remove some.",
     "noModels": "There are no ready models yet. Write to support.",
     "noModel": "a model that is no longer there",
+    "selectedModel": "You chose the model “{{model}}”.",
+    "recognizes": {
+      "one": "It recognizes {{count}} type of object.",
+      "few": "It recognizes {{count}} types of objects.",
+      "many": "It recognizes {{count}} types of objects.",
+      "other": "It recognizes {{count}} types of objects."
+    },
+    "examples": "Examples include {{names}}.",
+    "completeList": "Full list: {{names}}.",
     "madeOf": "Ready model: {{model}}. Things: {{count}}.",
     "add": "Add a thing",
     "which": "Which thing to add",

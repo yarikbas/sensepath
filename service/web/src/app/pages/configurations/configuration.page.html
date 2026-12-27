@@ -15,7 +15,11 @@
     <app-parts>
       <div appOverview class="overview">
         <p>
-          {{ 'configuration.madeOf' | transloco: { model: modelName(), count: count() } }}
+          @if (startingModel()) {
+            {{ 'configuration.selectedModel' | transloco: { model: modelName() } }}
+          } @else {
+            {{ 'configuration.madeOf' | transloco: { model: modelName(), count: count() } }}
+          }
           @if (note(); as n) {
             {{ n }}
           }
@@ -23,6 +27,15 @@
             {{ 'configurations.unsaved' | transloco }}
           }
         </p>
+        @if (startingModel(); as selection) {
+          <p class="intro">
+            {{ modelSummary(selection.count) | transloco: selection }}
+            {{
+              (selection.count > 3 ? 'configuration.examples' : 'configuration.completeList')
+                | transloco: selection
+            }}
+          </p>
+        }
         @if (draft.changed()) {
           <button
             mat-flat-button

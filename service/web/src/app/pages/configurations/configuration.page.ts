@@ -102,6 +102,33 @@ export class ConfigurationPage implements OnInit {
       : (this.saved()?.modelName ?? this.i18n.translate('configuration.noModel'));
   });
   protected readonly count = computed(() => this.inside().length);
+  /** Once the selection changes, report the actual contents instead of the model's defaults. */
+  protected readonly startingModel = computed(() => {
+    const model = this.model();
+    const draft = this.draft.now();
+    const list = this.list();
+    if (!draft || draft.id || draft.items.length || !model || !list) return null;
+    const labels = model.labels;
+    if (
+      !labels.length ||
+      labels.length !== draft.things.length ||
+      !labels.every((key) => draft.things.includes(key))
+    )
+      return null;
+    return {
+      count: labels.length,
+      names: labels
+        .slice(0, 3)
+        .map((key) => list.nameOf(key).toLocaleLowerCase())
+        .join(', '),
+    };
+  });
+
+  private readonly plurals = { uk: new Intl.PluralRules('uk'), en: new Intl.PluralRules('en') };
+  protected modelSummary(count: number): string {
+    const form = this.plurals[this.i18n.getActiveLang() === 'uk' ? 'uk' : 'en'].select(count);
+    return 'configuration.recognizes.' + form;
+  }
   protected readonly note = computed(() => {
     const list = this.list();
     return list ? trainingNote(this.saved()?.training ?? null, list, this.i18n) : '';
