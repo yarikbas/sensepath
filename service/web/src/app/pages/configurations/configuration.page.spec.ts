@@ -187,8 +187,28 @@ describe('ConfigurationPage', () => {
     expect(news.read).toHaveBeenCalledWith('c1', '2026-12-25T10:00:00Z');
   });
 
+  it('explains what the selected model finds, with the names in catalogue language', async () => {
+    await setup('draft', (draft) => draft.begin('Дача', 'm1', MODEL.labels));
+    expect(el.querySelector('.overview')!.textContent).toContain('Ви вибрали модель «Речі вдома».');
+    expect(el.querySelector('.overview')!.textContent).toContain(
+      'Вона розпізнає 3 види предметів. Повний список: ключі, чашка, телефон.',
+    );
+  });
+
+  it('gives three examples rather than reciting a long model catalogue', async () => {
+    const labels = [...MODEL.labels, ...Array.from({ length: 10 }, (_, i) => 'other-' + i)];
+    api.models.mockResolvedValueOnce([{ ...MODEL, labels }]);
+    await setup('draft', (draft) => draft.begin('Дача', 'm1', labels));
+    const intro = el.querySelector('.overview .intro')!.textContent;
+    expect(intro).toContain('Вона розпізнає 13 видів предметів.');
+    expect(intro).toContain('ключі, чашка, телефон.');
+    expect(intro).not.toContain('other-');
+  });
+
   it('saves a new one under its own address', async () => {
     await setup('draft', (draft) => draft.begin('Дача', 'm1', ['keys']));
+    expect(el.querySelector('.overview')!.textContent).not.toContain('Повний список');
+    expect(el.querySelector('.overview')!.textContent).toMatch(/Речей:\s*1/);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     await press('.overview .save');
     expect(api.createConfiguration).toHaveBeenCalledWith({
