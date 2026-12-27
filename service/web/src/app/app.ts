@@ -175,6 +175,7 @@ export class App {
     )
       return;
     event.preventDefault();
+    this.narrator.stop();
     this.back.go();
   }
 

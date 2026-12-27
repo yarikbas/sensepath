@@ -50,6 +50,7 @@ describe('App shell', () => {
   };
   const pageNarrator = vi.fn(() => ({}));
   const narrator = {
+    stop: vi.fn(),
     on: signal(false),
     mode: () => (narrator.on() ? 'all' : 'off'),
     voiceMissing: signal(false),
@@ -332,7 +333,9 @@ describe('App shell', () => {
     const press = (key: string) =>
       document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 'Control' }));
     const go = vi.spyOn(TestBed.inject(Back), 'go').mockImplementation(() => {});
+    narrator.stop.mockClear();
     press('Escape');
+    expect(narrator.stop).toHaveBeenCalledBefore(go);
     expect(go).toHaveBeenCalledOnce();
     expect(assistant.hush).not.toHaveBeenCalled();
     press('Control');
