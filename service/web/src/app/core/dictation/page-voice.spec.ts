@@ -89,7 +89,9 @@ describe('PageVoice', () => {
     expect(voice.insist('гучність')).toContain('спершу скажіть «ввести в форму»');
     expect(voice.takes('стоп')).toBe(false);
     expect(voice.handle('заміни першу літеру м на т')).toBe('Записано: Тої ключі від дому.');
-    expect(voice.handle('заміни щ на т')).toBe('Такої літери чи слова в полі немає.');
+    expect(voice.handle('заміни щ на т')).toBe(
+      'Я почув «заміни щ на т». Такої літери чи слова в полі немає.',
+    );
     expect(voice.handle('очистити')).toBe('Поле порожнє.');
     voice.handle('ввести в форму');
     expect(voice.field()).toBe($('input'));
@@ -109,6 +111,31 @@ describe('PageVoice', () => {
     voice.handle('ключі');
     expect(voice.begin($<HTMLElement>('input') as TextField)).toContain('Назва: Ключі. Щоб лишити');
     expect(voice.handle('далі')).toContain('Опис. Скажіть «ввести в форму»');
+  });
+
+  it('asks which occurrence to change and protects subsequent keyboard edits', () => {
+    show(FORM);
+    const email = $('[type=email]');
+    email.value = 'anna@gmail.com';
+    voice.handle('поле пошта');
+    expect(voice.handle('заміни а на о')).toContain('позиція 4');
+    expect(email.value).toBe('anna@gmail.com');
+    voice.handle('два');
+    expect(email.value).toBe('anno@gmail.com');
+    voice.handle('заміни н на м');
+    email.value = 'new@example.org';
+    voice.handle('два');
+    expect(email.value).toBe('new@example.org');
+  });
+
+  it('removes the only letter and can undo it', () => {
+    show(FORM);
+    $('input').value = 'A';
+    voice.handle('поле назва');
+    voice.handle('видали останню літеру');
+    expect($('input').value).toBe('');
+    voice.handle('скасуй останнє');
+    expect($('input').value).toBe('A');
   });
 
   it('writes Latin letters when an address is corrected', () => {

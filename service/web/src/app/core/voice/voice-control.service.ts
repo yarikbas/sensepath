@@ -131,6 +131,19 @@ export class VoiceControlService {
   readonly reading = this.isReading.asReadonly();
 
   constructor() {
+    const visibility = () => {
+      if (this.document.hidden) {
+        this.turn++;
+        this.subscription?.unsubscribe();
+        this.subscription = null;
+      } else if (this.isActive() && !this.subscription) {
+        this.listen();
+      }
+    };
+    this.document.addEventListener('visibilitychange', visibility);
+    this.destroyRef.onDestroy(() =>
+      this.document.removeEventListener('visibilitychange', visibility),
+    );
     // What the microphone has heard while the site was speaking is the site itself.
     this.narrator.ended.pipe(takeUntilDestroyed()).subscribe(() => this.input.forget());
     this.input.unfinished.pipe(takeUntilDestroyed()).subscribe((text) => this.stopOn(text));
@@ -240,6 +253,7 @@ export class VoiceControlService {
   private listen(): void {
     this.isActive.set(true);
     this.narrator.followVoiceControl(true);
+    if (this.document.hidden) return;
     this.subscription = this.input.listen(this.lang()).subscribe({
       next: (text) => this.handle(text),
       error: () => {

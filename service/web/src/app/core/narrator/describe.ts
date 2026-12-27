@@ -36,8 +36,12 @@ export function describe(el: Element, words: Words): string {
   );
   const value = valueOf(el, words);
   const parts = [
-    name,
-    isPassword || NAMED_ROLES.includes(role) ? words(`role.${role}`) : '',
+    role === 'button' && name ? words('namedButton', { name }) : name,
+    role === 'button' && name
+      ? ''
+      : isPassword || NAMED_ROLES.includes(role)
+        ? words(`role.${role}`)
+        : '',
     // The label of a slider often shows its value already.
     el.matches('[type=range]') && name.includes(value) ? '' : value,
     el.getAttribute('aria-current') === 'page' ? words('currentPage') : '',

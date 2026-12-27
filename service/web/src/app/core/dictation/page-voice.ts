@@ -389,9 +389,29 @@ export class PageVoice {
         }
         break;
     }
-    const edited = this.edited(field, said);
+    const options: { position: number; value: string }[] = [];
+    const edited = this.edited(field, said, options);
+    if (options.length) {
+      const before = this.valueOf(field);
+      const element = field.elements[0];
+      this.choices = options.slice(0, MOST_CHOICES).map(({ position, value }) => ({
+        element,
+        name: this.t('position', { position }),
+        take: () =>
+          this.current() === field &&
+          this.document.activeElement === element &&
+          this.valueOf(field) === before
+            ? this.write(field, value)
+            : this.t('changedField'),
+      }));
+      return this.t('whichLetter', { names: this.numbered() });
+    }
     if (edited === '') {
-      return this.t('nothingToReplace');
+      this.write(field, '');
+      return this.t('erased');
+    }
+    if (edited === false) {
+      return this.t('nothingToReplace', { said });
     }
     return edited === null ? this.dictate(field, transcript, said) : this.write(field, edited);
   }
@@ -412,13 +432,17 @@ export class PageVoice {
   }
 
   /** The text of the field after "replace the first letter…", null when it is not a correction. */
-  private edited(field: Field, said: string): string | null {
+  private edited(
+    field: Field,
+    said: string,
+    options?: { position: number; value: string }[],
+  ): string | false | null {
     if (field.kind !== 'text' && field.kind !== 'email') {
       return null;
     }
     const words = this.i18n.translateObject('dictation.edit') as unknown as EditWords;
     const latin = field.kind === 'email' ? this.i18n.translateObject('latin') : null;
-    return replaceSaid(this.valueOf(field), said, words, latin);
+    return replaceSaid(this.valueOf(field), said, words, latin, options);
   }
 
   private fieldCommand(said: string): FieldCommand | undefined {

@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AssistantSwitch } from '../../core/assistant/assistant-switch';
+import { AssistantSwitch, SpeechDetail } from '../../core/assistant/assistant-switch';
 import { LANGUAGES, SiteLanguage } from '../../core/i18n/site-language';
 import { Narrator } from '../../core/narrator/narrator';
 
@@ -22,6 +22,21 @@ import { Narrator } from '../../core/narrator/narrator';
             (change)="language.choose(id)"
           />
           {{ 'siteVoice.' + id | transloco }}
+        </label>
+      }
+    </fieldset>
+    <fieldset class="detail">
+      <legend>{{ 'siteVoice.detail' | transloco }}</legend>
+      @for (level of ['full', 'short']; track level) {
+        <label class="choice">
+          <input
+            type="radio"
+            name="detail"
+            [value]="level"
+            [checked]="(level === 'full') === detail.detailed()"
+            (change)="detail.choose(level === 'full')"
+          />
+          {{ 'siteVoice.' + level | transloco }}
         </label>
       }
     </fieldset>
@@ -50,6 +65,7 @@ import { Narrator } from '../../core/narrator/narrator';
   `,
 })
 export class SiteVoicePage {
+  protected readonly detail = inject(SpeechDetail);
   protected readonly languages = LANGUAGES;
   protected readonly language = inject(SiteLanguage);
   protected readonly narrator = inject(Narrator);

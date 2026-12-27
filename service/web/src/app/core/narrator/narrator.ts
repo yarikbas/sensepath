@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subject } from 'rxjs';
 import { SPEECH_OUTPUT, speechLang } from '../voice/speech';
@@ -78,7 +78,16 @@ export class Narrator {
   /** The browser has no voice for the language of the site. */
   readonly voiceMissing = computed(() => this.on() && this.isVoiceMissing());
 
+  private readonly document = inject(DOCUMENT);
+
   constructor() {
+    const visibility = () => {
+      if (this.document.hidden) this.stop();
+    };
+    this.document.addEventListener('visibilitychange', visibility);
+    inject(DestroyRef).onDestroy(() =>
+      this.document.removeEventListener('visibilitychange', visibility),
+    );
     if (this.on()) {
       void this.findVoice();
     }
@@ -150,7 +159,7 @@ export class Narrator {
     text: string,
     { wait = false, key = null as unknown, lang = this.lang(), firm = false } = {},
   ): Promise<void> {
-    if (!text) {
+    if (!text || this.document.hidden) {
       return Promise.resolve();
     }
     return new Promise((done) => {

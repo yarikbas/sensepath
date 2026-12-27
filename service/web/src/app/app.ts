@@ -41,7 +41,7 @@ import { VoiceControlService } from './core/voice/voice-control.service';
   styleUrl: './app.scss',
   host: {
     '(document:keydown)': 'answerWelcome($event)',
-    '(document:keydown.escape)': 'silence()',
+    '(document:keydown.escape)': 'goBack($event)',
     '(document:keydown.control)': 'hush()',
   },
 })
@@ -162,9 +162,21 @@ export class App {
 
   /** Control is the key that stops a screen reader. */
   protected hush(): void {
-    if (this.narrator.mode() === 'all') {
-      this.assistant.hush();
-    }
+    this.assistant.hush();
+  }
+
+  protected goBack(event: Event): void {
+    if (
+      event.defaultPrevented ||
+      (event instanceof KeyboardEvent && event.repeat) ||
+      document.querySelector(
+        'dialog[open], [role="dialog"], [role="alertdialog"], .cdk-overlay-pane:not(:empty)',
+      )
+    )
+      return;
+    event.preventDefault();
+    this.narrator.stop();
+    this.back.go();
   }
 
   protected silence(): void {

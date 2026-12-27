@@ -22,6 +22,13 @@ describe('Narrator', () => {
     speech = new FakeSpeech();
   });
 
+  it('pauses in hidden tabs', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await create().say('hidden');
+    vi.restoreAllMocks();
+    expect(speech.said).not.toContain('hidden');
+  });
+
   it('remembers reading alone, but not reading as a part of the assistant', async () => {
     void create().turnOn();
     await vi.waitFor(() => expect(speech.said.at(-1)).toContain('Я називаю кнопки'));

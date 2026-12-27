@@ -24,6 +24,15 @@ describe('SiteVoicePage', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('defaults to detailed explanations and remembers the shorter option', () => {
+    localStorage.clear();
+    const [full, short] = setup().querySelectorAll<HTMLInputElement>('.detail input');
+    expect(full.checked).toBe(true);
+    short.click();
+    expect(localStorage.getItem('sensepath.detail')).toBe('short');
+    localStorage.clear();
+  });
+
   it('lets the person choose the language', () => {
     const [uk, en] = setup().querySelectorAll<HTMLInputElement>('.language input');
     expect([uk.checked, en.checked]).toEqual([true, false]);

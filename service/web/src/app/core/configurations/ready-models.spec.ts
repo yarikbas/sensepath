@@ -49,7 +49,10 @@ describe('ReadyModels', () => {
     const { models, things } = await load();
     expect(models.title(starter, things)).toBe('Речі вдома');
     expect(models.about(starter, things)).toBe(
-      'Для дому. Знаходить: ключі, чашка, телефон і ще 1.',
+      'Для дому. Знаходить: ключі, чашка, телефон і ще 1. Автор: Олена.',
+    );
+    expect(models.about({ ...starter, purpose: 'General', author: 'SensePath' }, things)).toContain(
+      'Автор: SensePath.',
     );
     const money = {
       ...PUBLISHED,

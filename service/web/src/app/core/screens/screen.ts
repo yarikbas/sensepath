@@ -81,9 +81,8 @@ export class Screen {
     const keyed = this.keyed();
     const asked = this.asked();
     const said: string[] = [];
-    // A digit goes into the field, so the arrow leads to the other buttons.
+    // A digit goes into the field, so Alt with a digit activates a button.
     const isWriting = asked !== undefined && isTextField(asked);
-    const below: string[] = [];
     let last: Element | null = null;
     for (const { element, control } of piecesOf(area, this.words)) {
       if (
@@ -108,8 +107,8 @@ export class Screen {
         said.push(this.text(element));
       } else if (this.isTouch && !isTextField(element)) {
         said.push(this.nameWithState(element));
-      } else if (key > 0 && isWriting) {
-        below.push(this.nameWithState(element));
+      } else if (key >= 0 && isWriting) {
+        said.push(`${this.nameWithState(element)}: Alt+${keyName(key)}`);
       } else if (key >= 0) {
         said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
       } else if (isTextField(element)) {
@@ -119,9 +118,6 @@ export class Screen {
     const rest = this.controls().filter((el) => !isTextField(el)).length - keyed.length;
     if (rest > 0 && !this.isTouch) {
       said.push(this.i18n.translate('keys.rest', { count: rest }));
-    }
-    if (below.length > 0) {
-      said.push(this.i18n.translate('keys.below', { names: below.join('; ') }));
     }
     return sentence(...said, asked ? prompt(asked) : '');
   }
