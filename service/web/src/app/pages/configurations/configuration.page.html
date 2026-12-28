@@ -5,7 +5,9 @@
 @if (draft.now(); as d) {
   @if (list(); as things) {
     <h1>{{ d.name }}</h1>
-    <app-flash />
+    @if (!parts()?.now()) {
+      <app-flash />
+    }
     <p role="status" class="done">
       @if (status(); as s) {
         {{ s.key | transloco: s.params }}
@@ -36,6 +38,9 @@
             }}
           </p>
         }
+        @if (voice.listening()) {
+          <p>{{ 'configuration.voiceRules' | transloco }}</p>
+        }
         @if (draft.changed()) {
           <button
             mat-flat-button
@@ -47,6 +52,10 @@
           >
             {{ 'common.save' | transloco }}
           </button>
+        } @else if (d.id) {
+          <a mat-flat-button routerLink="/device" [queryParams]="{ configuration: d.id }">
+            {{ 'configuration.continue' | transloco }}
+          </a>
         }
       </div>
 
@@ -168,6 +177,9 @@
           <p>{{ 'configuration.nothing' | transloco }}</p>
         } @else {
           <p>{{ 'configuration.howToRemove' | transloco }}</p>
+          @if (voice.listening()) {
+            <p>{{ 'configuration.voiceRules' | transloco }}</p>
+          }
         }
         <ul class="choices inside">
           @for (t of insideShown.shown(); track t.id ?? t.key) {
@@ -253,5 +265,5 @@
     </app-parts>
   }
 } @else if (!error()) {
-  <p>{{ 'common.loading' | transloco }}</p>
+  <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 }

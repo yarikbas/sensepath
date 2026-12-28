@@ -51,7 +51,7 @@ import { Icon } from '../../core/ui/icon';
         <app-icon name="search" />{{ 'pages.catalogue' | transloco }}
       </a>
     } @else if (!error()) {
-      <p>{{ 'common.loading' | transloco }}</p>
+      <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
     }
   `,
 })

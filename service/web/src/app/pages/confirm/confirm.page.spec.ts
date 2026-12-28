@@ -79,11 +79,11 @@ describe('ConfirmPage', () => {
   it('leads to the registration where the letter may never come', async () => {
     const known = await setup({ ...LETTER, isNew: true });
     expect(known.el.querySelector('a[href="/register"]')).toBeNull();
-    expect(known.el.textContent).not.toContain('листа не буде');
+    expect(known.el.textContent).not.toContain('Лист надходить лише на зареєстровану пошту');
     TestBed.resetTestingModule();
     const { el } = await setup();
     expect(el.querySelector('a[href="/register"]')).not.toBeNull();
-    expect(el.textContent).toContain('листа не буде');
+    expect(el.textContent).toContain('Лист надходить лише на зареєстровану пошту');
   });
 
   it('says thanks aloud when the assistant is on', async () => {
@@ -166,7 +166,9 @@ describe('ConfirmPage', () => {
     el.querySelector<HTMLButtonElement>('button.again')!.click();
     await settle();
     expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
-    expect(el.querySelector('[role="status"]')?.textContent).toContain('Новий лист');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain(
+      'Запит на новий лист прийнято',
+    );
     say('надішли новий лист');
     await settle();
     expect(auth.askForCode).toHaveBeenCalledTimes(2);

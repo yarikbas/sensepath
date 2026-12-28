@@ -3,7 +3,7 @@ import { nameOf } from '../dictation/fields';
 import { Narrator } from '../narrator/narrator';
 import { NEWS_KEY } from '../news/news-key';
 import { Back } from './back';
-import { Control, Screen, isDial, isTextField, keyName } from './screen';
+import { Control, Screen, isDial, isTextField, keyName, takesDigits } from './screen';
 
 const BOXES = 'input[type=checkbox], input[type=radio]';
 /** The place where the key is written: a box itself is too small for it. */
@@ -78,7 +78,7 @@ export class PageKeys {
     const keyed = this.screen.keyed();
     const here = this.document.activeElement ?? this.document.body;
     // While the person writes, a digit is only a digit.
-    this.show(keyed, isTextField(here) ? 'Enter' : '1');
+    this.show(keyed, isTextField(here) ? 'Enter' : '1', takesDigits(here));
     // Another button has become the main one: Enter must press the one that is told and marked.
     const [main] = keyed;
     if (here === this.onMain && here !== main && keyed.includes(here as Control)) {
@@ -103,11 +103,11 @@ export class PageKeys {
     this.mark();
   }
 
-  private show(controls: Control[], first = '1'): void {
+  private show(controls: Control[], first = '1', withAlt = false): void {
     const faces = controls.map((el) => el.closest(FACE) ?? el);
     this.marked.filter((el) => !faces.includes(el)).forEach((el) => el.removeAttribute('data-key'));
     faces.forEach((el, i) => {
-      const key = i === 0 ? first : first === 'Enter' ? `Alt+${keyName(i)}` : keyName(i);
+      const key = i === 0 ? first : withAlt ? `Alt+${keyName(i)}` : keyName(i);
       if (el.getAttribute('data-key') !== key) {
         el.setAttribute('data-key', key);
       }
@@ -154,7 +154,7 @@ export class PageKeys {
 
   /** A finger that stays on the key must not press the next screen as well. Text is written as usual. */
   private isHeld({ repeat, key }: KeyboardEvent): boolean {
-    const isTyping = isTextField(this.document.activeElement ?? this.document.body);
+    const isTyping = takesDigits(this.document.activeElement ?? this.document.body);
     return repeat && (key === 'Enter' || (!isTyping && /^[1-9]$/.test(key)));
   }
 
@@ -177,7 +177,8 @@ export class PageKeys {
     if (key === NEWS_KEY && !isTyping) {
       return this.openNews();
     }
-    const control = /^[1-9]$/.test(key) && !isTyping ? this.screen.keyed()[+key - 1] : undefined;
+    const control =
+      /^[1-9]$/.test(key) && !takesDigits(focused) ? this.screen.keyed()[+key - 1] : undefined;
     if (control) {
       this.press(control);
     }

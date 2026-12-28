@@ -16,6 +16,20 @@ export interface ThingCommand {
 export class ThingCommands {
   private readonly i18n = inject(TranslocoService);
 
+  listRequested(transcript: string): boolean {
+    return this.matches('listCommands', transcript);
+  }
+
+  continueRequested(transcript: string): boolean {
+    return this.matches('continueCommands', transcript);
+  }
+
+  private matches(key: string, transcript: string): boolean {
+    const phrases = this.i18n.translateObject('configuration.' + key) as string[];
+    const said = normalizeTranscript(transcript);
+    return phrases.some((phrase) => normalizeTranscript(phrase) === said);
+  }
+
   of(transcript: string): ThingCommand | null {
     const said = normalizeTranscript(transcript);
     const phrases = this.i18n.translateObject('things.voice') as Record<ThingAction, string[]>;

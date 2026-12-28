@@ -55,6 +55,7 @@ type CodeCommand = 'again' | 'clear';
         autocomplete="off"
         autocapitalize="none"
         data-own-voice
+        data-words-only
         aria-describedby="letter-sent"
         required
       />

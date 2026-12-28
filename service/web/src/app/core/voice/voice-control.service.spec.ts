@@ -12,6 +12,7 @@ import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import { News } from '../news/news.service';
 import { AuthService } from '../auth/auth.service';
+import { OpenPage } from '../site-map/site-map';
 import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 import { FakePhraseVectors } from '../../../testing/phrase-vectors';
@@ -78,6 +79,15 @@ describe('VoiceControlService', () => {
     });
   }
 
+  it('suspends the microphone during a window blur and resumes only once', () => {
+    voice.start();
+    window.dispatchEvent(new Event('blur'));
+    expect(input.listening).toBe(0);
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    expect(input.listening).toBe(1);
+  });
+
   it('pauses in hidden tabs', async () => {
     voice.start();
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
@@ -86,6 +96,15 @@ describe('VoiceControlService', () => {
     vi.restoreAllMocks();
     document.dispatchEvent(new Event('visibilitychange'));
     expect(input.listening).toBe(1);
+  });
+
+  it('checks the current configuration before offering general advice about keys', () => {
+    auth.mode.set('user');
+    vi.spyOn(TestBed.inject(OpenPage), 'id').mockReturnValue('configuration');
+    voice.setPageHandler((text) => (text === 'чи є ключі' ? 'Так, ключі є.' : null));
+    voice.start();
+    input.heard.next('чи є ключі');
+    expect(output.said.at(-1)).toBe('Так, ключі є.');
   });
 
   it('listens in Ukrainian, and who turns it on says why', () => {

@@ -46,6 +46,7 @@ export class PageNarrator {
   private greeting = false;
   private polite = false;
   private movingTo: Element | null = null;
+  private beforeBlur: Element | null = null;
 
   private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
 
@@ -67,6 +68,14 @@ export class PageNarrator {
       handler: (e: DocumentEventMap[K]) => void,
     ) => this.document.addEventListener(type, handler, { signal, capture: true });
 
+    this.document.defaultView?.addEventListener(
+      'blur',
+      () => {
+        this.beforeBlur = this.document.activeElement;
+        this.clearPending();
+      },
+      { signal },
+    );
     listen('focusin', (e) => this.onFocus(e.target as Element));
     if (mode === 'all') {
       listen('input', (e) => this.onInput(e as InputEvent));
@@ -98,10 +107,8 @@ export class PageNarrator {
     this.listeners = null;
     this.navigation?.unsubscribe();
     this.observer.disconnect();
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    this.focused = this.changed = this.place = null;
-    this.messages.clear();
+    this.clearPending();
+    this.beforeBlur = this.place = null;
     this.groups = [];
   }
 
@@ -112,6 +119,9 @@ export class PageNarrator {
   }
 
   private onFocus(element: Element): void {
+    const restored = element === this.beforeBlur;
+    this.beforeBlur = null;
+    if (restored) return;
     if (element === this.movingTo || element.id === 'main-content') {
       return;
     }
@@ -134,7 +144,10 @@ export class PageNarrator {
     const typing =
       el instanceof HTMLTextAreaElement ||
       (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range'].includes(el.type));
-    if (typing && event.inputType?.startsWith('delete')) {
+    if (el.matches('input[type=email]')) {
+      this.clearPending();
+      this.narrator.stop();
+    } else if (typing && event.inputType?.startsWith('delete')) {
       void this.narrator.say(this.words('deleted'));
     } else if (typing && event.data) {
       // The person knows what they type; the arrows and "spell" check it letter by letter.
@@ -155,13 +168,21 @@ export class PageNarrator {
     }
     const { value, selectionStart, type } = target as HTMLInputElement;
     const letter = selectionStart === null || type === 'password' ? '' : value[selectionStart];
-    if (letter) {
+    if (letter && type !== 'email') {
       const names = signNames(this.i18n.translateObject('narrator.characters'));
       void this.narrator.say(names.get(letter) ?? letter);
     }
   }
 
   private onKey(event: KeyboardEvent): void {
+    if (
+      event.target instanceof HTMLInputElement &&
+      event.target.type === 'email' &&
+      (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Delete')
+    ) {
+      this.clearPending();
+      this.narrator.stop();
+    }
     if (this.greeting) {
       this.greeting = false;
       // The first Tab moves the focus as well: the greeting must not be cut by it.
@@ -172,6 +193,14 @@ export class PageNarrator {
       event.preventDefault();
       this.move(step);
     }
+  }
+
+  private clearPending(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.focused = this.changed = null;
+    this.messages.clear();
+    this.polite = false;
   }
 
   private onMutations(changes: MutationRecord[]): void {
@@ -193,6 +222,11 @@ export class PageNarrator {
   }
 
   private addMessage(message: Element | null | undefined): void {
+    if (
+      message?.closest('mat-form-field')?.contains(this.document.activeElement) &&
+      this.document.activeElement?.matches('input[type=email]')
+    )
+      return;
     if (message && !(this.screen.isSettling() && message.closest('main'))) {
       this.messages.add(message);
     }

@@ -113,6 +113,25 @@ describe('PageNarrator', () => {
     ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати: 1.']);
   });
 
+  it('drops a pending announcement when typing an email or returning from a screenshot', async () => {
+    await show('<input type="email" aria-label="Пошта"><button>Далі</button>');
+    const email = $('input');
+    expect(
+      await said(() => {
+        email.focus();
+        email.dispatchEvent(new InputEvent('input', { data: 'a', bubbles: true }));
+      }),
+    ).toEqual([]);
+    expect(
+      await said(() => {
+        $('button').focus();
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+        $('button').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      }),
+    ).toEqual([]);
+  });
+
   it('is silent while the person types and never says a password', async () => {
     await show(
       '<input aria-label="Назва"><input type="password" aria-label="Пароль" value="Secret1">',
@@ -232,7 +251,7 @@ describe('PageNarrator', () => {
     expect(heard).toEqual([
       'Пакети, заголовок.',
       'Див.',
-      'підписку, посилання.',
+      'Кнопка «підписку».',
       'тут.',
       'Стан.',
       'Стан: Готовий.',

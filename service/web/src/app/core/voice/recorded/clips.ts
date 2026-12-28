@@ -45,6 +45,14 @@ interface Token {
  * words is said by it as a whole.
  */
 export function liveStepsOf(text: string, clips: Clips): Step[] {
+  if (text.includes('\n\n')) {
+    return text
+      .split(/\n{2,}/)
+      .flatMap((section, index) => [
+        ...(index ? [{ pause: 650 }] : []),
+        ...liveStepsOf(section.trim(), clips),
+      ]);
+  }
   const written = normalized(text);
   if (letters(written, clips)) {
     return wholeNumbers(written, clips);

@@ -8,7 +8,7 @@
 @if (loadError(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 } @else if (!loaded()) {
-  <p>{{ 'common.loading' | transloco }}</p>
+  <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 } @else {
   <form #formEl [formGroup]="form" (ngSubmit)="save()" novalidate>
     <mat-form-field appearance="outline" subscriptSizing="dynamic" class="name">

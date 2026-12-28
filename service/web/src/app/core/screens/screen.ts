@@ -81,6 +81,7 @@ export class Screen {
     const keyed = this.keyed();
     const asked = this.asked();
     const said: string[] = [];
+    let actionsStarted = false;
     // A digit goes into the field, so Alt with a digit activates a button.
     const isWriting = asked !== undefined && isTextField(asked);
     let last: Element | null = null;
@@ -103,11 +104,20 @@ export class Screen {
       if (isSubmit || isQuestion || element === asked) {
         continue;
       }
+      if (
+        !actionsStarted &&
+        control &&
+        !asked &&
+        element.closest('app-parts, app-choices, app-configurations-page')
+      ) {
+        actionsStarted = true;
+        said.push('\n\n' + this.i18n.translate('keys.actions'));
+      }
       if (!control) {
         said.push(this.text(element));
       } else if (this.isTouch && !isTextField(element)) {
         said.push(this.nameWithState(element));
-      } else if (key >= 0 && isWriting) {
+      } else if (key >= 0 && asked && takesDigits(asked)) {
         said.push(`${this.nameWithState(element)}: Alt+${keyName(key)}`);
       } else if (key >= 0) {
         said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
@@ -118,6 +128,9 @@ export class Screen {
     const rest = this.controls().filter((el) => !isTextField(el)).length - keyed.length;
     if (rest > 0 && !this.isTouch) {
       said.push(this.i18n.translate('keys.rest', { count: rest }));
+    }
+    if (area.querySelector('app-choices .intro')) {
+      said.push(this.i18n.translate('keys.choiceDetails'));
     }
     return sentence(...said, asked ? prompt(asked) : '');
   }
@@ -165,11 +178,14 @@ export class Screen {
         clearTimeout(patience);
         resolve();
       };
-      let quiet = setTimeout(done, QUIET_MS);
+      const ready = () => {
+        if (!this.document.querySelector('main [data-loading]')) done();
+      };
+      let quiet = setTimeout(ready, QUIET_MS);
       const patience = setTimeout(done, PATIENCE_MS);
       const observer = new MutationObserver(() => {
         clearTimeout(quiet);
-        quiet = setTimeout(done, QUIET_MS);
+        quiet = setTimeout(ready, QUIET_MS);
       });
       observer.observe(this.document.body, {
         subtree: true,
@@ -198,7 +214,11 @@ export class Screen {
 
   private nameWithState(element: Element): string {
     const state = valueOf(element, this.words);
-    const name = nameOf(element);
+    const label = nameOf(element);
+    const name =
+      element.matches('app-parts a, app-parts button, app-configurations-page a') && label
+        ? this.words('namedButton', { name: label })
+        : label;
     const parts = [
       name,
       name.includes(state) ? '' : state,
@@ -213,6 +233,11 @@ export function isTextField(el: Element): boolean {
   return el.matches(TEXT);
 }
 
+/** A spoken password contains three words. Digits can select its actions even in the field. */
+export function takesDigits(el: Element): boolean {
+  return isTextField(el) && !el.hasAttribute('data-words-only');
+}
+
 export function isDial(el: Element): boolean {
   return el.matches(DIALS);
 }
@@ -225,6 +250,7 @@ export function keyName(index: number): string {
 /** With a part open, the name of the page is only a small line above it. */
 function isLeftOut(element: Element, explain: boolean): boolean {
   return (
+    element.closest('app-choices .intro') !== null ||
     (!explain && element.closest('.intro') !== null) ||
     (element.tagName === 'H1' && element.closest('main')?.querySelector(OPEN_PART) != null)
   );

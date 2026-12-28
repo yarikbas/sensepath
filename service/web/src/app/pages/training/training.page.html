@@ -149,5 +149,5 @@
 } @else if (error(); as e) {
   <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
 } @else {
-  <p>{{ 'common.loading' | transloco }}</p>
+  <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 }

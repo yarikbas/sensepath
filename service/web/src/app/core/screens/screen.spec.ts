@@ -25,6 +25,14 @@ describe('Screen', () => {
   });
   afterEach(() => page.remove());
 
+  it('offers details on request instead of reading every choice description', () => {
+    show('<app-choices><a href="/x">Мої конфігурації</a><p class="intro">Опис</p></app-choices>');
+    for (const detailed of [true, false]) {
+      expect(screen.read(detailed)).toContain('детальніше про');
+      expect(screen.read(detailed)).not.toContain('Опис');
+    }
+  });
+
   it('puts the main button first and the others after it, in the order of the page', () => {
     show(`<h1>Пакети</h1><a href="/x" id="a">Оновити</a>
       <button class="mat-mdc-unelevated-button" id="b">Зібрати</button>

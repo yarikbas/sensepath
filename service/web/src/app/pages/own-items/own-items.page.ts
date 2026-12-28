@@ -37,7 +37,7 @@ import { Icon } from '../../core/ui/icon';
         <app-icon name="add" />{{ 'pages.itemNew' | transloco }}
       </a>
     } @else if (!error()) {
-      <p>{{ 'common.loading' | transloco }}</p>
+      <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
     }
   `,
 })

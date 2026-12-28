@@ -84,7 +84,7 @@ import { DRAFT } from './configuration.page';
         }
       </form>
     } @else if (!error()) {
-      <p>{{ 'common.loading' | transloco }}</p>
+      <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
     }
   `,
   styleUrl: './things.scss',

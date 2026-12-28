@@ -149,6 +149,10 @@ describe('the recordings of the site', () => {
 });
 
 describe('liveStepsOf', () => {
+  it('keeps a longer break between an explanation and the available actions', () => {
+    const steps = liveStepsOf('Модель.\n\nКнопка.', clips('модель', 'кнопка'));
+    expect(steps).toContainEqual({ pause: 650 });
+  });
   const known = clips('відповідь підтримки', 'натисніть', 'кнопку', 'і', 'тримайте', 'її');
   const live = (text: string) => plan(text, known, liveStepsOf);
 

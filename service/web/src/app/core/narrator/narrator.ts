@@ -85,6 +85,11 @@ export class Narrator {
       if (this.document.hidden) this.stop();
     };
     this.document.addEventListener('visibilitychange', visibility);
+    const blur = () => this.stop();
+    this.document.defaultView?.addEventListener('blur', blur);
+    inject(DestroyRef).onDestroy(() =>
+      this.document.defaultView?.removeEventListener('blur', blur),
+    );
     inject(DestroyRef).onDestroy(() =>
       this.document.removeEventListener('visibilitychange', visibility),
     );

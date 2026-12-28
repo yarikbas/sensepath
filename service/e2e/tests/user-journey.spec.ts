@@ -98,7 +98,10 @@ test.describe('a new user', () => {
     await expect(page.getByRole('navigation')).toHaveCount(0);
     await expect(choices).toHaveText(['Мої конфігурації', 'Мої предмети', 'Мій пристрій', 'Підтримка', 'Профіль']);
 
-    await page.getByRole('link', { name: 'Створити конфігурацію' }).click();
+    await expect(page.getByRole('link', { name: 'Створити конфігурацію' })).toHaveCount(0);
+    await choices.first().click();
+    await expect(page).toHaveURL(/\/configurations$/);
+    await page.getByRole('link', { name: 'Нова конфігурація' }).click();
     const name = page.getByRole('textbox', { name: 'Як назвати конфігурацію' });
     await expect(name).toHaveValue('Моя конфігурація');
     // At 400% zoom on a 1280px display all three controls must still fit.
@@ -127,9 +130,13 @@ test.describe('a new user', () => {
     await expect(page.getByRole('status').filter({ hasText: `Прибрано: ${removed}` })).toBeVisible();
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
     await expect(
-      page.getByRole('status').filter({ hasText: 'Конфігурацію «Дім» збережено.' }),
+      page.getByRole('status').filter({ hasText: 'Збережено.' }),
     ).toBeVisible();
 
+    await page.goto('/configurations');
+    await page.getByRole('link', { name: 'Дім', exact: true }).click();
+    await page.getByRole('link', { name: 'Далі до мого пристрою' }).click();
+    await expect(page).toHaveURL(/\/device\?.*part=connect/);
     await page.goto('/items/new');
     await page.getByRole('textbox', { name: 'Як назвати предмет' }).fill('Мої ключі');
     await page.keyboard.press('Enter');

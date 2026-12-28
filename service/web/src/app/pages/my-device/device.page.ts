@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DevicesApi } from '../../core/devices/devices-api';
@@ -75,7 +75,14 @@ export class DevicePage implements OnInit {
     const known = this.known();
     return known ? loadedDevices(known) : [];
   });
-  protected readonly configurations = computed(() => this.known()?.configurations ?? []);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly preferred = this.route.snapshot.queryParamMap.get('configuration');
+  protected readonly configurations = computed(() => {
+    const all = this.known()?.configurations ?? [];
+    const first = all.find((c) => c.id === this.preferred);
+    return first ? [first, ...all.filter((c) => c !== first)] : all;
+  });
   protected readonly shown = new Paged(this.configurations);
   /** The most needed part is the first. */
   protected readonly order = computed(() =>
@@ -131,6 +138,18 @@ export class DevicePage implements OnInit {
   async ngOnInit(): Promise<void> {
     try {
       this.show(await this.source.load());
+      if (
+        this.preferred &&
+        this.configurations()[0]?.id === this.preferred &&
+        !this.route.snapshot.queryParamMap.has('part') &&
+        !this.isGone
+      ) {
+        await this.router.navigate([], {
+          queryParams: { part: this.devices().length ? 'load' : 'connect' },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      }
     } catch (e) {
       this.error.set(devicesErrorKey(e));
     }
@@ -167,7 +186,7 @@ export class DevicePage implements OnInit {
         (d) => d.device.id === taken.id && d.state !== 'empty',
       );
       // A device without a configuration is silent, so choosing one is the next step.
-      this.open(hasOne ? null : 'load');
+      this.open(hasOne && !this.preferred ? null : 'load');
     });
   }
 
