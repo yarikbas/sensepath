@@ -166,6 +166,18 @@ describe('AssistantSwitch', () => {
     expect(speech.said.at(-1)).toMatch(/дозвіл на мікрофон.*F6.*Google/);
   });
 
+  it('keeps the first microphone request when the browser prompt takes focus', async () => {
+    microphone.requestAccess = async () => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      return 'granted';
+    };
+    await open();
+    await goOn();
+    expect(assistant.on()).toBe(true);
+    expect(microphone.listening).toBe(1);
+  });
+
   it('says thanks for the microphone and explains itself', async () => {
     await open();
     await goOn();

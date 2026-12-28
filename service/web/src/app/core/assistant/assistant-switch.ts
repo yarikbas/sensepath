@@ -73,6 +73,7 @@ export class AssistantSwitch {
   private readonly isMute = signal(false);
   /** Every answer of the person makes older questions pointless. */
   private turn = 0;
+  private permissionTurn: number | null = null;
   private arrived = false;
   /** Null until the first mode of the visit is known. */
   private isAway: boolean | null = null;
@@ -106,7 +107,7 @@ export class AssistantSwitch {
     };
     const blur = () => {
       // The browser's own permission prompt can also take focus.
-      if (this.question() !== 'microphone') cancel();
+      if (this.permissionTurn !== this.turn) cancel();
     };
     this.document.defaultView?.addEventListener('blur', blur);
     this.document.addEventListener('input', typing, true);
@@ -312,7 +313,10 @@ export class AssistantSwitch {
 
   /** The browser shows its own question, and the answer of the person decides. */
   private async openMicrophone(turn: number, readAnyway: boolean, isAsked = true): Promise<void> {
-    const answer = await this.input.requestAccess();
+    this.permissionTurn = turn;
+    const answer = await this.input.requestAccess().finally(() => {
+      if (this.permissionTurn === turn) this.permissionTurn = null;
+    });
     if (turn !== this.turn) {
       return;
     }
