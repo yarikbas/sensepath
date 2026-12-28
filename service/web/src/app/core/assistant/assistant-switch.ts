@@ -92,6 +92,28 @@ export class AssistantSwitch {
   readonly mute = this.isMute.asReadonly();
 
   constructor() {
+    const cancel = () => {
+      this.turn++;
+      this.isMute.set(false);
+    };
+    const typing = (event: Event) => {
+      if (
+        event.target instanceof HTMLInputElement &&
+        event.target.type === 'email' &&
+        !this.narrator.isHandled(event.target)
+      )
+        cancel();
+    };
+    const blur = () => {
+      // The browser's own permission prompt can also take focus.
+      if (this.question() !== 'microphone') cancel();
+    };
+    this.document.defaultView?.addEventListener('blur', blur);
+    this.document.addEventListener('input', typing, true);
+    this.destroyRef.onDestroy(() => {
+      this.document.defaultView?.removeEventListener('blur', blur);
+      this.document.removeEventListener('input', typing, true);
+    });
     this.voice.dismissed.pipe(takeUntilDestroyed()).subscribe(() => this.turnOff());
     this.router.events
       .pipe(
@@ -339,8 +361,9 @@ export class AssistantSwitch {
   }
 
   private async tellPage(): Promise<void> {
+    const turn = this.turn;
     const text = await this.pageNow();
-    if (text && this.narrator.on()) {
+    if (turn === this.turn && text && this.narrator.on()) {
       void this.narrator.say(text, { wait: true, key: 'page' });
     }
   }
@@ -365,9 +388,10 @@ export class AssistantSwitch {
   /** Puts the focus where the screen starts and returns its words; empty when it is gone already. */
   private async pageNow(): Promise<string> {
     const { path } = this;
+    const turn = this.turn;
     this.pageIsKnown();
     await this.screen.settled();
-    if (path !== this.path || this.destroyRef.destroyed) {
+    if (turn !== this.turn || path !== this.path || this.destroyRef.destroyed) {
       return '';
     }
     const start = this.screen.beginning();
@@ -376,6 +400,7 @@ export class AssistantSwitch {
       start.focus();
     }
     const asks = start && isTextField(start) ? await this.ask(start as TextField) : null;
+    if (turn !== this.turn) return '';
     return this.screen.read(this.detail.detailed(), asks === null ? undefined : () => asks);
   }
 

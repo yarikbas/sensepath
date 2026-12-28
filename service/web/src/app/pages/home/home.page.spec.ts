@@ -123,6 +123,14 @@ describe('HomePage', () => {
     expect(link.getAttribute('href')).toBe('/items/d1');
   });
 
+  it('keeps configurations first for a new user', async () => {
+    const el = await setup([], {
+      step: { step: 'configuration', page: 'configurationNew', path: '/configurations/new' },
+    });
+    expect(el.querySelector('a')?.getAttribute('href')).toBe('/configurations');
+    expect(el.querySelector('.next-step, .usual')).toBeNull();
+  });
+
   it('shows no step when nothing has to be done', async () => {
     const el = await setup();
     expect(el.querySelector('.next-step')).toBeNull();

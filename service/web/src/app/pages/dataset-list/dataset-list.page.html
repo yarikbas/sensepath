@@ -41,7 +41,7 @@
 @if (failed()) {
   <p role="alert" class="error">{{ 'common.networkError' | transloco }}</p>
 } @else if (!loaded()) {
-  <p>{{ 'common.loading' | transloco }}</p>
+  <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 } @else if (items().length > 0) {
   <p class="cdk-visually-hidden" role="status">
     {{ 'datasets.found' | transloco: { count: total() } }}

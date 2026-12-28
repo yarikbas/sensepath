@@ -73,7 +73,12 @@ describe('ConfigurationPage', () => {
         { provide: News, useValue: news },
         {
           provide: VoiceControlService,
-          useValue: { setPageHandler, supported: false, dictating: () => null },
+          useValue: {
+            setPageHandler,
+            listening: () => true,
+            supported: false,
+            dictating: () => null,
+          },
         },
       ],
     });
@@ -108,6 +113,12 @@ describe('ConfigurationPage', () => {
     expect(el.querySelector('.overview')!.textContent).toContain('Готова модель: Речі вдома');
     expect(el.querySelector('.overview')!.textContent).toContain('Речей:\u00a03.');
     expect(names('.inside')).toEqual(['Мої ключі від дачі', 'Ключі', 'Чашка']);
+    expect(el.querySelector('a[href^="/device"]')?.textContent).toContain('Далі до мого пристрою');
+    expect(hear('перерахуй всі речі')).toBe(
+      'У цій конфігурації: Мої ключі від дачі, Ключі, Чашка.',
+    );
+    expect(hear('чашка')).toBe('Так, Чашка є в цій конфігурації.');
+    expect(hear('чи є телефон')).toContain('Ні');
     expect(el.querySelector('.save')).toBeNull();
   });
 
@@ -126,7 +137,7 @@ describe('ConfigurationPage', () => {
       things: ['keys', 'cup', 'umbrella'],
       items: [{ itemId: 'd1', classKey: 'keys' }],
     });
-    expect(el.querySelector('.flash')!.textContent).toContain('Конфігурацію «Дім» збережено');
+    expect(el.querySelector('.flash')!.textContent).toContain('Збережено.');
     expect(el.querySelector('.save')).toBeNull();
   });
 
@@ -276,11 +287,11 @@ describe('ConfigurationPage', () => {
 
   it('answers, adds and removes by voice', async () => {
     await setup();
-    expect(hear('чи є парасоля')).toBe('Так, Парасоля є. Щоб додати, скажіть «додай».');
+    expect(hear('чи є парасоля')).toBe('Ні. Щоб додати «Парасоля», скажіть «додай».');
     expect(hear('додай')).toBe('');
     await settle();
     expect(status()).toContain('Додано: Парасоля');
-    expect(hear('чи є каструля')).toContain('Ні, «каструля» в каталозі немає');
+    expect(hear('чи є каструля')).toContain('Ні, «каструля» немає в цій конфігурації');
     expect(hear('прибери ключі')).toBe(
       'Таких речей кілька: Мої ключі від дачі, Ключі. Скажіть повну назву.',
     );

@@ -178,6 +178,15 @@ describe('PageKeys', () => {
     expect(marks()).toEqual(['1', '2', '3']);
   });
 
+  it('allows digits in the spoken password screen without Alt', async () => {
+    await show(`<input data-words-only>${three}`);
+    page.querySelector('input')!.focus();
+    expect([...page.querySelectorAll('[data-key]')].map((b) => b.getAttribute('data-key'))).toEqual(
+      ['Enter', '2', '3'],
+    );
+    expect(press('2')).toBe(true);
+  });
+
   it('gives a field its letters, digits and spaces', async () => {
     await show(`<input id="f"><button id="a">А</button><textarea id="t">один</textarea>`);
     page.querySelector<HTMLElement>('#f')!.focus();

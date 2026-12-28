@@ -162,7 +162,7 @@
 } @else if (error(); as e) {
   <p role="alert" class="error">{{ e | transloco }}</p>
 } @else if (loading()) {
-  <p>{{ 'common.loading' | transloco }}</p>
+  <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 } @else {
   <div class="empty">
     @if (ownWaiting(); as count) {

@@ -7,10 +7,10 @@ import { TranslocoPipe } from '@jsverse/transloco';
   imports: [TranslocoPipe],
   template: `
     <p id="letter-sent">
-      {{ 'code.sent' | transloco }}
       @if (!known()) {
         {{ 'code.onlyKnown' | transloco }}
       }
+      {{ 'code.sent' | transloco }}
       <span data-unsaid>{{ 'code.address' | transloco: { email: email() } }}</span>
     </p>
   `,

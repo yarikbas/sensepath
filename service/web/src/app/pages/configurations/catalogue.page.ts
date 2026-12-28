@@ -51,7 +51,7 @@ import { ThingSearch } from './thing-search';
         </ul>
       }
     } @else if (!error()) {
-      <p>{{ 'common.loading' | transloco }}</p>
+      <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
     }
   `,
   styleUrl: './things.scss',

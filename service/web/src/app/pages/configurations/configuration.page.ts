@@ -62,6 +62,7 @@ export class ConfigurationPage implements OnInit {
   private readonly thingsOf = inject(Things);
   private readonly modelsOf = inject(ReadyModels);
   private readonly commands = inject(ThingCommands);
+  protected readonly voice = inject(VoiceControlService);
   private readonly confirm = inject(Confirm);
   private readonly flash = inject(Flash);
   private readonly news = inject(News);
@@ -72,7 +73,7 @@ export class ConfigurationPage implements OnInit {
   readonly id = input.required<string>();
   protected readonly mostName = MAX_NAME;
 
-  private readonly parts = viewChild(Parts);
+  protected readonly parts = viewChild(Parts);
   private readonly search = viewChild(ThingSearch);
 
   private readonly things = signal<ThingList | null>(null);
@@ -161,7 +162,7 @@ export class ConfigurationPage implements OnInit {
   protected readonly options = new Paged(this.found);
 
   constructor() {
-    const stop = inject(VoiceControlService).setPageHandler((said) => this.hear(said));
+    const stop = this.voice.setPageHandler((said) => this.hear(said));
     inject(DestroyRef).onDestroy(stop);
   }
 
@@ -270,7 +271,7 @@ export class ConfigurationPage implements OnInit {
         await this.router.navigateByUrl('/');
         return;
       }
-      this.flash.show('configuration.saved', { name: saved.name });
+      this.flash.show('configuration.saved');
       if (this.id() === saved.id) {
         this.open(null);
       } else {
@@ -311,8 +312,8 @@ export class ConfigurationPage implements OnInit {
       return true;
     }
     return this.run(async () => {
-      const { name } = await this.draft.save();
-      this.flash.show('configuration.saved', { name });
+      await this.draft.save();
+      this.flash.show('configuration.saved');
     });
   }
 
@@ -329,8 +330,27 @@ export class ConfigurationPage implements OnInit {
   private hear(said: string): string | null {
     const command = this.commands.of(said);
     const list = this.list();
-    if (!command || !list || this.busy()) {
+    if (!list || this.busy()) {
       return null;
+    }
+    if (!command) {
+      const part = this.parts()?.now()?.id();
+      if (part && part !== 'things') return null;
+      if (this.commands.listRequested(said)) {
+        const names = this.inside()
+          .map((t) => t.name)
+          .join(', ');
+        return names
+          ? this.i18n.translate('configuration.allThings', { names })
+          : this.i18n.translate('configuration.nothing');
+      }
+      if (this.commands.continueRequested(said) && this.draft.now()?.id && !this.draft.changed()) {
+        void this.router.navigate(['/device'], {
+          queryParams: { configuration: this.draft.now()?.id },
+        });
+        return '';
+      }
+      return this.answer(said, list, true);
     }
     const { what, name } = command;
     if (what === 'ask') {
@@ -359,14 +379,21 @@ export class ConfigurationPage implements OnInit {
     return '';
   }
 
-  private answer(name: string, list: ThingList): string {
-    const [thing] = list.find(name);
-    this.asked = thing && !this.draft.has(thing) ? thing : null;
+  private answer(name: string, list: ThingList, bare = false): string | null {
+    const found = list.find(name);
+    if (bare && !found.length) return null;
+    const thing = found.find((t) => this.draft.has(t)) ?? found[0];
+    this.asked = thing && !this.draft.has(thing) && found.length === 1 ? thing : null;
+    if (thing && !this.draft.has(thing) && found.length > 1) {
+      return this.i18n.translate('configuration.whichToAdd', {
+        names: found.map((t) => t.name).join(', '),
+      });
+    }
     const key = !thing
-      ? 'catalogue.no'
+      ? 'configuration.noThing'
       : this.asked
-        ? 'configuration.yes'
-        : 'configuration.already';
+        ? 'configuration.canAdd'
+        : 'configuration.present';
     return this.i18n.translate(key, { name: thing?.name ?? name });
   }
 

@@ -162,5 +162,5 @@
   </form>
   <p class="intro">{{ 'settings.voiceHint' | transloco }}</p>
 } @else if (!loadError()) {
-  <p>{{ 'common.loading' | transloco }}</p>
+  <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 }

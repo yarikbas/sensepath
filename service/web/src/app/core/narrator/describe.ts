@@ -29,7 +29,7 @@ const DIALOGS = 'dialog, [role=dialog], [role=alertdialog]';
 /** What a screen reader would say about a control: name, kind, value, state and hint. */
 export function describe(el: Element, words: Words): string {
   const isPassword = el instanceof HTMLInputElement && el.type === 'password';
-  const role = isPassword ? 'password' : (getRole(el) ?? '');
+  const role = isPassword ? 'password' : el.matches('a[href]') ? 'button' : (getRole(el) ?? '');
   // A paragraph has no name, so its text is said. A status is read as a message anyway.
   const name = squeeze(
     computeAccessibleName(el) || (el.matches('p:not([role])') ? (el.textContent ?? '') : ''),

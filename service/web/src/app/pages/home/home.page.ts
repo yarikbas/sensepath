@@ -46,12 +46,14 @@ const SILENT: readonly Step[] = [
     }
     @if (auth.user()) {
       @if (step(); as s) {
-        <section class="next-step" aria-labelledby="step-title">
-          <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
-          <a mat-flat-button [routerLink]="s.path | link">{{
-            'nextStep.' + s.step | transloco: s
-          }}</a>
-        </section>
+        @if (s.step !== 'configuration') {
+          <section class="next-step" aria-labelledby="step-title">
+            <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
+            <a mat-flat-button [routerLink]="s.path | link">{{
+              'nextStep.' + s.step | transloco: s
+            }}</a>
+          </section>
+        }
       } @else if (step() === null && auth.mode() === 'user') {
         <!-- With nothing left to do the other keys still stay where they were. -->
         <a mat-flat-button class="usual" routerLink="/items/new">

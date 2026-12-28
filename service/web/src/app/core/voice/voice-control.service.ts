@@ -131,8 +131,8 @@ export class VoiceControlService {
   readonly reading = this.isReading.asReadonly();
 
   constructor() {
-    const visibility = () => {
-      if (this.document.hidden) {
+    const visibility = (event: Event) => {
+      if (this.document.hidden || event.type === 'blur') {
         this.turn++;
         this.subscription?.unsubscribe();
         this.subscription = null;
@@ -141,6 +141,13 @@ export class VoiceControlService {
       }
     };
     this.document.addEventListener('visibilitychange', visibility);
+    const view = this.document.defaultView;
+    view?.addEventListener('blur', visibility);
+    view?.addEventListener('focus', visibility);
+    this.destroyRef.onDestroy(() => {
+      view?.removeEventListener('blur', visibility);
+      view?.removeEventListener('focus', visibility);
+    });
     this.destroyRef.onDestroy(() =>
       this.document.removeEventListener('visibilitychange', visibility),
     );
@@ -220,8 +227,9 @@ export class VoiceControlService {
     if (!this.listening()) {
       return null;
     }
-    this.turn++;
-    return (await this.loadPageVoice())?.begin(field) ?? null;
+    const turn = ++this.turn;
+    const page = await this.loadPageVoice();
+    return turn === this.turn ? (page?.begin(field) ?? null) : null;
   }
 
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
@@ -324,12 +332,14 @@ export class VoiceControlService {
       return;
     }
     // "Як навчити модель" holds the command "навчити модель", so questions go first.
+    const configuration = this.openPage.id() === 'configuration';
     const answer =
+      (!dictating && configuration ? this.pageHandler?.(transcript) : null) ??
       (dictating || page?.isRequest(said)
         ? null
         : (this.details(said, phrases) ?? this.assistant.answerAloud(transcript))) ??
       page?.handle(transcript) ??
-      this.pageHandler?.(transcript) ??
+      (configuration ? null : this.pageHandler?.(transcript)) ??
       page?.insist(transcript) ??
       null;
     if (answer !== null) {
