@@ -166,7 +166,9 @@ describe('ConfirmPage', () => {
     el.querySelector<HTMLButtonElement>('button.again')!.click();
     await settle();
     expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
-    expect(el.querySelector('[role="status"]')?.textContent).toContain('Запит на новий лист прийнято');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain(
+      'Запит на новий лист прийнято',
+    );
     say('надішли новий лист');
     await settle();
     expect(auth.askForCode).toHaveBeenCalledTimes(2);
