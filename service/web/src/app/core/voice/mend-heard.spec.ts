@@ -16,6 +16,16 @@ describe('mendHeard', () => {
     expect(heard('Вчистити:')).toBe('очистити');
   });
 
+  it('knows what Chrome writes for the commands of a real person', () => {
+    expect(heard('Ну тисни надіслати')).toBe('натисни надіслати');
+    expect(heard('тисне віддати')).toBe('натисни віддати');
+    expect(heard('почисте поле')).toBe('очисти поле');
+    expect(heard('земни першу літеру о на а')).toBe('заміни першу літеру о на а');
+    expect(heard('гучні 60')).toBe('гучність 60');
+    expect(heard('гучність 60')).toBe('гучність 60');
+    expect(heard('натисни надіслати')).toBe('натисни надіслати');
+  });
+
   it('puts words right and keeps their endings', () => {
     expect(heard('Як видалити аккаунт?')).toBe('Як видалити акаунт?');
     expect(heard('Що таке сенспас?')).toBe('Що таке SensePath?');

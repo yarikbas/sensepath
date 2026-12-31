@@ -823,4 +823,13 @@ describe('PageVoice', () => {
     voice.handle('ні');
     expect(pressed).toEqual(['Скасувати']);
   });
+
+  it('clears the only field from the button under it', () => {
+    show('<label>Річ <input value="ключі"></label><button>Перевірити</button>');
+    $('button').focus();
+    expect(voice.handle('очисти поле')).toBe('Поле порожнє.');
+    expect($('input').value).toBe('');
+    show('<label>А <input value="1"></label><label>Б <input value="2"></label>');
+    expect(voice.handle('очисти поле')).toBeNull();
+  });
 });

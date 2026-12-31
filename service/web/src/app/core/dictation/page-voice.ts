@@ -181,8 +181,21 @@ export class PageVoice {
       this.pressNumber(said) ??
       this.answerWindow(said) ??
       this.command(this.withoutPoliteness(said)) ??
-      this.pressBare(said)
+      this.pressBare(said) ??
+      this.eraseOnly(said)
     );
+  }
+
+  /** After the last answer the person is on the button, and there is one field that can be meant. */
+  private eraseOnly(said: string): string | null {
+    const [field, ...others] = this.fields();
+    const { erase } = this.map<string[]>('inField');
+    if (!field || others.length > 0 || !isWritten(field) || !erase.includes(said)) {
+      return null;
+    }
+    this.write(field, '');
+    this.focus(field.elements[0]);
+    return this.t('erased');
   }
 
   /** A window has asked "Заблокувати?": "так" and "ні" are answers to it, whatever its buttons are called. */
