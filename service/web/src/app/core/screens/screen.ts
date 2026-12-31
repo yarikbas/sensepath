@@ -20,8 +20,10 @@ const QUESTIONS = 'app-parts.steps';
 
 /** The content is on its place when nothing has moved for this long. */
 const QUIET_MS = 150;
-/** A slow server must not leave the person in silence. */
+/** A page that never stops moving must not leave the person in silence. */
 const PATIENCE_MS = 2000;
+/** A slow server is waited for, so that the page is not read empty, but not for ever. */
+const LOADING_MS = 15_000;
 
 /** The digits from one to nine. */
 export const MOST_KEYS = 9;
@@ -72,29 +74,47 @@ export class Screen {
     return all[0] && isDial(all[0]) ? all[0] : all.find(isTextField);
   }
 
-  /**
-   * The screen in words. Explanations (`.intro`) are only for those who are here for the first time.
-   * The field that is asked about goes last, so that its name is fresh in the memory.
-   */
+  /** A full description on request. */
   read(explain: boolean, prompt = (field: Control) => this.prompt(field)): string {
+    return sentence(...this.parts(explain, prompt));
+  }
+
+  /** On arrival, name the task and the field that already has focus before other options. */
+  opening(explain: boolean, prompt = (field: Control) => this.prompt(field)): string[] {
+    const parts = this.parts(explain, prompt, true).filter(Boolean);
+    // A field can contain the page title in its label, e.g. "Spoken password, three words".
+    if (parts[0] && parts[1]?.startsWith(`${parts[0]},`)) parts.shift();
+    // An irreversible action and its consequences must be repeated together.
+    if (this.controls().some((el) => el.hasAttribute('data-voice-confirm'))) {
+      return [sentence(...parts)];
+    }
+    return parts.map((part) => sentence(part));
+  }
+
+  private parts(explain: boolean, prompt: (field: Control) => string, opening = false): string[] {
     const area = workingArea(this.document);
     const keyed = this.keyed();
     const asked = this.asked();
+    const lead: string[] = [];
     const said: string[] = [];
     let actionsStarted = false;
-    // A digit goes into the field, so Alt with a digit activates a button.
     const isWriting = asked !== undefined && isTextField(asked);
     let last: Element | null = null;
     for (const { element, control } of piecesOf(area, this.words)) {
       if (
         element === last ||
         element.closest('app-dictate') ||
-        isLeftOut(element, explain) ||
-        (element.tagName === 'H1' && this.isKnown(element))
+        isLeftOut(element, explain, opening) ||
+        (opening && element.closest('[data-on-request]')) ||
+        (element.tagName === 'H1' && !opening && this.isKnown(element))
       ) {
         continue;
       }
       last = element;
+      if (opening && (element.tagName === 'H1' || element.matches('[role=alert]'))) {
+        lead.push(this.text(element));
+        continue;
+      }
       const key = keyed.indexOf(element);
       // Enter in the field is the main button, and the words about the field say so.
       const isSubmit =
@@ -105,6 +125,7 @@ export class Screen {
         continue;
       }
       if (
+        !opening &&
         !actionsStarted &&
         control &&
         !asked &&
@@ -118,7 +139,14 @@ export class Screen {
       } else if (this.isTouch && !isTextField(element)) {
         said.push(this.nameWithState(element));
       } else if (key >= 0 && asked && takesDigits(asked)) {
-        said.push(`${this.nameWithState(element)}: Alt+${keyName(key)}`);
+        // A digit goes into the field, so Alt with a digit activates a button.
+        said.push(
+          opening
+            ? `Alt+${keyName(key)}. ${this.nameWithState(element)}`
+            : `${this.nameWithState(element)}: Alt+${keyName(key)}`,
+        );
+      } else if (opening && key >= 0) {
+        said.push(`${keyName(key)}. ${this.nameWithState(element)}`);
       } else if (key >= 0) {
         said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
       } else if (isTextField(element)) {
@@ -132,7 +160,8 @@ export class Screen {
     if (area.querySelector('app-choices .intro')) {
       said.push(this.i18n.translate('keys.choiceDetails'));
     }
-    return sentence(...said, asked ? prompt(asked) : '');
+    const question = asked ? prompt(asked) : '';
+    return opening ? [...lead, question, ...said] : [...said, question];
   }
 
   /** The name of the field and what to do with it. */
@@ -176,13 +205,15 @@ export class Screen {
         observer.disconnect();
         clearTimeout(quiet);
         clearTimeout(patience);
+        clearTimeout(limit);
         resolve();
       };
       const ready = () => {
         if (!this.document.querySelector('main [data-loading]')) done();
       };
       let quiet = setTimeout(ready, QUIET_MS);
-      const patience = setTimeout(done, PATIENCE_MS);
+      const patience = setTimeout(ready, PATIENCE_MS);
+      const limit = setTimeout(done, LOADING_MS);
       const observer = new MutationObserver(() => {
         clearTimeout(quiet);
         quiet = setTimeout(ready, QUIET_MS);
@@ -248,10 +279,12 @@ export function keyName(index: number): string {
 }
 
 /** With a part open, the name of the page is only a small line above it. */
-function isLeftOut(element: Element, explain: boolean): boolean {
+function isLeftOut(element: Element, explain: boolean, opening = false): boolean {
   return (
     element.closest('app-choices .intro') !== null ||
     (!explain && element.closest('.intro') !== null) ||
-    (element.tagName === 'H1' && element.closest('main')?.querySelector(OPEN_PART) != null)
+    (!opening &&
+      element.tagName === 'H1' &&
+      element.closest('main')?.querySelector(OPEN_PART) != null)
   );
 }

@@ -160,7 +160,18 @@
     </aside>
   </div>
 } @else if (error(); as e) {
+  <h1>{{ (id() ? 'pages.labelingFix' : 'pages.labelingPhoto') | transloco }}</h1>
   <p role="alert" class="error">{{ e | transloco }}</p>
+  <button
+    mat-flat-button
+    type="button"
+    class="retry"
+    [disabled]="loading()"
+    disabledInteractive
+    (click)="retry()"
+  >
+    {{ 'common.retry' | transloco }}
+  </button>
 } @else if (loading()) {
   <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 } @else {

@@ -168,6 +168,39 @@ describe('SupportPage', () => {
     expect(el.querySelector('.keep-voice')).toBeNull();
   });
 
+  it('says when the recording was too long to go with the words', async () => {
+    const { el, fixture, write, send, settle } = await setup();
+    await openPart(fixture, 'new');
+    dictating.set(el.querySelector<HTMLTextAreaElement>('#text')!);
+    await settle();
+    dictating.set(null);
+    recorder.finish.mockResolvedValue(new Blob([new Uint8Array(2 * 1024 * 1024 + 1)]));
+    write('Не чує мене');
+    await send();
+    expect(api.attach).not.toHaveBeenCalled();
+    expect(el.querySelector('#part-sent')!.textContent).toContain('запис голосу задовгий');
+  });
+
+  it('does not ask to send again when only the list could not be refreshed', async () => {
+    const { el, fixture, alert, write, send, shown } = await setup({ mine: [] });
+    await openPart(fixture, 'new');
+    write('Не чує мене');
+    api.mine.mockRejectedValue(noted(503));
+    await send();
+    expect(alert()).toBeUndefined();
+    expect(shown()).toEqual(['sent']);
+    expect(el.querySelector('ul.tickets a')?.getAttribute('href')).toBe('/support/t1');
+  });
+
+  it('knows about words that would be lost', async () => {
+    const { fixture, write, send } = await setup();
+    expect(fixture.componentInstance.hasUnsaved()).toBe(false);
+    write('Не чує');
+    expect(fixture.componentInstance.hasUnsaved()).toBe(true);
+    await send();
+    expect(fixture.componentInstance.hasUnsaved()).toBe(false);
+  });
+
   it('does not send an empty request and says what went wrong', async () => {
     const { alert, write, send } = await setup();
     await send();

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -20,16 +20,19 @@ import { SIDES, Side, namedAfter, photosBySide, sideOf } from '../../core/photos
 import { More, Paged } from '../../core/screens/more';
 import { Overview, Part, Parts } from '../../core/screens/parts';
 import { Thing } from '../../core/things/things';
+import { Confirm } from '../../core/ui/confirm';
 import { Flash } from '../../core/ui/flash';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { Icon } from '../../core/ui/icon';
-import { IMAGE_POLL_MS } from '../../core/photos/poll';
+import { IMAGE_POLL_MS, PHOTO_WAIT_MS } from '../../core/photos/poll';
 import { PhotoConsentPanel } from '../photo-consent/photo-consent';
 
 /** A photo that is better taken again; the person decides. */
 interface Doubtful {
   photo: File;
   flaw: PhotoFlaw;
+  /** Chosen together with it and not looked at yet. */
+  rest: readonly File[];
 }
 
 /** An own thing: its photos one side after another, and where it goes then (`/items/:id`). */
@@ -56,6 +59,8 @@ export class ItemPage implements OnInit {
   private readonly draft = inject(ConfigurationDraft);
   private readonly photoCheck = inject(PHOTO_CHECK);
   private readonly pollMs = inject(IMAGE_POLL_MS);
+  private readonly waitMs = inject(PHOTO_WAIT_MS);
+  private readonly confirm = inject(Confirm);
   private readonly flash = inject(Flash);
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
@@ -78,8 +83,6 @@ export class ItemPage implements OnInit {
   /** What has just happened, said together with what to do next. */
   protected readonly news = signal<string>('');
   protected readonly doubtful = signal<Doubtful | null>(null);
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private isGone = false;
 
   protected readonly isJustSaved = signal(false);
   protected readonly isAny = computed(() => this.item()?.kind === 'wanted');
@@ -113,13 +116,6 @@ export class ItemPage implements OnInit {
       this.configurations().filter((c) => !c.items.some((i) => i.itemId === this.id())),
     ),
   );
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => {
-      this.isGone = true;
-      clearTimeout(this.timer);
-    });
-  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -160,24 +156,47 @@ export class ItemPage implements OnInit {
   protected async picked(input: HTMLInputElement): Promise<void> {
     const photos = [...(input.files ?? [])];
     input.value = '';
-    if (photos.length === 1) {
-      const flaw = this.refusalOf(photos[0]) ? null : await this.photoCheck.check(photos[0]);
-      if (flaw) {
-        this.news.set('');
-        this.doubtful.set({ photo: photos[0], flaw });
-        this.focus('.pick');
-        return;
-      }
-    }
     if (photos.length > 0) {
-      await this.send(photos);
+      // Another photo instead of the doubtful one; those chosen after it still wait.
+      await this.take([...photos, ...(this.doubtful()?.rest ?? [])]);
     }
   }
 
   protected async keepDoubtful(): Promise<void> {
-    const { photo } = this.doubtful()!;
-    await this.send([photo]);
+    const { photo, rest } = this.doubtful()!;
+    await this.take([photo, ...rest], photo);
     this.focus('.pick, .finish');
+  }
+
+  /** Looks at every photo and sends those before the first doubtful one. */
+  private async take(photos: readonly File[], accepted?: File): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    let flaw: PhotoFlaw | null = null;
+    let fine = 0;
+    this.busy.set(true);
+    try {
+      for (; fine < photos.length; fine++) {
+        const photo = photos[fine];
+        if (photo !== accepted && !this.refusalOf(photo)) {
+          flaw = await this.photoCheck.check(photo);
+          if (flaw) break;
+        }
+      }
+    } finally {
+      this.busy.set(false);
+    }
+    if (fine > 0) {
+      await this.send(photos.slice(0, fine));
+    } else {
+      this.news.set('');
+    }
+    // Nothing to ask about when every side is taken already.
+    if (flaw && this.side() && !this.error()) {
+      this.doubtful.set({ photo: photos[fine], flaw, rest: photos.slice(fine + 1) });
+      this.focus('.pick');
+    }
   }
 
   /** Enough photos: the thing is ready as soon as the site has looked at all of them. */
@@ -186,6 +205,15 @@ export class ItemPage implements OnInit {
   }
 
   protected async retake(side: Side): Promise<void> {
+    const isSure = await this.confirm.ask({
+      title: 'items.confirmRemove',
+      text: 'items.confirmRemoveText',
+      action: 'items.remove',
+      params: { side: this.nameOf(side) },
+    });
+    if (!isSure) {
+      return;
+    }
     await this.run(async () => {
       await this.api.deleteImage(this.id(), this.taken().get(side)!.id);
       this.images.set(await this.api.listImages(this.id()));
@@ -249,27 +277,37 @@ export class ItemPage implements OnInit {
         if (photos.length > 1) {
           this.news.set(this.t('items.sending', side));
         }
-        const sent = await this.api.uploadImage(this.id(), namedAfter(side, photo));
-        this.images.update((all) => [...all, sent]);
-        added.push(side);
+        try {
+          const sent = await this.api.uploadImage(this.id(), namedAfter(side, photo));
+          this.images.update((all) => [...all, sent]);
+          added.push(side);
+        } catch (e) {
+          // Those that got there are named, so that they are not sent again.
+          this.news.set(this.whatWasAdded(added));
+          this.error.set(catalogErrorKey(e));
+          return;
+        }
       }
-      this.news.set(
-        [
-          added.length > 0
-            ? this.i18n.translate('items.photoAdded', { sides: added.map(this.nameOf).join(', ') })
-            : '',
-          ...problems,
-        ].join(' '),
-      );
+      this.news.set([this.whatWasAdded(added), ...problems].join(' ').trim());
       if (!this.side()) {
         await this.complete();
       }
     });
   }
 
+  private whatWasAdded(sides: readonly Side[]): string {
+    return sides.length > 0
+      ? this.i18n.translate('items.photoAdded', { sides: sides.map(this.nameOf).join(', ') })
+      : '';
+  }
+
   private async complete(): Promise<void> {
     this.news.set(this.i18n.translate('items.checking'));
     const bad = await this.checked();
+    if (bad === null) {
+      this.news.set(this.i18n.translate('items.checkingLong'));
+      return;
+    }
     if (bad.length > 0) {
       this.news.set(bad.join(' '));
       this.focus('.pick');
@@ -281,13 +319,23 @@ export class ItemPage implements OnInit {
     this.focus('h2');
   }
 
-  /** Waits until every photo has been cleaned; what is wrong with those that do not count, side by side. */
-  private async checked(): Promise<string[]> {
+  /**
+   * Waits until every photo has been cleaned; what is wrong with those that do not count, side by
+   * side. `null` when it takes too long. It goes on when the person leaves the page, so that the
+   * thing gets ready all the same.
+   */
+  private async checked(): Promise<string[] | null> {
+    const id = this.id();
     const before = this.images().filter((i) => i.status === 'Uploaded');
-    let now = await this.api.listImages(this.id());
-    while (now.some((i) => i.status === 'Uploaded') && !this.isGone) {
-      await new Promise((r) => (this.timer = setTimeout(r, this.pollMs)));
-      now = await this.api.listImages(this.id());
+    const until = Date.now() + this.waitMs;
+    let now = await this.api.listImages(id);
+    while (now.some((i) => i.status === 'Uploaded')) {
+      if (Date.now() > until) {
+        this.images.set(now);
+        return null;
+      }
+      await new Promise((r) => setTimeout(r, this.pollMs));
+      now = await this.api.listImages(id);
     }
     this.images.set(now);
     return now

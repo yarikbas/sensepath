@@ -6,7 +6,7 @@ import { DOCUMENT, signal } from '@angular/core';
 import { VoiceControlService } from './voice-control.service';
 import { CommandMeaning } from './meaning/command-meaning';
 import { PHRASE_VECTORS } from './meaning/phrase-vectors';
-import { SPEECH_INPUT, SPEECH_OUTPUT } from './speech';
+import { SPEECH_INPUT, SPEECH_OUTPUT, SpeechInput } from './speech';
 import { Assistant } from '../assistant/assistant';
 import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
@@ -79,12 +79,10 @@ describe('VoiceControlService', () => {
     });
   }
 
-  it('suspends the microphone during a window blur and resumes only once', () => {
+  it('goes on listening when another window or a prompt takes the focus', () => {
     voice.start();
     window.dispatchEvent(new Event('blur'));
-    expect(input.listening).toBe(0);
-    window.dispatchEvent(new Event('focus'));
-    window.dispatchEvent(new Event('focus'));
+    // Whoever speaks to the site has no way to call a microphone back by hand.
     expect(input.listening).toBe(1);
   });
 
@@ -115,6 +113,15 @@ describe('VoiceControlService', () => {
     voice.stop();
     expect(input.listening).toBe(0);
     expect(output.said).toEqual([]);
+  });
+
+  it('takes a number on the guest page even before the form handler loads', () => {
+    auth.isAuthenticated.set(false);
+    voice.start();
+    input.heard.next('один');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
+    input.heard.next('два');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/register');
   });
 
   it('changes the language of the site, not of the device', () => {
@@ -295,7 +302,8 @@ describe('VoiceControlService', () => {
     expect(voice.reading()).toBe(false);
     input.heard.next('прочитай сторінку');
     expect(voice.reading()).toBe(true);
-    void output.finish();
+    output.instant = true;
+    await output.finish();
     await vi.waitFor(() => expect(voice.reading()).toBe(false));
     main.remove();
   });
@@ -334,6 +342,23 @@ describe('VoiceControlService', () => {
     input.heard.next('вийти');
     await Promise.resolve();
     expect(auth.logout).toHaveBeenCalled();
+  });
+
+  it('says that the account is left when the home page has opened, and is not cut by it', async () => {
+    let opened!: () => void;
+    vi.mocked(router.navigateByUrl).mockReturnValue(
+      new Promise((resolve) => (opened = () => resolve(true))),
+    );
+    voice.start();
+    input.heard.next('вийти');
+    await new Promise((r) => setTimeout(r));
+    expect(output.said).not.toContain('Ви вийшли з акаунта');
+
+    opened();
+    await new Promise((r) => setTimeout(r));
+    void TestBed.inject(Narrator).say('Головна сторінка.');
+
+    expect(output.said.at(-1)).toBe('Ви вийшли з акаунта');
   });
 
   it('logs out only when nothing else was said: a screen reader reads the "Вийти" button aloud', () => {
@@ -401,6 +426,39 @@ describe('VoiceControlService', () => {
     expect(input.forgotten).toBe(0);
     await output.finish();
     expect(input.forgotten).toBe(1);
+  });
+
+  it('signals readiness only after the last item or an explicit stop', async () => {
+    vi.useFakeTimers();
+    const tone = vi.fn();
+    Object.assign(output, { cue: tone });
+    const narrator = TestBed.inject(Narrator);
+    try {
+      voice.start();
+      void narrator.sayParts(['Перший.', 'Другий.']);
+      output.done();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).not.toHaveBeenCalled();
+      output.done();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledOnce();
+      void voice.tell('Довге пояснення.');
+      voice.silence();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledTimes(2);
+      void voice.tell('Стара підказка.');
+      output.done();
+      await Promise.resolve();
+      narrator.stop();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledTimes(2);
+      narrator.chooseReader(true);
+      void voice.tell('Тільки для програми читання.');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('repeats the last words only when it is asked to', async () => {
@@ -512,6 +570,130 @@ describe('VoiceControlService', () => {
     input.heard.next('натисни зберегти');
     expect(pressed).toHaveBeenCalled();
     main.remove();
+  });
+
+  it('asks once for an empty final and leaves the address intact', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Пошта <input type="email" value="ivan"></label>';
+    const field = main.querySelector('input')!;
+    voice.start();
+    await voice.dictate(field);
+    const count = output.said.length;
+    input.unrecognized.next();
+    input.unrecognized.next();
+    expect(output.said.slice(count)).toEqual(['Не розчув. Повторіть, будь ласка.']);
+    expect(field.value).toBe('ivan');
+    input.heard.next('x');
+    input.unrecognized.next();
+    expect(output.said.length).toBe(count + 2);
+    main.remove();
+  });
+
+  it('turns off the microphone of one field when the person goes to another page', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label>';
+    await voice.dictate(main.querySelector('input')!);
+    expect(input.listening).toBe(1);
+
+    (router.events as Subject<unknown>).next(new NavigationStart(1, '/other'));
+
+    expect(input.listening).toBe(0);
+    expect(voice.dictating()).toBeNull();
+    main.remove();
+  });
+
+  it('changes browser hints with the field without sharing its value or restarting', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Пошта <input type="email" value="private@example.org"></label>';
+    const listen = vi.spyOn(input as SpeechInput, 'listen');
+    voice.start();
+    await voice.dictate(main.querySelector('input')!);
+    let hints: readonly string[] = [];
+    const sub = listen.mock.calls[0][3]!.subscribe((words) => (hints = words));
+    TestBed.tick();
+    expect(hints).toContain('прочитай по буквах');
+    expect(hints.join(' ')).not.toContain('private');
+    input.heard.next('закінчити введення');
+    TestBed.tick();
+    expect(hints).toContain('ввести в форму');
+    expect(hints).not.toContain('прочитай по буквах');
+    expect(listen).toHaveBeenCalledTimes(1);
+    sub.unsubscribe();
+    main.remove();
+  });
+
+  it('checks an address during dictation and after a keyboard edit without writing the command', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Пошта <input type="email"></label>';
+    const field = main.querySelector('input')!;
+    voice.start();
+    await voice.dictate(field);
+    input.heard.next('олена');
+    input.heard.next('повтори');
+    expect(output.said.at(-1)).toBe('o, l, e, n, a');
+    expect(voice.dictating()).toBe(field);
+    input.heard.next('равлик джимейл крапка ком');
+    expect(field.value).toBe('olena@gmail.com');
+    input.heard.next('закінчити введення');
+    expect(output.said.at(-1)).toContain(
+      'Записано: o, l, e, n, a, равлик, g, m, a, i, l, крапка, c, o, m.',
+    );
+    field.value = 'a@b.net';
+    input.heard.next('прочитай');
+    expect(output.said.at(-1)).toBe('a, равлик, b, крапка, n, e, t');
+    expect(field.value).toBe('a@b.net');
+    main.remove();
+  });
+
+  it('spells the address when the person stops dictation with the microphone button', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Пошта <input type="email"></label>';
+    const field = main.querySelector('input')!;
+    await voice.dictate(field);
+    input.heard.next('олена');
+    await voice.dictate(field);
+    expect(output.said.at(-1)).toContain('Записано: o, l, e, n, a.');
+    expect(voice.active()).toBe(false);
+    main.remove();
+  });
+
+  it('signals the start, a changed value and the end of one dictation exactly once', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label>';
+    const field = main.querySelector('input')!;
+    const cue = vi.fn();
+    Object.assign(output, { cue });
+    try {
+      await voice.dictate(field);
+      expect(cue).not.toHaveBeenCalled();
+      await output.finish();
+      await vi.waitFor(() => expect(cue).toHaveBeenCalledWith('dictation'));
+      input.heard.next('ключі');
+      expect(field.value).toBe('Ключі');
+      await voice.dictate(field);
+      voice.stop();
+      expect(cue.mock.calls).toEqual([['dictation'], ['accepted'], ['finished']]);
+    } finally {
+      main.remove();
+    }
+  });
+
+  it('does not signal an unavailable button as accepted', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label><button disabled>Зберегти</button>';
+    const cue = vi.fn();
+    Object.assign(output, { cue });
+    try {
+      voice.start();
+      await voice.ask(main.querySelector('input')!);
+      input.heard.next('натисни зберегти');
+      expect(cue).not.toHaveBeenCalledWith('accepted');
+      main.querySelector('button')!.disabled = false;
+      input.heard.next('натисни зберегти');
+      expect(cue).toHaveBeenCalledWith('accepted');
+    } finally {
+      main.remove();
+    }
   });
 
   it('turns the microphone on for one field and off after it', async () => {
@@ -814,7 +996,7 @@ describe('VoiceControlService', () => {
   it('answers a phrase without a question word when no command fits, or suggests a question', () => {
     voice.start();
     input.heard.next('забула пароль');
-    expect(output.said.at(-1)).toContain('Надіслати голосовий пароль');
+    expect(output.said.at(-1)).toContain('Відновити пароль');
     input.heard.next('пакет і модель');
     expect(output.said.at(-1)).toMatch(/^Не зрозумів.*Можливо, ви хотіли запитати/);
   });

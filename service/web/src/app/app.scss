@@ -146,9 +146,12 @@ header {
   }
 }
 
+header nav {
+  flex: 1;
+}
+
 nav {
   display: flex;
-  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.125rem;

@@ -38,6 +38,13 @@ export class AdminApi {
     return firstValueFrom(this.http.get<UserPage>(ADMIN_USERS_API, { params }));
   }
 
+  /** How these people are called; an account that was deleted is not in the answer. */
+  names(ids: readonly string[]): Promise<Record<string, string>> {
+    return firstValueFrom(
+      this.http.get<Record<string, string>>(`${ADMIN_USERS_API}/names`, { params: { ids } }),
+    );
+  }
+
   async setRoles(id: string, roles: Role[]): Promise<void> {
     await firstValueFrom(this.http.put(`${ADMIN_USERS_API}/${id}/roles`, { roles }));
   }

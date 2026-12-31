@@ -28,7 +28,7 @@ const SHORTENED = new Set(['р', 'грн', 'хв', 'год']);
 /** Longer numbers are codes, and those are said by digits. */
 const MOST_DIGITS = 6;
 
-/** A sentence is choppy when it takes more recordings than this, and more than one for two words. */
+/** Short combinations of complete phrases and names still sound natural. */
 const FEW_PIECES = 3;
 /** A voice needs about a second for so many letters, and people wait for its first word. */
 const LONG_SENTENCE = 120;
@@ -57,11 +57,29 @@ export function liveStepsOf(text: string, clips: Clips): Step[] {
   if (letters(written, clips)) {
     return wholeNumbers(written, clips);
   }
+  let separate = false;
   const sentences = (written.match(SENTENCE) ?? []).map((sentence) => {
+    // A spelling can be between a field label and the next instruction. Keep each letter
+    // separate even when the live voice could read the whole sentence.
+    const label = sentence.indexOf(': ');
+    const value = sentence
+      .slice(label < 0 ? 0 : label + 2)
+      .trim()
+      .replace(/\.$/, '');
+    if (letters(value, clips)) {
+      separate = true;
+      const prefix =
+        label < 0
+          ? []
+          : [...wholeNumbers(sentence.slice(0, label), clips), { pause: AFTER_PART_MS }];
+      return [...prefix, ...wholeNumbers(value, clips)];
+    }
     const steps = stepsOf(sentence, clips);
-    return isChoppy(sentence, steps) ? partsOf(sentence, clips) : wholeNumbers(sentence, clips);
+    if (!isChoppy(sentence, steps)) return wholeNumbers(sentence, clips);
+    separate = true;
+    return partsOf(sentence, clips);
   });
-  if (!sentences.some((steps) => steps.some((step) => 'text' in step && step.otherwise))) {
+  if (!separate) {
     return wholeNumbers(written, clips);
   }
   return sentences
@@ -71,7 +89,11 @@ export function liveStepsOf(text: string, clips: Clips): Step[] {
 
 function isChoppy(sentence: string, steps: readonly Step[]): boolean {
   const pieces = steps.filter((step) => !('pause' in step)).length;
-  return pieces > FEW_PIECES && pieces > tokensOf(sentence).length / 2;
+  if (pieces < FEW_PIECES || !/[а-яіїєґ]/i.test(sentence)) return false;
+  const tokens = tokensOf(sentence);
+  // Even a short instruction sounds broken when each word has its own recording.
+  if (pieces === FEW_PIECES) return tokens.length === pieces && !/\d/.test(sentence);
+  return pieces > tokens.length / 2;
 }
 
 function partsOf(sentence: string, clips: Clips): Step[] {
@@ -217,6 +239,11 @@ function known(
     }
   }
   const { key } = tokens[from];
+  // Without an English voice, a shortcut must never lose its modifier and sound like a digit.
+  if (key === 'alt' && tokens[from + 1]?.key === '+') {
+    const letters = ['#a', '#l', '#t'].map((letter) => clips.get(letter));
+    if (letters.every((letter) => letter !== undefined)) return [letters, 1];
+  }
   if (/^\d/.test(key)) {
     const names = numberParts(key).map((part) => clips.get(part));
     return [names.every((name) => name !== undefined) ? names : null, 1];

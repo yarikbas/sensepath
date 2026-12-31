@@ -68,8 +68,13 @@ describe('voice control in English', () => {
     say('next');
     say('fill in the form');
     say('olena at gmail dot com');
-    expect(say('finish writing')).toContain('Written: olena@gmail.com.');
-    expect(say('replace the first letter o with a')).toContain('alena@gmail.com');
+    expect(say('finish writing')).toContain(
+      'Written: o, l, e, n, a, at, g, m, a, i, l, dot, c, o, m.',
+    );
+    expect(say('replace the first letter o with a')).toContain('Written: a, l, e, n, a, at');
+    expect(main.querySelector<HTMLInputElement>('input[type=email]')!.value).toBe(
+      'alena@gmail.com',
+    );
     expect(say('spell')).toMatch(/^a, l, e/);
     say('press save');
     expect(pressed).toHaveBeenCalledTimes(1);
@@ -130,11 +135,15 @@ describe('voice control in English', () => {
     expect(document.activeElement).not.toBe(main.querySelector('[type=email]'));
   });
 
-  it('says which language it listens in when nothing is understood twice', () => {
+  it('offers a language hint when the browser returns Ukrainian', () => {
+    expect(say('українська')).toContain('I listen in English');
+  });
+
+  it('offers a retry after two misses without assuming the language is wrong', () => {
     expect(say('zebra')).not.toContain('I listen in English');
-    expect(say('zebra')).toContain('I listen in English');
+    expect(say('zebra')).toContain('ready');
     say('my devices');
-    expect(say('zebra')).not.toContain('I listen in English');
+    expect(say('zebra')).not.toContain('ready');
   });
 
   it('answers questions', () => {

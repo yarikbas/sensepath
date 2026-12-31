@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subject, Subscription } from 'rxjs';
@@ -71,6 +71,8 @@ const NOTICE_KEY = 'sensepath.voiceNotice';
 
 /** A text this long takes long enough to read that a person may want to stop it. */
 const LONG_TEXT = 100;
+/** A run of focus changes is one turn, even if a short phrase ends between two keys. */
+const READY_DELAY_MS = 120;
 
 /**
  * Lets the open page understand its own phrases (e.g. "гучність 60" on the settings page).
@@ -84,7 +86,8 @@ export type PageVoiceHandler = (transcript: string) => string | null;
  */
 @Injectable({ providedIn: 'root' })
 export class VoiceControlService {
-  private readonly rules = `assistantSwitch.${inject(TOUCH_ONLY) ? 'rulesTouch' : 'rules'}`;
+  private readonly isTouch = inject(TOUCH_ONLY);
+  private readonly rules = `assistantSwitch.${this.isTouch ? 'rulesTouch' : 'rules'}`;
   private readonly input = inject(SPEECH_INPUT);
   private readonly output = inject(SPEECH_OUTPUT);
   private readonly narrator = inject(Narrator);
@@ -111,11 +114,17 @@ export class VoiceControlService {
   private readonly isReading = signal(false);
   private phrase = 0;
   /** Phrases in a row that nobody has understood. */
+  private promptedFor: HTMLElement | null = null;
   private missed = 0;
   /** Grows with everything that makes an answer still being looked for out of date. */
   private turn = 0;
+  private cueTimer?: ReturnType<typeof setTimeout>;
+  private captured = false;
+  private capturing = false;
+  private readyPending = false;
   private subscription: Subscription | null = null;
   private pageHandler: PageVoiceHandler | null = null;
+  private lastAnnouncement = '';
 
   readonly active = this.isActive.asReadonly();
   /** Listens to everything the person says, not only for one field. */
@@ -130,10 +139,20 @@ export class VoiceControlService {
   /** A long text is being read aloud and can be stopped with {@link silence}. */
   readonly reading = this.isReading.asReadonly();
 
+  private readonly recognitionHints = toObservable(
+    computed(() => (this.isActive() ? (this.pageVoice()?.recognitionHints() ?? []) : [])),
+  );
+
   constructor() {
-    const visibility = (event: Event) => {
-      if (this.document.hidden || event.type === 'blur') {
+    // Only a hidden page stops listening: the browser's own prompt or another window takes the focus too, and a
+    // person who only speaks to the site could not turn the microphone back on.
+    const visibility = () => {
+      if (this.document.hidden) {
         this.turn++;
+        this.captured = false;
+        this.capturing = false;
+        this.readyPending = false;
+        clearTimeout(this.cueTimer);
         this.subscription?.unsubscribe();
         this.subscription = null;
       } else if (this.isActive() && !this.subscription) {
@@ -141,18 +160,29 @@ export class VoiceControlService {
       }
     };
     this.document.addEventListener('visibilitychange', visibility);
-    const view = this.document.defaultView;
-    view?.addEventListener('blur', visibility);
-    view?.addEventListener('focus', visibility);
-    this.destroyRef.onDestroy(() => {
-      view?.removeEventListener('blur', visibility);
-      view?.removeEventListener('focus', visibility);
-    });
     this.destroyRef.onDestroy(() =>
       this.document.removeEventListener('visibilitychange', visibility),
     );
     // What the microphone has heard while the site was speaking is the site itself.
-    this.narrator.ended.pipe(takeUntilDestroyed()).subscribe(() => this.input.forget());
+    this.destroyRef.onDestroy(() => clearTimeout(this.cueTimer));
+    this.narrator.ended.pipe(takeUntilDestroyed()).subscribe((ready) => {
+      if (this.isActive()) this.input.forget();
+      this.readyPending = ready && this.isActive();
+      this.scheduleCue();
+    });
+    this.input.unrecognized?.pipe(takeUntilDestroyed()).subscribe(() => {
+      const field = this.dictating();
+      if (
+        field &&
+        this.isActive() &&
+        this.promptedFor !== field &&
+        !this.output.isSpeaking() &&
+        !this.pageVoice()?.waiting
+      ) {
+        this.promptedFor = field;
+        void this.tell(this.t('voice.emptySpeech'));
+      }
+    });
     this.input.unfinished.pipe(takeUntilDestroyed()).subscribe((text) => this.stopOn(text));
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event instanceof NavigationStart && screenOf(event.url) !== screenOf(this.router.url)) {
@@ -164,8 +194,11 @@ export class VoiceControlService {
   /** The person has gone on to another page: a question about the old one would only confuse. */
   private dropQuestion(): void {
     this.turn++;
+    this.lastAnnouncement = '';
+    this.narrator.stop();
     this.pageVoice()?.forget();
-    this.finishField();
+    // The field stays behind with its page, and so does a microphone turned on for it alone.
+    if (this.forField()) this.stop();
   }
 
   /** Called by a page when it opens; call the returned function when it closes. */
@@ -210,8 +243,8 @@ export class VoiceControlService {
       return;
     }
     if (this.dictating() === field) {
-      page.end();
-      this.tell(this.t('dictation.done'));
+      this.tell(page.finishWithButton());
+      if (!this.forField()) this.feedback('finished');
       this.finishField();
       return;
     }
@@ -235,11 +268,11 @@ export class VoiceControlService {
   /** Stops reading aloud and goes on listening; closes the notice without turning the microphone on. */
   silence(): void {
     this.turn++;
-    this.pageVoice()?.forget();
+    this.pageVoice()?.stopQuestion();
     this.isNotice.set(false);
     this.wanted = null;
     this.isReading.set(false);
-    this.narrator.stop();
+    this.narrator.stop(true);
     this.finishField();
   }
 
@@ -258,22 +291,76 @@ export class VoiceControlService {
     }
   }
 
+  private scheduleCue(): void {
+    clearTimeout(this.cueTimer);
+    if (!this.readyPending || !this.capturing) return;
+    this.cueTimer = setTimeout(() => {
+      if (
+        !this.capturing ||
+        !this.subscription ||
+        this.document.hidden ||
+        this.narrator.ownReader() ||
+        this.narrator.speaking ||
+        this.output.isSpeaking()
+      )
+        return;
+      this.readyPending = false;
+      this.output.cue?.(this.dictating() ? 'dictation' : 'ready');
+    }, READY_DELAY_MS);
+  }
+
+  private feedback(kind: 'finished' | 'accepted'): void {
+    // A final transcript can arrive after the browser has ended its audio stream.
+    if (this.captured && !this.document.hidden && !this.narrator.ownReader()) {
+      this.output.cue?.(kind);
+    }
+  }
+
   private listen(): void {
+    this.promptedFor = null;
     this.isActive.set(true);
     this.narrator.followVoiceControl(true);
     if (this.document.hidden) return;
-    this.subscription = this.input.listen(this.lang()).subscribe({
-      next: (text) => this.handle(text),
-      error: () => {
-        const reason = this.forField() ? 'voice.failedField' : 'voice.failed';
-        this.stop();
-        this.tell(this.t(reason));
-      },
-    });
+    this.readyPending = true;
+    let candidates: string[] = [];
+    this.subscription = this.input
+      .listen(
+        this.lang(),
+        (open) => {
+          if (open) this.captured = true;
+          this.capturing = open;
+          this.scheduleCue();
+        },
+        (first, alternatives) => {
+          if (this.output.isSpeaking() || this.narrator.isEcho(first)) return first;
+          candidates = alternatives;
+          return this.pageVoice()?.selectTranscript(first, alternatives) ?? first;
+        },
+        this.recognitionHints,
+      )
+      .subscribe({
+        next: (text) => {
+          const field = this.dictating();
+          const alternatives = candidates;
+          candidates = [];
+          this.handle(text, alternatives);
+          if (field && !this.dictating()) this.feedback('finished');
+        },
+        error: () => {
+          const reason = this.forField() ? 'voice.failedField' : 'voice.failed';
+          this.stop();
+          this.tell(this.t(reason));
+        },
+      });
   }
 
   stop(): void {
     this.turn++;
+    this.feedback('finished');
+    this.captured = false;
+    this.capturing = false;
+    this.readyPending = false;
+    clearTimeout(this.cueTimer);
     this.subscription?.unsubscribe();
     this.subscription = null;
     this.forField.set(false);
@@ -295,11 +382,16 @@ export class VoiceControlService {
       return null;
     }
     const page = this.injector.get(PageVoice);
-    this.pageVoice.set(page);
+    if (this.pageVoice() !== page) {
+      page.accepted
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.feedback('accepted'));
+      this.pageVoice.set(page);
+    }
     return page;
   }
 
-  private handle(transcript: string): void {
+  private handle(transcript: string, alternatives: string[] = []): void {
     if (this.output.isSpeaking()) {
       this.stopOn(transcript);
       return;
@@ -309,6 +401,7 @@ export class VoiceControlService {
     }
     const phrases = this.i18n.translateObject('voice.commands') as Phrases;
     const said = normalizeTranscript(transcript);
+    this.promptedFor = null;
     this.narrator.noteCommand();
     this.turn++;
     const missed = this.missed;
@@ -316,12 +409,36 @@ export class VoiceControlService {
     // A field takes the words that fit it. Otherwise a phrase that is a command from the first to
     // the last word is one: "вибрати з наданих предметів" is a page, not an option.
     const page = this.pageVoice();
+    if (phrases.stop.includes(said) && !this.dictating()) {
+      this.silence();
+      return;
+    }
+    const repeat = phrases.repeat.includes(said);
+    if (repeat && !this.dictating()) {
+      this.repeat();
+      return;
+    }
     const chosen = page?.answer(transcript) ?? null;
     if (chosen !== null) {
       if (chosen) {
         this.tell(chosen);
       }
       this.finishField();
+      return;
+    }
+    // The guest page offers two actions even on touch screens, where no keyboard shortcuts are read.
+    if (this.openPage.id() === 'home' && !this.auth.isAuthenticated()) {
+      const numbers = this.i18n.translateObject('dictation.numbers') as Record<string, number>;
+      const number = numbers[said] ?? Number(said);
+      if (number === 1 || number === 2) {
+        this.goTo(number === 1 ? 'login' : 'register');
+        return;
+      }
+    }
+    // On an email field, "read" means the address, even though it is also a page command.
+    const address = page?.checkEmail(said, repeat);
+    if (address) {
+      this.tell(address);
       return;
     }
     const dictating = page?.takes(transcript) ?? false;
@@ -338,7 +455,7 @@ export class VoiceControlService {
       (dictating || page?.isRequest(said)
         ? null
         : (this.details(said, phrases) ?? this.assistant.answerAloud(transcript))) ??
-      page?.handle(transcript) ??
+      page?.handle(transcript, alternatives) ??
       (configuration ? null : this.pageHandler?.(transcript)) ??
       page?.insist(transcript) ??
       null;
@@ -501,7 +618,7 @@ export class VoiceControlService {
     }
     switch (command) {
       case 'repeat':
-        this.narrator.repeat();
+        this.repeat();
         break;
       case 'help':
         this.tell(this.help());
@@ -531,8 +648,11 @@ export class VoiceControlService {
           this.tell(this.t('voice.logoutAlone'));
           break;
         }
-        void this.auth.logout().then(() => this.router.navigateByUrl('/'));
-        this.tell(this.t('app.loggedOut'));
+        void this.auth.logout();
+        // Said once the home page is there: going to another page stops whatever is being said.
+        void this.router
+          .navigateByUrl('/')
+          .then(() => this.tell(this.t('app.loggedOut'), { firm: true }));
         break;
       case 'stop':
         this.silence();
@@ -558,16 +678,38 @@ export class VoiceControlService {
     }
   }
 
+  private repeat(): void {
+    const question = this.pageVoice()?.repeatQuestion();
+    if (question) {
+      this.tell(question);
+    } else if (this.narrator.ownReader()) {
+      if (this.lastAnnouncement) void this.announcer.announce(this.lastAnnouncement);
+    } else {
+      this.narrator.repeat();
+    }
+  }
+
   private notUnderstood(said: string, similar: string, missed: number): string {
     this.missed = missed;
     // The browser writes the words of another language down with the letters of its own.
-    const wrongLanguage = missed > 1 || this.isForeign(said);
-    const more = wrongLanguage ? this.t('voice.listensIn') : similar;
+    const wrongLanguage = this.isForeign(said);
+    if (
+      !wrongLanguage &&
+      !similar &&
+      this.openPage.id() === 'home' &&
+      !this.auth.isAuthenticated()
+    ) {
+      return this.t('voice.tryLogin');
+    }
+    const more = wrongLanguage
+      ? this.t('voice.listensIn')
+      : similar || (missed > 1 ? this.t('voice.retry') : '');
     return `${this.t('voice.notUnderstood')} ${more}`.trim();
   }
 
   /** At least half of the words are commands of another language: "філ ін зе форм". */
   private isForeign(said: string): boolean {
+    if (this.i18n.getActiveLang() === 'en' && /[а-яіїєґ]/i.test(said)) return true;
     const foreign = this.i18n.translateObject('voice.foreignWords') as string[];
     const words = said.split(' ');
     return words.filter((word) => foreign.includes(word)).length * 2 >= words.length;
@@ -616,7 +758,9 @@ export class VoiceControlService {
       this.tell(this.t('voice.alreadyHere', { page: title }));
       return;
     }
-    void this.router.navigateByUrl(path);
+    void this.router.navigateByUrl(path).then((opened) => {
+      if (opened) this.feedback('accepted');
+    });
     // While the site is read aloud, the new page names itself.
     if (!this.narrator.on()) {
       this.tell(this.t('voice.opening', { page: title }));
@@ -644,7 +788,7 @@ export class VoiceControlService {
       // The name of a list and its chosen option stand on separate lines but belong together.
       .replace(/\. ?: /g, ': ');
     if (this.output.supported && !this.narrator.ownReader()) {
-      this.speak(text);
+      this.speak(text, true);
     } else {
       this.tell(text);
     }
@@ -675,20 +819,25 @@ export class VoiceControlService {
   }
 
   /** Says it in both ways: aloud and, for a screen reader, in the live region. */
-  tell(text: string): Promise<void> {
+  tell(text: string, { firm = false } = {}): Promise<void> {
+    this.lastAnnouncement = text;
     this.narrator.willBeAnnounced(text);
     void this.announcer.announce(text);
-    return this.speak(text);
+    return this.speak(text, false, firm);
   }
 
   /** A screen reader reads the announcement, so the site itself keeps silent next to it. */
-  private speak(text: string): Promise<void> {
+  private speak(text: string, byItem = false, firm = false): Promise<void> {
     if (this.narrator.ownReader()) {
       return Promise.resolve();
     }
     const phrase = ++this.phrase;
     this.isReading.set(this.output.supported && text.length > LONG_TEXT);
-    return this.narrator.say(text).then(() => {
+    const reading =
+      byItem && text.length > LONG_TEXT
+        ? this.narrator.sayParts(text.split(/(?<=[.!?…])\s+(?=[^\p{Ll}])/u))
+        : this.narrator.say(text, { firm });
+    return reading.then(() => {
       if (phrase === this.phrase) {
         this.isReading.set(false);
       }

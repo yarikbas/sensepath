@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AdminApi } from '../../core/admin/admin-api';
 import { AdminAction, AdminStats } from '../../core/admin/admin.models';
-import { STATS, USERS } from '../../../testing/admin';
+import { STATS } from '../../../testing/admin';
 import { translocoTesting } from '../../../testing/i18n';
 import { AdminPage } from './admin.page';
 
@@ -16,7 +16,7 @@ const act = (kind: AdminAction['kind'], subject: string, details: string | null 
 });
 
 describe('AdminPage', () => {
-  const api = { stats: vi.fn(), journal: vi.fn(), users: vi.fn() };
+  const api = { stats: vi.fn(), journal: vi.fn(), names: vi.fn() };
 
   async function setup(
     stats: AdminStats | HttpErrorResponse = STATS,
@@ -30,7 +30,7 @@ describe('AdminPage', () => {
       if (journal instanceof HttpErrorResponse) throw journal;
       return journal;
     });
-    api.users.mockReset().mockResolvedValue({ ...USERS, items: [USERS.items[1]] });
+    api.names.mockReset().mockResolvedValue({ u2: 'Адмін' });
     TestBed.configureTestingModule({
       imports: [AdminPage, translocoTesting()],
       providers: [provideRouter([]), { provide: AdminApi, useValue: api }],
@@ -86,6 +86,7 @@ describe('AdminPage', () => {
     expect(rows[2]).toContain('7,50');
     expect(rows[2]).toContain('30 → 14');
     expect(rows[3]).toContain('Адміністратор · заблоковано x@example.com');
+    expect(api.names).toHaveBeenCalledWith(['u2', 'gone']);
   });
 
   it('shows a few actions, and more on request', async () => {

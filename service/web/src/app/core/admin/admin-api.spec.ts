@@ -42,6 +42,12 @@ describe('AdminApi', () => {
     await saved;
   });
 
+  it('asks how people are called', async () => {
+    const names = api.names(['u1', 'u2']);
+    http.expectOne('/api/identity/admin/users/names?ids=u1&ids=u2').flush({ u1: 'Олена' });
+    expect(await names).toEqual({ u1: 'Олена' });
+  });
+
   it('finds those who ask to become annotators, and declines', async () => {
     const asking = api.users({ annotatorRequests: true });
     http

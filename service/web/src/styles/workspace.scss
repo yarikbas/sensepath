@@ -37,6 +37,19 @@
     )
   );
 
+  :is(main, .mat-mdc-dialog-surface) .mdc-button.mat-mdc-button-base {
+    min-height: 44px;
+    height: auto;
+    max-width: 100%;
+    padding-block: 0.625rem;
+    white-space: normal;
+
+    .mdc-button__label {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
   main {
     max-width: 76rem;
     padding: 2.25rem 1.25rem 4rem;

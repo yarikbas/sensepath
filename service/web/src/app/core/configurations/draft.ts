@@ -86,12 +86,18 @@ export class ConfigurationDraft {
   }
 
   async save(): Promise<Configuration> {
-    const { id, ...body } = this.now()!;
+    const sent = this.now()!;
+    const { id, ...body } = sent;
     const saved = await (id
       ? this.api.changeConfiguration(id, body)
       : this.api.createConfiguration(body));
+    const now = this.now();
     this.kept.set(null);
     this.open(saved);
+    // What the person has changed while it was on its way is not lost.
+    if (now && now !== sent && now.id === id) {
+      this.keep({ ...now, id: saved.id }, this.mine()!.saved);
+    }
     return saved;
   }
 

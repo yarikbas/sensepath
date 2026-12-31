@@ -141,6 +141,16 @@ describe('ConfigurationPage', () => {
     expect(el.querySelector('.save')).toBeNull();
   });
 
+  it('writes the same answer anew, so that it is said again', async () => {
+    await setup();
+    const words = () => el.querySelector('.done > span')!;
+    await ask('ключі');
+    const first = words();
+    await ask('ключі');
+    expect(words()).not.toBe(first);
+    expect(words().textContent).toBe(first.textContent);
+  });
+
   it('asks which one when several fit, and offers an own item when none does', async () => {
     await setup();
     await ask('чашка');
@@ -250,6 +260,9 @@ describe('ConfigurationPage', () => {
     expect(el.querySelector('[role=alert]')!.textContent).toContain(
       'Конфігурація з такою назвою вже є',
     );
+    // The name the server has refused is not shown as the name.
+    expect(el.querySelector('h1')!.textContent).toBe('Дім');
+    field.value = 'Дача';
     field.closest('form')!.dispatchEvent(new Event('submit'));
     await settle();
     expect(api.changeConfiguration).toHaveBeenLastCalledWith(
@@ -272,6 +285,7 @@ describe('ConfigurationPage', () => {
     expect(await page.mayLeave('/device')).toBe(true);
     await ask('парасоля');
     expect(await page.mayLeave('/items/new?name=x')).toBe(true);
+    expect(await page.mayLeave('/configurations/c1?part=add')).toBe(true);
 
     confirm.choose.mockResolvedValueOnce(undefined);
     expect(await page.mayLeave('/device')).toBe(false);
@@ -283,6 +297,57 @@ describe('ConfigurationPage', () => {
     confirm.choose.mockResolvedValueOnce(false);
     expect(await page.mayLeave('/device')).toBe(true);
     expect(api.changeConfiguration).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about the unsaved changes of another configuration before opening this one', async () => {
+    confirm.choose.mockResolvedValueOnce(true);
+    await setup('c1', (draft) => {
+      draft.open({ ...HOME, id: 'c2', name: 'Офіс' });
+      draft.rename('Офіс 2');
+    });
+
+    expect(api.changeConfiguration).toHaveBeenCalledWith(
+      'c2',
+      expect.objectContaining({ name: 'Офіс 2' }),
+    );
+    expect(el.querySelector('h1')!.textContent).toBe('Дім');
+  });
+
+  it('goes back to the other configuration when the person closes the question', async () => {
+    confirm.choose.mockResolvedValueOnce(undefined);
+    const navigate = vi.fn(async () => true);
+    await setup('c1', (draft) => {
+      draft.open({ ...HOME, id: 'c2', name: 'Офіс' });
+      draft.rename('Офіс 2');
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
+    });
+
+    expect(navigate).toHaveBeenCalledWith(['/configurations', 'c2'], { replaceUrl: true });
+    expect(TestBed.inject(ConfigurationDraft).now()?.name).toBe('Офіс 2');
+  });
+
+  it('keeps the changes of another configuration when this one is not found', async () => {
+    await setup('gone', (draft) => {
+      draft.open({ ...HOME, id: 'c2' });
+      draft.rename('Офіс 2');
+    });
+
+    expect(TestBed.inject(ConfigurationDraft).now()?.name).toBe('Офіс 2');
+  });
+
+  it('opens the deletion by voice instead of looking for a thing called so', async () => {
+    await setup();
+    for (const said of ['видалити конфігурацію', 'прибери цю конфігурацію', 'видали дім']) {
+      expect(hear(said)).toBe('');
+      await settle();
+      expect(shownPart()).toBe('part-delete');
+    }
+    expect(api.deleteConfiguration).not.toHaveBeenCalled();
+    expect(hear('додай ще річ')).toBe('');
+    await settle();
+    expect(shownPart()).toBe('part-add');
+    // The name of the link: it is pressed as any other.
+    expect(hear('додати свій предмет')).toBeNull();
   });
 
   it('answers, adds and removes by voice', async () => {

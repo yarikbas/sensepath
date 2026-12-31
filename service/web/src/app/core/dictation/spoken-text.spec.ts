@@ -22,6 +22,11 @@ describe('spokenEmail', () => {
     expect(email('олена равлик джимейл ком.')).toBe('olena@gmail.com');
   });
 
+  it('keeps a dot that was said at the end of a part, not the one the browser adds', () => {
+    expect(email('олена равлик джимейл крапка')).toBe('olena@gmail.');
+    expect(email('олена равлик джимейл крапка.')).toBe('olena@gmail.');
+  });
+
   it('keeps an address the browser has already recognised', () => {
     expect(email('Olena@gmail.com')).toBe('olena@gmail.com');
     expect(email('olena нижнє підкреслення b @ gmail com')).toBe('olena_b@gmail.com');
@@ -29,13 +34,21 @@ describe('spokenEmail', () => {
 });
 
 describe('spokenNumber', () => {
-  const words = { три: 3, п: 5, двадцять: 20, сто: 100 };
+  const words = { один: 1, два: 2, три: 3, п: 5, двадцять: 20, сто: 100 };
 
   it('understands digits and words', () => {
     expect(spokenNumber('12 місяців', words)).toBe(12);
     expect(spokenNumber('1,5', words)).toBe(1.5);
     expect(spokenNumber('сто двадцять три', words)).toBe(123);
     expect(spokenNumber('не знаю', words)).toBeNull();
+  });
+
+  it('reads digits said one by one as one number instead of adding them up', () => {
+    expect(spokenNumber('один два', words)).toBe(12);
+    expect(spokenNumber('1 2', words)).toBe(12);
+    expect(spokenNumber('1 000', words)).toBe(1000);
+    expect(spokenNumber('двадцять три', words)).toBe(23);
+    expect(spokenNumber('двадцять сто', words)).toBeNull();
   });
 });
 

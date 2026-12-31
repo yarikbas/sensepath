@@ -39,6 +39,7 @@ export class RegisterPage {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     displayName: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
+    password: ['', Validators.required],
   });
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -54,10 +55,11 @@ export class RegisterPage {
     }
     this.busy.set(true);
     try {
-      const { displayName, email } = this.form.getRawValue();
+      const { displayName, email, password } = this.form.getRawValue();
       await this.auth.register({
         displayName: displayName.trim(),
         email: email.trim(),
+        password,
         preferredLanguage: this.i18n.getActiveLang(),
       });
       await this.router.navigateByUrl('/confirm');
@@ -74,9 +76,29 @@ export class RegisterPage {
       return this.i18n.translate(service);
     }
     const problem = e instanceof HttpErrorResponse ? (e.error as ProblemDetails | null) : null;
-    const details = Object.values(problem?.errors ?? {})
+    const errors = problem?.errors ?? {};
+    const broken = Object.values(errors)
       .flat()
-      .join(', ');
-    return this.i18n.translate('auth.registrationFailed', { details });
+      .filter((code) => code.startsWith('PasswordToo') || code.startsWith('PasswordRequires'));
+    if (broken.length > 0) {
+      // Only the server knows the rules; the next key press clears its verdict.
+      const rules = broken.map((code) => this.i18n.translate(`passwordRules.${code}`)).join(', ');
+      this.form.controls.password.setErrors({ rules });
+      this.form.controls.password.markAsTouched();
+      this.form.controls.password.markAsDirty();
+      this.parts().open('password');
+      return this.i18n.translate('auth.passwordNeeds', { rules });
+    }
+    const codes = Object.values(errors).flat();
+    if (errors['email'] || codes.includes('InvalidEmail') || codes.includes('InvalidUserName')) {
+      this.parts().open('email');
+      return this.i18n.translate('auth.invalidEmail');
+    }
+    if (errors['displayName']) {
+      this.parts().open('name');
+      return this.i18n.translate('auth.nameTooLong');
+    }
+    // The codes of the server are not for reading aloud.
+    return this.i18n.translate('auth.registrationFailed');
   }
 }

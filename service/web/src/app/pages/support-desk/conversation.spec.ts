@@ -1,12 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { fakeAuth } from '../../../testing/auth';
+import { AuthService } from '../../core/auth/auth.service';
 import { SupportApi } from '../../core/support/support-api';
 import { StaffSupportApi } from '../../core/support/staff-support-api';
 import { StaffView, SupportTicket } from '../../core/support/support.models';
 import { translocoTesting } from '../../../testing/i18n';
 import { STAFF_TICKET, TICKET } from '../../../testing/support';
-import { Conversation } from './conversation';
+import { Conversation, TICKET_POLL_MS } from './conversation';
 import type { Box } from './support-desk.page';
 
 const staffed = (staff: Partial<StaffView>, o: Partial<SupportTicket> = {}): SupportTicket => ({
@@ -61,6 +63,7 @@ describe('Conversation', () => {
         provideRouter([]),
         { provide: StaffSupportApi, useValue: staff },
         { provide: SupportApi, useValue: support },
+        { provide: AuthService, useValue: fakeAuth('support') },
       ],
     });
     const fixture = TestBed.createComponent(Conversation);
@@ -200,6 +203,54 @@ describe('Conversation', () => {
       question: 'Що робити, коли він мовчить?',
       answer: 'Перезапустіть, будь ласка.',
     });
+  });
+
+  it('does not save the same question twice', async () => {
+    const { el, press, settle } = await setup(ANSWERED);
+    let done!: (v: unknown) => void;
+    staff.addQuestion.mockReturnValue(new Promise((r) => (done = r)));
+    await press('.make-question');
+    const form = el.querySelector('.extra')!;
+    form.dispatchEvent(new Event('submit'));
+    form.dispatchEvent(new Event('submit'));
+    done(undefined);
+    await settle();
+    expect(staff.addQuestion).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a reply that is not finished while another ticket is open', async () => {
+    const { el, fixture, settle, write } = await setup(MINE);
+    write('Спробуйте');
+    fixture.componentRef.setInput('id', 't2');
+    await settle();
+    expect(el.querySelector<HTMLTextAreaElement>('#reply')!.value).toBe('');
+    fixture.componentRef.setInput('id', 't1');
+    await settle();
+    expect(el.querySelector<HTMLTextAreaElement>('#reply')!.value).toBe('Спробуйте');
+  });
+
+  it('shows a new message at once and does not close the ticket over it', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { el, settle, press } = await setup(MINE);
+    const more = {
+      ...STAFF_TICKET.messages[0],
+      id: 'm9',
+      text: 'Уже не працює!',
+      fromStaff: false,
+    };
+    const fresh = { ...MINE, messages: [...MINE.messages, more] };
+    support.get.mockResolvedValue(fresh);
+    await press('.send-close');
+    expect(support.close).not.toHaveBeenCalled();
+    expect(el.querySelector('.messages')!.textContent).toContain('Уже не працює!');
+    expect(el.querySelector('.said')!.textContent).toContain('нове повідомлення');
+
+    const again = { ...more, id: 'm10', text: 'Ще одне.' };
+    support.get.mockResolvedValue({ ...fresh, messages: [...fresh.messages, again] });
+    vi.advanceTimersByTime(TICKET_POLL_MS);
+    await settle();
+    expect(el.querySelector('.messages')!.textContent).toContain('Ще одне.');
+    vi.useRealTimers();
   });
 
   it('lets one listen to what was spoken', async () => {

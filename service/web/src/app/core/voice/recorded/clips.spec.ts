@@ -42,6 +42,11 @@ describe('stepsOf', () => {
     ]);
   });
 
+  it('keeps the modifier in an offline keyboard shortcut', () => {
+    const known = clips('#a', '#l', '#t', '#+', '2');
+    expect(plan('Alt+2', known)).toEqual(['#a', '#l', '#t', '#+', '2']);
+  });
+
   it('does not depend on capital letters, apostrophes and the way letters are encoded', () => {
     expect(plan('Комп’ютер ЇЖА', clips("комп'ютер", 'їжа'))).toEqual(["комп'ютер", 'їжа']);
   });
@@ -122,6 +127,23 @@ describe('stepsOf', () => {
 describe('the recordings of the site', () => {
   const recorded: Clips = new Map(Object.entries(index));
 
+  it('plays each first-use instruction as one recording even before sign-in', () => {
+    const prompts = [
+      uk.assistantSwitch.hintVoice,
+      uk.assistantSwitch.hintTouchExample.replace('{{name}}', uk.home.accountYes),
+      uk.dictation.ask.replace('{{name}}', uk.auth.email),
+      uk.dictation.sendForm.replace('{{button}}', uk.auth.askForCode),
+      uk.dictation.sendFormTouch.replace('{{button}}', uk.auth.askForCode),
+      uk.dictation.confirmWarning,
+      uk.narrator.searchKeys,
+    ];
+    for (const prompt of prompts) {
+      for (const sentence of prompt.split(/(?<=\.)\s+/)) {
+        expect(stepsOf(sentence, recorded), sentence).toEqual([{ clip: expect.any(String) }]);
+      }
+    }
+  });
+
   it('are found by the addresses the script gives them', () => {
     const lost = [...recorded].filter(([key, clip]) => {
       // A sign between words of an address stood inside a word.
@@ -139,6 +161,36 @@ describe('the recordings of the site', () => {
   it('name every sign that somebody may type', () => {
     const signs = Object.keys(uk.narrator.characters);
     expect(signs.filter((name) => !recorded.has(name))).toEqual([]);
+  });
+
+  it('uses the letter recordings between the confirmation and the next instruction', () => {
+    const spoken = 'Записано: i, a, крапка, b, 2, равлик, g, m, a, i, l, крапка, c, o, m.';
+    const hint = uk.dictation.sendForm.replace('{{button}}', uk.auth.askForCode);
+    const steps = liveStepsOf(`${spoken} ${hint}`, recorded);
+    const played = steps.flatMap((step) => ('whole' in step ? step.steps : [step]));
+    expect(played.filter((step) => 'text' in step)).toEqual([]);
+    const names = [
+      'записано',
+      '#i',
+      '#a',
+      'крапка',
+      '#b',
+      '2',
+      'равлик',
+      '#g',
+      '#m',
+      '#a',
+      '#i',
+      '#l',
+      'крапка',
+      '#c',
+      '#o',
+      '#m',
+    ];
+    expect(
+      played.flatMap((step) => ('clip' in step ? [step.clip] : [])).slice(0, names.length),
+    ).toEqual(names.map((name) => recorded.get(name)));
+    expect(played.at(-1)).toEqual(stepsOf(hint, recorded)[0]);
   });
 
   it('make up what the site says', () => {
@@ -169,6 +221,10 @@ describe('liveStepsOf', () => {
     ]);
     const whole = steps.at(-1) as { otherwise: readonly Step[] };
     expect(written(whole.otherwise)).toEqual(['натисніть', 'кнопку', 'і', 'тримайте', 'її']);
+  });
+
+  it('keeps a short instruction together even when all three words have recordings', () => {
+    expect(live('Натисніть і тримайте.')).toEqual(['<Натисніть і тримайте.>']);
   });
 
   it('cuts a long sentence at its signs, so that the first words come soon', () => {

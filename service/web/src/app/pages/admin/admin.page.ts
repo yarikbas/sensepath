@@ -118,14 +118,12 @@ export class AdminPage implements OnInit {
 
   private async loadJournal(): Promise<void> {
     try {
-      const [actions, admins] = await Promise.all([
-        this.api.journal(),
+      const actions = await this.api.journal();
+      const admins = [...new Set(actions.map((a) => a.adminId))];
+      if (admins.length > 0) {
         // Without the names the journal still says what was done.
-        this.api.users({ role: 'admin' }).catch(() => null),
-      ]);
-      this.admins.set(
-        Object.fromEntries((admins?.items ?? []).map((a) => [a.id, a.displayName || a.email])),
-      );
+        this.admins.set(await this.api.names(admins).catch(() => ({})));
+      }
       this.actions.set(actions);
     } catch (e) {
       this.journalError.set(isNetworkError(e) ? 'common.networkError' : 'admin.journal.failed');

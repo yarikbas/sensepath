@@ -137,6 +137,19 @@ describe('CheckPage', () => {
     expect(el.querySelectorAll('.box').length).toBe(1);
   });
 
+  it('takes the checked photo away when the next one does not come, and asks for it again', async () => {
+    const { el, press, said } = await setup();
+    api.nextPhoto.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    await press('button.send');
+    expect(el.querySelector('button.send')).toBeNull();
+    expect(said()).toContain('Перевірку збережено');
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    await press('button.retry');
+    expect(el.querySelector('button.send')).not.toBeNull();
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(api.decide).toHaveBeenCalledTimes(1);
+  });
+
   it('shows another photo instead of this one', async () => {
     const { press } = await setup();
     await press('button.skip');
@@ -146,6 +159,14 @@ describe('CheckPage', () => {
   it('says when everything is checked', async () => {
     const { el } = await setup(null);
     expect(el.querySelector('.empty h1')!.textContent).toContain('Усе перевірено');
+  });
+
+  it('does not promise a next photo after the last one', async () => {
+    const { press, said } = await setup();
+    api.nextPhoto.mockReset().mockResolvedValue(null);
+    await press('button.send');
+    expect(said()).toContain('Перевірку збережено');
+    expect(said()).not.toContain('наступне');
   });
 
   it('does not say that all is checked while the own photos wait for somebody else', async () => {

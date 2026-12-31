@@ -155,5 +155,8 @@
 }
 
 @if (error(); as e) {
+  @if (!job()) {
+    <h1>{{ 'pages.trainingJob' | transloco }}</h1>
+  }
   <p role="alert" class="error">{{ e | transloco }}</p>
 }

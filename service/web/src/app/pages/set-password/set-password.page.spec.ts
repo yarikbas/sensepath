@@ -15,7 +15,12 @@ describe('SetPasswordPage', () => {
     askForCode: vi.fn(),
     user: signal<unknown>(null),
   };
-  const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
+  const LETTER: SentLetter = {
+    codeId: 'c1',
+    email: 'olena@example.com',
+    sentAt: 0,
+    purpose: 'password',
+  };
   const sent = signal<SentLetter | null>(null);
 
   async function setup(letter: SentLetter | null = LETTER) {
@@ -27,7 +32,7 @@ describe('SetPasswordPage', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: auth },
-        { provide: Letter, useValue: { sent } },
+        { provide: Letter, useValue: { sent, expired: signal(false) } },
       ],
     });
     const router = TestBed.inject(Router);
@@ -73,12 +78,12 @@ describe('SetPasswordPage', () => {
     expect(auth.askForCode).not.toHaveBeenCalled();
   });
 
-  it('saves the password with the words and goes home', async () => {
+  it('saves the password and asks the person to log in', async () => {
     const { router, submit } = await setup();
     auth.setPassword.mockResolvedValue(undefined);
     await submit('Secret123');
     expect(auth.setPassword).toHaveBeenCalledWith('яблуко море літак', 'Secret123');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
   });
 
   it('tells which password rules the server found broken and keeps the form', async () => {

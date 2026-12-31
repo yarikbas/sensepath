@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TrainingPage } from './training.page';
+import { TRAININGS_POLL_MS, TrainingPage } from './training.page';
 import { TrainingApi } from '../../core/training/training-api';
 import {
   Computer,
@@ -36,6 +36,7 @@ describe('TrainingPage', () => {
     jobs: TrainingJob[],
     place: TrainingPlace | null = 'RemoteServer',
     computers: Computer[] = [LAPTOP],
+    from?: string,
   ) {
     api.place.mockReset();
     if (place) {
@@ -50,9 +51,14 @@ describe('TrainingPage', () => {
     api.start.mockReset();
     await TestBed.configureTestingModule({
       imports: [TrainingPage, translocoTesting()],
-      providers: [provideRouter([]), { provide: TrainingApi, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: TrainingApi, useValue: api },
+        { provide: TRAININGS_POLL_MS, useValue: 20 },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(TrainingPage);
+    fixture.componentRef.setInput('dataset', from);
     await fixture.whenStable();
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -95,6 +101,37 @@ describe('TrainingPage', () => {
       epochs: 30,
     });
     expect(navigate).toHaveBeenCalledWith(['/training/jobs', 'j9']);
+  });
+
+  it('does not take another dataset instead of the one the person came from', async () => {
+    const { fixture, el } = await setup([READY], [], 'RemoteServer', [LAPTOP], 'd7');
+    expect(el.querySelector('.not-yet')!.textContent).toContain('ще готується');
+    expect(el.querySelector<HTMLInputElement>('input[name=name]')!.value).toBe('');
+    el.querySelector<HTMLButtonElement>('button.start')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.start).not.toHaveBeenCalled();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('Виберіть датасет');
+
+    api.datasets.mockResolvedValue([READY, { ...READY, id: 'd7', name: 'Кухня' }]);
+    await new Promise((r) => setTimeout(r, 60));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.not-yet')).toBeNull();
+    expect(el.querySelector<HTMLSelectElement>('select[name=dataset]')!.value).toBe('d7');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('follows the trainings that are not over', async () => {
+    const { fixture, el } = await setup([READY], [JOB]);
+    api.jobs.mockResolvedValue([{ ...JOB, status: 'Succeeded' }]);
+    await new Promise((r) => setTimeout(r, 60));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.job .badge.ok')).not.toBeNull();
+    const calls = api.jobs.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(api.jobs).toHaveBeenCalledTimes(calls);
   });
 
   it('refuses epochs outside 1..300 without calling the service', async () => {

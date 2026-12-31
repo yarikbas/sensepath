@@ -9,7 +9,8 @@ import { Dataset, ImageItem } from '../../core/catalog/catalog.models';
 import { ConfigurationDraft } from '../../core/configurations/draft';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
-import { IMAGE_POLL_MS } from '../../core/photos/poll';
+import { IMAGE_POLL_MS, PHOTO_WAIT_MS } from '../../core/photos/poll';
+import { Confirm } from '../../core/ui/confirm';
 import { ItemPage } from './item.page';
 
 const ITEM: Dataset = {
@@ -29,6 +30,8 @@ describe('ItemPage', () => {
   let images: ImageItem[];
   let consent: string | null;
   let flaw: PhotoFlaw | null;
+  let flawOf: ((file: File) => PhotoFlaw | null) | null;
+  const confirm = { ask: vi.fn(async () => true) };
   /** What becomes of the photos after they have been cleaned. */
   let cleaned: (image: ImageItem) => ImageItem;
 
@@ -62,6 +65,8 @@ describe('ItemPage', () => {
     images = [];
     consent = '2026-12-01T10:00:00Z';
     flaw = null;
+    flawOf = null;
+    confirm.ask.mockClear().mockResolvedValue(true);
     cleaned = (i) => ({ ...i, status: 'Processed' });
     api.getDataset.mockReset().mockResolvedValue(ITEM);
     [api.uploadImage, api.markPersonalReady, api.deleteImage].forEach((f) => f.mockClear());
@@ -75,8 +80,13 @@ describe('ItemPage', () => {
         { provide: AuthService, useValue: fakeAuth('user') },
         { provide: CatalogApi, useValue: api },
         { provide: DevicesApi, useValue: devices },
-        { provide: PHOTO_CHECK, useValue: { check: async () => flaw } },
+        {
+          provide: PHOTO_CHECK,
+          useValue: { check: async (file: File) => (flawOf ? flawOf(file) : flaw) },
+        },
         { provide: IMAGE_POLL_MS, useValue: 1 },
+        { provide: PHOTO_WAIT_MS, useValue: 50 },
+        { provide: Confirm, useValue: confirm },
       ],
     });
     const draft = TestBed.inject(ConfigurationDraft);
@@ -107,7 +117,7 @@ describe('ItemPage', () => {
       await settle();
     };
     const now = () => el.querySelector('.now')!.textContent.replace(/\s+/g, ' ').trim();
-    return { el, draft, navigate, navigateByUrl, press, send, now };
+    return { el, fixture, draft, navigate, navigateByUrl, press, send, now, settle };
   }
 
   it('asks for the photos one side after another and says what each should show', async () => {
@@ -164,6 +174,64 @@ describe('ItemPage', () => {
     expect(api.markPersonalReady).not.toHaveBeenCalled();
     expect(now()).toContain('Фото на звичному місці таке саме, як спереду. Зробіть інше.');
     expect(now()).toContain('Фото 6 з 6');
+  });
+
+  it('looks at every one of several photos and asks about the doubtful one', async () => {
+    const { send, press, now } = await setup();
+    flawOf = (file) => (file.name === 'b.jpg' ? 'Blurry' : null);
+    await send(photo('a.jpg'), photo('b.jpg'), photo('c.jpg'));
+    expect(api.uploadImage).toHaveBeenCalledTimes(1);
+    expect(now()).toContain('Додано фото: спереду.');
+    expect(now()).toContain('розмите');
+
+    await press('.keep');
+    expect(api.uploadImage.mock.calls.map(([, file]) => file.name)).toEqual([
+      'front.jpg',
+      'back.jpg',
+      'left.jpg',
+    ]);
+  });
+
+  it('sends the rest after another photo is chosen instead of the doubtful one', async () => {
+    const { send, now } = await setup();
+    flawOf = (file) => (file.name === 'a.jpg' ? 'Dark' : null);
+    await send(photo('a.jpg'), photo('b.jpg'));
+    expect(api.uploadImage).not.toHaveBeenCalled();
+    await send(photo('new.jpg'));
+    expect(api.uploadImage).toHaveBeenCalledTimes(2);
+    expect(now()).toContain('Фото 3 з 6');
+  });
+
+  it('says which photos were added when sending breaks off', async () => {
+    const { el, send, now } = await setup();
+    const upload = api.uploadImage.getMockImplementation()!;
+    api.uploadImage.mockImplementationOnce(upload).mockRejectedValueOnce(new Error('cut'));
+    await send(photo('a.jpg'), photo('b.jpg'));
+    expect(now()).toContain('Додано фото: спереду.');
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+  });
+
+  it('does not wait for the cleaning for ever', async () => {
+    images = ['front', 'back', 'left', 'right', 'top'].map((side) => image(`${side}.jpg`));
+    cleaned = (i) => i;
+    const { send, now, settle } = await setup();
+    await send(photo());
+    await new Promise((r) => setTimeout(r, 80));
+    await settle();
+    expect(now()).toContain('довше, ніж зазвичай');
+    expect(api.markPersonalReady).not.toHaveBeenCalled();
+  });
+
+  it('finishes the thing even when the person has left the page', async () => {
+    images = ['front', 'back', 'left', 'right', 'top'].map((side) => image(`${side}.jpg`));
+    let isClean = false;
+    cleaned = (i) => (isClean ? { ...i, status: 'Processed' } : i);
+    const { send, fixture } = await setup();
+    await send(photo());
+    fixture.destroy();
+    isClean = true;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.markPersonalReady).toHaveBeenCalledWith('d1');
   });
 
   it('refuses a file that is not a photo', async () => {
@@ -235,6 +303,9 @@ describe('ItemPage', () => {
     const { press, now } = await setup();
     await press('.reopen');
     expect(now()).toContain('Усі фото є');
+    confirm.ask.mockResolvedValueOnce(false);
+    await press('.taken li:nth-child(2) button');
+    expect(api.deleteImage).not.toHaveBeenCalled();
     await press('.taken li:nth-child(2) button');
     expect(api.deleteImage).toHaveBeenCalledWith('d1', 'back.jpg');
     expect(now()).toContain('Прибрано фото: ззаду. Фото 2 з 6: ззаду');

@@ -56,8 +56,11 @@ function stateOf(
   configuration: Configuration | undefined,
   { deliveries, configVersion, ready }: DevicesKnowledge,
 ): LoadState {
-  if (!newest || newest.status === 'Removed') {
+  if (!newest) {
     return 'empty';
+  }
+  if (newest.status === 'Removed') {
+    return device.installedPackageId ? 'behind' : 'empty';
   }
   if (newest.status !== 'Ready') {
     return newest.status === 'Requested' ? 'preparing' : 'failed';

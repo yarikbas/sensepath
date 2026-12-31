@@ -9,6 +9,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { LinkPipe } from '../../core/site-map/link.pipe';
+import { FlashPlace } from '../../core/ui/flash';
 import { Icon } from '../../core/ui/icon';
 import { Choices } from '../choices/choices';
 
@@ -27,7 +28,7 @@ const SILENT: readonly Step[] = [
 
 @Component({
   selector: 'app-home-page',
-  imports: [Choices, Icon, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [Choices, FlashPlace, Icon, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     @if (auth.user(); as user) {
       <h1>
@@ -36,6 +37,7 @@ const SILENT: readonly Step[] = [
     } @else {
       <h1>{{ 'home.account' | transloco }}</h1>
     }
+    <app-flash />
     @if (closed(); as c) {
       <p role="alert" class="closed">{{ c.key | transloco: { modes: c.modes } }}</p>
       @if (c.modes) {

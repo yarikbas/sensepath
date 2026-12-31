@@ -10,9 +10,10 @@ import {
   inject,
   untracked,
   viewChild,
+  signal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -25,6 +26,7 @@ import { News } from './core/news/news.service';
 import { Back } from './core/screens/back';
 import { OpenPage, PAGES, PageId, START, choicesOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
+import { safeReturnUrl } from './pages/form-utils';
 
 @Component({
   selector: 'app-root',
@@ -54,6 +56,11 @@ export class App {
   protected readonly narrator = inject(Narrator);
   protected readonly page = inject(OpenPage);
   private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  protected readonly retrying = signal(false);
+  /** The server was asked again and still did not answer. */
+  protected readonly stillDown = signal(false);
   /** The very first screen: nothing but the choice between going on with the assistant and without it. */
   protected readonly welcoming = computed(() => this.assistant.asking() === 'welcome');
   private readonly welcome = viewChild<string, ElementRef<HTMLElement>>('welcome', {
@@ -91,7 +98,7 @@ export class App {
   constructor() {
     inject(SpaceBar);
     // Loaded only for those who need it; from then on it follows the narrator and the page itself.
-    const injector = inject(Injector);
+    const injector = this.injector;
     const destroyRef = inject(DestroyRef);
     effect(() => {
       if (this.narrator.mode() !== 'off') {
@@ -153,10 +160,37 @@ export class App {
     }
     if (key === '1' || (key === 'Enter' && !this.isIn('button'))) {
       event.preventDefault();
-      this.assistant.readWith(false);
+      this.assistant.accept();
     } else if (key === '2') {
       event.preventDefault();
       this.assistant.refuse();
+    }
+  }
+
+  /** Asks the server again who is here; on the sign-in page the person then goes on to where they were going. */
+  protected async restore(): Promise<void> {
+    if (this.retrying()) {
+      return;
+    }
+    const wasThere = this.isIn('.unreachable');
+    this.retrying.set(true);
+    this.stillDown.set(false);
+    try {
+      await this.auth.restoreSession();
+    } finally {
+      this.retrying.set(false);
+    }
+    if (this.auth.unreachable()) {
+      this.stillDown.set(true);
+      return;
+    }
+    if (this.auth.isAuthenticated() && /^\/(login|confirm)\b/.test(this.router.url)) {
+      const { queryParams } = this.router.parseUrl(this.router.url);
+      await this.router.navigateByUrl(safeReturnUrl(queryParams['returnUrl'] ?? null));
+    }
+    // The pressed button is gone with the panel: the focus goes to the page.
+    if (wasThere) {
+      afterNextRender(() => this.focusTitle(), { injector: this.injector });
     }
   }
 

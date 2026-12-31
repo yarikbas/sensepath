@@ -15,9 +15,17 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
   template: `
     <h1>{{ 'testPayment.title' | transloco }}</h1>
     <p>{{ 'testPayment.intro' | transloco }}</p>
-    <p class="order">
-      {{ description }} · <strong>{{ amount }} {{ currency }}</strong>
-    </p>
+    @if (description || amount) {
+      <p class="order">
+        {{ description }}
+        @if (description && amount) {
+          ·
+        }
+        @if (amount) {
+          <strong>{{ amount }} {{ currency }}</strong>
+        }
+      </p>
+    }
     @if (error(); as e) {
       <p role="alert" class="error">{{ e | transloco }}</p>
     }

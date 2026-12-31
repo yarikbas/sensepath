@@ -28,6 +28,7 @@ export interface UserProfile {
 export type AnnotatorRequest = 'Waiting' | 'Declined';
 
 export interface RegisterRequest {
+  password: string;
   email: string;
   displayName: string;
   preferredLanguage: string;

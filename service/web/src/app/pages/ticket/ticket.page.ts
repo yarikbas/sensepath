@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   OnInit,
   computed,
@@ -19,18 +20,24 @@ import { Overview, Part, Parts } from '../../core/screens/parts';
 import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
 import { MAX_TEXT, SupportTicket, TicketStatus } from '../../core/support/support.models';
+import { FlashPlace } from '../../core/ui/flash';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { Icon } from '../../core/ui/icon';
+import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { TICKET_ICONS } from '../support/icons';
 import { KeepVoice, sendVoice } from '../support/keep-voice';
 
 const COLOURS: Record<TicketStatus, string> = { open: 'wait', answered: 'good', closed: '' };
+
+/** How often the page asks whether support has answered. */
+export const TICKET_POLL_MS = 30_000;
 
 /** One request of mine to support: the last answer, a reply and the whole conversation (`/support/:id`). */
 @Component({
   selector: 'app-ticket-page',
   imports: [
     Dictate,
+    FlashPlace,
     Icon,
     KeepVoice,
     LocalDatePipe,
@@ -42,13 +49,15 @@ const COLOURS: Record<TicketStatus, string> = { open: 'wait', answered: 'good', 
   ],
   templateUrl: './ticket.page.html',
   styleUrls: ['./ticket.page.scss', '../support/write.scss'],
+  host: { '(window:beforeunload)': 'onClosing($event)' },
 })
-export class TicketPage implements OnInit {
+export class TicketPage implements OnInit, MayHaveUnsaved {
   private readonly api = inject(SupportApi);
   private readonly news = inject(News);
   private readonly focus = injectFocusAfterRender();
 
   readonly id = input.required<string>();
+  readonly unsavedText = 'unsaved.message';
 
   protected readonly maxText = MAX_TEXT;
   protected readonly icons = TICKET_ICONS;
@@ -79,6 +88,23 @@ export class TicketPage implements OnInit {
   });
   protected readonly isAnswered = computed(() => this.latest().at(-1)?.fromStaff ?? false);
 
+  constructor() {
+    // Whoever waits here for the answer gets no news about it: the news leads to this very page.
+    const timer = setInterval(() => document.hidden || void this.refresh(), TICKET_POLL_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
+
+  hasUnsaved(): boolean {
+    return this.reply().trim() !== '';
+  }
+
+  /** The browser then asks in its own words whether to close the tab. */
+  protected onClosing(event: Event): void {
+    if (this.hasUnsaved()) {
+      event.preventDefault();
+    }
+  }
+
   async ngOnInit(): Promise<void> {
     await this.run(() => this.api.get(this.id()));
   }
@@ -98,14 +124,15 @@ export class TicketPage implements OnInit {
       this.replyField()?.nativeElement.focus();
       return;
     }
+    let isWhole = true;
     const isSent = await this.run(async () => {
       const ticket = await this.api.reply(this.id(), text);
-      await sendVoice(this.api, this.voice, ticket);
+      isWhole = await sendVoice(this.api, this.voice, ticket);
       return ticket;
     });
     if (isSent) {
       this.reply.set('');
-      this.said.set('support.replySent');
+      this.said.set(isWhole ? 'support.replySent' : 'support.voiceTooLong');
       this.parts()?.open(null);
     }
   }
@@ -114,6 +141,25 @@ export class TicketPage implements OnInit {
     if (await this.run(() => this.api.rate(this.id(), helped))) {
       this.said.set(helped ? 'support.thanks' : 'support.stillWrong');
       this.focus('.state');
+    }
+  }
+
+  private async refresh(): Promise<void> {
+    const shown = this.ticket();
+    if (!shown || this.busy()) {
+      return;
+    }
+    const fresh = await this.api.get(shown.id).catch(() => null);
+    // The person may have done something themselves meanwhile.
+    if (!fresh || this.ticket() !== shown || fresh.updatedAt === shown.updatedAt) {
+      return;
+    }
+    const answers = (t: SupportTicket) => t.messages.filter((m) => m.fromStaff).length;
+    const isAnswered = answers(fresh) > answers(shown);
+    this.ticket.set(fresh);
+    this.news.read(fresh.id, fresh.updatedAt);
+    if (isAnswered) {
+      this.said.set('support.hasAnswered');
     }
   }
 

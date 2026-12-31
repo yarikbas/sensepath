@@ -299,6 +299,16 @@ describe('RecordedSpeech', () => {
       expect(player.played).toEqual(['кнопка', 'кнопка', 'кнопка', 'кнопка']);
     });
 
+    it('uses a single browser utterance when the live voice is unavailable', async () => {
+      works = false;
+      browser.voices = true;
+      const sentence = 'Кнопка на боці, кнопка а кнопка!';
+      await speech.speak(sentence, 'uk-UA');
+      expect(player.played).toEqual([]);
+      expect(browser.said).toEqual([sentence]);
+      expect(browser.langs).toEqual(['uk-UA']);
+    });
+
     it('says nothing in place of a sentence that was stopped', async () => {
       player.instant = false;
       const spoken = speech.speak('Кнопка, кнопка, кнопка, кнопка.', 'uk-UA');

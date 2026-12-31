@@ -117,6 +117,12 @@ export class DatasetsPage {
       if (this.query() !== q) {
         return; // the answer to the newer question may already be on the page
       }
+      const last = Math.ceil(page.total / q.pageSize);
+      if (page.items.length === 0 && last > 0 && q.page > last) {
+        // The last dataset of the page was removed; the pages before it are still there.
+        this.apply({ page: last });
+        return;
+      }
       this.items.set(page.items);
       this.total.set(page.total);
       this.failed.set(false);
@@ -128,7 +134,9 @@ export class DatasetsPage {
       this.total.set(0);
       this.failed.set(true);
     } finally {
-      this.loaded.set(true);
+      if (this.query() === q) {
+        this.loaded.set(true);
+      }
     }
   }
 

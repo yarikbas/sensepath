@@ -55,6 +55,34 @@ describe('Things', () => {
     expect(list.find(said).map((t) => t.name)).toEqual(names);
   });
 
+  it('knows all the own things, not only the first hundred of them', async () => {
+    const things = setup();
+    const many = Array.from({ length: 130 }, (_, i) => ({ ...OWN[0], id: `m${i}`, name: `${i}` }));
+    const pages = async ({ kind, page = 1, pageSize = 20 }: DatasetQuery) => {
+      const all = kind === 'personal' ? many : [];
+      return { items: all.slice((page - 1) * pageSize, page * pageSize), total: all.length };
+    };
+    api.listDatasets.mockImplementationOnce(pages).mockImplementationOnce(pages);
+    api.listDatasets.mockImplementationOnce(pages);
+
+    expect((await things.load()).own).toHaveLength(130);
+  });
+
+  it('gives a thing of its own class when the latin spelling is taken by another', async () => {
+    const things = setup();
+    api.listClasses
+      .mockResolvedValueOnce(CLASSES)
+      .mockResolvedValueOnce([
+        ...CLASSES,
+        { id: 'c1', key: 'kastrulia', name: 'Інша каструля', library: false },
+      ]);
+    const list = await things.load();
+
+    await things.create('Каструля', true, list);
+
+    expect(api.createClass).toHaveBeenCalledWith({ key: 'kastrulia-2', name: 'Каструля' });
+  });
+
   it('adds what a ready model knows besides the catalogue', async () => {
     const list = await setup().load();
     const model = { labels: ['keys', 'uah-100'], classNames: { 'uah-100': '100 гривень' } };

@@ -92,6 +92,9 @@
   @if (simple) {
     <section appPart="sent" partTitle="support.sent" partAfter="mine" class="sent">
       <p>{{ 'support.sentText' | transloco }}</p>
+      @if (isVoiceLost()) {
+        <p>{{ 'support.voiceTooLong' | transloco }}</p>
+      }
       @if (sent()?.urgent) {
         <p>{{ 'support.sentUrgent' | transloco }}</p>
       }

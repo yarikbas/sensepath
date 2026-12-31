@@ -1,4 +1,13 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  InjectionToken,
+  OnInit,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -20,6 +29,11 @@ import {
   isActive,
 } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+
+/** How often the page asks for what is not over yet. */
+export const TRAININGS_POLL_MS = new InjectionToken<number>('TRAININGS_POLL_MS', {
+  factory: () => 10_000,
+});
 
 interface Message {
   key: string;
@@ -44,6 +58,9 @@ interface Message {
 export class TrainingPage implements OnInit {
   private readonly api = inject(TrainingApi);
   private readonly router = inject(Router);
+  private readonly pollMs = inject(TRAININGS_POLL_MS);
+  private pollTimer: ReturnType<typeof setTimeout> | undefined;
+  private isLeft = false;
 
   /** Query parameter: the dataset the person came from. */
   readonly dataset = input<string>();
@@ -63,6 +80,10 @@ export class TrainingPage implements OnInit {
   protected readonly chosen = computed(() =>
     this.datasets()?.find((d) => d.id === this.datasetId()),
   );
+  /** The person came from a dataset that the training service has not heard of yet. */
+  protected readonly isNotYet = computed(
+    () => !!this.dataset() && !this.datasetId() && this.datasets() !== null,
+  );
   private savedPlace: TrainingPlace | null = null;
   protected readonly place = signal<TrainingPlace>('RemoteServer');
   protected name = '';
@@ -79,6 +100,13 @@ export class TrainingPage implements OnInit {
         : 'training.ownOffline',
   );
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.isLeft = true;
+      clearTimeout(this.pollTimer);
+    });
+  }
+
   async ngOnInit(): Promise<void> {
     try {
       const [datasets, jobs, place, computers] = await Promise.all([
@@ -93,7 +121,10 @@ export class TrainingPage implements OnInit {
       this.computers.set(computers);
       this.jobs.set(jobs);
       this.datasets.set(datasets);
-      this.choose((datasets.find((d) => d.id === this.dataset()) ?? datasets[0])?.id ?? '');
+      // Taking another one silently would train a model of the wrong things.
+      const wanted = this.dataset() ?? datasets[0]?.id;
+      this.choose(datasets.find((d) => d.id === wanted)?.id ?? '');
+      this.follow();
     } catch (e) {
       this.error.set({ key: trainingErrorKey(e) });
     }
@@ -108,6 +139,37 @@ export class TrainingPage implements OnInit {
     }
   }
 
+  /** Asks again while a training goes on or the dataset is on its way. */
+  private follow(): void {
+    if (this.isLeft || !(this.isNotYet() || this.jobs().some(isActive))) {
+      return;
+    }
+    this.pollTimer = setTimeout(async () => {
+      if (!document.hidden) {
+        await this.refresh();
+      }
+      this.follow();
+    }, this.pollMs);
+  }
+
+  private async refresh(): Promise<void> {
+    const [jobs, datasets] = await Promise.all([
+      this.api.jobs().catch(() => null),
+      this.isNotYet() ? this.api.datasets().catch(() => null) : null,
+    ]);
+    if (jobs) {
+      this.jobs.set(jobs);
+    }
+    if (datasets) {
+      this.datasets.set(datasets);
+      // The person may have chosen another one meanwhile.
+      if (this.isNotYet() && datasets.some((d) => d.id === this.dataset())) {
+        this.error.set(null);
+        this.choose(this.dataset()!);
+      }
+    }
+  }
+
   protected percent(job: TrainingJob): number {
     return Math.round(job.progress * 100);
   }
@@ -117,6 +179,10 @@ export class TrainingPage implements OnInit {
   protected async start(): Promise<void> {
     // The button stays focusable while it waits, so it still gets clicks.
     if (this.busy()) {
+      return;
+    }
+    if (!this.chosen()) {
+      this.error.set({ key: 'training.chooseDataset' });
       return;
     }
     const epochs = Number(this.epochs);

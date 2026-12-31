@@ -72,7 +72,10 @@ export class SupportDeskPage implements OnInit {
   }
 
   ngOnInit(): void {
-    const timer = setInterval(() => document.hidden || void this.load(), LIST_POLL_MS);
+    const timer = setInterval(
+      () => document.hidden || void this.load(this.page().page),
+      LIST_POLL_MS,
+    );
     this.destroyed.onDestroy(() => clearInterval(timer));
   }
 

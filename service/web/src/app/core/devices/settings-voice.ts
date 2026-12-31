@@ -1,4 +1,5 @@
-import { VoiceCommandMatcher, normalizeTranscript } from '../voice/voice-command-matcher';
+import { spokenNumber } from '../dictation/spoken-text';
+import { VoiceCommandMatcher } from '../voice/voice-command-matcher';
 import { DeviceSettings, LIMITS, VOICES } from './devices.models';
 
 export type SettingsCommandId =
@@ -39,12 +40,14 @@ export function parseSettingsCommand(
   transcript: string,
   current: DeviceSettings,
   phrases: SettingsPhrases,
+  numbers: Record<string, number> = {},
 ): SettingsCommand | null {
   const id = new VoiceCommandMatcher<SettingsCommandId>(phrases).match(transcript);
   if (id === null) {
     return null;
   }
-  const number = spokenNumber(transcript);
+  // The recognition writes a number as digits or as words, with any kind of apostrophe.
+  const number = spokenNumber(transcript.toLocaleLowerCase().replace(/[’ʼ`]/g, "'"), numbers);
   const change = (field: SettingsField, patch: Partial<DeviceSettings>): SettingsCommand => ({
     kind: 'change',
     field,
@@ -69,7 +72,9 @@ export function parseSettingsCommand(
     case 'speed':
       return number === null
         ? null
-        : change('speechRate', { speechRate: clamp(number, speechRate.min, speechRate.max) });
+        : change('speechRate', {
+            speechRate: clamp(toStep(number, speechRate.step), speechRate.min, speechRate.max),
+          });
     case 'faster':
     case 'slower': {
       const step = id === 'faster' ? speechRate.step : -speechRate.step;
@@ -82,7 +87,7 @@ export function parseSettingsCommand(
         return null;
       }
       // "поріг 70" means 70 %; "поріг 0.7" is already a fraction.
-      const fraction = number > 1 ? number / 100 : number;
+      const fraction = number < 1 ? number : number / 100;
       return change('confidenceThreshold', {
         confidenceThreshold: round2(
           clamp(fraction, confidenceThreshold.min, confidenceThreshold.max),
@@ -103,18 +108,12 @@ export function parseSettingsCommand(
   }
 }
 
-function spokenNumber(transcript: string): number | null {
-  const match = /(\d+(?:[.,]\d+)?)/.exec(normalizeDecimal(transcript));
-  return match ? Number(match[1].replace(',', '.')) : null;
-}
-
-/** normalizeTranscript drops punctuation, which would split "1,5" in two; keep decimal marks between digits. */
-function normalizeDecimal(text: string): string {
-  return normalizeTranscript(text.replace(/(\d)[.,](\d)/g, '$1d$2')).replace(/(\d)d(\d)/g, '$1.$2');
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function toStep(value: number, step: number): number {
+  return Math.round(value / step) * step;
 }
 
 function round2(value: number): number {

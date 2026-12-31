@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -16,7 +16,7 @@ import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
 import { LetterSent } from '../spoken-code/letter-sent';
 import { SpokenCode } from '../spoken-code/spoken-code';
 
-/** Sets or replaces the optional password: first a letter with three words, then the words and the password. */
+/** Sets or replaces the password: first a letter with three words, then the words and the password. */
 @Component({
   selector: 'app-set-password-page',
   imports: [
@@ -42,6 +42,12 @@ export class SetPasswordPage {
   private readonly focus = injectFocusAfterRender();
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly letter = inject(Letter);
+  /** Where the person was going before they found out that they need a new password. */
+  private readonly returnUrl = inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl');
+  protected readonly recoveryLetter = computed(() => {
+    const sent = this.letter.sent();
+    return sent?.purpose === 'password' ? sent : null;
+  });
   private readonly formRef = viewChild.required<ElementRef<HTMLFormElement>>('formEl');
   protected readonly parts = viewChild(Parts);
   private readonly words = viewChild(SpokenCode);
@@ -77,7 +83,9 @@ export class SetPasswordPage {
       const { code, password } = this.form.getRawValue();
       await this.auth.setPassword(code, password);
       void this.announcer.announce(this.i18n.translate('auth.passwordSaved'));
-      await this.router.navigateByUrl('/');
+      await (this.returnUrl
+        ? this.router.navigate(['/login'], { queryParams: { returnUrl: this.returnUrl } })
+        : this.router.navigateByUrl('/login'));
     });
   }
 

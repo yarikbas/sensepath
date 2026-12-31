@@ -150,18 +150,34 @@ export class CheckPage implements OnInit {
         await this.router.navigate(['/labeling/history']);
         return;
       }
-      this.status.set('check.sent');
-      await this.next();
+      await this.nextAfter('check.sent', 'check.saved');
     } catch (e) {
       if (isPhotoTaken(e) && !this.id()) {
-        this.status.set('check.taken');
-        await this.next();
+        await this.nextAfter('check.taken', 'check.takenOnly');
       } else {
         this.error.set(catalogErrorKey(e));
       }
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** This photo is done with: it must not stay with its buttons when the next one does not come. */
+  private async nextAfter(done: string, doneAlone: string): Promise<void> {
+    this.status.set(done);
+    await this.next();
+    if (this.error()) {
+      this.photo.set(null);
+      this.focus('button.retry');
+    }
+    if (!this.photo()) {
+      this.status.set(doneAlone);
+    }
+  }
+
+  protected retry(): Promise<void> {
+    this.status.set(null);
+    return this.ngOnInit();
   }
 
   /** The class may turn out to be one of the catalogue: then the boxes are of that one. */

@@ -40,7 +40,10 @@ describe('loadedDevices', () => {
 
   it('follows a configuration on its way to the device', () => {
     expect(stateWith({ packages: [] })).toBe('empty');
-    expect(stateWith({ packages: [{ ...loaded, status: 'Removed' }] })).toBe('empty');
+    // The files of a removed package are gone from the site, but the device goes on with what it has.
+    expect(stateWith({ packages: [{ ...loaded, status: 'Removed' }] })).toBe('behind');
+    const bare = { devices: [DEVICE], packages: [{ ...loaded, status: 'Removed' as const }] };
+    expect(stateWith(bare)).toBe('empty');
     const next = { ...loaded, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
     expect(stateWith({ packages: [loaded, { ...next, status: 'Requested' }] })).toBe('preparing');
     expect(stateWith({ packages: [loaded, { ...next, status: 'Failed' }] })).toBe('failed');

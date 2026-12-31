@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { CatalogApi } from '../../core/catalog/catalog-api';
@@ -100,6 +101,31 @@ describe('SetFormPage', () => {
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
+  it('takes the name that was written but not added', async () => {
+    const { type, press, settle } = await setup();
+    api.createClass.mockResolvedValue({ id: 'c3', key: 'okuliary', name: 'Окуляри' });
+    type(NAME, 'Кухня');
+    await press('input[data-class=cup]');
+    type('.thing-field', 'Окуляри');
+    await press('button.save');
+    await settle();
+    expect(api.createDataset.mock.calls[0][0].classIds).toEqual(['c1', 'c3']);
+  });
+
+  it('makes no dataset without the thing that could not be added', async () => {
+    const { el, type, press, settle } = await setup();
+    api.createClass.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    type(NAME, 'Кухня');
+    await press('input[data-class=cup]');
+    type('.thing-field', 'Окуляри');
+    await press('button.add-thing');
+    await press('button.save');
+    await settle();
+    expect(api.createDataset).not.toHaveBeenCalled();
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.thing-field'));
+  });
+
   it('chooses the thing of the catalogue when it is there already', async () => {
     const { el, type, press } = await setup();
     type('.thing-field', 'чашка');
@@ -116,7 +142,10 @@ describe('SetFormPage', () => {
     type(NAME, 'Кухня');
     await press('button.save');
     expect(el.querySelector('[role=alert]')!.textContent).toContain('хоча б одну річ');
+    expect(document.activeElement).toBe(el.querySelector('input[type=search]'));
     expect(api.createDataset).not.toHaveBeenCalled();
+    await press('input[data-class=cup]');
+    expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
   it('finds a thing in the catalogue', async () => {

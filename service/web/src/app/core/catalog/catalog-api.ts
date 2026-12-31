@@ -64,6 +64,10 @@ export class CatalogApi {
     return firstValueFrom(this.http.post<ObjectClass>(`${CATALOG_API}/classes`, body));
   }
 
+  async deleteClass(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${CATALOG_API}/classes/${id}`));
+  }
+
   starter(): Promise<Starter> {
     return firstValueFrom(this.http.get<Starter>(`${CATALOG_API}/starter`));
   }

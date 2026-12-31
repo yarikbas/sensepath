@@ -5,6 +5,9 @@
   </div>
 </header>
 
+@if (isNotYet()) {
+  <p class="panel not-yet" role="status">{{ 'training.notYet' | transloco }}</p>
+}
 @if (datasets(); as items) {
   @if (items.length > 0) {
     <form class="panel new" (ngSubmit)="start()">
@@ -18,6 +21,9 @@
             [ngModel]="datasetId()"
             (ngModelChange)="choose($event)"
           >
+            @if (!datasetId()) {
+              <option value="" disabled>{{ 'training.chooseDataset' | transloco }}</option>
+            }
             @for (d of items; track d.id) {
               <option [value]="d.id">{{ d.name }}</option>
             }
@@ -105,7 +111,7 @@
         {{ 'training.start' | transloco }}
       </button>
     </form>
-  } @else {
+  } @else if (!isNotYet()) {
     <div class="empty">
       <h2>{{ 'training.noneTitle' | transloco }}</h2>
       <p>{{ 'training.none' | transloco }}</p>

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, provideRouter, ActivatedRoute, convertToParamMap } from '@angular/router';
 import { CONFIG, CONFIGURATION, DEVICE, PACKAGE } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { openPart } from '../../../testing/steps';
@@ -65,11 +65,21 @@ describe('DevicePage', () => {
     fixture.detectChanges();
   }
 
-  async function setup() {
+  async function setup(configuration?: string) {
     TestBed.configureTestingModule({
       imports: [DevicePage, translocoTesting()],
       providers: [
         provideRouter([]),
+        ...(configuration
+          ? [
+              {
+                provide: ActivatedRoute,
+                useValue: {
+                  snapshot: { queryParamMap: convertToParamMap({ configuration }) },
+                },
+              },
+            ]
+          : []),
         { provide: DevicesApi, useValue: api },
         { provide: Confirm, useValue: confirm },
         { provide: SAVE_FILE, useValue: saveFile },
@@ -129,6 +139,34 @@ describe('DevicePage', () => {
     expect(el.querySelector('.done')!.textContent).toBe('SensePath під’єднано.');
     // It is silent without a configuration, so the next step is open already.
     expect(el.querySelector('#part-load')!.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('does not ask to load what is on its way already when it came from a configuration', async () => {
+    devices = [];
+    packages = [{ ...packages[0], configurationId: 'c1' }];
+    await setup('c1');
+    await openPart(fixture, 'connect');
+    api.visibleDevices.mockResolvedValue([seen]);
+    await settle(20);
+    api.pair.mockImplementation(async () => {
+      devices = [{ ...DEVICE, name: 'SensePath' }];
+      return devices[0];
+    });
+    await press('.found button');
+
+    expect(el.querySelector('#part-load')!.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('says that there is no connection instead of blaming the device', async () => {
+    devices = [];
+    await setup();
+    api.visibleDevices.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+    await openPart(fixture, 'connect');
+    await settle(100);
+    expect(el.querySelector('.search')!.textContent).toContain('Немає зв’язку');
+    api.visibleDevices.mockResolvedValue([seen]);
+    await settle(20);
+    expect(el.querySelector('.search')!.textContent).toContain('SensePath');
   });
 
   it('tells what to check when nothing is found for long, and lets choose one of several', async () => {

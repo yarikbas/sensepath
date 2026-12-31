@@ -186,7 +186,8 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
       return null;
     }
     const phrases = this.i18n.translateObject('settingsVoice.commands') as SettingsPhrases;
-    const command = parseSettingsCommand(text, current, phrases);
+    const numbers = this.i18n.translateObject('dictation.numbers') as Record<string, number>;
+    const command = parseSettingsCommand(text, current, phrases, numbers);
     if (command === null) {
       return null;
     }
@@ -196,9 +197,13 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   private apply(command: SettingsCommand): string {
     const t = (key: string, params?: Record<string, unknown>) => this.i18n.translate(key, params);
     switch (command.kind) {
-      case 'save':
+      case 'save': {
+        // It does not say it is saving when nothing is being saved.
+        const busy = this.busy();
         void this.save();
-        return t('settingsVoice.saving');
+        if (busy) return t('settingsVoice.stillSaving');
+        return t(this.clashes().size > 0 ? 'settings.joystickClash' : 'settingsVoice.saving');
+      }
       case 'read':
         return t('settingsVoice.summary', this.spoken(this.settings()!));
       case 'change': {

@@ -14,6 +14,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
+import { isNetworkError } from '../form-utils';
 import { Configuration, Device, VisibleDevice } from '../../core/devices/devices.models';
 import {
   DevicesKnowledge,
@@ -37,6 +38,8 @@ export const DEVICE_POLL_MS = new InjectionToken<number>('DEVICE_POLL_MS', { fac
 const LONG_SEARCH = 12;
 /** A device in a drawer may be off for days: then the page asks no more. */
 const MOST_CHECKS = 120;
+/** After them the state is asked for this many times less often. */
+const SLOWER = 6;
 
 /** The configuration on the device is not what the person wants there, and loading it again helps. */
 const AGAIN: readonly LoadState[] = ['behind', 'failed', 'refused'];
@@ -108,6 +111,8 @@ export class DevicePage implements OnInit {
   protected readonly foundShown = new Paged(this.found);
   private readonly searches = signal(0);
   protected readonly isLong = computed(() => this.searches() >= LONG_SEARCH);
+  /** The search cannot reach the site: that says nothing about the device. */
+  protected readonly isCutOff = signal(false);
   protected readonly news = signal<string>('');
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -180,13 +185,17 @@ export class DevicePage implements OnInit {
     await this.run(async () => {
       const taken = await this.api.pair(device.id);
       const known = await this.source.load();
+      this.checks = 0;
       this.show(known);
       this.news.set(this.i18n.translate('device.connected', { device: taken.name }));
       const hasOne = loadedDevices(known).some(
-        (d) => d.device.id === taken.id && d.state !== 'empty',
+        (d) => d.device.id === taken.id && d.state !== 'empty' && d.state !== 'behind',
       );
-      // A device without a configuration is silent, so choosing one is the next step.
-      this.open(hasOne && !this.preferred ? null : 'load');
+      // A device without a configuration is silent, so choosing one is the next step. So it is when
+      // the person came from a configuration that is not the one on its way.
+      const isWanted =
+        !this.preferred || newestOf(known.packages)?.configurationId === this.preferred;
+      this.open(hasOne && isWanted ? null : 'load');
     });
   }
 
@@ -239,23 +248,30 @@ export class DevicePage implements OnInit {
     this.known.set(known);
     clearTimeout(this.stateTimer);
     const isMoving = this.devices().some((d) => ON_THE_WAY.includes(d.state));
-    if (this.isGone || !isMoving || this.checks++ > MOST_CHECKS) {
+    if (this.isGone || !isMoving) {
       return;
     }
+    // A device may be switched on much later: the page goes on asking, less often.
+    const pause = this.checks++ < MOST_CHECKS ? this.pollMs : this.pollMs * SLOWER;
     this.stateTimer = setTimeout(async () => {
       // A failed question changes nothing: the next one simply asks again.
       const fresh = await this.source.load().catch(() => known);
       if (!this.isGone && this.known() === known) {
         this.show(fresh === known ? { ...known } : fresh);
       }
-    }, this.pollMs);
+    }, pause);
   }
 
   private async search(): Promise<void> {
-    const found = await this.api.visibleDevices().catch(() => this.found());
+    let isCutOff = false;
+    const found = await this.api.visibleDevices().catch((e) => {
+      isCutOff = isNetworkError(e);
+      return this.found();
+    });
     if (this.isGone || !this.isSearching()) {
       return;
     }
+    this.isCutOff.set(isCutOff);
     // The same list again would be said again.
     if (
       found.map((d) => d.id).join() !==
@@ -265,7 +281,7 @@ export class DevicePage implements OnInit {
     ) {
       this.found.set(found);
     }
-    this.searches.update((n) => (found.length > 0 ? 0 : n + 1));
+    this.searches.update((n) => (found.length > 0 || isCutOff ? 0 : n + 1));
     this.searchTimer = setTimeout(() => void this.search(), this.pollMs);
   }
 

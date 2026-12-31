@@ -1,4 +1,7 @@
 @if (error(); as e) {
+  @if (!draft.now() || !list()) {
+    <h1>{{ 'pages.configuration' | transloco }}</h1>
+  }
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
@@ -8,9 +11,10 @@
     @if (!parts()?.now()) {
       <app-flash />
     }
+    <!-- Written anew each time: the same answer to the same question is said again. -->
     <p role="status" class="done">
-      @if (status(); as s) {
-        {{ s.key | transloco: s.params }}
+      @for (s of statuses(); track s) {
+        <span>{{ s.key | transloco: s.params }}</span>
       }
     </p>
 
@@ -246,12 +250,13 @@
         aria-labelledby="delete-title"
       >
         <h2 id="delete-title">{{ 'configuration.delete' | transloco }}</h2>
-        <p>{{ 'configuration.deleteText' | transloco }}</p>
+        <p id="delete-warning">{{ 'configuration.deleteText' | transloco }}</p>
         <button
           mat-flat-button
           type="button"
           class="delete"
           data-voice-confirm
+          aria-describedby="delete-warning"
           [disabled]="busy()"
           disabledInteractive
           (click)="delete()"

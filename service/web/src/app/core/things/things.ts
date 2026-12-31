@@ -149,8 +149,8 @@ export class Things {
   async load(): Promise<ThingList> {
     const [classes, personal, wanted] = await Promise.all([
       this.api.listClasses(),
-      this.api.listDatasets({ kind: 'personal', pageSize: MOST }),
-      this.api.listDatasets({ kind: 'wanted', pageSize: MOST }),
+      this.every('personal'),
+      this.every('wanted'),
     ]);
     const lang = this.i18n.getActiveLang();
     const byName = (a: Thing, b: Thing) => a.name.localeCompare(b.name, lang, { numeric: true });
@@ -158,7 +158,7 @@ export class Things {
       .filter((c) => c.library)
       .map(({ key, name }): Thing => ({ key, name, id: null, state: 'catalogue' }));
     const keys = new Map(classes.map((c) => [c.id, c.key]));
-    const own = [...personal.items, ...wanted.items].map((d) => ownThing(d, keys));
+    const own = [...personal, ...wanted].map((d) => ownThing(d, keys));
     return new ThingList(
       catalogue.sort(byName),
       own.sort(byName),
@@ -185,12 +185,32 @@ export class Things {
     return { id, name, key: ofIt.key, state: any ? 'any' : 'unfinished' };
   }
 
+  /** The service gives them a page at a time. */
+  private async every(kind: 'personal' | 'wanted'): Promise<DatasetSummary[]> {
+    const items: DatasetSummary[] = [];
+    for (let page = 1; ; page++) {
+      const got = await this.api.listDatasets({ kind, page, pageSize: MOST });
+      items.push(...got.items);
+      if (got.items.length < MOST || items.length >= got.total) {
+        return items;
+      }
+    }
+  }
+
   private async ownClass(name: string, classes: readonly ObjectClass[]): Promise<ObjectClass> {
-    const key = this.keyOf(name, classes);
-    return (
-      classes.find((c) => !c.library && c.key === key) ??
-      (await this.api.createClass({ key, name }))
-    );
+    const base = this.keyOf(name, classes);
+    // Two names may be written alike in latin letters; each thing still has a class of its own.
+    for (let number = 1; ; number++) {
+      const tail = number === 1 ? '' : `-${number}`;
+      const key = base.slice(0, MAX_KEY - tail.length) + tail;
+      const taken = classes.find((c) => c.key === key);
+      if (!taken) {
+        return this.api.createClass({ key, name });
+      }
+      if (!taken.library && normalizeTranscript(taken.name) === normalizeTranscript(name)) {
+        return taken;
+      }
+    }
   }
 
   /** "Мій гаманець" → "mii-hamanets": people do not have to invent it. */

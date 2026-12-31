@@ -45,7 +45,9 @@
             <h2 id="connect-title">{{ 'device.connect' | transloco }}</h2>
             <p>{{ 'device.howToConnect' | transloco }}</p>
             <div role="status" aria-atomic="true" class="search">
-              @if (found().length === 1) {
+              @if (isCutOff()) {
+                <p>{{ 'device.noConnection' | transloco }}</p>
+              } @else if (found().length === 1) {
                 <p>{{ 'device.foundOne' | transloco: { device: found()[0].name } }}</p>
               } @else if (found().length > 1) {
                 <p>{{ 'device.foundSeveral' | transloco }}</p>

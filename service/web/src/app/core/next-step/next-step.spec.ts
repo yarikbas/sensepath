@@ -33,7 +33,7 @@ describe('NextStep', () => {
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
     auth = fakeAuth('user', 'helper');
-    training.jobs.mockResolvedValue([{ id: 'j1' }]);
+    training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Succeeded' }]);
     billing.account.mockResolvedValue({ status: 'trial' });
     devices.packages.mockResolvedValue([loaded]);
     devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }]);
@@ -141,6 +141,15 @@ describe('NextStep', () => {
     expect((await find()).step).toBe('refused');
   });
 
+  it('puts a failed or outdated device before an unfinished thing', async () => {
+    catalog.listDatasets.mockResolvedValue({ items: [{ ...item, status: 'Draft' }] });
+    catalog.listImages.mockResolvedValue([]);
+    devices.configurations.mockResolvedValue([{ ...CONFIGURATION, revision: 3 }]);
+    expect((await find()).step).toBe('behind');
+    devices.packages.mockResolvedValue([{ ...loaded, status: 'Failed' }]);
+    expect((await find()).step).toBe('refused');
+  });
+
   it('then to the first own thing', async () => {
     catalog.listDatasets.mockResolvedValue({ items: [] });
     expect(await find()).toEqual({ step: 'item', page: 'itemNew', path: '/items/new' });
@@ -190,12 +199,25 @@ describe('NextStep', () => {
       having(set('Draft'), set('Ready'));
       training.jobs.mockResolvedValue([]);
       expect(await find()).toMatchObject({ step: 'train', path: '/training' });
-      training.jobs.mockResolvedValue([{ id: 'j1' }]);
+      training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Running' }]);
       expect(await find()).toMatchObject({ step: 'fill', path: '/datasets/d1' });
       having(set('Ready'), set('Labeling', { id: 'd2' }));
       expect(await find()).toMatchObject({ step: 'label', path: '/datasets/d2' });
       having(set('InReview'));
       expect((await find()).step).toBe('helped');
+    });
+
+    it('says that a training has failed and which dataset has no model yet', async () => {
+      having(set('Ready'), set('Ready', { id: 'd2', name: 'Дача' }));
+      training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Failed' }]);
+      expect(await find()).toEqual({
+        step: 'retrain',
+        name: 'Кухня',
+        page: 'training',
+        path: '/training',
+      });
+      training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Succeeded' }]);
+      expect(await find()).toEqual({ step: 'train', page: 'training', path: '/training' });
     });
 
     it('starts with the subscription too, and does not guess', async () => {

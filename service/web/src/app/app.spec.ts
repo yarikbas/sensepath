@@ -19,6 +19,7 @@ describe('App shell', () => {
   const auth = {
     isAuthenticated: signal(false),
     user: signal(null),
+    unreachable: signal(false),
     roles: signal<string[]>([]),
     mode: () => auth.roles()[0] ?? null,
     hasAnyRole: (roles: string[]) => roles.includes(auth.roles()[0]),
@@ -46,6 +47,8 @@ describe('App shell', () => {
     turnOn: vi.fn(),
     refuse: vi.fn(),
     readWith: vi.fn(),
+    accept: vi.fn(),
+    howToAllow: 'askMicrophone',
     hush: vi.fn(),
   };
   const pageNarrator = vi.fn(() => ({}));
@@ -148,7 +151,7 @@ describe('App shell', () => {
       expect(el.querySelector<HTMLElement>('header')!.hidden).toBe(true);
       expect(el.querySelector<HTMLElement>('main')!.hidden).toBe(true);
       buttons[0].click();
-      expect(assistant.readWith).toHaveBeenCalledWith(false);
+      expect(assistant.accept).toHaveBeenCalledOnce();
       buttons[1].click();
       expect(assistant.refuse).toHaveBeenCalledTimes(1);
     });
@@ -158,7 +161,7 @@ describe('App shell', () => {
       expect(document.activeElement).toBe(screen);
       press(screen, 'Enter');
       press(screen, '1');
-      expect(assistant.readWith).toHaveBeenCalledTimes(2);
+      expect(assistant.accept).toHaveBeenCalledTimes(2);
       press(screen, '2');
       expect(assistant.refuse).toHaveBeenCalledTimes(1);
       expect(
@@ -167,7 +170,7 @@ describe('App shell', () => {
 
       screen.querySelector<HTMLButtonElement>('button.without')!.focus();
       press(document.activeElement!, 'Enter');
-      expect(assistant.readWith).toHaveBeenCalledTimes(2);
+      expect(assistant.accept).toHaveBeenCalledTimes(2);
     });
 
     it('leaves the digits alone when the choice has been made', async () => {
@@ -176,7 +179,7 @@ describe('App shell', () => {
       await fixture.whenStable();
       press(document.body, '1');
       press(document.body, '2');
-      expect(assistant.readWith).not.toHaveBeenCalled();
+      expect(assistant.accept).not.toHaveBeenCalled();
       expect(assistant.refuse).not.toHaveBeenCalled();
     });
 
@@ -414,6 +417,8 @@ describe('App shell', () => {
   it('says what to do when there is no Ukrainian voice', async () => {
     narrator.voiceMissing.set(true);
     const { el } = await render();
-    expect(el.querySelector('.voice-missing')?.textContent).toContain('Перевірте інтернет');
+    expect(el.querySelector('.voice-missing')?.textContent).toContain(
+      'Перевірте з’єднання з інтернетом',
+    );
   });
 });

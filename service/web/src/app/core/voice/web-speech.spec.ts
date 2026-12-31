@@ -1,3 +1,4 @@
+import { BehaviorSubject } from 'rxjs';
 import { WebSpeechInput, WebSpeechOutput } from './web-speech';
 
 class FakeRecognition {
@@ -7,6 +8,9 @@ class FakeRecognition {
   interimResults = true;
   started = 0;
   stopped = 0;
+  onspeechstart?: () => void;
+  onaudiostart?: () => void;
+  onaudioend?: () => void;
   onresult: ((e: unknown) => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((e: { error: string }) => void) | null = null;
@@ -37,6 +41,72 @@ describe('WebSpeechInput', () => {
     expect(new WebSpeechInput({}).supported).toBe(false);
   });
 
+  it('waits for microphone capture and ignores late events after stopping', () => {
+    const input = new WebSpeechInput({ webkitSpeechRecognition: FakeRecognition });
+    const capture = vi.fn();
+    const sub = input.listen('uk-UA', capture).subscribe();
+    const rec = FakeRecognition.instances[0];
+    expect(capture).not.toHaveBeenCalled();
+    rec.onaudiostart?.();
+    rec.onaudioend?.();
+    sub.unsubscribe();
+    rec.onaudiostart?.();
+    expect(capture.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('retries without hints when the recognition backend rejects them', () => {
+    class Recognizer extends FakeRecognition {
+      phrases: object[] = [];
+    }
+    class Phrase {
+      constructor(
+        readonly text: string,
+        readonly boost: number,
+      ) {}
+    }
+    const input = new WebSpeechInput({
+      SpeechRecognition: Recognizer,
+      SpeechRecognitionPhrase: Phrase,
+    });
+    const hints = new BehaviorSubject(['fill in the form']);
+    const sub = input.listen('en-US', undefined, undefined, hints).subscribe();
+    const rec = FakeRecognition.instances[0] as Recognizer;
+    expect(rec.phrases).toEqual([new Phrase('fill in the form', 2)]);
+    hints.next(['spell it']);
+    expect(rec.started).toBe(1);
+    expect(rec.phrases).toEqual([new Phrase('spell it', 2)]);
+    rec.onerror?.({ error: 'phrases-not-supported' });
+    rec.onerror?.({ error: 'phrases-not-supported' });
+    rec.onend?.();
+    hints.next(['read the field']);
+    expect(rec.phrases).toEqual([]);
+    expect(rec.started).toBe(2);
+    sub.unsubscribe();
+    expect(hints.observed).toBe(false);
+    const next = input.listen('en-US', undefined, undefined, hints).subscribe();
+    expect((FakeRecognition.instances[1] as Recognizer).phrases).toEqual([]);
+    next.unsubscribe();
+    const other = input.listen('uk-UA', undefined, undefined, hints).subscribe();
+    expect((FakeRecognition.instances[2] as Recognizer).phrases).toHaveLength(1);
+    other.unsubscribe();
+  });
+
+  it('offers at most three hypotheses and emits a single final result', () => {
+    const input = new WebSpeechInput({ webkitSpeechRecognition: FakeRecognition });
+    const select = vi.fn((_first: string, other: string[]) => other[0]);
+    const heard = vi.fn();
+    const sub = input.listen('en-US', undefined, select).subscribe(heard);
+    const rec = FakeRecognition.instances[0];
+    const result = Object.assign(
+      ['spall it', 'spell it', 'spill it', 'other'].map((transcript) => ({ transcript })),
+      { isFinal: true },
+    );
+    rec.onresult?.({ resultIndex: 0, results: [result] });
+    expect(select).toHaveBeenCalledWith('spall it', ['spell it', 'spill it']);
+    expect(heard).toHaveBeenCalledExactlyOnceWith('spell it');
+    sub.unsubscribe();
+  });
+
   it('emits final transcripts only', () => {
     const input = new WebSpeechInput({ webkitSpeechRecognition: FakeRecognition });
     const heard: string[] = [];
@@ -49,6 +119,36 @@ describe('WebSpeechInput', () => {
     expect(heard).toEqual(['головна']);
     sub.unsubscribe();
     expect(rec.stopped).toBe(1);
+  });
+
+  it('signals an empty final once after speech, without emitting a command', () => {
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
+    const missed = vi.fn();
+    const command = vi.fn();
+    input.unrecognized.subscribe(missed);
+    const sub = input.listen('en-US').subscribe(command);
+    const [rec] = FakeRecognition.instances;
+    rec.say('');
+    rec.onspeechstart?.();
+    rec.say('', false);
+    expect(missed).not.toHaveBeenCalled();
+    rec.say(' ');
+    rec.say('');
+    expect(missed).toHaveBeenCalledTimes(1);
+    expect(command).not.toHaveBeenCalled();
+    sub.unsubscribe();
+  });
+
+  it('drops late results from a stopped microphone and empty transcripts', () => {
+    const input = new WebSpeechInput({ SpeechRecognition: FakeRecognition });
+    const unfinished = vi.fn();
+    input.unfinished.subscribe(unfinished);
+    const sub = input.listen('uk-UA').subscribe();
+    const [rec] = FakeRecognition.instances;
+    rec.say('  ', false);
+    sub.unsubscribe();
+    rec.say('стоп', false);
+    expect(unfinished).not.toHaveBeenCalled();
   });
 
   it('tells the words of a phrase that has not ended yet', () => {
@@ -237,6 +337,25 @@ describe('WebSpeechOutput', () => {
     void output.speak('три', 'uk-UA');
     spoken[2].onstart?.();
     expect(output.heard).toBe(true);
+  });
+
+  it('waits for the rest of a long phrase when one sentence of it has failed', async () => {
+    const spoken: { onend?: () => void; onerror?: (e: { error: string }) => void }[] = [];
+    const output = new WebSpeechOutput({
+      speechSynthesis: { cancel: () => undefined, speak: (u: never) => spoken.push(u) },
+      SpeechSynthesisUtterance: class {},
+    });
+    let ended = false;
+    void output
+      .speak(`${'а'.repeat(150)}. ${'б'.repeat(150)}.`, 'uk-UA')
+      .then(() => (ended = true));
+    spoken[0].onerror?.({ error: 'synthesis-failed' });
+    await Promise.resolve();
+    expect(ended).toBe(false);
+
+    spoken[1].onend?.();
+    await Promise.resolve();
+    expect(ended).toBe(true);
   });
 
   it('gives a long text to the voice by whole sentences and waits for the last one', async () => {

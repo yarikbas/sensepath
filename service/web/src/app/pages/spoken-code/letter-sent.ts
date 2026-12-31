@@ -6,7 +6,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
   selector: 'app-letter-sent',
   imports: [TranslocoPipe],
   template: `
-    <p id="letter-sent">
+    <p id="letter-sent" data-on-request>
       @if (!known()) {
         {{ 'code.onlyKnown' | transloco }}
       }

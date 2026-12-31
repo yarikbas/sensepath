@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -24,7 +24,12 @@ import { ThingSearch } from './thing-search';
         button="catalogue.find"
         (asked)="answer.set(find($event))"
       />
-      <p role="status" class="answer">{{ answer()?.text }}</p>
+      <!-- Written anew each time: the same answer to the same question is said again. -->
+      <p role="status" class="answer">
+        @for (a of answers(); track a) {
+          <span>{{ a.text }}</span>
+        }
+      </p>
       @if (answer()?.missing; as name) {
         <a
           mat-stroked-button
@@ -66,6 +71,10 @@ export class CataloguePage implements OnInit {
   protected readonly isWhole = signal(false);
   /** `missing`: the thing that is not in the catalogue, as the person called it. */
   protected readonly answer = signal<{ text: string; missing: string | null } | null>(null);
+  protected readonly answers = computed(() => {
+    const answer = this.answer();
+    return answer ? [answer] : [];
+  });
 
   constructor() {
     const stop = inject(VoiceControlService).setPageHandler((said) => this.hear(said));

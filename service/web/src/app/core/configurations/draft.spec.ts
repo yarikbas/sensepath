@@ -32,6 +32,21 @@ describe('ConfigurationDraft', () => {
     api.changeConfiguration.mockReset().mockResolvedValue({ ...CONFIGURATION, revision: 3 });
   });
 
+  it('keeps what was changed while it was being saved', async () => {
+    const draft = setup();
+    draft.begin('Дім', 'm1', ['keys']);
+    let answer!: (saved: unknown) => void;
+    api.createConfiguration.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const saving = draft.save();
+
+    draft.add(phone);
+    answer({ ...CONFIGURATION, name: 'Дім', things: ['keys'], items: [] });
+    await saving;
+
+    expect(draft.now()).toMatchObject({ id: 'c1', things: ['keys', 'phone'] });
+    expect(draft.changed()).toBe(true);
+  });
+
   it('starts a new one and saves it once it is complete', async () => {
     const draft = setup();
     expect([draft.now(), draft.changed()]).toEqual([null, false]);

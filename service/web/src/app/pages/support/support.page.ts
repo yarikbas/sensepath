@@ -28,7 +28,9 @@ import {
   SupportTicket,
   TicketSummary,
 } from '../../core/support/support.models';
+import { Flash } from '../../core/ui/flash';
 import { Icon } from '../../core/ui/icon';
+import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { TICKET_ICONS } from './icons';
 import { KeepVoice, sendVoice } from './keep-voice';
 import { subjectOf } from './subject';
@@ -52,10 +54,12 @@ import { subjectOf } from './subject';
   ],
   templateUrl: './support.page.html',
   styleUrls: ['./support.page.scss', './write.scss'],
+  host: { '(window:beforeunload)': 'onClosing($event)' },
 })
-export class SupportPage implements OnInit {
+export class SupportPage implements OnInit, MayHaveUnsaved {
   private readonly api = inject(SupportApi);
   private readonly router = inject(Router);
+  private readonly flash = inject(Flash);
   private readonly i18n = inject(TranslocoService);
 
   /** A person with a device is asked one thing at a time. */
@@ -83,6 +87,9 @@ export class SupportPage implements OnInit {
   protected readonly text = signal('');
   protected readonly urgent = signal(false);
   protected readonly sent = signal<SupportTicket | null>(null);
+  /** The recording did not go with the words that were sent. */
+  protected readonly isVoiceLost = signal(false);
+  readonly unsavedText = 'unsaved.message';
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -103,6 +110,17 @@ export class SupportPage implements OnInit {
       this.tickets.set(await this.api.mine());
     } catch (e) {
       this.error.set(supportErrorKey(e));
+    }
+  }
+
+  hasUnsaved(): boolean {
+    return this.text().trim() !== '';
+  }
+
+  /** The browser then asks in its own words whether to close the tab. */
+  protected onClosing(event: Event): void {
+    if (this.hasUnsaved()) {
+      event.preventDefault();
     }
   }
 
@@ -137,17 +155,24 @@ export class SupportPage implements OnInit {
       : subjectOf(text);
     try {
       const ticket = await this.api.open({ subject, text, urgent: this.urgent() });
-      await sendVoice(this.api, this.voice, ticket);
+      const isWhole = await sendVoice(this.api, this.voice, ticket);
+      this.text.set('');
       if (!this.simple) {
+        if (!isWhole) {
+          this.flash.show('support.voiceTooLong');
+        }
         await this.router.navigate(['/support', ticket.id]);
         return;
       }
+      this.isVoiceLost.set(!isWhole);
       this.sent.set(ticket);
       this.about.set(null);
-      this.text.set('');
       this.urgent.set(false);
       this.parts().open('sent');
-      this.tickets.set(await this.api.mine());
+      // It is sent already: a list that does not come must not make the person send it again.
+      this.tickets.set(
+        await this.api.mine().catch(() => [summaryOf(ticket), ...(this.tickets() ?? [])]),
+      );
     } catch (e) {
       this.error.set(supportErrorKey(e));
     } finally {
@@ -165,4 +190,13 @@ export class SupportPage implements OnInit {
       this.noQuestions.set('support.questionsFailed');
     }
   }
+}
+
+function summaryOf(ticket: SupportTicket): TicketSummary {
+  const { messages, ...rest } = ticket;
+  return {
+    ...rest,
+    messageCount: messages.length,
+    lastFromStaff: messages.at(-1)?.fromStaff ?? false,
+  };
 }

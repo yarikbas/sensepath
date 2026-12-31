@@ -118,17 +118,7 @@ export class PageKeys {
   private onKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.metaKey || event.shiftKey) return;
     if (event.altKey) {
-      if (
-        !event.ctrlKey &&
-        /^[1-9]$/.test(event.key) &&
-        isTextField(this.document.activeElement ?? this.document.body)
-      ) {
-        const control = this.screen.keyed()[+event.key - 1];
-        if (control) {
-          event.preventDefault();
-          if (!event.repeat) this.press(control);
-        }
-      }
+      this.onShortcut(event);
       return;
     }
     if (isBackKey(event)) {
@@ -137,6 +127,19 @@ export class PageKeys {
     }
     if (!event.ctrlKey && (this.isHeld(event) || this.act(event.key))) {
       event.preventDefault();
+    }
+  }
+
+  /** A digit alone goes into a field, so with Alt it presses the button, wherever the person is. */
+  private onShortcut(event: KeyboardEvent): void {
+    // Control with Alt is AltGr, which writes signs on many keyboards, and so does Alt with the number pad.
+    if (event.ctrlKey || event.code.startsWith('Numpad')) return;
+    // With Option an Apple keyboard gives another sign, so the key itself is read as well.
+    const digit = /^(?:Digit)?([1-9])$/.exec(/^[1-9]$/.test(event.key) ? event.key : event.code);
+    const control = digit && this.screen.keyed()[+digit[1] - 1];
+    if (control) {
+      event.preventDefault();
+      if (!event.repeat) this.press(control);
     }
   }
 

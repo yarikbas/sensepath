@@ -10,10 +10,16 @@ interface RecognitionEvent {
   readonly resultIndex: number;
   readonly results: ArrayLike<RecognitionResult>;
 }
+type PhraseCtor = new (phrase: string, boost: number) => object;
 interface Recognition {
+  phrases?: object[];
   lang: string;
+  maxAlternatives?: number;
   continuous: boolean;
   interimResults: boolean;
+  onspeechstart?: () => void;
+  onaudiostart?: () => void;
+  onaudioend?: () => void;
   onresult: ((e: RecognitionEvent) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
@@ -37,19 +43,24 @@ const RETRY_AFTER_MS = [1000, 2000];
 /** Adapter: browser Web Speech API recognition (Chrome, Edge, Safari). */
 export class WebSpeechInput implements SpeechInput {
   private readonly ctor: RecognitionCtor | undefined;
+  private readonly phrase?: PhraseCtor;
+  private readonly unsupportedHints = new Set<string>();
   private readonly microphone: Microphone;
   private readonly unfinishedWords = new Subject<string>();
   /** Starts the recognition that works now anew, when a phrase has begun in it. */
   private restart: () => void = () => undefined;
 
+  readonly unrecognized = new Subject<void>();
   readonly unfinished = this.unfinishedWords.asObservable();
 
   constructor(win: object) {
     const w = win as {
       navigator?: Microphone;
+      SpeechRecognitionPhrase?: PhraseCtor;
       SpeechRecognition?: RecognitionCtor;
       webkitSpeechRecognition?: RecognitionCtor;
     };
+    this.phrase = w.SpeechRecognitionPhrase;
     this.ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     this.microphone = w.navigator ?? {};
   }
@@ -88,7 +99,12 @@ export class WebSpeechInput implements SpeechInput {
     this.restart();
   }
 
-  listen(lang: string): Observable<string> {
+  listen(
+    lang: string,
+    capture?: (open: boolean) => void,
+    select?: (first: string, alternatives: string[]) => string,
+    hints?: Observable<readonly string[]>,
+  ): Observable<string> {
     return new Observable<string>((subscriber) => {
       if (!this.ctor) {
         subscriber.error('unsupported');
@@ -102,15 +118,52 @@ export class WebSpeechInput implements SpeechInput {
       let retry: ReturnType<typeof setTimeout> | undefined;
       const rec = new this.ctor();
       rec.lang = lang;
+      if (select) rec.maxAlternatives = 3;
+      const Phrase = this.phrase;
+      let biased = false;
+      let rejected = this.unsupportedHints.has(lang);
+      const context =
+        !rejected && Phrase && 'phrases' in rec
+          ? hints?.subscribe((words) => {
+              if (!active || rejected || (!biased && !words.length)) return;
+              try {
+                rec.phrases = words.map((text) => new Phrase(text, 2));
+                biased = words.length > 0;
+              } catch {
+                // Some engines expose the property but refuse updates.
+                rejected = true;
+              }
+            })
+          : undefined;
       rec.continuous = true;
       // Android calls every unfinished phrase a finished one.
       rec.interimResults = !/android/i.test(this.microphone.userAgent ?? '');
+      let speechDetected = false;
+      rec.onspeechstart = () => {
+        speechDetected = active && !isRestarting;
+      };
+      rec.onaudiostart = () => {
+        if (active) capture?.(true);
+      };
+      rec.onaudioend = () => {
+        if (active) capture?.(false);
+      };
       rec.onresult = (e) => {
+        if (!active || isRestarting) return;
         failures = 0;
-        for (let i = e.resultIndex; i < e.results.length; i++) {
+        for (let i = e.resultIndex; active && !isRestarting && i < e.results.length; i++) {
           const result = e.results[i];
           hasBegun = !result.isFinal;
-          (result.isFinal ? subscriber : this.unfinishedWords).next(result[0].transcript);
+          const text = result[0]?.transcript.trim();
+          const emptySpeech = speechDetected && result.isFinal && !text;
+          if (result.isFinal) speechDetected = false;
+          if (emptySpeech && i === e.results.length - 1) this.unrecognized.next();
+          if (!text) continue;
+          if (!result.isFinal) this.unfinishedWords.next(text);
+          else {
+            const other = [result[1], result[2]].map((a) => a?.transcript.trim()).filter(Boolean);
+            subscriber.next(select && other.length ? select(text, other) : text);
+          }
         }
       };
       this.restart = () => {
@@ -121,6 +174,16 @@ export class WebSpeechInput implements SpeechInput {
         }
       };
       rec.onerror = (e) => {
+        if (!active) return;
+        // Chrome can report the same rejection twice before a single end event.
+        if (e.error === 'phrases-not-supported' && (biased || rejected)) {
+          if (!biased) return;
+          this.unsupportedHints.add(lang);
+          biased = false;
+          rejected = true;
+          rec.phrases = [];
+          return;
+        }
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           active = false;
           subscriber.error(e.error);
@@ -133,6 +196,9 @@ export class WebSpeechInput implements SpeechInput {
         if (!active) {
           return;
         }
+        capture?.(false);
+        speechDetected = false;
+        hasBegun = false;
         isRestarting = false;
         if (failure === null) {
           failures = 0;
@@ -152,6 +218,7 @@ export class WebSpeechInput implements SpeechInput {
       rec.start();
       return () => {
         active = false;
+        context?.unsubscribe();
         clearTimeout(retry);
         rec.stop();
       };
@@ -170,7 +237,7 @@ interface Utterance {
   rate: number;
   onstart: (() => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e?: { error?: string }) => void) | null;
 }
 /** Browsers load the list of voices in the background and may give an empty one at first. */
 const VOICES_WAIT_MS = 100;
@@ -209,11 +276,16 @@ export class WebSpeechOutput implements SpeechOutput {
     }
     synth.cancel();
     return new Promise((resolve) => {
-      this.current = inPieces(text).map((piece) => {
+      const pieces = inPieces(text);
+      this.current = pieces.map((piece, i) => {
         const u = new utterance(piece);
         u.lang = lang;
         u.onstart = () => (this.hasStarted = true);
-        u.onerror = () => resolve();
+        // After a piece that has failed the browser goes on with the next one, unless all was stopped.
+        u.onerror = (e) => {
+          const stopped = e?.error === 'canceled' || e?.error === 'interrupted';
+          if (stopped || i === pieces.length - 1) resolve();
+        };
         return u;
       });
       this.current.at(-1)!.onend = () => resolve();

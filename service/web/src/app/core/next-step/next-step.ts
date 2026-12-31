@@ -21,6 +21,7 @@ export type Step =
   | 'item'
   | 'dataset'
   | 'train'
+  | 'retrain'
   | 'fill'
   | 'label'
   | 'helped'
@@ -60,6 +61,9 @@ const AHEAD: readonly LoadState[] = [
   'failed',
   'empty',
 ];
+
+/** What is wrong or out of date on the device; it comes before anything still to be added. */
+const URGENT: readonly LoadState[] = ['behind', 'waiting', 'preparing', 'refused', 'failed'];
 
 const STEPS = {
   behind: 'behind',
@@ -125,17 +129,17 @@ export class NextStep {
     if (!items) {
       return UNKNOWN;
     }
+    // With several devices one may lie unused in a drawer, so the one that is ahead counts.
+    const state = AHEAD.find((s) => states.includes(s))!;
+    if (URGENT.includes(state)) {
+      return advice(STEPS[state as keyof typeof STEPS], 'device', '/device');
+    }
     const unfinished = items.items.find((d) => d.status === 'Draft');
     if (unfinished) {
       return this.finishItem(unfinished);
     }
-    // With several devices one may lie unused in a drawer, so the one that is ahead counts.
-    const state = AHEAD.find((s) => states.includes(s))!;
     if (state === 'empty') {
       return advice('load', 'device', '/device?part=load');
-    }
-    if (state !== 'working') {
-      return advice(STEPS[state], 'device', '/device');
     }
     return items.items.length === 0
       ? advice('item', 'itemNew', '/items/new')
@@ -163,8 +167,21 @@ export class NextStep {
     if (returned) {
       return aboutDataset('returned', returned);
     }
-    if (jobs?.length === 0 && own.some((d) => d.status === 'Ready')) {
-      return advice('train', 'training', '/training');
+    // A dataset has its model, or one on the way, unless every training of it has failed or was stopped.
+    const untrained = jobs
+      ? own.find(
+          (d) =>
+            d.status === 'Ready' &&
+            !jobs.some(
+              (j) => j.datasetId === d.id && j.status !== 'Failed' && j.status !== 'Cancelled',
+            ),
+        )
+      : undefined;
+    if (untrained) {
+      const failed = jobs!.some((j) => j.datasetId === untrained.id && j.status === 'Failed');
+      return failed
+        ? { step: 'retrain', name: untrained.name, page: 'training', path: '/training' }
+        : advice('train', 'training', '/training');
     }
     const draft = own.find((d) => d.status === 'Draft');
     if (draft) {

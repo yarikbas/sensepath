@@ -28,6 +28,8 @@ export class Back {
   /** The part of each page the person was in last: a thing is opened from there. */
   private readonly left = new Map<string, string>();
   private readonly path = signal('/');
+  /** The configuration a new thing is made for: the way up leads back to it. */
+  private readonly madeFor = signal<string | null>(null);
 
   readonly way = computed<Way | null>(() => {
     const id = this.page.id();
@@ -37,6 +39,10 @@ export class Back {
     }
     if (id === 'home') {
       return null;
+    }
+    const made = this.madeFor();
+    if (made && (id === 'itemNew' || id === 'item')) {
+      return { title: 'pages.configuration', path: `/configurations/${made}`, part: null };
     }
     const parent: PageId = parentOf(this.auth, id) ?? 'home';
     const { path } = PAGES[parent];
@@ -53,6 +59,7 @@ export class Back {
         this.left.delete(path);
       }
       this.path.set(path);
+      this.madeFor.set(this.router.parseUrl(this.router.url).queryParams['for'] ?? null);
     });
   }
 
@@ -65,7 +72,11 @@ export class Back {
   go(): void {
     const way = this.way();
     if (way) {
-      void this.router.navigate([way.path], { queryParams: { [PART]: way.part } });
+      // A step inside the page keeps the rest of its address: what was typed and what it is for.
+      void this.router.navigate([way.path], {
+        queryParams: { [PART]: way.part },
+        queryParamsHandling: way.title === null ? 'merge' : null,
+      });
     }
   }
 }

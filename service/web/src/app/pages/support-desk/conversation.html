@@ -229,7 +229,9 @@
             <textarea #answer rows="4" [maxLength]="maxText" [value]="lastAnswer()"></textarea>
           </label>
           <p class="hint">{{ 'desk.questionHint' | transloco }}</p>
-          <button mat-flat-button type="submit">{{ 'desk.saveQuestion' | transloco }}</button>
+          <button mat-flat-button type="submit" [disabled]="isSaving()" disabledInteractive>
+            {{ 'desk.saveQuestion' | transloco }}
+          </button>
         </form>
       }
     }

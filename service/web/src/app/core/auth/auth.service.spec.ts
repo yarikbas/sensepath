@@ -62,9 +62,14 @@ describe('AuthService', () => {
     const req = http.expectOne('/api/identity/auth/login');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ email: 'olena@example.com', password: 'Secret123' });
-    req.flush(tokens(1));
-    await flushProfile();
+    req.flush({ codeId: 'c1' });
     await done;
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(storage.getRefreshToken()).toBeNull();
+    const confirmed = auth.confirmCode('яблуко море літак');
+    http.expectOne('/api/identity/auth/code/confirm').flush(tokens(1));
+    await flushProfile();
+    await confirmed;
 
     expect(auth.accessToken()).toBe('access-1');
     expect(storage.getRefreshToken()).toBe('refresh-1');
@@ -88,6 +93,7 @@ describe('AuthService', () => {
       email: 'a@example.com',
       displayName: 'А',
       preferredLanguage: 'uk',
+      password: 'Secret123',
     });
     const req = http.expectOne('/api/identity/auth/register');
     expect(req.request.body.preferredLanguage).toBe('uk');
@@ -99,9 +105,12 @@ describe('AuthService', () => {
 
   async function signInAs(...roles: Role[]): Promise<void> {
     const done = auth.login('olena@example.com', 'Secret123');
-    http.expectOne('/api/identity/auth/login').flush(tokens(1));
-    (await nextRequest(http, '/api/identity/users/me')).flush({ ...profile, roles });
+    http.expectOne('/api/identity/auth/login').flush({ codeId: 'c1' });
     await done;
+    const confirmed = auth.confirmCode('яблуко море літак');
+    http.expectOne('/api/identity/auth/code/confirm').flush(tokens(1));
+    (await nextRequest(http, '/api/identity/users/me')).flush({ ...profile, roles });
+    await confirmed;
   }
 
   it('gets the role with the first switch to helping, then shows only that part', async () => {
@@ -152,11 +161,14 @@ describe('AuthService', () => {
   });
 
   it('signs in with the words from the letter this browser asked for', async () => {
-    const asked = auth.askForCode('a@example.com');
-    const letterRequest = http.expectOne('/api/identity/auth/code');
-    expect(letterRequest.request.body).toEqual({ email: 'a@example.com' });
-    letterRequest.flush({ codeId: 'code-1' });
+    const asked = auth.login('a@example.com', 'Secret123');
+    http.expectOne('/api/identity/auth/login').flush({ codeId: 'initial' });
     await asked;
+    const resent = auth.resendLetter();
+    const letterRequest = http.expectOne('/api/identity/auth/login/resend');
+    expect(letterRequest.request.body).toEqual({ codeId: 'initial' });
+    letterRequest.flush({ codeId: 'code-1' });
+    await resent;
 
     const wrong = auth.confirmCode('не ті слова');
     http
@@ -181,13 +193,18 @@ describe('AuthService', () => {
       await asked;
       return letter.sent();
     };
-    const person = { email: 'a@example.com', displayName: 'A', preferredLanguage: 'uk' };
+    const person = {
+      email: 'a@example.com',
+      displayName: 'A',
+      preferredLanguage: 'uk',
+      password: 'Secret123',
+    };
     expect(await ask(auth.register(person), 'register')).toMatchObject({ isNew: true });
     expect(await ask(auth.askForCode('a@example.com'), 'code')).toMatchObject({ isNew: true });
     expect(await ask(auth.askForCode('b@example.com'), 'code')).toMatchObject({ isNew: false });
   });
 
-  it('sets a password with the words from the letter and signs in', async () => {
+  it('sets a password without signing in', async () => {
     letter.keep('code-1', 'a@example.com');
     const done = auth.setPassword('яблуко море літак', 'Secret123');
     const req = http.expectOne('/api/identity/auth/set-password');
@@ -196,10 +213,10 @@ describe('AuthService', () => {
       code: 'яблуко море літак',
       password: 'Secret123',
     });
-    req.flush(tokens(1));
-    await flushProfile();
+    req.flush(null, { status: 204, statusText: 'No Content' });
     await done;
-    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(letter.sent()).toBeNull();
   });
 
   it('refreshes tokens once even when asked concurrently', async () => {
@@ -321,9 +338,12 @@ describe('AuthService', () => {
 
   async function signInAsAccount(sub: string): Promise<void> {
     const done = auth.login('a@example.com', 'Secret123');
-    http.expectOne('/api/identity/auth/login').flush(sessionFor(1, sub));
-    await flushProfile();
+    http.expectOne('/api/identity/auth/login').flush({ codeId: 'c1' });
     await done;
+    const confirmed = auth.confirmCode('яблуко море літак');
+    http.expectOne('/api/identity/auth/code/confirm').flush(sessionFor(1, sub));
+    await flushProfile();
+    await confirmed;
   }
 
   it('signs this tab out and keeps it out instead of adopting an account another tab signed in', async () => {
@@ -456,5 +476,82 @@ describe('AuthService', () => {
     (await nextRequest(http, '/api/identity/auth/logout')).error(new ProgressEvent('error'));
     await done;
     expect(storage.getRefreshToken()).toBeNull();
+  });
+
+  it('says that the server does not answer, so the person does not seem signed out for no reason', async () => {
+    storage.setRefreshToken('refresh-0');
+
+    const done = auth.restoreSession();
+    (await nextRequest(http, '/api/identity/auth/refresh')).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    await done;
+
+    expect(auth.unreachable()).toBe(true);
+    const again = auth.restoreSession();
+    (await nextRequest(http, '/api/identity/auth/refresh')).flush(tokens(1));
+    await flushProfile();
+    await again;
+    expect(auth.unreachable()).toBe(false);
+    expect(auth.isAuthenticated()).toBe(true);
+  });
+
+  it('is not left half signed in when the profile does not arrive after the words', async () => {
+    letter.keep('c1', 'olena@example.com', false, 'login');
+    const done = auth.confirmCode('яблуко море літак');
+    (await nextRequest(http, '/api/identity/auth/code/confirm')).flush(tokens(1));
+    (await nextRequest(http, '/api/identity/users/me')).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+
+    await expect(done).rejects.toBeTruthy();
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.unreachable()).toBe(true);
+    expect(storage.getRefreshToken()).toBe('refresh-1');
+  });
+
+  it('asks for the letter that deletes the account, and for another one in its place', async () => {
+    const asked = auth.askForDeletionCode();
+    (await nextRequest(http, '/api/identity/users/me/delete/code')).flush({ codeId: 'd1' });
+    await asked;
+    expect(letter.sent()).toMatchObject({ codeId: 'd1', purpose: 'deletion' });
+
+    const again = auth.resendLetter();
+    (await nextRequest(http, '/api/identity/users/me/delete/code')).flush({ codeId: 'd2' });
+    await again;
+    expect(letter.sent()).toMatchObject({ codeId: 'd2', purpose: 'deletion' });
+  });
+
+  it('forgets that the server did not answer once the person is signed in another way', async () => {
+    storage.setRefreshToken('refresh-0');
+    const start = auth.restoreSession();
+    (await nextRequest(http, '/api/identity/auth/refresh')).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    await start;
+
+    letter.keep('c1', 'olena@example.com', false, 'login');
+    const done = auth.confirmCode('яблуко море літак');
+    (await nextRequest(http, '/api/identity/auth/code/confirm')).flush(tokens(1));
+    await flushProfile();
+    await done;
+
+    expect(auth.unreachable()).toBe(false);
+  });
+
+  it('does not blame the server when another tab is refreshing at the same moment', async () => {
+    storage.setRefreshToken('refresh-0');
+    const start = auth.restoreSession();
+    (await nextRequest(http, '/api/identity/auth/refresh')).flush(null, {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await start;
+
+    expect(auth.unreachable()).toBe(false);
   });
 });

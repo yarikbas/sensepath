@@ -7,7 +7,7 @@ import { translocoTesting } from '../../../testing/i18n';
 describe('TestPaymentPage', () => {
   const api = { reportTestPayment: vi.fn() };
 
-  async function setup() {
+  async function setup(withOrder = true) {
     api.reportTestPayment.mockReset().mockResolvedValue(undefined);
     await TestBed.configureTestingModule({
       imports: [TestPaymentPage, translocoTesting()],
@@ -18,12 +18,16 @@ describe('TestPaymentPage', () => {
           provide: ActivatedRoute,
           useValue: {
             snapshot: {
-              queryParamMap: convertToParamMap({
-                order_id: 'pay9',
-                amount: '13.80',
-                currency: 'USD',
-                description: 'SensePath subscription, 3 month(s)',
-              }),
+              queryParamMap: convertToParamMap(
+                withOrder
+                  ? {
+                      order_id: 'pay9',
+                      amount: '13.80',
+                      currency: 'USD',
+                      description: 'SensePath subscription, 3 month(s)',
+                    }
+                  : {},
+              ),
             },
           },
         },
@@ -36,6 +40,12 @@ describe('TestPaymentPage', () => {
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement, router };
   }
+
+  it('omits the order line when there are no payment details', async () => {
+    const { el } = await setup(false);
+    expect(el.querySelector('.order')).toBeNull();
+    expect(el.textContent).not.toContain('·');
+  });
 
   it('says that no money moves and reports the chosen result', async () => {
     const { fixture, el, router } = await setup();

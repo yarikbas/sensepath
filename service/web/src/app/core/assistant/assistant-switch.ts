@@ -36,7 +36,7 @@ export class SpeechDetail {
 }
 
 const STATE_KEY = 'sensepath.assistant';
-const RULES_KEY = 'sensepath.assistantRules';
+const HINT_KEY = 'sensepath.assistantHint';
 /** Kept until the tab is closed: a guest who has chosen is not asked again on a reload of a form. */
 const VISIT_KEY = 'sensepath.visit';
 /** Browsers do not take these keys for a wish to use the page and keep it silent. */
@@ -67,13 +67,13 @@ export class AssistantSwitch {
   readonly howToChoose = this.isTouch ? 'howToChooseTouch' : 'howToChoose';
   /** Tells how to make a silent browser speak. */
   readonly howToWake = this.isTouch ? 'pressKeyTouch' : 'pressKey';
+  readonly howToAllow = this.isTouch ? 'askMicrophoneTouch' : 'askMicrophone';
 
   private readonly question = signal<Question | null>(null);
   private readonly isBlocked = signal(false);
   private readonly isMute = signal(false);
   /** Every answer of the person makes older questions pointless. */
   private turn = 0;
-  private permissionTurn: number | null = null;
   private arrived = false;
   /** Null until the first mode of the visit is known. */
   private isAway: boolean | null = null;
@@ -105,16 +105,8 @@ export class AssistantSwitch {
       )
         cancel();
     };
-    const blur = () => {
-      // The browser's own permission prompt can also take focus.
-      if (this.permissionTurn !== this.turn) cancel();
-    };
-    this.document.defaultView?.addEventListener('blur', blur);
     this.document.addEventListener('input', typing, true);
-    this.destroyRef.onDestroy(() => {
-      this.document.defaultView?.removeEventListener('blur', blur);
-      this.document.removeEventListener('input', typing, true);
-    });
+    this.destroyRef.onDestroy(() => this.document.removeEventListener('input', typing, true));
     this.voice.dismissed.pipe(takeUntilDestroyed()).subscribe(() => this.turnOff());
     this.router.events
       .pipe(
@@ -134,7 +126,7 @@ export class AssistantSwitch {
       return;
     }
     if (this.question() !== null) {
-      this.readWith(false);
+      this.accept();
     } else if (this.on()) {
       this.turnOff();
     } else {
@@ -157,6 +149,11 @@ export class AssistantSwitch {
   refuse(): void {
     this.next();
     this.silence();
+  }
+
+  /** Accepting the welcome enables voice control without changing the chosen reader. */
+  accept(): void {
+    void this.start(true);
   }
 
   /** Their own screen reader reads the site, or the site reads itself. */
@@ -263,18 +260,16 @@ export class AssistantSwitch {
       return;
     }
     this.narrator.set(true);
-    const hello = this.t('welcomeBack');
     if (access !== 'ask') {
       if (access === 'granted') {
         this.voice.start();
       }
-      const listening = access === 'granted' ? this.t('listening') : '';
       const page = await this.pageNow();
-      await this.sayFirst(turn, [hello, listening, page].filter(Boolean).join(' '));
+      await this.sayFirst(turn, page);
       return;
     }
     this.question.set('microphone');
-    await this.sayFirst(turn, `${hello} ${this.t('askMicrophone')}`, true);
+    await this.sayFirst(turn, this.t(this.howToAllow), true);
     if (turn === this.turn) {
       await this.openMicrophone(turn, true);
     }
@@ -289,7 +284,7 @@ export class AssistantSwitch {
     }
     this.narrator.set(true);
     this.pageIsKnown();
-    const words = ['welcome', 'about', this.howToChoose].map((key) => this.t(key));
+    const words = ['welcome', this.howToChoose].map((key) => this.t(key));
     await this.sayFirst(turn, words.join(' '));
   }
 
@@ -298,39 +293,36 @@ export class AssistantSwitch {
     const turn = this.next();
     this.narrator.stop();
     if (!this.input.supported) {
-      this.begin([this.t('cannotListen')]);
+      this.begin(this.t('cannotListen'));
       return;
     }
     const isAsked = (await this.input.access()) === 'ask';
     if (isAsked && turn === this.turn) {
       // The question of the browser comes at once; how to answer it is said meanwhile.
-      void this.voice.tell(this.t('askMicrophone'));
+      void this.voice.tell(this.t(this.howToAllow));
     }
     if (turn === this.turn) {
-      await this.openMicrophone(turn, readAnyway, isAsked);
+      await this.openMicrophone(turn, readAnyway);
     }
   }
 
   /** The browser shows its own question, and the answer of the person decides. */
-  private async openMicrophone(turn: number, readAnyway: boolean, isAsked = true): Promise<void> {
-    this.permissionTurn = turn;
-    const answer = await this.input.requestAccess().finally(() => {
-      if (this.permissionTurn === turn) this.permissionTurn = null;
-    });
+  private async openMicrophone(turn: number, readAnyway: boolean): Promise<void> {
+    const answer = await this.input.requestAccess();
     if (turn !== this.turn) {
       return;
     }
     switch (answer) {
       case 'granted':
         this.voice.start();
-        this.begin([this.t(isAsked ? 'thanks' : 'listening')]);
+        this.begin();
         break;
       case 'missing':
-        this.begin([this.t('noMicrophone')]);
+        this.begin(this.t('noMicrophone'));
         break;
       case 'denied':
         if (readAnyway) {
-          this.begin([this.t('readOnly')]);
+          this.begin(this.t(this.isTouch ? 'readOnlyTouch' : 'readOnly'));
           return;
         }
         this.next();
@@ -340,36 +332,45 @@ export class AssistantSwitch {
     }
   }
 
-  private begin(words: string[]): void {
+  private begin(status = ''): void {
     this.next();
     save(STATE_KEY, 'on');
-    if (!this.narrator.hasOwnReader()) {
-      this.narrator.set(true);
+    if (this.narrator.hasOwnReader()) {
+      void this.voice.tell(status || this.t('listening'));
+      return;
     }
-    if (!this.auth.isAuthenticated() || load(RULES_KEY) === null) {
-      save(RULES_KEY, 'heard');
-      words.push(...this.rules());
-    }
-    void this.voice.tell(words.join(' '));
-    if (this.narrator.on()) {
-      void this.tellPage();
-    }
+    this.narrator.set(true);
+    void this.tellPage(status, true);
   }
 
-  /** On a phone without a keyboard only the voice has rules of its own. */
-  private rules(): string[] {
-    if (this.isTouch) {
-      return this.voice.listening() ? [this.t('rulesTouch')] : [];
-    }
-    return [this.t(this.voice.listening() ? 'rules' : 'rulesKeys')];
-  }
-
-  private async tellPage(): Promise<void> {
+  private async tellPage(status = '', starting = false): Promise<void> {
     const turn = this.turn;
-    const text = await this.pageNow();
-    if (turn === this.turn && text && this.narrator.on()) {
-      void this.narrator.say(text, { wait: true, key: 'page' });
+    const parts = await this.pageNow();
+    if (turn !== this.turn || !parts.length || !this.narrator.on()) return;
+    if (starting && this.voice.listening() && this.narrator.voiceMissing()) {
+      await this.narrator.sayNoVoice();
+      return;
     }
+    if (status) void this.narrator.say(status, { once: true });
+    void this.narrator.sayParts(parts, !!status);
+    if (starting) this.offerHint();
+  }
+
+  /** Remember the hint only if it was heard, even when the first visit ended on a key press. */
+  private offerHint(): void {
+    const listening = this.voice.listening();
+    if (!listening && this.isTouch) return;
+    const key = !listening ? 'hintKeys' : this.isTouch ? 'hintTouch' : 'hintVoice';
+    const storageKey = `${HINT_KEY}.${key}`;
+    if (load(storageKey)) return;
+    const button = this.isTouch ? this.screen.keyed()[0] : undefined;
+    const hint = button
+      ? this.i18n.translate('assistantSwitch.hintTouchExample', { name: nameOf(button) })
+      : this.t(key);
+    const turn = this.turn;
+    void this.narrator.say(hint, { wait: true, once: true }).then(() => {
+      if (turn === this.turn && this.narrator.wasHeard(hint)) save(storageKey, 'heard');
+    });
   }
 
   private silence(): void {
@@ -390,30 +391,34 @@ export class AssistantSwitch {
   }
 
   /** Puts the focus where the screen starts and returns its words; empty when it is gone already. */
-  private async pageNow(): Promise<string> {
+  private async pageNow(): Promise<string[]> {
     const { path } = this;
     const turn = this.turn;
     this.pageIsKnown();
     await this.screen.settled();
     if (turn !== this.turn || path !== this.path || this.destroyRef.destroyed) {
-      return '';
+      return [];
     }
     const start = this.screen.beginning();
     if (start && !this.screen.controls().some((el) => el === this.document.activeElement)) {
       this.narrator.handle(start);
       start.focus();
     }
-    const asks = start && isTextField(start) ? await this.ask(start as TextField) : null;
-    if (turn !== this.turn) return '';
-    return this.screen.read(this.detail.detailed(), asks === null ? undefined : () => asks);
+    const asks =
+      start && isTextField(start) && this.document.activeElement === start
+        ? await this.ask(start as TextField)
+        : null;
+    if (turn !== this.turn || path !== this.path) return [];
+    return this.screen.opening(this.detail.detailed(), asks === null ? undefined : () => asks);
   }
 
   /** Starts writing down what the person says; null when nobody listens. */
   private async ask(field: TextField): Promise<string | null> {
     // Some fields listen by themselves.
-    return field.matches('[data-own-voice]') && this.voice.listening()
-      ? this.i18n.translate('keys.say', { name: nameOf(field) })
-      : this.voice.ask(field);
+    if (!field.matches('[data-own-voice]')) return this.voice.ask(field);
+    const action = this.voice.listening() ? 'sayWords' : 'typeWords';
+    const key = this.isTouch ? `${action}Touch` : action;
+    return this.i18n.translate(`code.${key}`, { name: nameOf(field) });
   }
 
   /** Every navigation puts the title into the live region; it is not to be said once more. */
@@ -425,14 +430,16 @@ export class AssistantSwitch {
    * Browsers may keep a page silent until the person presses a key or clicks, and some do not say
    * so. The words are said at once and, if nobody could hear them, again at the first key.
    */
-  private async sayFirst(turn: number, text: string, firm = false): Promise<void> {
+  private async sayFirst(turn: number, text: string | string[], firm = false): Promise<void> {
     if (!this.output.supported) {
       return;
     }
     const speak = async () => {
       const found = await this.narrator.findVoice();
       if (turn === this.turn) {
-        await (found ? this.narrator.say(text, { firm }) : this.narrator.sayNoVoice());
+        if (!found) await this.narrator.sayNoVoice();
+        else if (typeof text === 'string') await this.narrator.say(text, { firm });
+        else await this.narrator.sayParts(text);
       }
     };
     const gesture = this.gesture();
