@@ -41,6 +41,10 @@ public sealed class Device
             : trimmed;
     }
 
+    /// <summary>Never half an emoji: the database refuses such a text.</summary>
+    internal static string Cut(string text, int most) =>
+        text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)];
+
     public void Seen(DateTimeOffset now) => LastSeenAt = now;
 
     public void Installed(Guid packageId) => InstalledPackageId = packageId;

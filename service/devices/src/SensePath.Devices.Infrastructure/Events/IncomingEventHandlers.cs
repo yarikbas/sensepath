@@ -59,7 +59,7 @@ internal sealed class PackageEventsHandler(PackageResults results) : IHandleEven
 
 /// <summary>catalog's class names and personal items (topic <c>catalog.dataset-events</c>).</summary>
 internal sealed class DatasetEventsHandler(PackageResults results)
-    : IHandleEvent<DatasetReady>, IHandleEvent<PersonalItemReady>, IHandleEvent<PersonalItemRemoved>
+    : IHandleEvent<DatasetReady>, IHandleEvent<PersonalItemReady>, IHandleEvent<PersonalItemRemoved>, IHandleEvent<WantedThingCollected>
 {
     public const string Topic = "catalog.dataset-events";
 
@@ -67,7 +67,7 @@ internal sealed class DatasetEventsHandler(PackageResults results)
     {
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.DatasetId, out var datasetId) && Guid.TryParse(message.OwnerId, out var ownerId)
-            ? results.ClassNamesAsync(datasetId, ownerId, message.Classes.DistinctBy(c => c.Key).ToDictionary(c => c.Key, c => c.Name), cancellationToken)
+            ? results.ClassNamesAsync(datasetId, ownerId, message.Classes.DistinctBy(c => c.Key).ToDictionary(c => c.Key, c => c.Name), message.ApprovedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
 
@@ -88,6 +88,14 @@ internal sealed class DatasetEventsHandler(PackageResults results)
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.ItemId, out var itemId) && Guid.TryParse(message.OwnerId, out var ownerId)
             ? results.PersonalItemRemovedAsync(itemId, ownerId, message.RemovedAt.ToDateTimeOffset(), cancellationToken)
+            : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(WantedThingCollected message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.ItemId, out var itemId) && Guid.TryParse(message.OwnerId, out var ownerId)
+            ? results.WantedThingCollectedAsync(itemId, ownerId, message.ClassKey, cancellationToken)
             : Task.CompletedTask;
     }
 }

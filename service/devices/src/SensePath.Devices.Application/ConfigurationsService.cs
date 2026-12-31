@@ -3,39 +3,56 @@ using SensePath.Devices.Domain;
 namespace SensePath.Devices.Application;
 
 /// <summary>What a person asks to save as a configuration.</summary>
-public sealed record ConfigurationDraft(string Name, Guid ModelId, IReadOnlyList<string> Things, IReadOnlyList<ConfigurationItem> Items);
+/// <param name="ChangedFrom">
+/// <see cref="Configuration.UpdatedAt"/> of what the person was changing, so that a change made meanwhile in another
+/// window is not lost; <c>null</c> for a new one.
+/// </param>
+public sealed record ConfigurationDraft(string Name, Guid ModelId, IReadOnlyList<string> Things, IReadOnlyList<ConfigurationItem> Items, DateTimeOffset? ChangedFrom = null);
 
-/// <summary>A configuration and what its ready model is called now; <c>null</c> when the model is no longer there.</summary>
-public sealed record NamedConfiguration(Configuration Configuration, string? ModelName);
+/// <summary>A configuration and its ready model; <c>null</c> when the model is no longer there.</summary>
+public sealed record ConfigurationWithModel(Configuration Configuration, PublishedModel? Model);
 
 /// <summary>The configurations of a person. What the model of one does not know, it learns in the cloud.</summary>
 public sealed class ConfigurationsService(IDevicesStore store, IModelTrainer trainer, IDeviceEvents events, IEntitlements entitlements, TimeProvider clock)
 {
-    public async Task<IReadOnlyList<NamedConfiguration>> ListAsync(Caller caller, CancellationToken ct)
+    public async Task<IReadOnlyList<ConfigurationWithModel>> ListAsync(Caller caller, CancellationToken ct)
     {
         var configurations = await store.ConfigurationsAsync(caller.UserId, ct);
-        var names = (await store.PublishedModelsAsync(caller.UserId, ct)).ToDictionary(m => m.ModelId, m => m.DisplayName);
-        return [.. configurations.Select(c => new NamedConfiguration(c, names.GetValueOrDefault(c.ModelId)))];
+        var models = (await store.PublishedModelsAsync(caller.UserId, ct)).ToDictionary(m => m.ModelId);
+        return [.. configurations.Select(c => new ConfigurationWithModel(c, models.GetValueOrDefault(c.ModelId)))];
     }
 
-    public async Task<NamedConfiguration> CreateAsync(Caller caller, ConfigurationDraft draft, CancellationToken ct)
+    public async Task<ConfigurationWithModel> CreateAsync(Caller caller, ConfigurationDraft draft, CancellationToken ct)
     {
         await entitlements.RequireAsync(caller.UserId, ct);
         var model = await store.VisibleModelAsync(draft.ModelId, caller.UserId, ct);
-        var configuration = Configuration.Create(caller.UserId, draft.Name, model, draft.Things, draft.Items, clock.GetUtcNow());
-        await RequireFreeNameAsync(configuration, ct);
-        store.Add(configuration);
-        return await TeachAndSaveAsync(configuration, model, ct);
+        return await store.InTurnAsync(caller.UserId, async () =>
+        {
+            var configuration = Configuration.Create(caller.UserId, draft.Name, model, draft.Things, draft.Items, clock.GetUtcNow());
+            await RequireFreeNameAsync(configuration, ct);
+            await RequireNobodyElsesAsync(configuration, ct);
+            store.Add(configuration);
+            return await TeachAndSaveAsync(configuration, model, ct);
+        }, ct);
     }
 
-    public async Task<NamedConfiguration> ChangeAsync(Caller caller, Guid id, ConfigurationDraft draft, CancellationToken ct)
+    public async Task<ConfigurationWithModel> ChangeAsync(Caller caller, Guid id, ConfigurationDraft draft, CancellationToken ct)
     {
         await entitlements.RequireAsync(caller.UserId, ct);
-        var configuration = await store.OwnConfigurationAsync(id, caller.UserId, ct);
-        var model = await store.VisibleModelAsync(draft.ModelId, caller.UserId, ct);
-        configuration.Change(draft.Name, model, draft.Things, draft.Items, clock.GetUtcNow());
-        await RequireFreeNameAsync(configuration, ct);
-        return await TeachAndSaveAsync(configuration, model, ct);
+        return await store.InTurnAsync(caller.UserId, async () =>
+        {
+            var configuration = await store.OwnConfigurationAsync(id, caller.UserId, ct);
+            if (draft.ChangedFrom is { } seen && seen != configuration.UpdatedAt)
+            {
+                throw new DomainException("ConfigurationChanged", "Somebody has changed the configuration meanwhile.");
+            }
+
+            var model = await store.VisibleModelAsync(draft.ModelId, caller.UserId, ct);
+            configuration.Change(draft.Name, model, draft.Things, draft.Items, clock.GetUtcNow());
+            await RequireFreeNameAsync(configuration, ct);
+            await RequireNobodyElsesAsync(configuration, ct);
+            return await TeachAndSaveAsync(configuration, model, ct);
+        }, ct);
     }
 
     /// <summary>The device keeps what it has.</summary>
@@ -60,7 +77,7 @@ public sealed class ConfigurationsService(IDevicesStore store, IModelTrainer tra
         await store.TrySaveAsync(ct);
     }
 
-    private async Task<NamedConfiguration> TeachAndSaveAsync(Configuration configuration, PublishedModel model, CancellationToken ct)
+    private async Task<ConfigurationWithModel> TeachAndSaveAsync(Configuration configuration, PublishedModel model, CancellationToken ct)
     {
         if (configuration.ToLearn(model) is { Count: > 0 } things)
         {
@@ -68,7 +85,7 @@ public sealed class ConfigurationsService(IDevicesStore store, IModelTrainer tra
         }
 
         await store.SaveAsync(ct);
-        return new NamedConfiguration(configuration, model.DisplayName);
+        return new ConfigurationWithModel(configuration, model);
     }
 
     /// <summary>A person who listens tells configurations apart by the name alone.</summary>
@@ -78,6 +95,15 @@ public sealed class ConfigurationsService(IDevicesStore store, IModelTrainer tra
         if (others.Any(c => c.Id != configuration.Id && string.Equals(c.Name, configuration.Name, StringComparison.OrdinalIgnoreCase)))
         {
             throw new DomainException("ConfigurationNameTaken", "The person has a configuration with this name.");
+        }
+    }
+
+    /// <summary>A thing that has no photos yet is not known here, so only things known to be of other people are refused.</summary>
+    private async Task RequireNobodyElsesAsync(Configuration configuration, CancellationToken ct)
+    {
+        if (await store.AnyOfOthersAsync([.. configuration.Items.Select(i => i.ItemId)], configuration.OwnerId, ct))
+        {
+            throw new NotFoundException("One of the things does not exist.");
         }
     }
 }

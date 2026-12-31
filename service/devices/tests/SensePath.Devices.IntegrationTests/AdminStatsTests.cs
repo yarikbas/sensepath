@@ -18,7 +18,7 @@ public sealed class AdminStatsTests(DevicesApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
-        counters.Keys.ShouldBe(["devices", "packages", "failedPackages", "configs", "personalItems"], ignoreOrder: true);
+        counters.Keys.ShouldBe(["devices", "packages", "failedPackages", "configs", "personalItems", "failedEvents"], ignoreOrder: true);
         stats.Daily["packages"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["packages"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
 

@@ -4,6 +4,7 @@ using SensePath.Devices.Api;
 using SensePath.Devices.Api.Endpoints;
 using SensePath.Devices.Application;
 using SensePath.Devices.Infrastructure;
+using SensePath.Devices.Infrastructure.Persistence;
 using SensePath.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,6 +31,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.UseDeletedPeople<DevicesDb>();
 app.UseAuthorization();
 app.UseRateLimiter();
 

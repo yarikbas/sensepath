@@ -60,7 +60,7 @@ public sealed class VisibleDevice
         for (var n = 2; namesAround.Contains(distinct, StringComparer.OrdinalIgnoreCase); n++)
         {
             var number = $" {n}";
-            distinct = name[..Math.Min(name.Length, Device.MaxNameLength - number.Length)] + number;
+            distinct = Device.Cut(name, Device.MaxNameLength - number.Length) + number;
         }
 
         return distinct;

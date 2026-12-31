@@ -133,6 +133,61 @@ public sealed class ConfigurationsApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task Two_presses_of_the_same_button_make_one_configuration()
+    {
+        var model = await PublishModelAsync("keys");
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Owner.PostAsJsonAsync("/configurations", new SaveConfiguration("Дім", model, ["keys"], []), Ct)));
+
+        answers.Count(a => a.StatusCode == HttpStatusCode.Created).ShouldBe(1);
+        answers.Count(a => a.StatusCode == HttpStatusCode.Conflict).ShouldBe(3);
+        (await ListAsync()).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task What_was_changed_in_another_window_is_not_lost()
+    {
+        var model = await PublishModelAsync("keys", "cup");
+        var home = await CreateAsync(new("Дім", model, ["keys"], []));
+        var first = await ReadAsync(await Owner.PutAsJsonAsync($"/configurations/{home.Id}", new SaveConfiguration("Дім", model, ["keys", "cup"], [], home.UpdatedAt), Ct));
+
+        var late = await Owner.PutAsJsonAsync($"/configurations/{home.Id}", new SaveConfiguration("Хата", model, ["keys"], [], home.UpdatedAt), Ct);
+
+        late.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await CodeAsync(late)).ShouldBe("ConfigurationChanged");
+        (await ReadAsync(await Owner.PutAsJsonAsync($"/configurations/{home.Id}", new SaveConfiguration("Хата", model, ["keys", "cup"], [], first.UpdatedAt), Ct))).Name.ShouldBe("Хата");
+    }
+
+    [Fact]
+    public async Task Things_of_other_people_cannot_be_taken()
+    {
+        var model = await PublishModelAsync("keys");
+        var keys = await OwnThingAsync("мої ключі", "keys");
+
+        var stranger = factory.CreateClientFor();
+        var refused = await stranger.PostAsJsonAsync("/configurations", new SaveConfiguration("Дім", model, ["keys"], [new(keys, "keys")]), Ct);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await stranger.GetFromJsonAsync<List<ConfigurationResponse>>("/configurations", Ct))!.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_wanted_thing_that_the_catalogue_has_now_is_a_thing_of_the_catalogue_here_too()
+    {
+        var wanted = Guid.NewGuid();
+        var home = await CreateAsync(new("Дім", await PublishModelAsync("keys", "broom"), ["keys"], [new(wanted, "vinyk")]));
+        home.Unknown.ShouldBe(["vinyk"]);
+
+        await DeliverAsync(new WantedThingCollected { ItemId = wanted.ToString(), OwnerId = _ownerId.ToString(), ClassKey = "broom", CollectedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) });
+
+        var now = (await ListAsync()).ShouldHaveSingleItem();
+        now.Things.ShouldBe(["keys", "broom"]);
+        now.Items.ShouldBeEmpty();
+        now.Unknown.ShouldBeEmpty();
+        now.Revision.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Nobody_else_sees_changes_or_loads_it()
     {
         var model = await PublishModelAsync("keys");
@@ -237,7 +292,9 @@ public sealed class ConfigurationsApiTests(DevicesApiFactory factory)
         await FinishTrainingAsync(TimeSpan.FromMinutes(10));
         await FinishTrainingAsync(TimeSpan.FromMinutes(20));
 
-        (await ListAsync()).Single().Training!.FinishedAt.ShouldNotBeNull();
+        var learned = (await ListAsync()).Single();
+        learned.Training!.FinishedAt.ShouldNotBeNull();
+        learned.Unknown.ShouldBe(["umbrella"], "it only pretended to learn");
         var news = (await OutboxAsync<ConfigurationTrained>("devices.configuration-events", home.Id)).ShouldHaveSingleItem();
         (news.OwnerId, news.Name, news.Demo).ShouldBe((_ownerId.ToString(), "Дім", true));
     }
@@ -257,6 +314,15 @@ public sealed class ConfigurationsApiTests(DevicesApiFactory factory)
         left.Select(c => c.Revision).ShouldBe([2, 1]);
 
         await DeliverAsync(new UserDeleted { UserId = _ownerId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) });
-        (await ListAsync()).ShouldBeEmpty();
+        (await Owner.GetAsync("/configurations", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DevicesDb>();
+        (await db.Configurations.AnyAsync(c => c.OwnerId == _ownerId, Ct)).ShouldBeFalse();
+
+        // What was on its way about the person comes after.
+        await OwnThingAsync("мої ключі", "keys");
+        await DeliverAsync(new DatasetReady { DatasetId = Guid.NewGuid().ToString(), OwnerId = _ownerId.ToString(), ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) });
+        (await db.PersonalItems.AnyAsync(i => i.OwnerId == _ownerId, Ct)).ShouldBeFalse();
+        (await db.ClassNames.AnyAsync(n => n.OwnerId == _ownerId, Ct)).ShouldBeFalse();
     }
 }

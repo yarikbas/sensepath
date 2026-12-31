@@ -106,7 +106,7 @@ public sealed class DevicePackage
         }
 
         Status = PackageStatus.Failed;
-        Error = reason.Length > MaxErrorLength ? reason[..MaxErrorLength] : reason;
+        Error = Device.Cut(reason, MaxErrorLength);
         ReadyAt = now;
     }
 }

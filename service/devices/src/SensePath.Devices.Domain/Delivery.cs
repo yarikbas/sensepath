@@ -34,7 +34,7 @@ public sealed class Delivery
         DeviceId = deviceId,
         PackageId = packageId,
         Kind = kind,
-        Detail = detail is { Length: > MaxDetailLength } ? detail[..MaxDetailLength] : detail,
+        Detail = detail is null ? null : Device.Cut(detail, MaxDetailLength),
         At = now,
     };
 }
