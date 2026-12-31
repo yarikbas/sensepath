@@ -55,6 +55,8 @@ test.describe('a new user', () => {
     await expect(mail).toBeFocused();
     await mail.fill(email);
     await page.keyboard.press('Enter');
+    await page.getByLabel('Новий пароль', { exact: true }).fill('Initial-Pass1');
+    await page.keyboard.press('Enter');
     await expect(page.getByText(/не є медичним виробом/)).toBeVisible();
     await page.getByRole('button', { name: 'Погоджуюся, зареєструвати мене' }).click();
     await expect(page).toHaveURL(/\/confirm$/);
@@ -81,10 +83,18 @@ test.describe('a new user', () => {
       .fill(await wordsFromLetter(email));
     await page.getByRole('button', { name: 'Далі', exact: true }).click();
     await page.getByRole('textbox', { name: 'Новий пароль' }).fill('коротко');
-    await page.getByRole('button', { name: 'Зберегти й увійти' }).click();
+    await page.getByRole('button', { name: 'Зберегти пароль' }).click();
     await expect(page.getByText('велика латинська літера')).toBeVisible();
     await page.getByRole('textbox', { name: 'Новий пароль' }).fill(password);
-    await page.getByRole('button', { name: 'Зберегти й увійти' }).click();
+    await page.getByRole('button', { name: 'Зберегти пароль' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
+    await page.keyboard.press('Enter');
+    await page.getByLabel('Пароль', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Надіслати голосовий пароль' }).click();
+    await expect(page).toHaveURL(/\/confirm$/);
+    await page.getByRole('textbox', { name: 'Голосовий пароль, три слова з листа' }).fill(await wordsFromLetter(email));
+    await page.getByRole('button', { name: 'Увійти', exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     await keepTokens(page);
   });
@@ -310,13 +320,12 @@ test.describe('a new user', () => {
 
     await page.goto('/login');
     await page.getByRole('button', { name: 'Продовжити без голосового асистента' }).click();
-    await page.getByRole('button', { name: 'Увійти зі звичайним паролем' }).click();
     await page.getByRole('textbox', { name: 'Електронна пошта' }).fill(email);
     await page.keyboard.press('Enter');
     const secret = page.getByLabel('Пароль', { exact: true });
     await expect(secret).toBeFocused();
     await secret.fill(password);
-    await page.getByRole('button', { name: 'Увійти', exact: true }).click();
+    await page.getByRole('button', { name: 'Надіслати голосовий пароль' }).click();
     await expect(page.getByRole('alert')).toContainText('Неправильна пошта або пароль');
   });
 });

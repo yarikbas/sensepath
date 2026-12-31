@@ -35,13 +35,13 @@ done
 
 echo "2. Register $EMAIL"
 post() { curl -sf -X POST "$WEB/api/identity$1" -H 'Content-Type: application/json' -d "$2" "${@:3}"; }
-code_id=$(post /auth/register "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
+code_id=$(post /auth/register "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"password\":\"$PASSWORD\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
 [[ -n $code_id && $code_id != null ]] || { echo "registration failed" >&2; exit 1; }
 
-echo "3. Login before a password is set is refused"
+echo "3. Wrong password is refused"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/login" \
-  -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")
-[[ $status == 401 ]] || { echo "login before a password is set returned $status" >&2; exit 1; }
+  -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"Wrong-$PASSWORD\"}")
+[[ $status == 401 ]] || { echo "wrong password returned $status" >&2; exit 1; }
 
 echo "4. Letter with three words and no link arrives in Mailpit"
 letters() { curl -sf "$MAILPIT/api/v1/search?query=to:${1:-$EMAIL}"; }
@@ -54,10 +54,10 @@ code=$(words)
 ! curl -sf "$MAILPIT/api/v1/message/$(letters | jq -r '.messages[0].ID')" | jq -r '.Text, .HTML' | grep -q 'https\?://' \
   || { echo "the letter has a link" >&2; exit 1; }
 
-echo "5. Set the password with the words -> signed in"
-tokens=$(post /auth/set-password "$(jq -n --arg i "$code_id" --arg c "$code" --arg p "$PASSWORD" '{codeId:$i, code:$c, password:$p}')")
+echo "5. Confirm registration with the words"
+tokens=$(post /auth/code/confirm "$(jq -n --arg i "$code_id" --arg c "$code" '{codeId:$i, code:$c}')")
 access=$(jq -r .accessToken <<<"$tokens")
-[[ -n $access && $access != null ]] || { echo "set-password failed" >&2; exit 1; }
+[[ -n $access && $access != null ]] || { echo "code confirmation failed" >&2; exit 1; }
 # The first switch to the helper mode adds the role; it is in the next access token.
 curl -sf -X PUT "$WEB/api/identity/users/me/roles" -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
   -d '{"roles":["user","helper"]}' || { echo "the helper role was refused" >&2; exit 1; }
@@ -194,7 +194,7 @@ curl -sf "$WEB/api/support/questions?language=uk" -H "Authorization: Bearer $acc
 
 echo "10g1. the team answers the ticket, and the answer comes by mail with the way back to it"
 staff_email="team-$(date +%s)-$RANDOM@example.com"
-staff_code_id=$(post /auth/register "{\"email\":\"$staff_email\",\"displayName\":\"Team\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
+staff_code_id=$(post /auth/register "{\"email\":\"$staff_email\",\"displayName\":\"Team\",\"password\":\"$PASSWORD\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
 staff_has_words() { [[ $(letters "$staff_email" | jq '.messages | length') == 1 ]]; }
 retry 60 staff_has_words
 # Only an admin gives this role, and a new site has no admin yet.
@@ -358,11 +358,10 @@ kubectl -n "$NAMESPACE" scale deployment --all --replicas=1
 kubectl -n "$NAMESPACE" rollout status deployment --timeout=5m
 
 [[ $(storage "$main_key" "$photo_path") == 200 ]] || { echo "the photo did not come back" >&2; exit 1; }
-sign_in() {
-  access=$(curl -sf -X POST "$WEB/api/identity/auth/login" -H 'Content-Type: application/json' \
-    -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
-}
-retry 60 sign_in
+known=$(letters | jq '.messages | length')
+code_id=$(post /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -er .codeId)
+retry 60 letters_are $((known + 1))
+access=$(post /auth/code/confirm "$(jq -n --arg i "$code_id" --arg c "$(words)" '{codeId:$i, code:$c}')" | jq -er .accessToken)
 ticket_is_back() { curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id)' >/dev/null; }
 retry 60 ticket_is_back
 
@@ -374,7 +373,7 @@ delete_account() { # delete_account <words> -> HTTP status
     -H 'Content-Type: application/json' -d "$(jq -n --arg i "$code_id" --arg c "$1" '{codeId:$i, code:$c}')"
 }
 known=$(letters | jq '.messages | length')
-code_id=$(post /auth/code "{\"email\":\"$EMAIL\"}" | jq -r .codeId)
+code_id=$(post /users/me/delete/code '{}' -H "Authorization: Bearer $access" | jq -r .codeId)
 retry 60 letters_are $((known + 1))
 [[ $(delete_account wrong) == 400 ]] || { echo "an open session was enough to delete the account" >&2; exit 1; }
 [[ $(delete_account "$(words)") == 204 ]] || { echo "could not delete the account" >&2; exit 1; }

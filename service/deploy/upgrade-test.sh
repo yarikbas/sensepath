@@ -71,10 +71,17 @@ prepare() {
   echo "1. A person registers and signs in"
   email="upgrade-$(date +%s)-$RANDOM@example.com"
   post() { curl -sf -X POST "$WEB/api/identity$1" -H 'Content-Type: application/json' -d "$2"; }
-  code_id=$(post /auth/register "{\"email\":\"$email\",\"displayName\":\"Before\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
+  register() { post /auth/register "$(jq -n --arg e "$email" '{email:$e, displayName:"Before", preferredLanguage:"uk"} + $ARGS.named | del(.e)' "$@")" | jq -er .codeId; }
+  # A version before the password at registration sets it with the words of the letter; a newer one refuses to register without it.
+  if code_id=$(register 2>/dev/null); then password_later=1; else password_later=; code_id=$(register --arg password "$PASSWORD"); fi
   letter() { curl -sf "$MAILPIT/api/v1/search?query=to:$email" | jq -er '.messages[0].Subject'; }
   retry 60 letter >/dev/null
-  tokens=$(post /auth/set-password "$(jq -n --arg i "$code_id" --arg c "$(letter | sed 's/.*: *//')" --arg p "$PASSWORD" '{codeId:$i, code:$c, password:$p}')")
+  words=$(letter | sed 's/.*: *//')
+  if [[ $password_later ]]; then
+    tokens=$(post /auth/set-password "$(jq -n --arg i "$code_id" --arg c "$words" --arg p "$PASSWORD" '{codeId:$i, code:$c, password:$p}')")
+  else
+    tokens=$(post /auth/code/confirm "$(jq -n --arg i "$code_id" --arg c "$words" '{codeId:$i, code:$c}')")
+  fi
   access=$(jq -r .accessToken <<<"$tokens")
   send PUT /identity/users/me/roles '{"roles":["user","helper"]}' -o /dev/null
   tokens=$(refresh "$tokens")
@@ -131,8 +138,14 @@ check() {
 
   echo "1. The open session goes on, and the old password works"
   access=$(refresh "$(kept tokens)" | jq -er .accessToken) || fail "the session of before the upgrade was lost"
-  access=$(curl -sf -X POST "$WEB/api/identity/auth/login" -H 'Content-Type: application/json' \
-    -d "$(jq -n --arg e "$(kept email)" --arg p "$PASSWORD" '{email:$e, password:$p}')" | jq -er .accessToken) || fail "the old password does not work"
+  email=$(kept email)
+  old_letter=$(curl -sf "$MAILPIT/api/v1/search?query=to:$email" | jq -r '.messages[0].ID')
+  code_id=$(curl -sf -X POST "$WEB/api/identity/auth/login" -H 'Content-Type: application/json' \
+    -d "$(jq -n --arg e "$email" --arg p "$PASSWORD" '{email:$e, password:$p}')" | jq -er .codeId) || fail "the old password does not work"
+  new_letter() { curl -sf "$MAILPIT/api/v1/search?query=to:$email" | jq -er --arg old "$old_letter" '.messages[0] | select(.ID != $old) | .Subject'; }
+  retry 60 new_letter >/dev/null
+  access=$(curl -sf -X POST "$WEB/api/identity/auth/code/confirm" -H 'Content-Type: application/json' \
+    -d "$(jq -n --arg i "$code_id" --arg c "$(new_letter | sed 's/.*: *//')" '{codeId:$i, code:$c}')" | jq -er .accessToken)
   api /identity/users/me | jq -e --arg e "$(kept email)" '.email == $e and .displayName == "Before"' >/dev/null || fail "the profile changed"
 
   echo "2. The photos are there, and the ready-made ones have got their authors"
