@@ -10,7 +10,7 @@
   <app-parts>
     <div appOverview class="overview">
       @if (isAny()) {
-        <p>{{ 'items.anyText' | transloco }}</p>
+        <p>{{ (isCollected() ? 'items.collectedText' : 'items.anyText') | transloco }}</p>
         <ng-container [ngTemplateOutlet]="next" />
       } @else if (isReady()) {
         @if (isJustSaved()) {

@@ -13,7 +13,9 @@ import {
   MIN_PERSONAL_PHOTOS,
 } from '../../core/catalog/catalog.models';
 import { ConfigurationDraft } from '../../core/configurations/draft';
+import { UnsavedChanges } from '../../core/configurations/unsaved';
 import { DevicesApi } from '../../core/devices/devices-api';
+import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { Configuration } from '../../core/devices/devices.models';
 import { PHOTO_CHECK, PhotoFlaw } from '../../core/photos/photo-check';
 import { SIDES, Side, namedAfter, photosBySide, sideOf } from '../../core/photos/sides';
@@ -57,6 +59,7 @@ export class ItemPage implements OnInit {
   private readonly api = inject(CatalogApi);
   private readonly devices = inject(DevicesApi);
   private readonly draft = inject(ConfigurationDraft);
+  private readonly unsaved = inject(UnsavedChanges);
   private readonly photoCheck = inject(PHOTO_CHECK);
   private readonly pollMs = inject(IMAGE_POLL_MS);
   private readonly waitMs = inject(PHOTO_WAIT_MS);
@@ -87,6 +90,8 @@ export class ItemPage implements OnInit {
   protected readonly isJustSaved = signal(false);
   protected readonly isAny = computed(() => this.item()?.kind === 'wanted');
   protected readonly isReady = computed(() => this.item()?.status === 'Ready');
+  /** The catalogue has such things by now, and one from there has taken the place of this one. */
+  protected readonly isCollected = computed(() => this.isAny() && this.isReady());
   protected readonly taken = computed(() => photosBySide(this.images()));
   protected readonly takenSides = computed(() => SIDES.filter((side) => this.taken().has(side)));
   /** The side to photograph now; null when there are all of them. */
@@ -100,10 +105,8 @@ export class ItemPage implements OnInit {
     return key !== undefined && !!this.known()?.has(key);
   });
   /** The configuration that waits for this thing. */
-  protected readonly waiting = computed(() => (this.for() ? this.draft.now() : null));
-  protected readonly isIn = computed(() =>
-    this.configurations().filter((c) => c.items.some((i) => i.itemId === this.id())),
-  );
+  protected readonly waiting = computed(() => this.draft.at(this.for()));
+  protected readonly isIn = computed(() => this.configurations().filter((c) => this.isPartOf(c)));
   /** Honestly what the device can do with it now. */
   protected readonly readiness = computed(() => {
     if (this.isKnown()) {
@@ -112,9 +115,7 @@ export class ItemPage implements OnInit {
     return this.isIn().length > 0 ? 'items.readyLearning' : 'items.readyUnknown';
   });
   protected readonly without = new Paged(
-    computed(() =>
-      this.configurations().filter((c) => !c.items.some((i) => i.itemId === this.id())),
-    ),
+    computed(() => this.configurations().filter((c) => !this.isPartOf(c))),
   );
 
   async ngOnInit(): Promise<void> {
@@ -231,6 +232,15 @@ export class ItemPage implements OnInit {
   }
 
   protected async addTo(configuration: Configuration): Promise<void> {
+    try {
+      // Opening this one would put it in the place of another one, with all that is not saved.
+      if (this.draft.now()?.id !== configuration.id && !(await this.unsaved.settle())) {
+        return;
+      }
+    } catch (e) {
+      this.error.set(devicesErrorKey(e));
+      return;
+    }
     this.draft.open(configuration);
     this.draft.add(this.thing());
     this.flash.show('items.addedTo', { name: this.item()!.name });
@@ -241,7 +251,8 @@ export class ItemPage implements OnInit {
     await this.run(async () => {
       const { name } = this.item()!;
       await this.api.deleteDataset(this.id());
-      this.draft.remove(this.thing());
+      // The catalogue keeps its own.
+      if (!this.isCollected()) this.draft.remove(this.thing());
       this.flash.show('items.deleted', { name });
       await this.router.navigateByUrl('/items');
     });
@@ -249,12 +260,17 @@ export class ItemPage implements OnInit {
 
   private thing(): Thing {
     const { id, name, classes } = this.item()!;
-    return {
-      id,
-      name,
-      key: classes[0].key,
-      state: this.isAny() ? 'any' : this.isReady() ? 'ready' : 'unfinished',
-    };
+    const { key } = classes[0];
+    if (this.isCollected()) {
+      return { id: null, name, key, state: 'catalogue' };
+    }
+    return { id, name, key, state: this.isAny() ? 'any' : this.isReady() ? 'ready' : 'unfinished' };
+  }
+
+  private isPartOf({ things, items }: Configuration): boolean {
+    return this.isCollected()
+      ? things.includes(this.item()!.classes[0].key)
+      : items.some((i) => i.itemId === this.id());
   }
 
   /** One at a time, each for the next side that is missing. More than that are left out. */

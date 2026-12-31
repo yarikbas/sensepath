@@ -17,6 +17,7 @@
       </h2>
       <p
         class="status state"
+        tabindex="-1"
         [class.good]="a.status !== 'expired'"
         [class.bad]="a.status === 'expired'"
       >
@@ -32,6 +33,25 @@
             {{ 'billing.creditsHow' | transloco }}
           }
         </p>
+      }
+      @if (unfinished().length > 0) {
+        <div class="unfinished">
+          <p>
+            {{ 'billing.unfinished' | transloco }}
+            @if (heldCents() > 0) {
+              {{ 'billing.unfinishedDiscount' | transloco: { amount: money(heldCents()) } }}
+            }
+          </p>
+          <button
+            mat-stroked-button
+            type="button"
+            class="cancel"
+            [disabled]="busy()"
+            (click)="cancelUnfinished()"
+          >
+            {{ 'billing.cancelUnfinished' | transloco }}
+          </button>
+        </div>
       }
     </section>
 
@@ -124,6 +144,12 @@
               }
               · {{ p.createdAt | localDate }}
             </p>
+            @if (why(p); as reason) {
+              <p>{{ reason | transloco }}</p>
+            }
+            @if (p.refundedCents > 0 && p.status === 'succeeded') {
+              <p>{{ 'billing.partRefunded' | transloco: { amount: money(p.refundedCents) } }}</p>
+            }
           </li>
         }
       </ul>

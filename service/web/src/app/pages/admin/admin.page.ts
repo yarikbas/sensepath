@@ -3,7 +3,13 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AdminApi } from '../../core/admin/admin-api';
-import { AdminAction, AdminStats, isMoney, seriesSummary } from '../../core/admin/admin.models';
+import {
+  AdminAction,
+  AdminStats,
+  Journal,
+  isMoney,
+  seriesSummary,
+} from '../../core/admin/admin.models';
 import { periodOf, todayUtc } from '../../core/admin/report';
 import { formatMoney } from '../../core/billing/billing.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
@@ -38,6 +44,14 @@ const WAITING = [
   },
 ] as const;
 
+/** Every service counts the events it gave up on; somebody has to look at them. */
+const FAILED_EVENTS = {
+  key: 'events',
+  counter: 'failedEvents',
+  path: '/admin/statistics',
+  query: null,
+} as const;
+
 /** Where an admin starts (`/admin`): what waits for them, four numbers and what admins did lately. */
 @Component({
   selector: 'app-admin-page',
@@ -53,17 +67,25 @@ export class AdminPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   private readonly actions = signal<AdminAction[] | null>(null);
   private readonly admins = signal<Record<string, string>>({});
+  /** Older actions than these are still in the services. */
+  private readonly next = signal<string | null>(null);
   protected readonly journalError = signal<string | null>(null);
+  protected readonly moreError = signal(false);
   protected readonly shown = signal(JOURNAL_STEP);
 
   protected readonly loaded = computed(() => this.stats() !== null);
 
-  protected readonly waiting = computed(() =>
-    WAITING.flatMap((w) => {
-      const count = this.stats()?.services[w.service]?.counters[w.counter] ?? 0;
-      return count > 0 ? [{ ...w, count }] : [];
-    }),
-  );
+  protected readonly waiting = computed(() => {
+    const services = this.stats()?.services ?? {};
+    const failed = Object.values(services).reduce(
+      (sum, service) => sum + (service?.counters[FAILED_EVENTS.counter] ?? 0),
+      0,
+    );
+    return [
+      ...WAITING.map((w) => ({ ...w, count: services[w.service]?.counters[w.counter] ?? 0 })),
+      { ...FAILED_EVENTS, count: failed },
+    ].filter((w) => w.count > 0);
+  });
 
   protected readonly unavailable = computed(() =>
     (this.stats()?.unavailable ?? [])
@@ -98,14 +120,30 @@ export class AdminPage implements OnInit {
         reason: a.kind === 'modelTakenDown' ? a.details : null,
       })),
   );
-  protected readonly hasMore = computed(() => (this.actions()?.length ?? 0) > this.shown());
+  protected readonly hasMore = computed(
+    () => (this.actions()?.length ?? 0) > this.shown() || this.next() !== null,
+  );
 
   async ngOnInit(): Promise<void> {
     await Promise.all([this.loadStats(), this.loadJournal()]);
   }
 
-  protected more(): void {
-    this.shown.update((n) => n + 2 * JOURNAL_STEP);
+  protected async more(): Promise<void> {
+    const shown = this.shown() + 2 * JOURNAL_STEP;
+    const before = this.next();
+    this.moreError.set(false);
+    if (before !== null && shown > this.actions()!.length) {
+      try {
+        const older = await this.api.journal(before);
+        if (this.next() !== before) {
+          return; // pressed twice
+        }
+        await this.add(older);
+      } catch {
+        this.moreError.set(true);
+      }
+    }
+    this.shown.set(shown);
   }
 
   private async loadStats(): Promise<void> {
@@ -118,16 +156,21 @@ export class AdminPage implements OnInit {
 
   private async loadJournal(): Promise<void> {
     try {
-      const actions = await this.api.journal();
-      const admins = [...new Set(actions.map((a) => a.adminId))];
-      if (admins.length > 0) {
-        // Without the names the journal still says what was done.
-        this.admins.set(await this.api.names(admins).catch(() => ({})));
-      }
-      this.actions.set(actions);
+      await this.add(await this.api.journal());
     } catch (e) {
       this.journalError.set(isNetworkError(e) ? 'common.networkError' : 'admin.journal.failed');
     }
+  }
+
+  private async add({ actions, next }: Journal): Promise<void> {
+    const admins = [...new Set(actions.map((a) => a.adminId))].filter((id) => !this.admins()[id]);
+    if (admins.length > 0) {
+      // Without the names the journal still says what was done.
+      const names = await this.api.names(admins).catch(() => ({}));
+      this.admins.update((known) => ({ ...known, ...names }));
+    }
+    this.actions.update((known) => [...(known ?? []), ...actions]);
+    this.next.set(next);
   }
 
   private tell({ kind, subject, details }: AdminAction): string {

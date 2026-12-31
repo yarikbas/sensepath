@@ -14,7 +14,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DRAFT } from '../../core/configurations/address';
 import { ConfigurationDraft } from '../../core/configurations/draft';
 import { ReadyModelList, ReadyModels } from '../../core/configurations/ready-models';
-import { timeOf, trainingNote } from '../../core/configurations/training-note';
+import { timeOf, trainingNote, unknownNote } from '../../core/configurations/training-note';
 import { UnsavedChanges } from '../../core/configurations/unsaved';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
@@ -135,8 +135,19 @@ export class ConfigurationPage implements OnInit {
     return 'configuration.recognizes.' + form;
   }
   protected readonly note = computed(() => {
-    const list = this.list();
-    return list ? trainingNote(this.saved()?.training ?? null, list, this.i18n) : '';
+    const [list, saved, draft] = [this.list(), this.saved(), this.draft.now()];
+    if (!list || !saved || !draft) {
+      return '';
+    }
+    // Those that the model learns are named together with the time.
+    const unknown = saved.unknown.filter(
+      (key) =>
+        !saved.training?.things.includes(key) &&
+        (draft.things.includes(key) || draft.items.some((i) => i.classKey === key)),
+    );
+    return [trainingNote(saved.training, list, this.i18n), unknownNote(unknown, list, this.i18n)]
+      .filter(Boolean)
+      .join(' ');
   });
 
   /** Own things first: there are few of them, and they are why a person makes a configuration. */
@@ -157,7 +168,7 @@ export class ConfigurationPage implements OnInit {
     return [...own, ...list.catalogue.filter((t) => draft.things.includes(t.key))];
   });
   protected readonly left = computed(() => this.outside(this.list()?.catalogue));
-  protected readonly ownLeft = computed(() => this.outside(this.list()?.own));
+  protected readonly ownLeft = computed(() => this.outside(this.list()?.usable));
   private readonly found = signal<readonly Thing[]>([]);
 
   protected readonly insideShown = new Paged(this.inside);
@@ -203,6 +214,7 @@ export class ConfigurationPage implements OnInit {
         this.error.set('common.notFound');
         return;
       }
+      this.draft.settle(things);
       this.things.set(things);
       this.models.set(models);
     } catch (e) {

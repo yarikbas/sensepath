@@ -12,6 +12,7 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { unknownNote } from '../../core/configurations/training-note';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { isNetworkError } from '../form-utils';
@@ -26,6 +27,7 @@ import {
 } from '../../core/devices/loaded';
 import { More, Paged } from '../../core/screens/more';
 import { Overview, Part, Parts } from '../../core/screens/parts';
+import { ThingList, Things } from '../../core/things/things';
 import { Confirm } from '../../core/ui/confirm';
 import { Icon } from '../../core/ui/icon';
 import { IconName } from '../../core/ui/icons';
@@ -66,6 +68,7 @@ const LOOKS: Record<LoadState, { colour: 'good' | 'wait' | 'bad' | ''; icon: Ico
 export class DevicePage implements OnInit {
   private readonly api = inject(DevicesApi);
   private readonly source = inject(MyDevices);
+  private readonly thingsOf = inject(Things);
   private readonly confirm = inject(Confirm);
   private readonly saveFile = inject(SAVE_FILE);
   private readonly pollMs = inject(DEVICE_POLL_MS);
@@ -74,6 +77,7 @@ export class DevicePage implements OnInit {
   protected readonly looks = LOOKS;
   private readonly parts = viewChild(Parts);
   protected readonly known = signal<DevicesKnowledge | null>(null);
+  private readonly things = signal<ThingList | null>(null);
   protected readonly devices = computed(() => {
     const known = this.known();
     return known ? loadedDevices(known) : [];
@@ -141,6 +145,11 @@ export class DevicePage implements OnInit {
   private readonly isSearching = computed(() => this.parts()?.now()?.id() === 'connect');
 
   async ngOnInit(): Promise<void> {
+    // Only for the names of what a device cannot look for yet.
+    void this.thingsOf.load().then(
+      (things) => this.things.set(things),
+      () => undefined,
+    );
     try {
       this.show(await this.source.load());
       if (
@@ -172,13 +181,21 @@ export class DevicePage implements OnInit {
     });
   }
 
+  private unknownIn({ unknown }: Configuration): string {
+    const things = this.things();
+    return things ? unknownNote(unknown, things, this.i18n) : '';
+  }
+
   protected about(configuration: Configuration): string {
     const count = configuration.things.length + configuration.items.length;
     const isThere = this.newest()?.configurationId === configuration.id;
     return [
       this.i18n.translate('configurations.count', { count }),
+      this.unknownIn(configuration),
       isThere ? this.i18n.translate('device.isLoaded') : '',
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   protected async connect(device: VisibleDevice): Promise<void> {
@@ -205,9 +222,14 @@ export class DevicePage implements OnInit {
       this.checks = 0;
       this.show(await this.source.load());
       this.news.set(
-        this.devices().length > 0
-          ? ''
-          : this.i18n.translate('device.loadedFirst', { name: configuration.name }),
+        [
+          this.devices().length > 0
+            ? ''
+            : this.i18n.translate('device.loadedFirst', { name: configuration.name }),
+          this.unknownIn(configuration),
+        ]
+          .filter(Boolean)
+          .join(' '),
       );
       this.open(this.devices().length > 0 ? null : 'connect');
     });

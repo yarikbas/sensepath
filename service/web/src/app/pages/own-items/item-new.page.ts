@@ -194,7 +194,7 @@ export class ItemNewPage implements OnInit {
   }
 
   private draftFor(): ConfigurationDraft | null {
-    return this.for() && this.draft.now() ? this.draft : null;
+    return this.draft.at(this.for()) ? this.draft : null;
   }
 
   private async backWith(thing: Thing): Promise<void> {

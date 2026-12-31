@@ -4,7 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { fakeAuth } from '../../../testing/auth';
 import { CONFIGURATION, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
-import { fakeCatalog } from '../../../testing/things';
+import { OWN, fakeCatalog } from '../../../testing/things';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { ConfigurationDraft } from '../../core/configurations/draft';
@@ -37,12 +37,14 @@ describe('ConfigurationPage', () => {
   let el: HTMLElement;
   let router: Router;
   let hear: PageVoiceHandler;
+  let own = OWN;
   const setPageHandler = vi.fn((handler: PageVoiceHandler) => {
     hear = handler;
     return () => undefined;
   });
 
   beforeEach(() => {
+    own = OWN;
     sessionStorage.clear();
     api.configurations.mockReset().mockResolvedValue([HOME]);
     api.createConfiguration.mockReset().mockResolvedValue({ ...HOME, id: 'c9' });
@@ -67,7 +69,7 @@ describe('ConfigurationPage', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: fakeAuth('user') },
-        { provide: CatalogApi, useValue: fakeCatalog() },
+        { provide: CatalogApi, useValue: fakeCatalog(own) },
         { provide: DevicesApi, useValue: api },
         { provide: Confirm, useValue: confirm },
         { provide: News, useValue: news },
@@ -107,6 +109,41 @@ describe('ConfigurationPage', () => {
     await settle();
   }
 
+  it('names what the device cannot look for yet, but not what the model is learning', async () => {
+    api.configurations.mockResolvedValue([
+      {
+        ...HOME,
+        things: ['cup', 'umbrella', 'phone'],
+        unknown: ['umbrella', 'phone'],
+        training: {
+          things: ['phone'],
+          expectedAt: '2027-01-01T10:00:00Z',
+          finishedAt: null,
+          demo: false,
+        },
+      },
+    ]);
+    await setup();
+    const overview = () => el.querySelector('.overview')!.textContent;
+    expect(overview()).toContain('Модель вчиться знаходити: Телефон.');
+    expect(overview()).toContain('Пристрій ще не вміє шукати: Парасоля.');
+    hear('прибери парасолю');
+    await settle();
+    expect(overview()).not.toContain('не вміє шукати');
+  });
+
+  it('puts the thing of the catalogue in the place of the one that was only wanted', async () => {
+    api.configurations.mockResolvedValue([
+      { ...HOME, things: ['cup'], items: [{ itemId: 'd2', classKey: 'vinyk' }] },
+    ]);
+    own = OWN.map((d) =>
+      d.id === 'd2' ? { ...d, classIds: ['k2'], status: 'Ready' as const } : d,
+    );
+    await setup();
+    expect(names('.inside')).toEqual(['Парасоля', 'Чашка']);
+    expect(el.querySelector('.overview')!.textContent).not.toContain('незбережені зміни');
+  });
+
   it('says what is inside, the own things first', async () => {
     await setup();
     expect(el.querySelector('h1')!.textContent).toBe('Дім');
@@ -136,6 +173,7 @@ describe('ConfigurationPage', () => {
       modelId: 'm1',
       things: ['keys', 'cup', 'umbrella'],
       items: [{ itemId: 'd1', classKey: 'keys' }],
+      changedFrom: HOME.updatedAt,
     });
     expect(el.querySelector('.flash')!.textContent).toContain('Збережено.');
     expect(el.querySelector('.save')).toBeNull();

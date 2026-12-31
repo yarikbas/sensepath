@@ -62,6 +62,13 @@ export interface AdminAction {
   details: string | null;
 }
 
+/** A part of the journal; older actions are asked for with `before`. */
+export interface Journal {
+  actions: AdminAction[];
+  /** There is something older than this. */
+  next: string | null;
+}
+
 export interface UserPage {
   items: AdminUser[];
   total: number;

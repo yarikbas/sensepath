@@ -4,6 +4,8 @@ import { Router, provideRouter, ActivatedRoute, convertToParamMap } from '@angul
 import { CONFIG, CONFIGURATION, DEVICE, PACKAGE } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { openPart } from '../../../testing/steps';
+import { fakeCatalog } from '../../../testing/things';
+import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { Configuration, Device, DevicePackage } from '../../core/devices/devices.models';
 import { Confirm } from '../../core/ui/confirm';
@@ -81,6 +83,7 @@ describe('DevicePage', () => {
             ]
           : []),
         { provide: DevicesApi, useValue: api },
+        { provide: CatalogApi, useValue: fakeCatalog() },
         { provide: Confirm, useValue: confirm },
         { provide: SAVE_FILE, useValue: saveFile },
         { provide: DEVICE_POLL_MS, useValue: 5 },
@@ -110,6 +113,15 @@ describe('DevicePage', () => {
       'Від’єднати пристрій',
     ]);
     expect(el.querySelector('.again')).toBeNull();
+  });
+
+  it('says before and after loading what the device cannot look for yet', async () => {
+    configurations = [{ ...CONFIGURATION, unknown: ['vinyk', 'umbrella'] }];
+    await setup();
+    const unknown = 'Пристрій ще не вміє шукати: Віник, Парасоля.';
+    expect(el.querySelector('.configurations p')!.textContent).toContain(unknown);
+    await press('.configurations button');
+    expect(el.querySelector('.done')!.textContent).toBe(unknown);
   });
 
   it('starts with connecting when there is no device', async () => {

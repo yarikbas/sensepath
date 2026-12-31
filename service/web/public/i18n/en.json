@@ -1017,7 +1017,8 @@
     "ConfigurationNameTaken": "There is already a configuration with this name. Choose another one.",
     "InvalidConfigurationName": "Write a name for the configuration, up to 60 letters.",
     "NothingInConfiguration": "Add at least one thing to the configuration.",
-    "NothingKnown": "The model cannot look for anything in this configuration yet. Add at least one thing from the catalogue."
+    "NothingKnown": "The model cannot look for anything in this configuration yet. Add at least one thing from the catalogue.",
+    "ConfigurationChanged": "This configuration has just been changed somewhere else. Save it again."
   },
   "billingErrors": {
     "TooManyAttempts": "Too many attempts. Try again in an hour.",
@@ -1038,7 +1039,7 @@
       "expired": "The subscription ended on {{date}}. The device goes on with what is loaded on it, but nothing can be changed or trained."
     },
     "credits": "Your discount: {{amount}}.",
-    "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
+    "creditsHow": "You earn it with your new photos once they are checked, and by checking photos of others: 1 cent for each photo of yours, each box and each refusal.",
     "months": "How many months",
     "monthsOption": "{{count}}",
     "useCredits": "Use the discount (up to {{amount}})",
@@ -1060,17 +1061,28 @@
       "failed": "Failed",
       "refunded": "Refunded"
     },
+    "failure": {
+      "declined": "The payment was declined.",
+      "wrongSum": "Another amount came in, so the payment does not count. Write to support.",
+      "pageFailed": "The payment page did not open.",
+      "notPaid": "Nobody paid within a day.",
+      "cancelled": "You cancelled this payment."
+    },
+    "partRefunded": "A part of the money was returned: {{amount}}.",
+    "unfinished": "You started a payment and did not finish it.",
+    "unfinishedDiscount": "Until you cancel it, the discount of {{amount}} is on hold.",
+    "cancelUnfinished": "Cancel the unfinished payment",
     "noPayments": "No payments yet.",
     "noContributions": "No discount yet. Label photos in your datasets: each new photo gives 1 cent after review. Repeats do not count.",
     "contribution": {
       "labeledPhotos": "Labelled photos: {{count}}",
-      "verifiedBoxes": "Verified boxes: {{count}}"
+      "verifiedBoxes": "Boxes and refusals while checking photos: {{count}}"
     },
     "paidWithCredits": "Paid with your discount; no money was charged.",
     "returned": {
       "success": "Payment went through. Thank you!",
       "failure": "The payment did not go through. No money was charged and the discount was returned.",
-      "cancelled": "The payment was not finished and no money was charged. If you used your discount, it comes back within a day.",
+      "cancelled": "The payment is cancelled and no money was charged.",
       "processing": "Stripe is still processing the payment. Reload the page in a minute."
     },
     "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card.",
@@ -1196,28 +1208,32 @@
         "support": "Support",
         "annotators": "Annotators",
         "blocked": "Blocked",
-        "annotatorRequests": "Ask for the annotator role"
+        "annotatorRequests": "Ask for the annotator role",
+        "failedEvents": "Events that could not be handled"
       },
       "catalog": {
         "datasets": "Datasets",
         "readyDatasets": "Ready datasets",
         "images": "Photos",
         "annotations": "Annotations",
-        "classes": "Classes"
+        "classes": "Classes",
+        "failedEvents": "Events that could not be handled"
       },
       "training": {
         "jobs": "Training runs",
         "succeededJobs": "Succeeded",
         "failedJobs": "Failed",
         "models": "Models",
-        "publishedModels": "Released models"
+        "publishedModels": "Released models",
+        "failedEvents": "Events that could not be handled"
       },
       "devices": {
         "devices": "Paired devices",
         "packages": "Built configurations",
         "failedPackages": "Failed to build",
         "configs": "Users with settings",
-        "personalItems": "Personal items"
+        "personalItems": "Personal items",
+        "failedEvents": "Events that could not be handled"
       },
       "billing": {
         "accounts": "Accounts",
@@ -1225,7 +1241,8 @@
         "onTrial": "On trial",
         "revenueCents": "Revenue",
         "refundedCents": "Refunded",
-        "creditsEarnedCents": "Discounts earned"
+        "creditsEarnedCents": "Discounts earned",
+        "failedEvents": "Events that could not be handled"
       },
       "support": {
         "tickets": "All tickets",
@@ -1234,7 +1251,8 @@
         "closed": "Closed",
         "waitingForAdmin": "Waiting for an admin",
         "helped": "The answer helped",
-        "notHelped": "The answer did not help"
+        "notHelped": "The answer did not help",
+        "failedEvents": "Events that could not be handled"
       }
     },
     "series": {
@@ -1278,7 +1296,8 @@
       "title": "Needs attention",
       "annotators": "Ask to become annotators",
       "tickets": "Questions from support",
-      "nothing": "Nothing waits, all is calm."
+      "nothing": "Nothing waits, all is calm.",
+      "events": "Events that could not be handled"
     },
     "numbers": {
       "people": "People",
@@ -1304,7 +1323,8 @@
       "reason": "Reason: {{text}}",
       "more": "Show more",
       "empty": "What administrators change will be visible here.",
-      "failed": "The actions of administrators could not be loaded."
+      "failed": "The actions of administrators could not be loaded.",
+      "moreFailed": "Older actions could not be loaded. Try again."
     },
     "people": {
       "intro": "Find a person by e-mail to give them a role or to block them.",
@@ -2032,7 +2052,8 @@
     "state": {
       "any": "Any such thing. We collect the photos.",
       "unfinished": "Photos are still missing.",
-      "ready": "It has photos."
+      "ready": "It has photos.",
+      "collected": "The catalogue has it by now."
     },
     "remove": "Remove",
     "removeNamed": "Remove: {{name}}",
@@ -2128,7 +2149,8 @@
       "FileTooLarge": "The photo is too large. Photos up to 15 megabytes fit."
     },
     "readyLearning": "The ready model does not know this kind of things, so the device cannot look for this one yet. The model has to learn it. When it has, we will say so on the site and by e-mail.",
-    "openIn": "Open the configuration “{{name}}”"
+    "openIn": "Open the configuration “{{name}}”",
+    "collectedText": "The catalogue of the site has photos of such things by now, so yours are not needed."
   },
   "mode": {
     "now": "Mode: {{mode}}"
@@ -2690,7 +2712,8 @@
     "state": {
       "any": "Your item: any such thing. We collect the photos.",
       "unfinished": "Your item. Photos are still missing.",
-      "ready": "Your item. It has photos."
+      "ready": "Your item. It has photos.",
+      "collected": "The catalogue has it by now."
     }
   },
   "readyModels": {
@@ -2715,7 +2738,8 @@
     "behind": "Works on the device {{device}}, but without the latest changes.",
     "learning": "The model is learning to find: {{names}}. Ready at {{time}}.",
     "learned": "The model has finished learning: {{names}}.",
-    "demo": "This is a demonstration: real training will come later, so the device cannot look for these things yet."
+    "demo": "This is a demonstration: real training will come later, so the device cannot look for these things yet.",
+    "unknown": "The device cannot look for these yet: {{names}}."
   },
   "configuration": {
     "continue": "Continue to my device",

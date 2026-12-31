@@ -12,6 +12,7 @@ const KNOWN = new Set([
   'InvalidJoystick',
   'PackageNotReady',
   'ConfigurationNameTaken',
+  'ConfigurationChanged',
   'InvalidConfigurationName',
   'NothingInConfiguration',
   'NothingKnown',

@@ -25,13 +25,21 @@ describe('BillingApi', () => {
     http.expectOne('/api/billing/account').flush(ACCOUNT);
     expect(await account).toEqual(ACCOUNT);
 
-    const body = { months: 3, useCredits: true, beneficiaryEmail: null };
+    const body = { months: 3, useCredits: true, beneficiaryEmail: null, language: 'uk' };
     const started = api.subscribe(body);
     const req = http.expectOne('/api/billing/subscription');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(body);
     req.flush({ payment: PAYMENT, checkout: null });
     expect((await started).payment.id).toBe('pay1');
+  });
+
+  it('cancels a payment that was not finished', async () => {
+    const cancelled = api.cancelPayment('pay1');
+    const req = http.expectOne('/api/billing/payments/pay1/cancel');
+    expect(req.request.method).toBe('POST');
+    req.flush({ ...PAYMENT, status: 'failed' });
+    expect((await cancelled).status).toBe('failed');
   });
 
   it('asks for the result of a checkout the payer has come back from', async () => {

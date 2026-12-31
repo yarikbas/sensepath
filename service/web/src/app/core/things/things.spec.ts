@@ -55,6 +55,23 @@ describe('Things', () => {
     expect(list.find(said).map((t) => t.name)).toEqual(names);
   });
 
+  it('offers the thing of the catalogue instead of the one it has got photos for', async () => {
+    const things = setup();
+    const got = async ({ kind }: DatasetQuery) => ({
+      items: OWN.filter((d) => d.kind === kind).map((d) =>
+        d.kind === 'wanted' ? { ...d, classIds: ['k2'], name: 'Парасоля', status: 'Ready' } : d,
+      ),
+    });
+    api.listDatasets.mockImplementationOnce(got as never).mockImplementationOnce(got as never);
+
+    const list = await things.load();
+
+    expect(list.named('парасоля')).toMatchObject({ id: 'd2', key: 'umbrella', state: 'collected' });
+    expect(list.find('парасоля').map((t) => t.id)).toEqual([null]);
+    expect(list.usable.map((t) => t.id)).not.toContain('d2');
+    expect(list.like('парасоля')).toEqual([]);
+  });
+
   it('knows all the own things, not only the first hundred of them', async () => {
     const things = setup();
     const many = Array.from({ length: 130 }, (_, i) => ({ ...OWN[0], id: `m${i}`, name: `${i}` }));

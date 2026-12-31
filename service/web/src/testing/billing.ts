@@ -28,6 +28,7 @@ export const PAYMENT: Payment = {
   sponsored: false,
   paidByMe: true,
   failureReason: null,
+  refundedCents: 0,
   createdAt: '2026-12-10T10:00:00Z',
   completedAt: '2026-12-10T10:01:00Z',
 };

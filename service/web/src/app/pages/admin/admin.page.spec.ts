@@ -21,6 +21,7 @@ describe('AdminPage', () => {
   async function setup(
     stats: AdminStats | HttpErrorResponse = STATS,
     journal: AdminAction[] | HttpErrorResponse = [],
+    next: string | null = null,
   ) {
     api.stats.mockReset().mockImplementation(async () => {
       if (stats instanceof HttpErrorResponse) throw stats;
@@ -28,7 +29,7 @@ describe('AdminPage', () => {
     });
     api.journal.mockReset().mockImplementation(async () => {
       if (journal instanceof HttpErrorResponse) throw journal;
-      return journal;
+      return { actions: journal, next };
     });
     api.names.mockReset().mockResolvedValue({ u2: 'Адмін' });
     TestBed.configureTestingModule({
@@ -60,16 +61,20 @@ describe('AdminPage', () => {
       services: {
         ...STATS.services,
         identity: { ...identity!, counters: { ...identity!.counters, annotatorRequests: 2 } },
-        support: { counters: { open: 9, waitingForAdmin: 5 }, daily: {} },
+        support: { counters: { open: 9, waitingForAdmin: 5, failedEvents: 1 }, daily: {} },
+        catalog: { counters: { failedEvents: 2 }, daily: {} },
       },
     });
     const waiting = [...el.querySelectorAll('.waiting a')];
     expect(waiting.map((a) => a.getAttribute('href'))).toEqual([
       '/admin/users?requests=true',
       '/admin/support',
+      '/admin/statistics',
     ]);
     expect(waiting[0].textContent).toContain('2');
     expect(waiting[1].textContent).toContain('5');
+    expect(waiting[2].textContent).toContain('Події, які не вдалося обробити');
+    expect(waiting[2].textContent).toContain('3');
   });
 
   it('tells in words who changed what', async () => {
@@ -98,6 +103,36 @@ describe('AdminPage', () => {
     el.querySelector<HTMLButtonElement>('button.more')!.click();
     await fixture.whenStable();
     expect(el.querySelectorAll('.journal li').length).toBe(12);
+    expect(el.querySelector('button.more')).toBeNull();
+  });
+
+  it('asks for older actions when those it knows run out', async () => {
+    const { fixture, el } = await setup(
+      STATS,
+      Array.from({ length: 10 }, (_, i) => act('blocked', `${i}@example.com`)),
+      '2026-12-10T09:00:00Z',
+    );
+    const more = async () => {
+      el.querySelector<HTMLButtonElement>('button.more')!.click();
+      await fixture.whenStable();
+    };
+    api.journal.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    await more();
+    expect(el.querySelectorAll('.journal li').length).toBe(10);
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('давніші дії');
+
+    api.journal.mockResolvedValueOnce({
+      actions: [{ ...act('unblocked', 'old@example.com'), adminId: 'u3' }],
+      next: null,
+    });
+    api.names.mockResolvedValue({ u3: 'Друга адміністраторка' });
+    await more();
+    expect(api.journal).toHaveBeenLastCalledWith('2026-12-10T09:00:00Z');
+    const rows = [...el.querySelectorAll('.journal li')].map((r) => r.textContent!);
+    expect(rows.length).toBe(11);
+    expect(rows[0]).toContain('Адмін');
+    expect(rows[10]).toContain('Друга адміністраторка');
+    expect(el.querySelector('[role=alert]')).toBeNull();
     expect(el.querySelector('button.more')).toBeNull();
   });
 

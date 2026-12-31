@@ -45,6 +45,13 @@ export class BillingApi {
     );
   }
 
+  /** The payer does not want to pay after all: the discount is free again. The answer tells if the money came anyway. */
+  cancelPayment(id: string): Promise<Payment> {
+    return firstValueFrom(
+      this.http.post<Payment>(`${BILLING_API}/payments/${encodeURIComponent(id)}/cancel`, null),
+    );
+  }
+
   contributions(): Promise<Contribution[]> {
     return firstValueFrom(this.http.get<Contribution[]>(`${BILLING_API}/contributions`));
   }

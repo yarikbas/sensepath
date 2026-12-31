@@ -31,7 +31,7 @@ describe('ItemPage', () => {
   let consent: string | null;
   let flaw: PhotoFlaw | null;
   let flawOf: ((file: File) => PhotoFlaw | null) | null;
-  const confirm = { ask: vi.fn(async () => true) };
+  const confirm = { ask: vi.fn(async () => true), choose: vi.fn() };
   /** What becomes of the photos after they have been cleaned. */
   let cleaned: (image: ImageItem) => ImageItem;
 
@@ -290,6 +290,7 @@ describe('ItemPage', () => {
     const { el } = await setup('draft');
     expect(el.querySelector('.back-to')!.getAttribute('href')).toBe('/configurations/draft');
     TestBed.resetTestingModule();
+    sessionStorage.clear();
 
     const { draft, navigate, press } = await setup();
     await press('.add-to button');
@@ -324,5 +325,52 @@ describe('ItemPage', () => {
     expect(el.textContent).toContain('Фото для неї збираємо ми');
     expect(el.querySelector('.pick')).toBeNull();
     expect(el.querySelector('.add-to button')!.textContent).toContain('Дім');
+  });
+
+  it('gives the thing of the catalogue once it is there', async () => {
+    const { el, draft, press } = await (async () => {
+      api.getDataset.mockResolvedValue({
+        ...ITEM,
+        kind: 'wanted',
+        status: 'Ready',
+        classes: [{ id: 'k2', key: 'umbrella', name: 'Парасоля' }],
+      });
+      devices.configurations.mockResolvedValueOnce([
+        CONFIGURATION,
+        { ...CONFIGURATION, id: 'c2', name: 'Дача', things: ['umbrella'], items: [] },
+      ]);
+      return setup();
+    })();
+    expect(el.textContent).toContain('Фото таких речей уже є в каталозі сайту');
+    expect(el.querySelector('.in a')!.textContent).toContain('Дача');
+
+    await press('.add-to button');
+
+    expect(draft.now()!.things).toContain('umbrella');
+    expect(draft.now()!.items).toEqual(CONFIGURATION.items);
+    await press('.delete');
+    expect(draft.now()!.things).toContain('umbrella');
+  });
+
+  it('does not lose the changes of another configuration without asking', async () => {
+    api.getDataset.mockResolvedValue({ ...ITEM, status: 'Ready' });
+    const { draft, navigate, press } = await setup();
+    draft.begin('Дача', 'm1', ['cup']);
+
+    confirm.choose.mockResolvedValueOnce(undefined);
+    await press('.add-to button');
+    expect([draft.now()!.name, navigate.mock.calls.length]).toEqual(['Дача', 0]);
+
+    confirm.choose.mockResolvedValueOnce(false);
+    await press('.add-to button');
+    expect(draft.now()!.id).toBe('c1');
+  });
+
+  it('waits only for the configuration it was made for', async () => {
+    api.getDataset.mockResolvedValue({ ...ITEM, status: 'Ready' });
+    const { el, fixture, settle } = await setup('draft');
+    fixture.componentRef.setInput('for', 'c7');
+    await settle();
+    expect(el.querySelector('.back-to')).toBeNull();
   });
 });
