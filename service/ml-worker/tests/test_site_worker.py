@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from helpers import LABELS, jpeg, manifest_bytes
 
-from sensepath_ml_worker.site_worker import KeyRefused, OwnerBlocked, SiteClient, SiteWorker
+from sensepath_ml_worker.site_worker import KeyRefused, OwnerBlocked, SiteClient, SiteError, SiteWorker
 from sensepath_ml_worker.trainers.fake import FakeTrainer
 
 KEY = "secret-key"
@@ -89,7 +89,7 @@ def site():
 
 
 def worker(site, tmp_path, trainer=None, key=KEY):
-    client = SiteClient(site.url, key, retry_wait=0.01)
+    client = SiteClient(site.url, key, retry_wait=0.01, block_wait=0.05)
     return SiteWorker(client, trainer or FakeTrainer(), None, tmp_path, state_every=0.05)
 
 
@@ -175,6 +175,48 @@ def test_a_blocked_account_waits_and_resumes_instead_of_stopping(site, tmp_path)
     thread.join(5)
     assert not thread.is_alive()
     assert any(name == "succeeded" for name, _ in site.reports)  # it resumed once unblocked
+
+
+def test_a_block_during_a_training_does_not_cost_the_work(site, tmp_path):
+    class Blocked(FakeTrainer):
+        def train(self, dataset, epochs, work_dir, on_epoch):
+            site.blocked = True
+            threading.Timer(0.4, lambda: setattr(site, "blocked", False)).start()
+            return super().train(dataset, epochs, work_dir, on_epoch)
+
+    assert worker(site, tmp_path, Blocked()).run_once() == "succeeded"
+    assert [name for name, _ in site.reports] == ["progress", "progress", "progress", "succeeded"]
+
+
+@pytest.mark.parametrize("nonsense", [["job"], {"id": "j1"}, {"id": "j1", "datasetId": "d1", "labels": 5, "epochs": 3}])
+def test_a_broken_answer_does_not_stop_the_program(site, tmp_path, nonsense):
+    good, site.job = site.job, nonsense
+    program = SiteWorker(SiteClient(site.url, KEY, retry_wait=0.01), FakeTrainer(0), None, tmp_path, ask_every=0.01)
+    with pytest.raises(SiteError):
+        program.run_once()
+
+    stop = threading.Event()
+    thread = threading.Thread(target=program.run_forever, args=(stop,))
+    thread.start()
+    time.sleep(0.1)
+    site.job = good
+    deadline = time.time() + 5
+    while not any(name == "succeeded" for name, _ in site.reports) and time.time() < deadline:
+        time.sleep(0.02)
+    stop.set()
+    thread.join(5)
+    assert site.reports[-1][0] == "succeeded"
+
+
+def test_a_broken_answer_about_the_job_does_not_end_the_watching(site, tmp_path):
+    answers = iter([b"<html>", b"[]", b"{}", b'{"active": false}'])
+    client = SiteClient(site.url, KEY, retry_wait=0.01)
+    client.get = lambda path: next(answers)
+    cancelled = threading.Event()
+
+    SiteWorker(client, FakeTrainer(), None, tmp_path, state_every=0.01)._watch("j1", cancelled, threading.Event())
+
+    assert cancelled.is_set()
 
 
 def test_the_program_keeps_waiting_while_the_site_is_down(tmp_path):
