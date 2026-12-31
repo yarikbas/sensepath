@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using SensePath.ServiceDefaults;
@@ -249,7 +250,9 @@ internal static class SupportEndpoints
         })];
     }
 
-    private static string Excerpt(string text) => text.Length > MaxExcerpt ? text[..MaxExcerpt] + "…" : text;
+    /// <summary>An emoji may be several characters: it stays whole or goes whole.</summary>
+    internal static string Excerpt(string text) =>
+        text.Length > MaxExcerpt ? text[..StringInfo.ParseCombiningCharacters(text).Last(start => start <= MaxExcerpt)] + "…" : text;
 
     private static List<TicketMessage> Shown(Ticket t) => [.. t.Messages.Where(m => !m.Internal).OrderBy(m => m.SentAt)];
 

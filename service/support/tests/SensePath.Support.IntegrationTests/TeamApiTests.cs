@@ -126,6 +126,48 @@ public sealed class TeamApiTests(SupportApiFactory factory)
     }
 
     [Fact]
+    public async Task A_note_of_the_admin_who_has_asked_is_no_answer()
+    {
+        var ticket = await OpenAsync(factory.CreateClientFor());
+        var both = factory.CreateClientFor(null, "support", "admin");
+        await StaffAsync(both, ticket.Id, "ask-admin", new ReplyRequest("Is it a known fault?"));
+
+        (await ReadAsync<TicketResponse>(await StaffAsync(both, ticket.Id, "notes", new ReplyRequest("It happens only at night.")))).Staff!.AdminQuestion.ShouldBe("waiting");
+
+        var other = factory.CreateClientFor(roles: "admin");
+        (await ReadAsync<TicketResponse>(await StaffAsync(other, ticket.Id, "notes", new ReplyRequest("Yes, it is.")))).Staff!.AdminQuestion.ShouldBe("answered");
+    }
+
+    [Fact]
+    public async Task What_waits_for_an_admin_stands_first_and_then_the_newest_questions()
+    {
+        var (support, admin) = (factory.CreateClientFor(roles: "support"), factory.CreateClientFor(roles: "admin"));
+        var tickets = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            var ticket = await OpenAsync(factory.CreateClientFor());
+            await StaffAsync(support, ticket.Id, "ask-admin", new ReplyRequest("Why?"));
+            tickets.Add(ticket.Id);
+        }
+
+        await StaffAsync(admin, tickets[0], "notes", new ReplyRequest("So."));
+        await StaffAsync(admin, tickets[1], "notes", new ReplyRequest("So."));
+
+        (await ListAsync(admin, "/staff/tickets/for-admin")).Select(t => t.Ticket.Id).Where(tickets.Contains).ShouldBe([tickets[2], tickets[3], tickets[1], tickets[0]]);
+    }
+
+    [Fact]
+    public async Task The_beginning_of_a_long_message_does_not_end_with_half_an_emoji()
+    {
+        var text = new string('a', 159) + "👩‍👩‍👧" + new string('b', 20);
+        var ticket = await ReadAsync<TicketResponse>(await factory.CreateClientFor().PostAsJsonAsync("/tickets", new OpenTicketRequest("Family", text), Ct));
+
+        var row = (await ListAsync(factory.CreateClientFor(roles: "support"))).Single(t => t.Ticket.Id == ticket.Id);
+
+        row.LastText.ShouldBe(new string('a', 159) + "…");
+    }
+
+    [Fact]
     public async Task An_admin_may_answer_the_person_and_support_keeps_the_ticket()
     {
         var ticket = await OpenAsync(factory.CreateClientFor());

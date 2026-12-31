@@ -198,7 +198,8 @@ public sealed class Ticket
     private static string Name(string? name)
     {
         name = name?.Trim() ?? string.Empty;
-        return name.Length > MaxNameLength ? name[..MaxNameLength] : name;
+        // Never half an emoji: the database refuses such a text.
+        return name.Length > MaxNameLength ? name[..(char.IsHighSurrogate(name[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength)] : name;
     }
 }
 

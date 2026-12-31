@@ -74,7 +74,7 @@ public interface ISupportStore
     void Remove(QuickReply reply);
 
     /// <summary>Deletes the user's tickets and their name on the replies they gave as support; what they held is free again.</summary>
-    Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+    Task DeleteUserAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <exception cref="DomainException"><c>TicketTaken</c>: somebody changed the same ticket a moment earlier.</exception>
     Task SaveAsync(CancellationToken cancellationToken);
