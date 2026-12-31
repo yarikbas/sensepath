@@ -84,16 +84,16 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTimeOffset>("EarnedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Count")
                         .HasColumnType("integer");
 
                     b.Property<long>("CreditCents")
                         .HasColumnType("bigint");
 
-                    b.Property<DateTimeOffset>("EarnedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("DatasetId", "UserId", "Kind");
+                    b.HasKey("DatasetId", "UserId", "Kind", "EarnedAt");
 
                     b.HasIndex("UserId", "EarnedAt");
 
@@ -141,6 +141,13 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<long>("PriceCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<long>("RefundedCents")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Status")
@@ -253,6 +260,19 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                     b.HasIndex("At");
 
                     b.ToTable("admin_actions", (string)null);
+                });
+
+            modelBuilder.Entity("SensePath.ServiceDefaults.DeletedPerson", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("deleted_people", (string)null);
                 });
 #pragma warning restore 612, 618
         }

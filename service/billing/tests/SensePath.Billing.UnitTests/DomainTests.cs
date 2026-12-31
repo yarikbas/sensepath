@@ -21,12 +21,38 @@ public sealed class AccountTests
     {
         var account = Account.Open(Guid.NewGuid(), "a@example.com", T0, trialDays: 30);
 
-        account.Extend(1, T0.AddDays(10));
+        account.PaidBy([(1, T0.AddDays(10))]);
         account.PaidUntil.ShouldBe(T0.AddDays(30).AddMonths(1));
         account.StatusAt(T0.AddDays(40)).ShouldBe(SubscriptionStatus.Active);
 
-        account.Extend(2, T0.AddDays(200));
+        account.PaidBy([(2, T0.AddDays(200)), (1, T0.AddDays(10))]);
         account.PaidUntil.ShouldBe(T0.AddDays(200).AddMonths(2));
+    }
+
+    [Fact]
+    public void Months_paid_one_by_one_are_as_long_as_paid_at_once()
+    {
+        var account = Account.Open(Guid.NewGuid(), "a@example.com", new(2027, 1, 1, 12, 0, 0, TimeSpan.Zero), trialDays: 30);
+        account.TrialEndsAt.Day.ShouldBe(31);
+
+        account.PaidBy([(1, T0.AddDays(23)), (1, T0.AddDays(24)), (1, T0.AddDays(70))]);
+
+        account.PaidUntil.ShouldBe(new DateTimeOffset(2027, 4, 30, 12, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void A_payment_given_back_leaves_what_the_others_bought()
+    {
+        var account = Account.Open(Guid.NewGuid(), "a@example.com", T0, trialDays: 30);
+        account.PaidBy([(1, T0), (3, T0.AddDays(5))]);
+
+        account.PaidBy([(3, T0.AddDays(5))]);
+        account.PaidUntil.ShouldBe(T0.AddDays(30).AddMonths(3));
+
+        account.PaidBy([]);
+        account.PaidUntil.ShouldBeNull();
+        account.StatusAt(T0.AddDays(10)).ShouldBe(SubscriptionStatus.Trial, "the trial was free");
+        account.StatusAt(T0.AddDays(31)).ShouldBe(SubscriptionStatus.Expired);
     }
 
     [Fact]
@@ -128,6 +154,22 @@ public sealed class PaymentTests
 
         payment.Status.ShouldBe(PaymentStatus.Refunded);
         payment.CompletedAt.ShouldBe(T0.AddDays(1));
+        payment.RefundedCents.ShouldBe(payment.AmountCents);
+    }
+
+    [Fact]
+    public void A_part_given_back_is_counted_and_the_payment_stands()
+    {
+        var payment = Month();
+        payment.RefundPart(100);
+        payment.RefundedCents.ShouldBe(0, "nothing is paid yet");
+        payment.Succeed(T0);
+
+        payment.RefundPart(100);
+        payment.RefundPart(40); // an old notice that comes late
+
+        payment.RefundedCents.ShouldBe(100);
+        payment.Status.ShouldBe(PaymentStatus.Succeeded);
     }
 }
 

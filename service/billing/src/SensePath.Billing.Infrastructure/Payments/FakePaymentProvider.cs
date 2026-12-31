@@ -28,6 +28,8 @@ internal sealed class FakePaymentProvider(IOptions<PaymentOptions> options) : IP
 
     public Task<PaymentNotice?> FindAsync(string reference, CancellationToken cancellationToken) => Task.FromResult<PaymentNotice?>(null);
 
+    public Task<PaymentNotice?> CloseAsync(string reference, CancellationToken cancellationToken) => Task.FromResult<PaymentNotice?>(null);
+
     public PaymentNotice? Read(ProviderCallback callback)
     {
         var form = callback.Form;
@@ -39,8 +41,9 @@ internal sealed class FakePaymentProvider(IOptions<PaymentOptions> options) : IP
         return status switch
         {
             "success" => new PaymentNotice(id, PaymentResult.Succeeded, null, Charged(form)),
-            "failure" => new PaymentNotice(id, PaymentResult.Failed, "declined in the test payment page", null),
+            "failure" => new PaymentNotice(id, PaymentResult.Failed, PaymentFailure.Declined, null),
             "reversed" => new PaymentNotice(id, PaymentResult.Refunded, null, null),
+            "partly-reversed" => new PaymentNotice(id, PaymentResult.PartlyRefunded, null, Charged(form)),
             _ => null,
         };
     }

@@ -20,6 +20,7 @@ public sealed class BillingDb(DbContextOptions<BillingDb> options) : DbContext(o
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.AddInbox();
         modelBuilder.AddAdminJournal();
+        modelBuilder.AddDeletedPeople();
 
         modelBuilder.Entity<BillingSettings>(s =>
         {
@@ -48,6 +49,7 @@ public sealed class BillingDb(DbContextOptions<BillingDb> options) : DbContext(o
             p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.Currency).HasMaxLength(3);
             p.Property(x => x.FailureReason).HasMaxLength(Payment.MaxReasonLength);
+            p.Property(x => x.ProviderReference).HasMaxLength(Payment.MaxReferenceLength);
             p.HasIndex(x => new { x.PayerId, x.CreatedAt });
             p.HasIndex(x => new { x.BeneficiaryId, x.CreatedAt });
             p.Ignore(x => x.IsSponsored);
@@ -56,7 +58,7 @@ public sealed class BillingDb(DbContextOptions<BillingDb> options) : DbContext(o
         modelBuilder.Entity<Contribution>(c =>
         {
             c.ToTable("contributions");
-            c.HasKey(x => new { x.DatasetId, x.UserId, x.Kind });
+            c.HasKey(x => new { x.DatasetId, x.UserId, x.Kind, x.EarnedAt });
             c.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             c.HasIndex(x => new { x.UserId, x.EarnedAt });
         });
