@@ -97,6 +97,8 @@ public class AdminUsersTests(IdentityApiFactory factory)
         actions.Select(a => a.Kind).ShouldBe(["unblocked", "blocked", "rolesChanged"], "newest first, and what changes nothing is not there");
         actions.ShouldAllBe(a => a.Subject.StartsWith("in-journal"));
         actions[2].Details.ShouldBe("+annotator +helper -user");
+        var older = await admin.GetFromJsonAsync<SensePath.ServiceDefaults.AdminActionResponse[]>($"/admin/journal?before={Uri.EscapeDataString(actions[1].At.ToString("O"))}", Ct);
+        older!.Where(a => a.AdminId == me).Select(a => a.Kind).ShouldBe(["rolesChanged"], "older than the block");
         (await (await factory.CreateClientWithRoleAsync("support")).GetAsync("/admin/journal", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 

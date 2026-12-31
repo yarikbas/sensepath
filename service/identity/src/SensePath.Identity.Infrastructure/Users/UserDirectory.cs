@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Domain;
 using SensePath.Identity.Infrastructure.Persistence;
+using SensePath.Messaging;
 using SensePath.ServiceDefaults;
 
 namespace SensePath.Identity.Infrastructure.Users;
@@ -153,6 +154,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Id
             byRole,
             registered,
             await userManager.Users.CountAsync(u => u.BlockedAt != null, cancellationToken),
-            await userManager.Users.CountAsync(u => u.AnnotatorRequest == AnnotatorRequest.Waiting, cancellationToken));
+            await userManager.Users.CountAsync(u => u.AnnotatorRequest == AnnotatorRequest.Waiting, cancellationToken),
+            await db.DeadLettersAsync(cancellationToken));
     }
 }

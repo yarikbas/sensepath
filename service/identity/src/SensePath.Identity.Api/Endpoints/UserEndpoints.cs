@@ -4,6 +4,7 @@ using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Application.Auth;
 using SensePath.Identity.Domain;
 using SensePath.Identity.Infrastructure.Persistence;
+using SensePath.Messaging;
 using SensePath.ServiceDefaults;
 
 namespace SensePath.Identity.Api.Endpoints;
@@ -151,6 +152,7 @@ internal static class UserEndpoints
                 ["annotators"] = stats.ByRole.GetValueOrDefault(Roles.Annotator),
                 ["blocked"] = stats.Blocked,
                 ["annotatorRequests"] = stats.AnnotatorRequests,
+                [DeadLetters.Counter] = stats.FailedEvents,
             };
             return (counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset, long)>>
             {

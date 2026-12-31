@@ -22,7 +22,7 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 | GET | `/admin/users?search=&role=&annotatorRequests=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked, `annotatorRequests=true` leaves those who asked to be annotators |
 | GET | `/admin/users/names?ids=&ids=` | admin | What these people are called, by id; a deleted account is left out |
 | DELETE | `/admin/users/{id}/annotator-request` | admin | Turn the request down; giving the role closes it too |
-| GET | `/admin/journal` | admin | What admins did with accounts, newest first |
+| GET | `/admin/journal` | admin | What admins did with accounts, newest first; 100 at a time, `?before=` a moment gives older ones |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |
 | PUT, DELETE | `/admin/users/{id}/block` | admin | Block an account, take the block back → `204`; the own account → `400 errors.user` |
 | GET | `/.well-known/jwks.json` | — | Public signing key for other services |

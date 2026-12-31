@@ -19,6 +19,7 @@ public class AdminStatsTests(IdentityApiFactory factory)
         stats!.Counters["users"].ShouldBeGreaterThanOrEqualTo(2);
         stats.Counters["admins"].ShouldBeGreaterThanOrEqualTo(1);
         stats.Counters.ShouldContainKey("confirmed");
+        stats.Counters["failedEvents"].ShouldBe(0);
         var registrations = stats.Daily["registrations"];
         registrations.Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         registrations[^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));

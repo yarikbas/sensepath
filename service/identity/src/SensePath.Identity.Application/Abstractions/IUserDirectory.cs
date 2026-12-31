@@ -3,7 +3,7 @@ namespace SensePath.Identity.Application.Abstractions;
 public sealed record UserPage(IReadOnlyList<UserAccount> Items, int Total, int Page, int PageSize);
 
 /// <summary>User numbers for the admin dashboard.</summary>
-public sealed record UserStats(int Users, int Confirmed, IReadOnlyDictionary<string, int> ByRole, IReadOnlyList<DateTimeOffset> RegisteredSince, int Blocked = 0, int AnnotatorRequests = 0);
+public sealed record UserStats(int Users, int Confirmed, IReadOnlyDictionary<string, int> ByRole, IReadOnlyList<DateTimeOffset> RegisteredSince, int Blocked = 0, int AnnotatorRequests = 0, int FailedEvents = 0);
 
 public enum SetRolesOutcome
 {
