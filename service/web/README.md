@@ -27,6 +27,14 @@ Angular 22 + Angular Material front end for every role. UI text is Ukrainian (Tr
 | `src/styles/simple.scss`      | The look of the pages for those who use a device and for guests (`body.simple`): one column, big buttons, the key written on each of them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `src/styles/workspace.scss`   | The look of the pages for helpers, annotators, support and administrators (`body.workspace`): `.page-head`, `.toolbar`, `.panels` and `.panel`, `.badge`, `.table-box`, `.empty`, `.facts`, `.steps`, `.bar`. A page adds only what is its own.                                                                                                                                                                                                                                                                                                                                                                     |
 
+## Building
+
+Needs Node 22.22.3, 24.15 or 26 and newer (`engines` in `package.json`): Angular refuses older ones.
+
+What the first page loads may weigh 650 kB (about 150 kB on the way), and a build of more than 750 kB fails. Angular and
+Material are 500 kB of it, the rest is what a blind person needs from the first second: the voice and the narrator.
+Everything else is loaded with its page.
+
 ## Accessibility rules
 
 - The top line has three places in this order: the way back in the left corner, the home page in the middle, the assistant in the right corner; the skip link to `#main-content` goes before them. There is no line below the page. On the first steps and on the home page the name of the site is only a picture. Every page has one `h1`.
