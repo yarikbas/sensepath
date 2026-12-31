@@ -69,6 +69,7 @@
               type="button"
               class="disconnect"
               [disabled]="busy()"
+              disabledInteractive
               [attr.aria-label]="'trainingPlace.disconnectNamed' | transloco: { name: c.name }"
               (click)="disconnect(c)"
             >
@@ -110,7 +111,7 @@
           {{ 'trainingPlace.server' | transloco }}
         </label>
       }
-      <button mat-flat-button type="submit" [disabled]="busy()">
+      <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
         {{ 'trainingPlace.connect' | transloco }}
       </button>
     </form>

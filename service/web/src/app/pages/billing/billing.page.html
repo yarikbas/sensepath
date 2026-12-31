@@ -47,6 +47,7 @@
             type="button"
             class="cancel"
             [disabled]="busy()"
+            disabledInteractive
             (click)="cancelUnfinished()"
           >
             {{ 'billing.cancelUnfinished' | transloco }}
@@ -106,6 +107,7 @@
           class="pay"
           data-voice-confirm
           [disabled]="busy()"
+          disabledInteractive
           (click)="pay()"
         >
           {{ 'billing.pay' | transloco: { amount: money(c.amount) } }}

@@ -63,7 +63,7 @@
                   <app-icon name="device" />
                   <button
                     type="button"
-                    [disabled]="busy()"
+                    [attr.aria-disabled]="busy() || null"
                     [attr.cdkFocusInitial]="found().length === 1 ? '' : null"
                     (click)="connect(v)"
                   >
@@ -95,7 +95,9 @@
               @for (c of shown.shown(); track c.id) {
                 <li>
                   <app-icon name="configurations" />
-                  <button type="button" [disabled]="busy()" (click)="load(c)">{{ c.name }}</button>
+                  <button type="button" [attr.aria-disabled]="busy() || null" (click)="load(c)">
+                    {{ c.name }}
+                  </button>
                   <p>{{ about(c) }}</p>
                 </li>
               }
@@ -139,7 +141,7 @@
                   <button
                     type="button"
                     class="disconnect"
-                    [disabled]="busy()"
+                    [attr.aria-disabled]="busy() || null"
                     (click)="disconnect(d.device)"
                   >
                     {{ 'device.disconnectNamed' | transloco: { device: d.device.name } }}

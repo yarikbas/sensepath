@@ -33,6 +33,10 @@ export class StarterPage implements OnInit {
   }
 
   protected async showCredits(): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy()) {
+      return;
+    }
     this.error.set(null);
     this.busy.set(true);
     try {

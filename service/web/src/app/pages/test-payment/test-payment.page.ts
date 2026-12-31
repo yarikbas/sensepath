@@ -35,6 +35,7 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
         type="button"
         class="succeed"
         [disabled]="busy()"
+        disabledInteractive
         (click)="report('success')"
       >
         {{ 'testPayment.succeed' | transloco }}
@@ -44,6 +45,7 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
         type="button"
         class="decline"
         [disabled]="busy()"
+        disabledInteractive
         (click)="report('failure')"
       >
         {{ 'testPayment.decline' | transloco }}
@@ -74,6 +76,10 @@ export class TestPaymentPage {
   protected readonly error = signal<string | null>(null);
 
   protected async report(status: 'success' | 'failure'): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy()) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     try {

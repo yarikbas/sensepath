@@ -69,6 +69,9 @@ export function piecesOf(root: Element, words: Words): Piece[] {
 /** Seen but not said by the site: the name of a person, their address, the number of a step. */
 const UNSAID = '[aria-hidden=true], [data-unsaid]';
 
+/** Stands after a title until it is known whether anything follows it. */
+const TITLE_END = '\u0000';
+
 /** The text of a message as it should be said; `aria-label` spells what must be read by digits. */
 export function textOf(el: Element): string {
   const parts: string[] = [];
@@ -82,13 +85,19 @@ export function textOf(el: Element): string {
       } else {
         node.childNodes.forEach(walk);
       }
-      if (node.matches('p, li, div')) {
+      if (node.matches('h1, h2, h3, h4, h5, h6')) {
+        parts.push(TITLE_END);
+      } else if (node.matches('p, li, div')) {
         parts.push(' ');
       }
     }
   };
   walk(el);
-  return squeeze(parts.join(''));
+  // Without a pause the title and the text below it would be one word.
+  const titles = parts.join('').split(TITLE_END).map(squeeze).filter(Boolean);
+  return titles
+    .map((t, i) => (i < titles.length - 1 && !/[.!?…:]$/.test(t) ? `${t}.` : t))
+    .join(' ');
 }
 
 export function isHidden(el: Element): boolean {

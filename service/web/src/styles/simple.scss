@@ -30,7 +30,7 @@
     border-color 0.15s;
   cursor: pointer;
 
-  &:hover:not(:disabled, [aria-disabled="true"]) {
+  &:hover:not(:disabled, [aria-disabled='true']) {
     border-color: var(--mat-sys-primary);
     background: var(--mat-sys-primary-container);
   }
@@ -41,7 +41,7 @@
   background: var(--mat-sys-primary);
   color: var(--mat-sys-on-primary);
 
-  &:hover:not(:disabled, [aria-disabled="true"]) {
+  &:hover:not(:disabled, [aria-disabled='true']) {
     background: color-mix(in srgb, var(--mat-sys-primary) 88%, var(--mat-sys-on-surface));
   }
 }

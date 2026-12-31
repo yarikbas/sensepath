@@ -57,6 +57,7 @@
           type="button"
           class="show-credits"
           [disabled]="busy()"
+          disabledInteractive
           (click)="showCredits()"
         >
           {{ 'starter.showCredits' | transloco }}

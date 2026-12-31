@@ -65,14 +65,24 @@ import { Icon } from '../../core/ui/icon';
             <ul class="choices">
               <li>
                 <app-icon name="thing" />
-                <button type="button" class="mine" [disabled]="busy()" (click)="create(false)">
+                <button
+                  type="button"
+                  class="mine"
+                  [attr.aria-disabled]="busy() || null"
+                  (click)="create(false)"
+                >
                   {{ 'items.mine' | transloco }}
                 </button>
                 <p>{{ 'items.mineHint' | transloco }}</p>
               </li>
               <li>
                 <app-icon name="group" />
-                <button type="button" class="any" [disabled]="busy()" (click)="any()">
+                <button
+                  type="button"
+                  class="any"
+                  [attr.aria-disabled]="busy() || null"
+                  (click)="any()"
+                >
                   {{ 'items.any' | transloco }}
                 </button>
                 <p>
@@ -153,6 +163,9 @@ export class ItemNewPage implements OnInit {
   }
 
   protected async any(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
     const thing = this.ready();
     if (!thing) {
       await this.create(true);

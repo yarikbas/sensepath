@@ -161,6 +161,10 @@ export class TrainingPlacePage implements OnInit {
   }
 
   private async run(action: () => Promise<void>): Promise<boolean> {
+    // The buttons stay focusable while they wait, so they still get clicks.
+    if (this.busy()) {
+      return false;
+    }
     this.busy.set(true);
     this.error.set(null);
     this.status.set(null);

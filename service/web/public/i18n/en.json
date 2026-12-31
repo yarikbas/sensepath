@@ -2372,7 +2372,7 @@
     "mode": "Switch the site to other work, for example to train new models as a helper.",
     "siteVoice": "Ukrainian or English, and who reads the site: itself or your own program.",
     "deleteAccount": "Delete the account and all the data for good. A letter will come to confirm it.",
-    "logout": "Log out on this device. To sign in again you will need three words from a new letter.",
+    "logout": "Log out on this device. To sign in again you will need your email address, your password and three words from a new letter.",
     "datasets": "Sets of photos that models learn from. Here they are created and sent for checking.",
     "training": "Train a model on a ready dataset and watch how it goes.",
     "models": "Trained models, their quality and who can use them.",
