@@ -83,7 +83,7 @@ public class AuthFlowTests(IdentityApiFactory factory)
     public async Task Invalid_registration_input_returns_validation_problem()
     {
         var response = await factory.CreateClient()
-            .PostAsJsonAsync("/auth/register", new RegisterRequest("not-an-email", "", "xx"), Ct);
+            .PostAsJsonAsync("/auth/register", new RegisterRequest("not-an-email", "", "Password123", "xx"), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync(Ct);

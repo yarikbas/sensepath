@@ -49,6 +49,11 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Id
         return new UserPage(items, total, page, pageSize);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await userManager.Users.AsNoTracking()
+            .Where(u => ids.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName == "" ? u.Email! : u.DisplayName, cancellationToken);
+
     public async Task<SetRolesOutcome> SetRolesAsync(Guid adminId, Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken)
     {
         if (roles.Any(r => !Roles.IsKnown(r)))

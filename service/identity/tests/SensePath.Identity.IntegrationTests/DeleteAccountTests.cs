@@ -40,7 +40,7 @@ public sealed class DeleteAccountTests(IdentityApiFactory factory)
     {
         var (client, tokens, email, id) = await SignedInAsync();
 
-        var (codeId, words) = await factory.AskForCodeAsync(client, email);
+        var (codeId, words) = await factory.AskForDeletionAsync(client, email);
 
         (await DeleteAsync(client, codeId, words)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
@@ -59,7 +59,7 @@ public sealed class DeleteAccountTests(IdentityApiFactory factory)
     public async Task Open_session_without_the_words_is_not_enough(string? code)
     {
         var (client, _, email, id) = await SignedInAsync();
-        var (codeId, _) = await factory.AskForCodeAsync(client, email);
+        var (codeId, _) = await factory.AskForDeletionAsync(client, email);
 
         var answer = await DeleteAsync(client, codeId, code);
 

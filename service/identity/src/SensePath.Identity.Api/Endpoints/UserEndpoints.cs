@@ -56,6 +56,13 @@ internal static class UserEndpoints
             .RequireAuthorization()
             .WithTags("Users");
 
+        app.MapPost("/users/me/delete/code", async (ClaimsPrincipal principal, AuthService auth, CancellationToken ct) =>
+                Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)
+                    ? AuthEndpoints.LoginResponse(await auth.SendDeletionCodeAsync(id, ct))
+                    : Results.Unauthorized())
+            .RequireAuthorization()
+            .WithTags("Users");
+
         // POST, because the code travels in the body.
         app.MapPost("/users/me/delete", async (DeleteAccountRequest request, ClaimsPrincipal principal, AuthService auth, CancellationToken ct) =>
             {
@@ -89,6 +96,11 @@ internal static class UserEndpoints
                 });
             })
             .RequireAuthorization(Policies.AdminOrSupport);
+
+        // The journal knows only ids, and its admins may not be admins any more.
+        admin.MapGet("/names", async (Guid[] ids, IUserDirectory directory, CancellationToken ct) =>
+                ids.Length > 1000 ? Results.BadRequest() : Results.Ok(await directory.NamesAsync(ids, ct)))
+            .RequireAuthorization(Policies.Admin);
 
         admin.MapPut("/{id:guid}/roles", async (Guid id, SetRolesRequest request, ClaimsPrincipal caller, IUserDirectory directory, CancellationToken ct) =>
             {

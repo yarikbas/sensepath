@@ -123,21 +123,40 @@ internal sealed class InMemorySignInCodes : ISignInCodes
 {
     public Dictionary<Guid, (Guid? User, string Code)> Items { get; } = [];
 
-    public Task<Guid> KeepAsync(Guid? userId, string code, CancellationToken cancellationToken)
+    private readonly Dictionary<Guid, (LetterPurpose Purpose, string? PasswordHash)> _about = [];
+
+    public Task<Guid> KeepAsync(Guid? userId, string code, LetterPurpose purpose, string? passwordHash, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
         Items[id] = (userId, code);
+        _about[id] = (purpose, passwordHash);
         return Task.FromResult(id);
     }
 
-    public Task<Guid?> TakeAsync(Guid id, string code, CancellationToken cancellationToken)
+    public string HashPassword(string password) => $"hash({password})";
+
+    public Task<LetterOwner?> FindSignInAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Find(id, LetterPurpose.SignIn));
+
+    public Task RetireAsync(Guid id, CancellationToken cancellationToken)
     {
-        var fits = Items.TryGetValue(id, out var kept) && kept.Code == code;
-        if (fits)
+        Items.Remove(id);
+        return Task.CompletedTask;
+    }
+
+    public Task<LetterOwner?> TakeAsync(Guid id, string code, LetterPurpose purpose, CancellationToken cancellationToken)
+    {
+        var owner = Items.TryGetValue(id, out var kept) && kept.Code == code ? Find(id, purpose) : null;
+        if (owner is not null)
         {
             Items.Remove(id);
         }
 
-        return Task.FromResult(fits ? kept.User : null);
+        return Task.FromResult(owner);
     }
+
+    private LetterOwner? Find(Guid id, LetterPurpose purpose) =>
+        Items.TryGetValue(id, out var kept) && kept.User is { } user && _about[id].Purpose == purpose
+            ? new LetterOwner(user, _about[id].PasswordHash)
+            : null;
 }

@@ -6,18 +6,21 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/auth/register` | — | `{email, displayName, preferredLanguage?}`: create an account without a password (role `user`) and email three words → `202 {codeId}`; an address that is already taken gets the same answer and its owner a letter |
-| POST | `/auth/code` | — | `{email}` → `202 {codeId}` always; a letter with three words only if the account exists, at most 5 an hour |
-| POST | `/auth/code/confirm` | — | `{codeId, code}`: the words that were said → tokens; wrong, used or expired → `400 errors.code` |
-| POST | `/auth/set-password` | — | `{codeId, code, password}` → tokens (older sessions end); broken rules → `400 errors.password` and the words stay valid; wrong words → `400 errors.code` |
-| POST | `/auth/login` | — | Email + password → tokens (lockout for 15 minutes after 5 failures); the right password of a blocked account → `403`; anything else → `401` |
+| POST | `/auth/register` | — | `{email, displayName, password, preferredLanguage?}` → `202 {codeId}` and a letter. A new address gets an account (role `user`). An address that is taken gets the same answer and its owner a letter whose words make the typed password the new one. A weak password → `400 errors.registration` for any address |
+| POST | `/auth/code` | — | `{email}` → `202 {codeId}` always; a letter for a new password only if the account exists |
+| POST | `/auth/code/confirm` | — | `{codeId, code}`: the words of a registration or sign-in letter → tokens; wrong, used, expired or another kind of letter → `400 errors.code` |
+| POST | `/auth/set-password` | — | `{codeId, code, password}` → 204 (older sessions end, sign in again); broken rules → `400 errors.password` and the words stay valid; wrong words → `400 errors.code` |
+| POST | `/auth/login` | — | Email + password → `202 {codeId}` and a letter; the right password of a blocked account → `403`; anything else → `401`; 5 wrong passwords in 15 minutes from one place → `429` `TooManyAttempts`; no letters left → `429` `LetterLimit` |
+| POST | `/auth/login/resend` | — | `{codeId}` → a new letter for the same sign-in or registration and a new id; the old words work until it is sent; `429` `LetterLimit` |
 | POST | `/auth/refresh` | — | Rotate refresh token; reuse of an old token revokes the whole session |
 | POST | `/auth/logout` | — | Revoke the session of a refresh token |
 | GET | `/users/me` | bearer | Current user profile and roles |
 | PUT | `/users/me/roles` | bearer | `{roles}`: choose `user` and/or `helper` → `204`; staff roles stay as they are; another role → `400 UnknownRole`, no role at all → `400 NoRole`. New tokens carry the change |
+| POST | `/users/me/delete/code` | bearer | → `202 {codeId}` and the letter whose words delete the account |
 | POST | `/users/me/delete` | bearer | `{codeId, code}`: delete the account for good → `204`; wrong words → `400 errors.code`; an admin → `400 errors.roles`: hand the role over first |
 | PUT, DELETE | `/users/me/annotator-request` | bearer | Ask an admin for the role `annotator`, or take the request back |
 | GET | `/admin/users?search=&role=&annotatorRequests=&page=&pageSize=` | admin, support | Paged user list; `blocked` tells who is blocked, `annotatorRequests=true` leaves those who asked to be annotators |
+| GET | `/admin/users/names?ids=&ids=` | admin | What these people are called, by id; a deleted account is left out |
 | DELETE | `/admin/users/{id}/annotator-request` | admin | Turn the request down; giving the role closes it too |
 | GET | `/admin/journal` | admin | What admins did with accounts, newest first |
 | PUT | `/admin/users/{id}/roles` | admin | Replace roles (an admin cannot take the own `admin` role away) |
@@ -28,13 +31,13 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 
 ## Signing in with spoken words
 
-1. Registration (`/auth/register`) or signing in on a new device (`/auth/code`) sends a letter with three everyday words and **no link**. The words are also in the subject, so a phone reads them out with the notification, and a letter in Ukrainian has a sound file that says them twice (mail programs do not play it by themselves). The file is put together from recordings inside the service (`Email/Voice/uk`, port `IRecordedVoice`), so no speech service sees the words. After a change of the words in `SpokenCode` record them with `service/web/tools/voice/letter.py`; a test finds the missing ones. English has no recordings yet.
+1. Registration (`/auth/register`) or signing in (`/auth/login`) sends a letter with three everyday words and **no link**. The words are also in the subject, so a phone reads them out with the notification, and a letter in Ukrainian has a sound file that says them twice (mail programs do not play it by themselves). The file is put together from recordings inside the service (`Email/Voice/uk`, port `IRecordedVoice`), so no speech service sees the words. After a change of the words in `SpokenCode` record them with `service/web/tools/voice/letter.py`; a test finds the missing ones. English has no recordings yet.
 2. The browser that asked keeps the `codeId`. The person goes back to it and says (or types) the words; `/auth/code/confirm` takes both. The words alone are worth nothing on another device, so this confirms the device as well as the address.
 3. The email is now confirmed and the device stays signed in for 30 days.
 
 The words are valid for 15 minutes (`Auth:CodeLifetime`), once, for 5 attempts; only their hash is stored (`sign_in_codes`). Every word is known by its first 4 letters, so an ending that speech recognition heard wrong does not matter (`SpokenCode`).
 
-A password is optional and is also set only with the words of a letter (`/auth/set-password`), so nobody can take a stranger's address with their own password and wait until the owner opens the letter. This lifts a lockout too.
+Every letter says what its words are for (sign in, finish a registration, set a new password, delete the account) and they work for nothing else. An account gets at most 5 letters an hour for each of: signing in, deleting, and everything a stranger can ask for (registration and a new password). Setting a new password lifts the refusal after wrong passwords and cancels pending codes.
 
 The time of an answer does not tell which addresses exist: letters are sent in the background (`EmailQueue`), an unknown address gets a `codeId` as well, and login always hashes one password.
 
