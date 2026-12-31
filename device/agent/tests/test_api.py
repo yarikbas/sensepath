@@ -39,6 +39,26 @@ def test_device_calls_send_the_device_token():
     assert all(r.headers["authorization"] == "Device t1" for r in seen)
 
 
+def test_a_download_can_be_put_off():
+    with pytest.raises(ServiceError, match="put off"):
+        api_with(lambda r: httpx.Response(200, content=b"zip")).download("p1", lambda: True)
+
+
+def test_a_refused_download_says_why():
+    with pytest.raises(ServiceError, match="410 PackageGone") as refusal:
+        api_with(lambda r: httpx.Response(410, json={"code": "PackageGone"})).download("p1")
+    assert refusal.value.answered
+
+
+@pytest.mark.parametrize("call", ["latest", "showing", "signing_keys", "show"])
+@pytest.mark.parametrize("page", [b"<html>Sign in to the hotel network</html>", b"[1]", b"null"])
+def test_another_page_instead_of_the_service_means_no_network(call, page):
+    api = api_with(lambda r: httpx.Response(200, content=page))
+    with pytest.raises(ServiceError) as error:
+        getattr(api, call)(*(["SensePath"] if call == "show" else []))
+    assert not error.value.answered
+
+
 def test_no_package_yet():
     assert api_with(lambda r: httpx.Response(204)).latest() is None
 

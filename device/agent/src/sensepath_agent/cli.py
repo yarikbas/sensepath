@@ -97,7 +97,7 @@ def _watch(agent: Agent, every: int, name: str) -> int:
     while not stop.is_set():
         try:
             _answer_button(agent, name, stop)
-            agent.sync()
+            agent.sync(give_up=agent.store.connect_asked)
         except KeyboardInterrupt:
             break
         except ServiceError as error:
@@ -133,7 +133,7 @@ def _answer_button(agent: Agent, name: str, stop: threading.Event) -> None:
         paired = agent.connect(name, lambda shown: tell("visible", shown), wait)
     except ServiceError as error:
         logging.getLogger(__name__).info("cannot connect: %s", error)
-        tell("offline")
+        tell("refused" if error.answered else "offline")
         return
     tell("paired" if paired else "expired")
 

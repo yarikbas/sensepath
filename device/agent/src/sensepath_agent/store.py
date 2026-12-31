@@ -9,8 +9,9 @@ current.json         which package the runtime uses
 history.json         install order (to know which old package to remove)
 running.json         written by the runtime: the package it has loaded, which is never removed, and one that did not start
 refusal.json         the package that did not start, once the website knows about it
+held.json            newer packages that the person went back from (``import --older``): they do not come by themselves
 connect-request.json written by the runtime when the person presses "connect"; the agent takes it away
-connection.json      the answer to it: visible, paired, expired or offline
+connection.json      the answer to it: visible, paired, expired, offline or refused
 ```
 
 A package is unpacked into a temporary folder and only then made current with an atomic rename,
@@ -139,12 +140,8 @@ class AgentStore:
         if pairing is None or verified.owner_id != pairing.owner_id:
             raise InvalidPackageError("the package was made for another account")
         current = self.current()
-        if (
-            current is not None
-            and current.owner_id == verified.owner_id
-            and verified.created_at < current.created_at
-            and not allow_older
-        ):
+        goes_back = current is not None and current.owner_id == verified.owner_id and verified.created_at < current.created_at
+        if current is not None and goes_back and not allow_older:
             raise OlderPackageError(
                 f"it was made on {verified.created_at:%Y-%m-%d %H:%M}, the installed one is newer "
                 f"({current.created_at:%Y-%m-%d %H:%M}); to go back, use `sensepath-agent import FILE --older`"
@@ -172,8 +169,26 @@ class AgentStore:
                 "path": str(target),
             },
         )
+        held = [*self._held(), current.package_id] if current is not None and goes_back else []
+        self._write_json("held.json", {"packages": held, "told": False})
         self._remember(installed.package_id)
         return installed
+
+    def _held(self) -> list[str]:
+        note = self._read_json("held.json")
+        packages = note.get("packages") if isinstance(note, dict) else None
+        return packages if isinstance(packages, list) else []
+
+    def is_held(self, package_id: str) -> bool:
+        return package_id in self._held()
+
+    def return_told(self) -> bool:
+        """Whether the website knows that the device works with an older package."""
+        note = self._read_json("held.json")
+        return isinstance(note, dict) and bool(note.get("told"))
+
+    def save_return_told(self) -> None:
+        self._write_json("held.json", {"packages": self._held(), "told": True})
 
     def _unpack(self, verified: VerifiedPackage, target: Path) -> None:
         packages = self.root / "packages"

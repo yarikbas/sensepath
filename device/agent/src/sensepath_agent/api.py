@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -36,7 +37,15 @@ class Showing:
 
 
 class ServiceError(Exception):
-    """The service refused or could not be reached."""
+    """The service refused or could not be reached. ``answered``: the network is all right, the service said no."""
+
+    def __init__(self, message: str, answered: bool = False) -> None:
+        super().__init__(message)
+        self.answered = answered
+
+
+def never() -> bool:
+    return False
 
 
 class ServiceApi(Protocol):
@@ -52,7 +61,9 @@ class ServiceApi(Protocol):
 
     def latest(self) -> RemotePackage | None: ...
 
-    def download(self, package_id: str) -> bytes: ...
+    def download(self, package_id: str, give_up: Callable[[], bool] = never) -> bytes:
+        """``give_up`` is asked between the pieces: something that cannot wait for the rest has come up."""
+        ...
 
     def report(self, package_id: str, kind: str, detail: str | None = None) -> None: ...
 
@@ -73,8 +84,9 @@ class HttpServiceApi:
 
     def show(self, name: str) -> Shown:
         """With the token of a paired device the service knows whose old record to end."""
-        body = self._call("POST", "/device/visible", json={"name": name}).json()
-        return Shown(body["name"], body["token"])
+        with _sense("/device/visible"):
+            body = self._call("POST", "/device/visible", json={"name": name}).json()
+            return Shown(body["name"], body["token"])
 
     def showing(self) -> Showing:
         return self._showing("GET")
@@ -83,24 +95,40 @@ class HttpServiceApi:
         return self._showing("DELETE")
 
     def _showing(self, method: str) -> Showing:
-        body = self._call(method, "/device/visible").json()
-        if body["state"] == "paired" and self._token:
-            return Showing(Pairing(body["deviceId"], body["ownerId"], self._token))
-        return Showing(over=body["state"] != "visible")
+        with _sense("/device/visible"):
+            body = self._call(method, "/device/visible").json()
+            if body["state"] == "paired" and self._token:
+                return Showing(Pairing(body["deviceId"], body["ownerId"], self._token))
+            return Showing(over=body["state"] != "visible")
 
     def signing_keys(self) -> dict[str, str]:
-        return {k["keyId"]: k["pem"] for k in self._call("GET", "/device/signing-keys").json()}
+        with _sense("/device/signing-keys"):
+            return {k["keyId"]: k["pem"] for k in self._call("GET", "/device/signing-keys").json()}
 
     def latest(self) -> RemotePackage | None:
         response = self._call("GET", "/device/package")
         if response.status_code == 204:
             return None
-        body = response.json()
-        p = body["package"]
-        return RemotePackage(p["id"], p.get("sha256") or "", int(p.get("sizeBytes") or 0), bool(body.get("alreadyInstalled")))
+        with _sense("/device/package"):
+            body = response.json()
+            p = body["package"]
+            return RemotePackage(p["id"], p.get("sha256") or "", int(p.get("sizeBytes") or 0), bool(body.get("alreadyInstalled")))
 
-    def download(self, package_id: str) -> bytes:
-        return self._call("GET", f"/device/packages/{package_id}/file").content
+    def download(self, package_id: str, give_up: Callable[[], bool] = never) -> bytes:
+        path = f"/device/packages/{package_id}/file"
+        data = bytearray()
+        try:
+            with self._http.stream("GET", path) as response:
+                if response.status_code >= 400:
+                    response.read()
+                _raise_refusal("GET", path, response)
+                for piece in response.iter_bytes():
+                    if give_up():
+                        raise ServiceError(f"the download of package {package_id} was put off")
+                    data += piece
+        except httpx.HTTPError as error:
+            raise ServiceError(f"service unreachable: {error}") from error
+        return bytes(data)
 
     def report(self, package_id: str, kind: str, detail: str | None = None) -> None:
         self._call("POST", f"/device/packages/{package_id}/report", json={"kind": kind, "detail": detail})
@@ -110,9 +138,23 @@ class HttpServiceApi:
             response = self._http.request(method, path, **kwargs)
         except httpx.HTTPError as error:
             raise ServiceError(f"service unreachable: {error}") from error
-        if response.status_code >= 400:
-            code = ""
-            with contextlib.suppress(ValueError):
-                code = response.json().get("code", "")
-            raise ServiceError(f"{method} {path} -> {response.status_code} {code}".strip())
+        _raise_refusal(method, path, response)
         return response
+
+
+def _raise_refusal(method: str, path: str, response: httpx.Response) -> None:
+    if response.status_code < 400:
+        return
+    code = ""
+    with contextlib.suppress(ValueError, AttributeError):
+        code = response.json().get("code", "")
+    raise ServiceError(f"{method} {path} -> {response.status_code} {code}".strip(), answered=True)
+
+
+@contextlib.contextmanager
+def _sense(path: str) -> Iterator[None]:
+    """A page that asks to sign in to the network of a hotel answers instead of the service."""
+    try:
+        yield
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ServiceError(f"{path}: this is not the service ({error!r})") from error
