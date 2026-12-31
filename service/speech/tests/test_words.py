@@ -11,6 +11,10 @@ from sensepath_speech.words import phonemes, stressed, unstressed_words
         ("Користувач", "користува+ч"),  # from our own list, which knows better
         ("Мурчик", "му+рчик"),  # nobody knows it: the syllable before the last
         ("Перезапустіть", "перезапусті+ть"),  # what support asks for
+        ("від 1 до 300", "від одного+ до трьохсо+т"),
+        ("від 0,5 до 2", "від полови+ни до двох"),
+        ("Wi-Fi і VPN", "вай фай і ві пі ен"),
+        ("Shift, Delete", "шифт, ділі+т"),
         ("Control", "контро+л"),
         ("Alt+2", "альт два"),
         ("дім", "дім"),  # one syllable needs no mark
@@ -20,6 +24,33 @@ from sensepath_speech.words import phonemes, stressed, unstressed_words
 def test_every_word_of_two_syllables_gets_a_stress(text: str, said: str) -> None:
     assert stressed(text, with_stress) == said
     assert unstressed_words(stressed(text, with_stress)) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        # Numbers after "from" and "to" are in the genitive, whatever the number is.
+        ("від 3 до 6", "від трьох до шести+"),
+        ("до 30 хв", "до тридцяти+ хвили+н"),
+        ("протягом 21 хв", "про+тягом двадцяти+ одніє+ї хвили+ни"),
+        # A hyphen is a range only between two rising numbers.
+        ("3-5 хв", "від трьох до п'яти+ хвили+н"),
+        ("2026-12-31", "три+дцять пе+ршого гру+дня дві ти+сячі два+дцять шо+стого ро+ку"),
+        ("Код 12-34", "код двана+дцять, три+дцять чоти+ри"),
+        ("Телефон 067-123-45-67", "телефо+н нуль шість сім, сто два+дцять три, со+рок п'ять, шістдеся+т сім"),
+        # Decimals and measures are said as words.
+        ("3.5 грн", "три гри+вні п'ятдеся+т копі+йок"),
+        ("21 грн", "два+дцять одна+ гри+вня"),
+        ("0,5 м", "нуль ці+лих п'ять деся+тих ме+тра"),
+        ("5 м", "п'ять ме+трів"),
+        ("3,25", "три ко+ма два+дцять п'ять"),
+        ("Версія 2.10", "ве+рсія два кра+пка де+сять"),
+        # Names of keys.
+        ("Shift+Tab, Alt+E, Backspace", "шифт таб, альт і, бе+кспейс"),
+    ],
+)
+def test_numbers_and_keys_are_said_as_people_say_them(text: str, said: str) -> None:
+    assert stressed(text, with_stress) == said
 
 
 def test_only_words_we_have_checked_get_a_stress_in_a_recording() -> None:
