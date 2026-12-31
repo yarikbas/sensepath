@@ -208,6 +208,21 @@ def test_a_png_photo_keeps_its_extension(signer):
     assert json.loads(files["personal.json"])[0]["photos"] == ["personal/i1/1.png", "personal/i1/2.jpg"]
 
 
+def test_a_lost_photo_does_not_cost_the_whole_package(signer):
+    from sensepath_packager.package import PersonalItem
+
+    storage = MemoryStorage()
+    storage.objects[("datasets", "d1/2.clean.jpg")] = b"photo-2"
+    keys = PersonalItem("i1", "мої ключі", "keys", "datasets", ("d1/1.clean.jpg", "d1/2.clean.jpg"))
+    cup = PersonalItem("i2", "моя чашка", "keys", "datasets", ("d1/3.clean.jpg",))
+
+    files = entries(built(request(personal_items=(keys, cup)), storage, signer))
+
+    assert files["personal/i1/2.jpg"] == b"photo-2"
+    assert "personal/i1/1.jpg" not in files
+    assert [item["photos"] for item in json.loads(files["personal.json"])] == [["personal/i1/2.jpg"], []]
+
+
 def test_names_of_the_classes_travel_with_the_model(signer):
     files = entries(built(request(class_names={"keys": "Ключі"}), MemoryStorage(), signer))
 
