@@ -172,6 +172,9 @@ public sealed class TrainingJobTests
         var dataset = TrainableDataset.FromReady(Guid.NewGuid(), Owner, new string('я', 100), ["keys"], 40, 95, "b", "k", Now);
 
         TrainingJob.Queue(dataset, 50, Now).ModelName.Length.ShouldBe(ModelCard.MaxNameLength);
+
+        var smiling = TrainableDataset.FromReady(Guid.NewGuid(), Owner, new string('я', ModelCard.MaxNameLength - 1) + "😀", ["keys"], 40, 95, "b", "k", Now);
+        TrainingJob.Queue(smiling, 50, Now).ModelName.ShouldBe(new string('я', ModelCard.MaxNameLength - 1), "half an emoji cannot be stored");
     }
 
     [Fact]

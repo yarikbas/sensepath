@@ -194,7 +194,7 @@ public sealed class TrainingJob
         }
 
         Status = JobStatus.Failed;
-        Error = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : reason.Trim()[..Math.Min(reason.Trim().Length, MaxErrorLength)];
+        Error = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : Cut(reason.Trim(), MaxErrorLength);
         FinishedAt = now;
         return true;
     }
@@ -212,7 +212,11 @@ public sealed class TrainingJob
 
     /// <summary>A dataset may be called longer than a model.</summary>
     private static string DefaultName(string datasetName) =>
-        datasetName.Length <= ModelCard.MaxNameLength ? datasetName : datasetName[..ModelCard.MaxNameLength].TrimEnd();
+        Cut(datasetName, ModelCard.MaxNameLength).TrimEnd();
+
+    /// <summary>Never half an emoji: the database refuses such a text.</summary>
+    private static string Cut(string text, int most) =>
+        text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)];
 
     private void Sign(DateTimeOffset now)
     {

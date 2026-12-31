@@ -11,11 +11,11 @@ public sealed class WorkerReports(ITrainingStore store, ITrainingFiles files)
     public async Task DatasetReadyAsync(Guid datasetId, Guid ownerId, string name, IReadOnlyList<string> labels, int images, int annotations, string bucket, string manifestKey, DateTimeOffset at, bool isStarter, CancellationToken ct)
     {
         var existing = await store.FindDatasetAsync(datasetId, ct);
-        if (existing is null)
+        if (existing is null && !await store.IsDeletedAsync(ownerId, ct))
         {
             store.Add(TrainableDataset.FromReady(datasetId, ownerId, name, labels, images, annotations, bucket, manifestKey, at, isStarter));
         }
-        else if (at >= existing.ReadyAt)
+        else if (at >= existing?.ReadyAt)
         {
             existing.Update(name, labels, images, annotations, bucket, manifestKey, at);
         }

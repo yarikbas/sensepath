@@ -116,6 +116,7 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
 
         modelBuilder.AddOutbox();
         modelBuilder.AddAdminJournal();
+        modelBuilder.AddDeletedPeople();
         modelBuilder.AddInbox();
     }
 }

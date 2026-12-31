@@ -69,7 +69,10 @@ public interface ITrainingStore
     /// <summary>
     /// Drops the owner's block row on account deletion so nothing of them is left behind.
     /// </summary>
-    Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
+    Task MarkOwnerDeletedAsync(Guid ownerId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>An event about a person may come after they have deleted the account; it must not bring anything back.</summary>
+    Task<bool> IsDeletedAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Is a shared server computer connected (it may be switched off now)?</summary>
     Task<bool> HasServerComputerAsync(CancellationToken cancellationToken);

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SensePath.Messaging;
 using SensePath.ServiceDefaults;
 using SensePath.Training.Application;
 using SensePath.Training.Domain;
@@ -43,7 +44,7 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
         db.Models.SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid userId, bool admin, CancellationToken cancellationToken) =>
-        await db.Models.Where(m => m.OwnerId == userId || (admin && (m.PublishedAt != null || m.IsStarter || m.TakenDownReason != null))).OrderByDescending(m => m.CreatedAt).Take(200).ToListAsync(cancellationToken);
+        await db.Models.Where(m => m.OwnerId == userId || (admin && (m.PublishedAt != null || m.IsStarter || m.TakenDownReason != null))).OrderByDescending(m => m.CreatedAt).ToListAsync(cancellationToken);
 
     public async Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken) =>
         (await db.Models.Where(m => m.DatasetId == datasetId).MaxAsync(m => (int?)m.Version, cancellationToken) ?? 0) + 1;
@@ -70,11 +71,15 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
         await ApplyAsync(ownerId, blocked: false, at, cancellationToken);
 
     // A deleted account must leave nothing behind, so the block row goes too (like every other owner-scoped
-    // row, it is hard-deleted). As with the personal-item tombstones, a late event delayed past the deletion
-    // is not specially guarded: the account is gone from identity, so a resurrected row refuses nothing and
-    // protects nothing.
-    public Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
+    // row, it is hard-deleted). Only the id is remembered for a while, so that an access token or an event that
+    // outlives the account brings nothing back.
+    public async Task MarkOwnerDeletedAsync(Guid ownerId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await db.BlockedOwners.Where(b => b.UserId == ownerId).ExecuteDeleteAsync(cancellationToken);
+        await db.RememberDeletedAsync(ownerId, now, cancellationToken);
+    }
+
+    public Task<bool> IsDeletedAsync(Guid userId, CancellationToken cancellationToken) => db.IsDeletedAsync(userId, cancellationToken);
 
     // One row per owner, kept after an unblock, so a late out-of-order event cannot flip the state back.
     // The row is recorded even for an owner with no computer yet: a block must still refuse a computer
@@ -198,6 +203,7 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
             ["failedJobs"] = await db.Jobs.CountAsync(j => j.Status == JobStatus.Failed, cancellationToken),
             ["models"] = await db.Models.CountAsync(cancellationToken),
             ["publishedModels"] = await db.Models.CountAsync(m => m.PublishedAt != null, cancellationToken),
+            [DeadLetters.Counter] = await db.DeadLettersAsync(cancellationToken),
         };
         var jobs = await db.Jobs.Where(j => j.CreatedAt >= since).Select(j => j.CreatedAt).ToListAsync(cancellationToken);
         return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>

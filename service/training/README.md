@@ -14,7 +14,7 @@ queues training jobs for workers, follows their progress and keeps every trained
 | `PUT /models/{id}` `{name, purpose}` | Owner: rename |
 | `POST /models/{id}/share` `{author?}`, `…/unshare` | Owner: release the model for everyone, or take it back (`ModelPublished` / `ModelUnpublished`). No admin approves it, the measured quality does: on photos the model did not learn from it has to be right in at least 70 % of what it names and find at least 50 % of what is there (`goodEnough`, else `400 QualityTooLow`). It has to be signed (`400 AuthorRequired`); the name is up to the owner, need not be the one of the account, and leaves this service only while the model is released |
 | `POST /models/{id}/unpublish` `{reason}`, `…/publish` | Admin: take any model down or put it back; also how a newly trained ready-made model is released. The owner sees the reason (`takenDownReason`) and cannot release the model again (`TakenDown`) |
-| `GET /admin/journal` | Admin: what admins did with models, newest first |
+| `GET /admin/journal` | Admin: what admins did with models, newest first; 100 at a time, `?before=` a moment gives older ones |
 | `GET /computers`, `POST /computers` `{name, place}`, `DELETE /computers/{id}` | Connected computers. The key is returned once, on creation. Only an admin connects a `RemoteServer` |
 | `/computer/jobs/...` | For the program on a connected computer (`Authorization: Computer <key>`): next job, its state, manifest and photos, progress, model files, result |
 

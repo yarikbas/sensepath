@@ -163,13 +163,17 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
         (await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct)).EnsureSuccessStatusCode();
 
         (await DeleteUserAsync(user)).ShouldBe(InboxResult.Handled);
+        await _scenario.ReadyDatasetAsync(user); // was on its way
 
-        await ShouldSeeNothingAsync(owner);
+        (await owner.GetAsync("/datasets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         HasFilesOf(done.Id).ShouldBeFalse();
         using var computer = _api.CreateClientForComputer(key);
         (await computer.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         await using var scope = _api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TrainingDb>();
+        (await db.Datasets.AnyAsync(d => d.OwnerId == user, Ct)).ShouldBeFalse();
+        (await db.Jobs.AnyAsync(j => j.OwnerId == user, Ct)).ShouldBeFalse();
+        (await db.Models.AnyAsync(m => m.OwnerId == user, Ct)).ShouldBeFalse();
         (await db.Computers.AnyAsync(c => c.OwnerId == user, Ct)).ShouldBeFalse();
         (await db.Preferences.AnyAsync(p => p.UserId == user, Ct)).ShouldBeFalse();
     }
