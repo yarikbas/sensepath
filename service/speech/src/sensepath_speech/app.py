@@ -3,6 +3,7 @@
 import json
 import logging
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -25,6 +26,9 @@ MOST_BYTES = 8_000
 # A second of speech takes about 5 kB.
 MOST_KEPT = 500
 WAITING = 8
+# Seconds before the voice is loaded again after a failure; twice as long every time, up to the second number.
+AGAIN = 5.0
+MOST_AGAIN = 300.0
 
 
 class Speaker(Protocol):
@@ -44,8 +48,9 @@ class NotReady(Exception):
 class Studio:
     """One phrase at a time, because the voice takes the whole processor. What was said is kept, only in memory."""
 
-    def __init__(self, load: Callable[[], Speaker], waiting: int) -> None:
+    def __init__(self, load: Callable[[], Speaker], waiting: int, again: float = AGAIN) -> None:
         self._load = load
+        self._again = again
         self._speaker: Speaker | None = None
         self._kept: OrderedDict[str, bytes] = OrderedDict()
         self._lock = threading.Lock()
@@ -57,8 +62,18 @@ class Studio:
 
     def open(self) -> None:
         def load() -> None:
-            self._speaker = self._load()
-            log.info("The voice is ready")
+            # Nobody restarts a service that is alive but not ready, so a passing trouble with the files must pass here too.
+            pause = self._again
+            while True:
+                try:
+                    self._speaker = self._load()
+                except Exception:
+                    log.exception("The voice could not be loaded, trying again in %.0f s", pause)
+                    time.sleep(pause)
+                    pause = min(pause * 2, MOST_AGAIN)
+                else:
+                    log.info("The voice is ready")
+                    return
 
         threading.Thread(target=load, name="load-voice", daemon=True).start()
 
@@ -83,8 +98,8 @@ class Studio:
             self._places.release()
 
 
-def create_app(load: Callable[[], Speaker], tokens: Tokens, waiting: int = WAITING) -> Starlette:
-    studio = Studio(load, waiting)
+def create_app(load: Callable[[], Speaker], tokens: Tokens, waiting: int = WAITING, again: float = AGAIN) -> Starlette:
+    studio = Studio(load, waiting, again)
 
     async def say(request: Request) -> Response:
         try:

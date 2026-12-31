@@ -9,7 +9,7 @@ frequent questions. The site sends those here. See [ADR-0013](../../docs/adr/001
 | Path (through the gateway, `/api/speech`) | Auth | What |
 |---|---|---|
 | `POST /say` `{"text": "Ключі від дачі"}` | bearer, any role | `audio/mpeg`. Up to 300 letters; nothing to say or too long → `400 InvalidText`; too many are waiting → `429 Busy`; the voice is still being loaded → `503` |
-| `GET /health/live`, `/health/ready` | none | Probes; ready when the voice is loaded (a few seconds) |
+| `GET /health/live`, `/health/ready` | none | Probes; ready when the voice is loaded (a few seconds); after a failure it is loaded again, at first in 5 seconds |
 
 ## How a text becomes a sound
 
