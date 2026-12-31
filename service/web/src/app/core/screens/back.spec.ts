@@ -79,4 +79,15 @@ describe('Back', () => {
     close();
     expect(back.way()?.path).toBe('/');
   });
+
+  it('closes the window over the page first', async () => {
+    await router.navigateByUrl('/device');
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.addEventListener('keydown', (e) => e.key === 'Escape' && dialog.remove());
+    document.body.append(dialog);
+    expect(await goBack()).toBe('/device');
+    expect(dialog.isConnected).toBe(false);
+    expect(await goBack()).toBe('/');
+  });
 });

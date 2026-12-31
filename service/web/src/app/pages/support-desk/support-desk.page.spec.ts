@@ -132,10 +132,12 @@ describe('SupportDeskPage', () => {
       row('t2', { assigneeId: 's2' }),
       row('t3'),
     ]);
+    await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
     el.querySelector<HTMLButtonElement>('.send-close')!.click();
     await settle();
     expect(support.close).toHaveBeenCalledWith('t1');
     expect(TestBed.inject(Router).url).toBe('/support-queue/answer?ticket=t3');
+    expect(el.querySelector('.flash')?.textContent).toBe('Звернення закрито.');
   });
 
   it('shows an admin only what support asked about', async () => {

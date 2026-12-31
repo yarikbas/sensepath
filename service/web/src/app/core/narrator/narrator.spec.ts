@@ -210,4 +210,17 @@ describe('Narrator', () => {
     await speech.finish();
     expect(speech.said).toEqual(['Ключі.', 'Чашка.']);
   });
+
+  it('takes the name of the last option for an answer', async () => {
+    const narrator = create();
+    void narrator.say('2. Додати свій предмет.');
+    await speech.finish();
+    vi.setSystemTime(Date.now() + 800);
+    try {
+      expect(narrator.isEcho('додати свій предмет')).toBe(false);
+      expect(narrator.isEcho('свій предмет')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

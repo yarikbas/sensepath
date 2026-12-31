@@ -231,6 +231,7 @@
     "empty": "empty",
     "yes": "yes",
     "no": "no",
+    "windowClosed": "The window is closed.",
     "cancelled": "Cancelled.",
     "erased": "The field is empty.",
     "done": "Done.",
@@ -273,6 +274,7 @@
       "let's"
     ],
     "politeEndings": ["please", "thank you"],
+    "heardAsClear": ["uncheck the"],
     "heardAsField": ["fields", "filled", "filed", "feel", "fill", "fill in"],
     "commands": {
       "form": [
@@ -502,6 +504,11 @@
     "tryLogin": "I did not understand. Try “press Yes, sign in” or “press No, sign up”.",
     "didYouMean": "Did you mean “{{phrase}}”? Say “yes” or say it again.",
     "whichOne": "I am not sure what you meant: {{names}}. Say the number or say it again.",
+    "heard": {
+      "whole": { "feel in the form": "fill in the form" },
+      "starts": { "pressed": "press" },
+      "words": { "sense path": "SensePath", "sense pass": "SensePath" }
+    },
     "yesPhrases": ["yes", "confirm"],
     "retry": "Wait for the ready tone and try again.",
     "listensIn": "I listen in English. To speak another language, change the language of the site: say “site language”, and the page will open anew.",
@@ -2333,7 +2340,7 @@
     "resent": "We received your request. Use the words from the latest email.",
     "wrong": "The words did not match or are too old. Say all three again or send a new letter.",
     "checking": "Checking.",
-    "filled": "Written down: {{words}}. Press Enter to go on.",
+    "filled": "Written down: {{words}}. To go on, say “press {{button}}” or press Enter.",
     "expired": "15 minutes have passed, and the words of the letter no longer work. Ask for a new letter.",
     "stale": "This request no longer works. Sign in again to get a new letter.",
     "haveWords": "Enter the words from the letter",
@@ -2454,6 +2461,8 @@
     "type": "{{name}}. Type it and press Enter.",
     "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
     "say": "{{name}}. Say it or type it and press Enter.",
+    "changeVoice": "{{name}}: {{value}}. To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: 1.",
+    "changeNamedVoice": "{{name}}. To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: 1.",
     "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: 1.",
     "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: 1.",
     "below": "Down arrow: {{names}}."

@@ -174,7 +174,13 @@ export class Screen {
       }
       const [main] = this.keyed();
       const key = name.includes(value) ? 'keys.changeNamed' : 'keys.change';
-      return this.i18n.translate(key, { name, value, main: nameOf(main) });
+      return this.i18n.translate(this.narrator.isListening ? `${key}Voice` : key, {
+        name,
+        value,
+        // "Гучність: 70%" is the volume.
+        field: name.split(':')[0],
+        main: nameOf(main),
+      });
     }
     const value = (field as HTMLInputElement).value;
     if (this.isTouch) {

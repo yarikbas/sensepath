@@ -23,7 +23,10 @@ export function piecesOf(root: Element, words: Words): Piece[] {
     if (!text.trim()) {
       return;
     }
-    const element = parent.closest<HTMLElement>(BLOCKS) ?? parent;
+    const block = parent.closest<HTMLElement>(BLOCKS) ?? parent;
+    // A box around the whole window is not the text of one of its lines.
+    const isAround = block.matches('div') && block.querySelector(`${BLOCKS}, ${CONTROLS}`) !== null;
+    const element = isAround ? parent : block;
     const last = pieces.at(-1);
     if (last && !last.control && last.element === element) {
       last.text += text;
@@ -49,6 +52,12 @@ export function piecesOf(root: Element, words: Words): Piece[] {
     const label = el.childElementCount === 0 ? el.getAttribute('aria-label') : null;
     if (label) {
       addText(label, el);
+      return;
+    }
+    // Nobody sees what is inside a closed list.
+    if (el instanceof HTMLDetailsElement && !el.open) {
+      const summary = el.querySelector<HTMLElement>(':scope > summary');
+      if (summary) walk(summary);
       return;
     }
     // The label of a field is the name of the field and is said with it.

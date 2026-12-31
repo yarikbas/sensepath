@@ -2,7 +2,7 @@
   <article class="talk panel">
     <header>
       <div>
-        <h2>{{ t.subject }}</h2>
+        <h2 tabindex="-1">{{ t.subject }}</h2>
         <p class="hint">
           {{ t.ownerName || ('desk.somebody' | transloco) }} ·
           {{ 'desk.status.' + t.status | transloco }}

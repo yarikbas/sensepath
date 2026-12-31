@@ -300,7 +300,10 @@ export class Narrator {
     // A command offered in quotes is an expected answer once the prompt has finished.
     if (this.lastFinished === this.lastSaid.text && age >= SHORT_ECHO_MS) {
       const examples = this.lastSaid.text.matchAll(/[«“]([^»”]+)[»”]/g);
-      if ([...examples].some((example) => normalizeTranscript(example[1]) === heard.trim())) {
+      // So is the name of the last thing to choose: "2. Додати свій предмет."
+      const option = /^(?:Alt\+)?\d\. (.+)$/.exec(this.lastSaid.text)?.[1] ?? '';
+      const answers = [option, ...[...examples].map((example) => example[1])];
+      if (answers.some((answer) => normalizeTranscript(answer) === heard.trim())) {
         return false;
       }
     }

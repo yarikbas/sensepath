@@ -3,9 +3,11 @@ import {
   DestroyRef,
   OnInit,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -36,6 +38,8 @@ const LIST = '/configurations';
 interface Message {
   key: string;
   params?: Record<string, unknown>;
+  /** The part of the page that shows it. */
+  part: string | null;
 }
 
 /** One configuration: what the device looks for, adding and removing (`/configurations/:id`). */
@@ -74,6 +78,7 @@ export class ConfigurationPage implements OnInit {
   protected readonly mostName = MAX_NAME;
 
   protected readonly parts = viewChild(Parts);
+  private readonly part = computed(() => this.parts()?.now()?.id() ?? null);
   private readonly search = viewChild(ThingSearch);
 
   private readonly things = signal<ThingList | null>(null);
@@ -177,6 +182,11 @@ export class ConfigurationPage implements OnInit {
   protected readonly options = new Paged(this.found);
 
   constructor() {
+    // What was done in one part is not said once more in the next one.
+    effect(() => {
+      const part = this.part();
+      if (part !== untracked(this.status)?.part) this.status.set(null);
+    });
     const stop = this.voice.setPageHandler((said) => this.hear(said));
     inject(DestroyRef).onDestroy(stop);
   }
@@ -253,7 +263,7 @@ export class ConfigurationPage implements OnInit {
     }
     this.draft.add(thing);
     this.flash.clear();
-    this.status.set({ key: 'configuration.added', params: { name: thing.name } });
+    this.status.set({ key: 'configuration.added', params: { name: thing.name }, part: 'add' });
     this.search()?.clear();
     this.open('add');
   }
@@ -261,7 +271,11 @@ export class ConfigurationPage implements OnInit {
   protected remove(thing: Thing): void {
     this.draft.remove(thing);
     this.flash.clear();
-    this.status.set({ key: 'configuration.removed', params: { name: thing.name } });
+    this.status.set({
+      key: 'configuration.removed',
+      params: { name: thing.name },
+      part: this.part(),
+    });
     // The pressed button is gone.
     this.focus(this.inside().length > 0 ? '.inside button' : '#things-title');
   }
@@ -333,7 +347,7 @@ export class ConfigurationPage implements OnInit {
   }
 
   private tellItIsHere({ name }: Thing): void {
-    this.status.set({ key: 'configuration.already', params: { name } });
+    this.status.set({ key: 'configuration.already', params: { name }, part: this.part() });
     this.search()?.clear();
   }
 

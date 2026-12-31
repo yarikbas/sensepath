@@ -287,6 +287,8 @@ export class Conversation {
       return;
     }
     this.ticket.set(ticket);
+    // The person came here to read what is asked, not to the button under it.
+    this.focus('.talk h2');
     void this.api.person(ticket.ownerId).then(
       (p) => this.id() === id && this.person.set(p),
       () => this.id() === id && this.person.set('unknown'),

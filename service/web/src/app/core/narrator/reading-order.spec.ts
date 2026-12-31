@@ -1,4 +1,4 @@
-import { textOf } from './reading-order';
+import { piecesOf, textOf } from './reading-order';
 
 describe('textOf', () => {
   const said = (html: string) => {
@@ -18,5 +18,28 @@ describe('textOf', () => {
 
   it('leaves a title with nothing below as it is', () => {
     expect(said('<h2> Фото <b>розмите</b> </h2>\n')).toBe('Фото розмите');
+  });
+});
+
+describe('piecesOf', () => {
+  const pieces = (html: string) => {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    document.body.append(root);
+    const found = piecesOf(root, (key) => key).map((p) => textOf(p.element));
+    root.remove();
+    return found;
+  };
+
+  it('does not take a whole window for the text of one of its lines', () => {
+    expect(
+      pieces('<div><h2>Зберегти?</h2><app-text>Є зміни.</app-text><button>Так</button></div>'),
+    ).toEqual(['Зберегти?', 'Є зміни.', 'Так']);
+  });
+
+  it('leaves out what is inside a closed list', () => {
+    const list = '<summary>Усі питання</summary><p>Перше</p>';
+    expect(pieces(`<details>${list}</details>`)).toEqual(['Усі питання']);
+    expect(pieces(`<details open>${list}</details>`)).toEqual(['Усі питання', 'Перше']);
   });
 });

@@ -102,6 +102,11 @@ describe('Conversation', () => {
     expect(el.querySelector('#reply')).not.toBeNull();
   });
 
+  it('starts at the subject, not at the button under the conversation', async () => {
+    const { el } = await setup();
+    expect(document.activeElement).toBe(el.querySelector('.talk h2'));
+  });
+
   it('only shows a ticket that somebody else answers', async () => {
     const { el } = await setup(staffed({ assigneeId: 's2', assigneeName: 'Марко' }));
     expect(staff.take).not.toHaveBeenCalled();

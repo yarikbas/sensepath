@@ -19,7 +19,7 @@ import {
   nameOf,
   workingArea,
 } from './fields';
-import { findNames } from './find-name';
+import { closestName, findNames } from './find-name';
 import { letterDistance, soundsLike } from './sounds-like';
 import { addText, spokenEmail, spokenNumber, spokenPassword } from './spoken-text';
 
@@ -41,6 +41,10 @@ const NEXT = '[data-next]';
 const MOST_CHOICES = 9;
 /** Commands that may be guessed from a similar phrase: a wrong guess changes nothing on the page. */
 const GUESSED: readonly Command[] = ['form', 'here', 'where'];
+/** How alike a name heard not quite right has to be; the person is asked before it is pressed. */
+const LIKE_A_NAME = 0.6;
+/** In the middle of dictation the words may as well be a text. */
+const SURELY_A_NAME = 0.7;
 
 /**
  * Lets a person fill in any field and press any button of the open page by voice. It finds them by
@@ -94,6 +98,29 @@ export class PageVoice {
   }
 
   /**
+   * A phrase put right from what was heard is a command here. While a person dictates, anything else
+   * is their text and stays as it was heard.
+   */
+  isCommandHere(phrase: string): boolean {
+    this.follow();
+    const field = this.current();
+    if (!field || !isWritten(field) || !this.writing()) {
+      return true;
+    }
+    const said = normalizeTranscript(phrase);
+    return (
+      this.fieldCommand(said) !== undefined ||
+      this.isFormCommand(said) ||
+      this.isButton(said) ||
+      this.edited(field, said) !== null
+    );
+  }
+
+  private isFormCommand(said: string): boolean {
+    return this.map<string[]>('commands')['form'].includes(said);
+  }
+
+  /**
    * The words belong to the open field. While the person writes, a text takes everything except a
    * button of the page.
    */
@@ -113,6 +140,10 @@ export class PageVoice {
     }
     if (command) {
       return true;
+    }
+    // "Fill in the form" said again is not a text of the form.
+    if (isWritten(field) && this.isFormCommand(said)) {
+      return false;
     }
     switch (field.kind) {
       case 'text':
@@ -146,7 +177,38 @@ export class PageVoice {
     if (this.takes(transcript)) {
       return this.inField(this.current()!, transcript, said, alternatives);
     }
-    return this.pressNumber(said) ?? this.command(this.withoutPoliteness(said));
+    return (
+      this.pressNumber(said) ??
+      this.answerWindow(said) ??
+      this.command(this.withoutPoliteness(said)) ??
+      this.pressBare(said)
+    );
+  }
+
+  /** A window has asked "Заблокувати?": "так" and "ні" are answers to it, whatever its buttons are called. */
+  private answerWindow(said: string): string | null {
+    const isYes = (this.i18n.translateObject('voice.yesPhrases') as string[]).includes(said);
+    if (!this.narrator.on() || (!isYes && said !== this.t('no'))) {
+      return null;
+    }
+    const button = workingArea(this.document).querySelector<HTMLButtonElement>(
+      `[role=alertdialog] ${isYes ? '.accept' : '.refuse'}`,
+    );
+    return button && this.press({ element: button, name: nameOf(button) });
+  }
+
+  /** "Так" said to "1. Так. 2. Ні." needs no "натисни". Another program may say such names itself. */
+  private pressBare(said: string): string | null {
+    if (!this.narrator.on()) {
+      return null;
+    }
+    const [button, ...others] = buttonsOf(this.document, 'area').filter(
+      (b) => normalizeTranscript(b.name) === said,
+    );
+    if (!button || others.length > 0) {
+      return null;
+    }
+    return button.element.matches(FINAL) ? this.makeSure(button) : this.press(button);
   }
 
   /** "Два" or "номер два" presses the button with this number, as the key does. */
@@ -154,7 +216,8 @@ export class PageVoice {
     const start = (this.i18n.translateObject('dictation.numberWords') as string[]).find((word) =>
       said.startsWith(`${word} `),
     );
-    const word = start ? said.slice(start.length + 1) : said;
+    // The browser may write "номер три" as "No 3".
+    const word = (start ? said.slice(start.length + 1) : said).replace(/^no ?(?=\d$)/, '');
     const number = /^\d$/.test(word) ? Number(word) : this.map<number>('numbers')[word];
     // The numbers are told only where the site reads itself.
     const element = this.narrator.on() && number ? this.screen.keyed()[number - 1] : undefined;
@@ -206,7 +269,10 @@ export class PageVoice {
   answer(transcript: string): string | null {
     const choices = this.choices;
     this.forget();
-    const said = normalizeTranscript(transcript);
+    const whole = normalizeTranscript(transcript);
+    // "Натисни так" is a yes, unless the page has a button with this name.
+    const press = this.map<string[]>('commands')['press'].find((p) => whole.startsWith(`${p} `));
+    const said = press && !this.isButton(whole) ? whole.slice(press.length + 1) : whole;
     if (
       choices.length === 1 &&
       (choices[0].element.matches(FINAL) || choices[0].element.matches('input[type=email]')) &&
@@ -265,6 +331,13 @@ export class PageVoice {
   }
 
   private command(said: string): string | null {
+    // "Зніми" is often heard as "зміни"; with the name of a box it can mean nothing else.
+    for (const word of this.i18n.translateObject('dictation.heardAsClear') as string[]) {
+      const name = said.startsWith(`${word} `) ? said.slice(word.length + 1) : '';
+      if (name && findNames(name, this.boxes().map(nameOf)).length > 0) {
+        return this.mark(name, false);
+      }
+    }
     const phrases = this.i18n.translateObject('dictation.commands') as Record<Command, string[]>;
     const found = (Object.entries(phrases) as [Command, string[]][])
       .flatMap(([command, list]) => list.map((phrase) => ({ command, phrase })))
@@ -298,6 +371,10 @@ export class PageVoice {
   }
 
   private goBack(): string {
+    if (this.back.closeWindow()) {
+      this.end();
+      return this.t('windowClosed');
+    }
     if (this.back.way() === null) {
       return this.t('noWayBack');
     }
@@ -408,7 +485,8 @@ export class PageVoice {
           value: this.readBack(field, value),
         });
       case 'number':
-        return name.includes(value) && value
+        // "Поріг: 50%" tells its value better than the field does.
+        return (name.includes(value) && value) || /\d/.test(name)
           ? this.t('numberNamed', { name })
           : this.t('number', { name, value: value || this.t('empty') });
       case 'password': {
@@ -598,7 +676,14 @@ export class PageVoice {
     if (field.elements[0].matches('[data-thing-search]')) return this.searchResult(value);
     const written = this.t('written', { value: this.readBack(field, value) });
     const submit = field.elements[0].closest('form')?.querySelector('button[type=submit]');
-    if (field.kind === 'email' && submit && !submit.hasAttribute('data-next')) {
+    const isLine = field.elements[0] instanceof HTMLInputElement;
+    const isLast = this.fields().at(-1)?.elements[0] === field.elements[0];
+    if (
+      submit &&
+      !submit.hasAttribute('data-next') &&
+      isLine &&
+      (field.kind === 'email' || isLast)
+    ) {
       const key = this.isTouch ? 'sendFormTouch' : 'sendForm';
       return `${written} ${this.t(key, { button: nameOf(submit) })}`;
     }
@@ -730,9 +815,10 @@ export class PageVoice {
   private isButton(transcript: string): boolean {
     const said = this.withoutPoliteness(transcript);
     const names = buttonsOf(this.document, 'area').map((b) => normalizeTranscript(b.name));
-    return this.map<string[]>('commands')['press'].some((phrase) =>
-      names.some((name) => said === `${phrase} ${name}`),
-    );
+    return this.map<string[]>('commands')['press'].some((phrase) => {
+      const name = said.startsWith(`${phrase} `) ? said.slice(phrase.length + 1) : '';
+      return names.includes(name) || closestName(name, names, SURELY_A_NAME) >= 0;
+    });
   }
 
   /** A number alone or with the name of the field: "поріг 70" is not about the volume. */
@@ -763,7 +849,7 @@ export class PageVoice {
         return this.t('noAnswer');
       case 'list': {
         const list = element as HTMLSelectElement;
-        const [index] = findNames(said, this.optionsOf(field));
+        const index = this.optionSaid(field, said);
         if (index === undefined) {
           return this.noOption(field, said);
         }
@@ -774,14 +860,19 @@ export class PageVoice {
       }
       case 'choices': {
         const options = this.optionsOf(field);
-        const [index] = findNames(said, options);
+        const index = this.optionSaid(field, said);
         return index === undefined
           ? this.noOption(field, said)
           : this.set(field.elements[index] as HTMLInputElement, true, options[index]);
       }
       case 'number': {
         const number = spokenNumber(transcript, this.map('numbers'));
-        return number === null ? this.t('noNumber') : this.write(field, `${number}`);
+        if (number === null) return this.t('noNumber');
+        // A share is said in percent: "70" is 0.7.
+        const { max } = element as HTMLInputElement;
+        if (max === '' || Number(max) > 1) return this.write(field, `${number}`);
+        this.write(field, `${number > 1 ? number / 100 : number}`);
+        return this.t('written', { value: `${Math.round(Number(this.valueOf(field)) * 100)}%` });
       }
       case 'email': {
         const part = spokenEmail(transcript, this.map('email'), this.i18n.translateObject('latin'));
@@ -820,6 +911,12 @@ export class PageVoice {
           addText(before, transcript, this.map('marks'), element instanceof HTMLTextAreaElement),
         );
     }
+  }
+
+  private optionSaid(field: Field, said: string): number | undefined {
+    const options = this.optionsOf(field);
+    const [index = closestName(said, options, SURELY_A_NAME)] = findNames(said, options);
+    return index < 0 ? undefined : index;
   }
 
   /** Nothing is said while the person dictates, unless not everything fits. */
@@ -883,9 +980,7 @@ export class PageVoice {
 
   /** "Познач ключі" works without opening the field first. */
   private mark(said: string, on: boolean): string {
-    const options = this.fields()
-      .filter((f) => f.kind === 'choices' || f.kind === 'check')
-      .flatMap((f) => f.elements as HTMLInputElement[]);
+    const options = this.boxes();
     if (options.length === 0) {
       return this.t('noOptions');
     }
@@ -899,6 +994,12 @@ export class PageVoice {
       return this.t('noOption', { said, options: names.join(', ') });
     }
     return found.length === 1 ? found[0].take() : this.ask(found);
+  }
+
+  private boxes(): HTMLInputElement[] {
+    return this.fields()
+      .filter((f) => f.kind === 'choices' || f.kind === 'check')
+      .flatMap((f) => f.elements as HTMLInputElement[]);
   }
 
   private set(input: HTMLInputElement, on: boolean, value: string): string {
@@ -919,7 +1020,10 @@ export class PageVoice {
     const inside = find(buttonsOf(this.document, 'area'));
     const found = inside.length > 0 ? inside : find(buttonsOf(this.document, 'rest'));
     if (found.length === 0) {
-      return this.t('noButton', { said });
+      const all = buttonsOf(this.document, 'area');
+      const names = all.map((b) => b.name);
+      const button = all[closestName(said, names, LIKE_A_NAME)];
+      return button ? this.suggest(button) : this.t('noButton', { said });
     }
     const choices = found.map((button) => ({
       name: button.name,
@@ -938,6 +1042,16 @@ export class PageVoice {
     this.end();
     this.choices = choices;
     return this.t('confirm', { name });
+  }
+
+  /** The name was heard not quite right. */
+  private suggest(button: Button): string {
+    if (button.element.matches(FINAL)) {
+      return this.makeSure(button);
+    }
+    this.end();
+    this.choices = [{ ...button, take: () => this.press(button) }];
+    return this.t('confirm', { name: button.name });
   }
 
   /** Even the full name may have been misheard, and what this button does cannot be taken back. */
@@ -1104,5 +1218,8 @@ const isWritten = (field: Field) =>
 
 /** Every word of the name was said, though maybe with another ending. */
 function isWhole(said: string, name: string): boolean {
-  return findNames(name, [said]).length > 0;
+  // "Показати ще, лишилося: 8" is called by its first words.
+  const [first] = name.split(/[,:] | \(/);
+  const isFirst = first.includes(' ') && normalizeTranscript(first) === normalizeTranscript(said);
+  return isFirst || findNames(name, [said]).length > 0;
 }

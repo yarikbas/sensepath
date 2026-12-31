@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
@@ -9,6 +9,8 @@ export interface Inside {
   /** Undefined when there is nothing to go back to inside the page. */
   earlier(): string | null | undefined;
 }
+
+const WINDOWS = '[role=dialog], [role=alertdialog]';
 
 export interface Way {
   /** Translation key of the page it leads to, or null inside the same page. */
@@ -23,6 +25,7 @@ export class Back {
   private readonly page = inject(OpenPage);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
 
   private readonly inside = signal<Inside | null>(null);
   /** The part of each page the person was in last: a thing is opened from there. */
@@ -69,7 +72,21 @@ export class Back {
     return () => this.inside.update((now) => (now === inside ? null : now));
   }
 
+  /** A window over the page is what the person goes back from; true when there was one. */
+  closeWindow(): boolean {
+    const windows = this.document.querySelectorAll(WINDOWS);
+    const last = windows[windows.length - 1];
+    // Every window closes with Escape and knows itself what that means.
+    last?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+    );
+    return last !== undefined;
+  }
+
   go(): void {
+    if (this.closeWindow()) {
+      return;
+    }
     const way = this.way();
     if (way) {
       // A step inside the page keeps the rest of its address: what was typed and what it is for.

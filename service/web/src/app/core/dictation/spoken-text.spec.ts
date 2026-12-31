@@ -27,9 +27,21 @@ describe('spokenEmail', () => {
     expect(email('олена равлик джимейл крапка.')).toBe('olena@gmail.');
   });
 
+  it('drops the marks a pause leaves next to «@» and takes a dot stuck to a word', () => {
+    expect(email('Олена 27. Равлик. Олена.ком')).toBe('olena27@olena.com');
+    expect(email('олена-равлик, олена крапкаком')).toBe('olena@olena.com');
+  });
+
   it('keeps an address the browser has already recognised', () => {
     expect(email('Olena@gmail.com')).toBe('olena@gmail.com');
     expect(email('olena нижнє підкреслення b @ gmail com')).toBe('olena_b@gmail.com');
+  });
+});
+
+describe('a mark both said and written', () => {
+  it('is put once', () => {
+    expect(addText('', 'Що робити в? знак питання', MARKS, true)).toBe('Що робити в?');
+    expect(addText('', 'Чекаю...', MARKS, true)).toBe('Чекаю...');
   });
 });
 
@@ -41,6 +53,11 @@ describe('spokenNumber', () => {
     expect(spokenNumber('1,5', words)).toBe(1.5);
     expect(spokenNumber('сто двадцять три', words)).toBe(123);
     expect(spokenNumber('не знаю', words)).toBeNull();
+  });
+
+  it('understands a fraction said in words', () => {
+    expect(spokenNumber('один кома п', words)).toBe(1.5);
+    expect(spokenNumber('2 кома 3', words)).toBe(2.3);
   });
 
   it('reads digits said one by one as one number instead of adding them up', () => {

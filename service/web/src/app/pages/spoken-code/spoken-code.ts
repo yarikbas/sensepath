@@ -19,6 +19,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
 import { Dictate } from '../../core/dictation/dictate';
 import { VoiceCommandMatcher, normalizeTranscript } from '../../core/voice/voice-command-matcher';
+import { nameOf } from '../../core/dictation/fields';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 
 const WORDS = 3;
@@ -190,7 +191,12 @@ export class SpokenCode {
     }
     this.heard = [];
     if (this.fillOnly()) {
-      return this.i18n.translate('code.filled', { words: this.control().value });
+      const form = this.field().nativeElement.closest('form');
+      const submit = form?.querySelector('button[type=submit]');
+      return this.i18n.translate('code.filled', {
+        words: this.control().value,
+        button: submit ? nameOf(submit) : '',
+      });
     }
     this.complete.emit();
     return this.i18n.translate('code.checking');

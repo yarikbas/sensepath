@@ -1056,4 +1056,37 @@ describe('VoiceControlService', () => {
     input.heard.next('відкрий відповідь');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/support/t1');
   });
+
+  it('understands commands as real people are heard', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('Перестань мене слухати');
+    input.heard.next('Хай пристрій говорить повільніше');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/settings');
+    input.heard.next('видалити аккаунт');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/profile/delete');
+  });
+
+  it('does not open a page that a long phrase only mentions', async () => {
+    auth.mode.set('user');
+    voice.start();
+    await vi.dynamicImportSettled();
+    input.heard.next('Пристрій не бачить мої ключі на столі');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).not.toBe('');
+  });
+
+  it('writes a dictated text down as it was heard, but takes a command heard wrong', async () => {
+    auth.mode.set('user');
+    const main = pageWith('');
+    main.innerHTML = '<label>Опис <textarea></textarea></label>';
+    voice.start();
+    await vi.dynamicImportSettled();
+    input.heard.next('Вести форму');
+    input.heard.next('Натисне мене холод');
+    input.heard.next('Закінчити ведення');
+    expect(main.querySelector('textarea')!.value).toBe('Натисне мене холод');
+    expect(voice.dictating()).toBeNull();
+    main.remove();
+  });
 });

@@ -1,4 +1,14 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -55,6 +65,7 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   protected readonly loadError = signal<string | null>(null);
   protected readonly error = signal<Message | null>(null);
   protected readonly status = signal<Message | null>(null);
+  private readonly inside = viewChild(Parts);
   protected readonly busy = signal(false);
   protected readonly clashes = computed(() => {
     const s = this.settings();
@@ -62,6 +73,14 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   });
 
   constructor() {
+    // What was saved in one part is not said once more in the next one.
+    let before: string | null | undefined;
+    effect(() => {
+      const parts = this.inside();
+      const part = parts?.now()?.id() ?? null;
+      if (before !== undefined && before !== part) untracked(() => this.status.set(null));
+      before = parts && part;
+    });
     const remove = inject(VoiceControlService).setPageHandler((text) => this.onVoice(text));
     inject(DestroyRef).onDestroy(remove);
   }

@@ -23,6 +23,7 @@ import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { closestCommand } from './closest-command';
+import { HeardRules, mendHeard } from './mend-heard';
 import { CommandMeaning } from './meaning/command-meaning';
 import { VoiceCommandMatcher, normalizeTranscript } from './voice-command-matcher';
 
@@ -68,6 +69,9 @@ const isPageCommand = (id: string): id is PageCommand =>
 const isPage = (command: VoiceCommandId): command is PageId => Object.hasOwn(PAGES, command);
 
 const NOTICE_KEY = 'sensepath.voiceNotice';
+
+/** With this many words about something else a phrase does not ask for a page it mentions. */
+const MOST_ASIDE = 3;
 
 /** A text this long takes long enough to read that a person may want to stop it. */
 const LONG_TEXT = 100;
@@ -391,14 +395,15 @@ export class VoiceControlService {
     return page;
   }
 
-  private handle(transcript: string, alternatives: string[] = []): void {
+  private handle(heard: string, alternatives: string[] = []): void {
     if (this.output.isSpeaking()) {
-      this.stopOn(transcript);
+      this.stopOn(heard);
       return;
     }
-    if (this.narrator.isEcho(transcript)) {
+    if (this.narrator.isEcho(heard)) {
       return;
     }
+    const transcript = this.mended(heard);
     const phrases = this.i18n.translateObject('voice.commands') as Phrases;
     const said = normalizeTranscript(transcript);
     this.promptedFor = null;
@@ -448,6 +453,10 @@ export class VoiceControlService {
       this.finishField();
       return;
     }
+    if (!dictating && this.runExample(said, phrases)) {
+      this.finishField();
+      return;
+    }
     // "Як навчити модель" holds the command "навчити модель", so questions go first.
     const configuration = this.openPage.id() === 'configuration';
     const answer =
@@ -471,12 +480,79 @@ export class VoiceControlService {
     const command =
       new VoiceCommandMatcher<VoiceCommandId>(this.ofThisMode(rest)).match(transcript) ??
       new VoiceCommandMatcher<VoiceCommandId>(rest).match(transcript);
-    if (command) {
+    if (command && this.isAside(command, said, phrases)) {
+      this.tellAside(command, transcript, said, phrases, missed + 1);
+    } else if (command) {
       this.run(command, said, phrases);
     } else if (!this.guess(said, rest, phrases)) {
       this.tellOrAsk(transcript, said, phrases, missed + 1);
     }
     this.finishField();
+  }
+
+  /** What was heard, with the known mistakes of the recognition put right. */
+  private mended(heard: string): string {
+    const text = mendHeard(heard, this.i18n.translateObject('voice.heard') as HeardRules);
+    return text === heard || (this.pageVoice()?.isCommandHere(text) ?? true) ? text : heard;
+  }
+
+  /** The very words of a prepared example leave nothing to ask about. */
+  private runExample(said: string, phrases: Phrases): boolean {
+    const examples = this.i18n.translateObject('voice.examples') as Record<string, string[]>;
+    // A language without examples gives back the name of the key.
+    const found = Object.entries(examples).find(
+      ([, list]) =>
+        Array.isArray(list) && list.some((phrase) => normalizeTranscript(phrase) === said),
+    );
+    const id = found?.[0];
+    // Logging out waits for its own bare word.
+    if (!id || id === 'logout') {
+      return false;
+    }
+    if (!isPageCommand(id) && !Object.hasOwn(this.ofThisMode(phrases), id)) {
+      return false;
+    }
+    const answer = this.offerOf(id, phrases).take();
+    if (answer) {
+      this.tell(answer);
+    }
+    return true;
+  }
+
+  /** "Пристрій не бачить мої ключі" only mentions a page: most of its words are about something else. */
+  private isAside(command: VoiceCommandId, said: string, phrases: Phrases): boolean {
+    if (!isPage(command)) {
+      return false;
+    }
+    const own = phrases[command]
+      .map(normalizeTranscript)
+      .filter((phrase) => ` ${said} `.includes(` ${phrase} `))
+      .sort((a, b) => b.length - a.length)[0];
+    const small = [
+      ...(this.i18n.translateObject('assistant.fillerWords') as string[]),
+      ...(this.i18n.translateObject('dictation.politeWords') as string[]),
+    ];
+    const others = ` ${said} `
+      .replace(` ${own} `, ' ')
+      .split(' ')
+      .filter((word) => word && !small.includes(word));
+    return others.length >= MOST_ASIDE;
+  }
+
+  /** Close questions if it was one; otherwise the page is offered, not opened. */
+  private tellAside(
+    command: VoiceCommandId,
+    transcript: string,
+    said: string,
+    phrases: Phrases,
+    missed: number,
+  ): void {
+    const { text } = this.assistant.guessAloud(transcript);
+    if (text) {
+      this.tell(this.notUnderstood(said, text, missed));
+    } else if (!this.askWhich([command], phrases)) {
+      this.run(command, said, phrases);
+    }
   }
 
   /**

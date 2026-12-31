@@ -11,8 +11,25 @@ export function spokenEmail(
     .toLocaleLowerCase()
     .trim()
     .replace(/[.!?]+$/, '');
-  const latin = [...replaceWords(said, words)].map((c) => letters[c] ?? c);
-  return latin.join('').replace(/[^a-z0-9@._+-]/g, '');
+  const latin = [...replaceWords(withDotsApart(said, words), words)].map((c) => letters[c] ?? c);
+  return (
+    latin
+      .join('')
+      .replace(/[^a-z0-9@._+-]/g, '')
+      // A pause next to "@" is written as a full stop or a dash, and no address has them there.
+      .replace(/[.-]*@[.-]*/g, '@')
+  );
+}
+
+/** "Крапкатест" is "крапка тест": the name of a dot often sticks to the word after it. */
+function withDotsApart(text: string, words: Record<string, string>): string {
+  return Object.keys(words)
+    .filter((word) => words[word] === '.' && word.length > 3)
+    .reduce(
+      (result, dot) =>
+        result.replace(new RegExp(`(?<![\\p{L}\\p{N}])${dot}(?=\\p{L}{2})`, 'giu'), `${dot} `),
+      text,
+    );
 }
 
 /**
@@ -54,7 +71,16 @@ export function spokenPassword(
   return password;
 }
 
+const DECIMAL = /(\S+)\s+(?:кома|крапка|comma|point)\s+(\S+)/iu;
+
 export function spokenNumber(text: string, words: Record<string, number>): number | null {
+  // "Одна кома п'ять" is 1.5, not the last of two numbers.
+  const [whole, part] = (DECIMAL.exec(text) ?? [])
+    .slice(1)
+    .map((w) => words[w.toLocaleLowerCase()] ?? Number(w));
+  if (Number.isInteger(whole) && Number.isInteger(part)) {
+    return Number(`${whole}.${part}`);
+  }
   // "1 2" are digits said one by one, "1 000" is a thousand written by the browser.
   const spaced = /(?<!\d)\d(?:\s+\d)+(?!\d)/.exec(text);
   if (spaced) {
@@ -95,6 +121,8 @@ export function addText(
   const said = multiline ? phrase.trim() : phrase.trim().replace(/\.$/, '');
   const text = `${before} ${replaceWords(said, marks)}`
     .replace(/[ \t]+([,.!?:;\n])/g, '$1')
+    // The browser has already put the mark that was said by its name.
+    .replace(/([,.!?:])\1+/g, (marks) => (marks === '...' ? marks : marks[0]))
     .replace(/\n[ \t]+/g, '\n')
     .replace(/[ \t]+/g, ' ')
     .trim();

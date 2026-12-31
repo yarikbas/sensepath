@@ -13,7 +13,7 @@ LANGUAGE_FILE = HERE.parents[1] / "public/i18n/uk.json"
 
 # Lists of what people say to the site; the site itself never reads them aloud.
 SILENT = (
-    r"^(voice\.(commands|examples|foreignWords)|dictation\.(commands|email|numbers|marks|capital)|latin|language)\b"
+    r"^(voice\.(commands|examples|foreignWords|heard)|dictation\.(commands|email|numbers|marks|capital)|latin|language)\b"
     r"|(Words|Phrases|English)\b"
 )
 # One consonant is no sound by itself.

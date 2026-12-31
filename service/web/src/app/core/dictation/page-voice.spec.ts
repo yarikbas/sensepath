@@ -11,7 +11,11 @@ import { PageVoice } from './page-voice';
 describe('PageVoice', () => {
   let voice: PageVoice;
   let main: HTMLElement;
-  const back = { way: vi.fn<() => object | null>(() => null), go: vi.fn() };
+  const back = {
+    way: vi.fn<() => object | null>(() => null),
+    go: vi.fn(),
+    closeWindow: vi.fn(() => false),
+  };
 
   const $ = <T extends HTMLElement = HTMLInputElement>(selector: string) =>
     main.querySelector<T>(selector)!;
@@ -713,5 +717,110 @@ describe('PageVoice', () => {
     expect(input.value).toBe('Кімната і чим, потім.');
     voice.handle('видали друге слово');
     expect(input.value).toBe('Кімната чим, потім.');
+  });
+
+  it('asks about a button whose name was heard not quite right', () => {
+    show('<button>Завантажити конфігурацію</button><button>Від’єднати пристрій</button>');
+    const pressed = vi.fn();
+    $('button').addEventListener('click', pressed);
+
+    expect(voice.handle('натисни замонтажити конфігурацію')).toContain(
+      '«Завантажити конфігурацію»',
+    );
+    expect(pressed).not.toHaveBeenCalled();
+    voice.handle('натисни так');
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(voice.handle('натисни сонце')).toContain('Немає кнопки');
+  });
+
+  it('presses a button by a number written as «No 2»', () => {
+    show('<button>Перша</button><button>Друга</button>');
+    TestBed.inject(Narrator).set(true);
+    const pressed = vi.fn();
+    main.querySelectorAll('button')[1].addEventListener('click', pressed);
+    voice.handle('No2');
+    voice.handle('натисни No 2');
+    expect(pressed).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not write «ввести в форму» said again into the form', () => {
+    show('<label>Назва <input></label>');
+    voice.handle('ввести в форму');
+    voice.handle('ключі');
+    expect(voice.handle('ввести в форму')).toContain('Ключі');
+    expect($('input').value).toBe('Ключі');
+  });
+
+  it('unticks a box when «зніми» is heard as «зміни»', () => {
+    show('<label><input type="checkbox" checked> Додати запис мого голосу</label>');
+    voice.handle('зміни додати запис мого голосу');
+    expect($('input').checked).toBe(false);
+  });
+
+  it('knows a command among the words of a dictation', () => {
+    show('<label>Назва <input></label><button>Зберегти назву</button>');
+    voice.handle('ввести в форму');
+    expect(voice.isCommandHere('закінчити введення')).toBe(true);
+    expect(voice.isCommandHere('натисни зберегти назви')).toBe(true);
+    expect(voice.isCommandHere('натисни на дзвінок')).toBe(false);
+  });
+
+  it('takes the name of a button for an answer where the site reads itself', () => {
+    show('<button>Так</button><button>Ні</button>');
+    const pressed = vi.fn();
+    $('button').addEventListener('click', pressed);
+    expect(voice.handle('так')).toBeNull();
+    TestBed.inject(Narrator).set(true);
+    voice.handle('Так.');
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(voice.handle('так собі')).toBeNull();
+  });
+
+  it('closes a window on «назад» instead of leaving the page under it', () => {
+    back.closeWindow.mockReturnValueOnce(true);
+    expect(voice.handle('назад')).toBe('Вікно закрито.');
+    expect(back.go).not.toHaveBeenCalled();
+  });
+
+  it('writes a share said in percent', () => {
+    show('<label>Поріг: 50% <input type="range" min="0.3" max="0.95" step="0.05"></label>');
+    expect(voice.handle('поле поріг')).not.toContain('0.5');
+    expect(voice.handle('70')).toBe('Записано: 70%.');
+    expect($('input').value).toBe('0.7');
+  });
+
+  it('presses «Показати ще» without the rest of its name', () => {
+    show('<button>Показати ще, лишилося: 8</button>');
+    const pressed = vi.fn();
+    $('button').addEventListener('click', pressed);
+    voice.handle('натисни показати ще');
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
+  it('names the button that uses the only field of a form', () => {
+    show('<form><label>Річ <input></label><button type="submit">Перевірити</button></form>');
+    voice.handle('ввести в форму');
+    voice.handle('ключі');
+    expect(voice.handle('готово')).toContain('«натисни Перевірити»');
+  });
+
+  it('takes «так» and «ні» for the answer to the question in a window', () => {
+    TestBed.inject(Narrator).set(true);
+    const ask = () => {
+      show(
+        '<div role="alertdialog"><button class="refuse">Скасувати</button><button class="accept">Заблокувати</button></div>',
+      );
+      const pressed: string[] = [];
+      document
+        .querySelectorAll('button')
+        .forEach((b) => b.addEventListener('click', () => pressed.push(b.textContent)));
+      return pressed;
+    };
+    let pressed = ask();
+    voice.handle('Так.');
+    expect(pressed).toEqual(['Заблокувати']);
+    pressed = ask();
+    voice.handle('ні');
+    expect(pressed).toEqual(['Скасувати']);
   });
 });
