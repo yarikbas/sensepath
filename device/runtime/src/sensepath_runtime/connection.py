@@ -18,7 +18,13 @@ SLOW_SECONDS = 10.0
 SILENT_SECONDS = 45.0
 
 #: The agent's word -> the sentence about it (speech_text.TEXTS).
-SENTENCES = {"visible": "visible", "paired": "connected", "expired": "nobodyConnected", "offline": "noInternet"}
+SENTENCES = {
+    "visible": "visible",
+    "paired": "connected",
+    "expired": "nobodyConnected",
+    "offline": "noInternet",
+    "refused": "siteRefused",
+}
 
 
 class Connection:

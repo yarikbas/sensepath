@@ -340,3 +340,17 @@ def test_the_menu_has_only_modes_that_work(tmp_path):
         runtime.gesture("down")
 
     assert speaker.said == ["Що навколо.", "Налаштування.", "Під’єднання до сайту.", "Пошук речей."]
+
+
+def test_the_device_is_silent_while_it_listens(tmp_path):
+    runtime, _, speaker = make(tmp_path, FakeListener("гучніше"))
+    before = speaker.stopped
+
+    class Listening(FakeListener):
+        def listen_once(self, expected):
+            assert speaker.stopped == before + 1
+            return super().listen_once(expected)
+
+    runtime._listener = Listening("гучніше")
+    runtime.action("pushToTalk")
+    assert speaker.said[-1].startswith("Гучність")

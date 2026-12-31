@@ -464,6 +464,7 @@ class Runtime:
         if self._listener is None:
             self._say(self.phrases.text("noMicrophone"))
             return
+        self._speaker.stop()  # otherwise the device would hear itself
         try:
             heard = self._listener.listen_once(self._expected)
         except MicrophoneUnavailableError:

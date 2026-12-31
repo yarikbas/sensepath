@@ -84,11 +84,18 @@ def _wait_for_package(home: Path, args: argparse.Namespace) -> int:
         print(error)
         return 2
     speaker.configure(settings.volume, settings.speech_rate)
-    device = FirstStart(speaker, Connection(home), (home / "current.json").exists, open_runtime, _begin)
+    device = FirstStart(speaker, Connection(home), lambda: _installed(home), open_runtime, _begin)
     device.start()
     threading.Thread(target=device.keep_waiting, name="first-start", daemon=True).start()
     run_keyboard(device.gesture, lambda: device.stopped)
     return 0 if device.runtime or device.stopped else 2
+
+
+def _installed(home: Path) -> str:
+    try:
+        return (home / "current.json").read_text(encoding="utf-8")  # with the time, so the same package again is news, too
+    except FileNotFoundError:
+        return ""
 
 
 def _open_runtime(home: Path, args: argparse.Namespace) -> Runtime:

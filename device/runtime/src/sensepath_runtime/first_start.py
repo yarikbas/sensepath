@@ -25,15 +25,18 @@ class FirstStart:
         self,
         speaker: Speaker,
         connection: Connection,
-        has_package: Callable[[], bool],
+        installed: Callable[[], str],
         open_runtime: Callable[[], Runtime | None],
         begin: Callable[[Runtime], None],
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """``open_runtime``: loads the package that has come, or says why it does not start and gives None."""
+        """``installed``: changes with every installed package, empty without one.
+        ``open_runtime``: loads the package that has come, or says why it does not start and gives None."""
         self._speaker = speaker
         self._connection = connection
-        self._has_package = has_package
+        self._installed = installed
+        #: The package that did not start: only another one is worth a try.
+        self._failed = ""
         self._open_runtime = open_runtime
         self._begin = begin
         self._clock = clock
@@ -73,7 +76,8 @@ class FirstStart:
                 more = f" {self._phrases.text('loadPackage')}" if sentence == "connected" else ""
                 self._say(self._phrases.text(sentence, name=name) + more)
                 return
-            if not self._has_package():
+            installed = self._installed()
+            if installed in ("", self._failed):
                 return
             self._opening = True
             self._say(self._phrases.text("packageCame"))
@@ -82,8 +86,12 @@ class FirstStart:
         while runtime and self._speaker.speaking() and not self._stopped:
             time.sleep(0.1)
         with self._lock:
-            if runtime is None or self._stopped:
-                self._stopped = True
+            self._opening = False
+            if self._stopped:
+                return
+            if runtime is None:
+                self._failed = installed
+                self._say(self._what_to_do())
                 return
             self.runtime = runtime
         self._begin(runtime)
@@ -110,6 +118,8 @@ class FirstStart:
                 self._say(self._what_to_do())
 
     def _what_to_do(self) -> str:
+        if self._failed:
+            return self._phrases.text("loadAnother")
         return self._phrases.text("loadPackageFirst" if self._connection.paired() else "connectFirst")
 
     def _power_off(self) -> None:

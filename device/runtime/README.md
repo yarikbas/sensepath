@@ -50,11 +50,13 @@ Without a package the device does not end: it says which button to press and wai
 | What happens | What it says |
 | --- | --- |
 | turned on for the first time | «Пристрій ще не під’єднано до сайту. Щоб під’єднати, натисніть центральну кнопку.» |
-| ● | «Під’єднуюся, зачекайте.», then «Сайт бачить мене три хвилини. Моє ім’я: SensePath. …» |
-| somebody takes it on the website | «Під’єднано до сайту. Тепер завантажте на мене конфігурацію: …» |
-| nobody does | «Мене ніхто не під’єднав. …» |
+| ● | «Під’єднуюся, зачекайте.», then «У вас є три хвилини. Відкрийте на сайті «Мій пристрій» і виберіть «SensePath».» |
+| somebody takes it on the website | «Під’єднано до сайту. На сайті відкрийте «Мій пристрій» …» |
+| nobody does | «Час для під’єднання минув. …» |
 | no internet | «Немає зв’язку із сайтом. …» |
+| the website refuses | «Сайт не зміг під’єднати пристрій. …» |
 | the configuration comes | «Конфігурацію отримано. Вмикаюся, зачекайте.», and it works |
+| the configuration does not start | the reason, then «Ця конфігурація не запускається. Завантажте іншу …», and the next one is tried |
 
 To connect a working device to another account, choose the mode "connecting to the website" (↑ from "find things") and press ●.
 
