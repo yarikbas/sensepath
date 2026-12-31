@@ -24,8 +24,8 @@ public sealed class WorkerReports(ITrainingStore store, ITrainingFiles files)
     public async Task StartedAsync(Guid jobId, string worker, DateTimeOffset at, CancellationToken ct) =>
         (await store.FindJobAsync(jobId, ct))?.Start(worker, at);
 
-    public async Task ProgressAsync(Guid jobId, int epoch, int epochs, double loss, double map50, DateTimeOffset at, CancellationToken ct) =>
-        (await store.FindJobAsync(jobId, ct))?.Progress(epoch, epochs, loss, map50, at);
+    public async Task ProgressAsync(Guid jobId, int epoch, double loss, double map50, DateTimeOffset at, CancellationToken ct) =>
+        (await store.FindJobAsync(jobId, ct))?.Progress(epoch, loss, map50, at);
 
     public async Task SucceededAsync(Guid jobId, ModelMetrics metrics, ModelEvaluation? evaluation, string onnxKey, string? blobKey, DateTimeOffset at, CancellationToken ct)
     {
@@ -43,10 +43,17 @@ public sealed class WorkerReports(ITrainingStore store, ITrainingFiles files)
         }
 
         var version = await store.NextVersionAsync(job.DatasetId, ct);
-        var model = job.Succeed(metrics, onnxKey, blobKey, version, at, job.DatasetName, evaluation);
-        if (model is not null)
+        try
         {
-            store.Add(model);
+            if (job.Succeed(metrics, onnxKey, blobKey, version, at, job.DatasetName, evaluation) is { } model)
+            {
+                store.Add(model);
+            }
+        }
+        catch (DomainException e) when (e.Code == "InvalidMetrics")
+        {
+            // The same report would be wrong again, and without an end the person would wait for nothing.
+            job.Fail(FailureCodes.InvalidResult, at);
         }
     }
 

@@ -46,10 +46,11 @@ public sealed class TrainingJobTests
     {
         var job = Running();
 
-        job.Progress(1, 50, 2.5, 0.10, Now).ShouldBeTrue();
-        job.Progress(2, 50, 1.9, 0.25, Now).ShouldBeTrue();
-        job.Progress(2, 50, 1.9, 0.25, Now).ShouldBeFalse();
-        job.Progress(1, 50, 9.9, 0.01, Now).ShouldBeFalse();
+        job.Progress(1, 2.5, 0.10, Now).ShouldBeTrue();
+        job.Progress(2, 1.9, 0.25, Now).ShouldBeTrue();
+        job.Progress(2, 1.9, 0.25, Now).ShouldBeFalse();
+        job.Progress(1, 9.9, 0.01, Now).ShouldBeFalse();
+        job.Progress(0, 9.9, 0.01, Now).ShouldBeFalse();
 
         job.Epoch.ShouldBe(2);
         job.History.Select(p => (p.Epoch, p.Loss, p.Map50)).ShouldBe([(1, 2.5, 0.10), (2, 1.9, 0.25)]);
@@ -61,16 +62,44 @@ public sealed class TrainingJobTests
     {
         var job = Running();
         job.LastSignAt.ShouldBe(Now.AddMinutes(1));
-        job.Progress(1, 50, 2.5, 0.10, Now.AddMinutes(20));
+        job.Progress(1, 2.5, 0.10, Now.AddMinutes(20));
         job.LastSignAt.ShouldBe(Now.AddMinutes(20));
 
         job.Start("local-gtx1050", Now.AddHours(2)).ShouldBeFalse();
         job.LastSignAt.ShouldBe(Now.AddMinutes(20)); // a job that crashes its worker each time must end some day
-        job.Progress(1, 50, 2.5, 0.10, Now.AddHours(3)).ShouldBeFalse();
+        job.Progress(1, 2.5, 0.10, Now.AddHours(3)).ShouldBeFalse();
         job.LastSignAt.ShouldBe(Now.AddHours(3));
 
-        job.Progress(2, 50, 2.5, 0.10, Now.AddHours(1)); // came late
+        job.Progress(2, 2.5, 0.10, Now.AddHours(1)); // came late
         job.LastSignAt.ShouldBe(Now.AddHours(3));
+    }
+
+    [Fact]
+    public void A_training_that_started_over_is_shown_from_its_first_epoch()
+    {
+        var job = Running();
+        job.Progress(1, 2.5, 0.10, Now.AddMinutes(2));
+        job.Progress(2, 1.9, 0.25, Now.AddMinutes(3));
+
+        job.Progress(1, 2.6, 0.08, Now.AddMinutes(9)).ShouldBeTrue();
+
+        job.Epoch.ShouldBe(1);
+        job.History.Select(p => (p.Epoch, p.Loss)).ShouldBe([(1, 2.6)]);
+        job.Progress(2, 1.8, 0.2, Now.AddMinutes(10)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_worker_does_not_change_the_number_of_epochs_and_numbers_that_cannot_be_drawn_are_left_out()
+    {
+        var job = Running();
+
+        job.Progress(51, 1, 0.1, Now.AddMinutes(2)).ShouldBeFalse();
+        job.Progress(1, double.NaN, 0.1, Now.AddMinutes(3)).ShouldBeTrue();
+        job.Progress(2, 1, 1.5, Now.AddMinutes(4)).ShouldBeTrue();
+        job.Progress(3, 1, 0.1, Now.AddMinutes(5)).ShouldBeTrue();
+
+        (job.Epoch, job.Epochs).ShouldBe((3, 50));
+        job.History.Select(p => p.Epoch).ShouldBe([3]);
     }
 
     [Fact]
@@ -110,7 +139,7 @@ public sealed class TrainingJobTests
         job.Cancel(Now);
 
         job.Start("w", Now).ShouldBeFalse();
-        job.Progress(1, 50, 1, 0.1, Now).ShouldBeFalse();
+        job.Progress(1, 1, 0.1, Now).ShouldBeFalse();
         job.Succeed(Good, "a", null, 1, Now, "Дім").ShouldBeNull();
         job.Fail("x", Now).ShouldBeFalse();
         job.Status.ShouldBe(JobStatus.Cancelled);
@@ -127,9 +156,10 @@ public sealed class TrainingJobTests
     [Fact]
     public void An_admin_publishes_a_model_and_takes_it_down_with_a_reason()
     {
-        var model = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
+        var model = Measured(objects: 10, found: 8, named: 10);
+        Should.Throw<DomainException>(() => model.Publish(Now)).Code.ShouldBe("NotShared");
 
-        model.Publish(Now).ShouldBeTrue();
+        model.Release("Олена", Now);
         model.Publish(Now).ShouldBeFalse();
         model.IsPublished.ShouldBeTrue();
         model.PublishedAt.ShouldBe(Now);
@@ -139,7 +169,21 @@ public sealed class TrainingJobTests
         model.TakeDown("ще раз").ShouldBeFalse();
         (model.IsPublished, model.TakenDownReason).ShouldBe((false, "Плутає купюри"));
         model.Publish(Now);
-        model.TakenDownReason.ShouldBeNull();
+        (model.IsPublished, model.TakenDownReason).ShouldBe((true, null));
+    }
+
+    [Fact]
+    public void A_model_that_its_owner_withdrew_is_not_given_back_to_people_by_an_admin()
+    {
+        var model = Measured(objects: 10, found: 8, named: 10);
+        model.Release("Олена", Now);
+        model.TakeDown("Плутає купюри");
+        model.Withdraw();
+
+        model.Publish(Now).ShouldBeTrue();
+
+        (model.IsPublished, model.IsShared, model.TakenDownReason).ShouldBe((false, false, null));
+        model.Release("Олена", Now).ShouldBeTrue();
     }
 
     [Fact]

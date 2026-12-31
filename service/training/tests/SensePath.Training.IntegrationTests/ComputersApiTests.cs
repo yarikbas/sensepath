@@ -241,20 +241,87 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     }
 
     [Fact]
-    public async Task Without_workers_in_the_cluster_a_job_waits_for_the_server_computer()
+    public async Task Without_workers_in_the_cluster_a_training_needs_a_server_computer_that_may_be_switched_off()
     {
         await using var cloud = _api.WithWebHostBuilder(b => b.UseSetting("Compute:ClusterWorkers", "false"));
         var (owner, dataset) = await _scenario.ReadyDatasetAsync();
         using var user = cloud.CreateClient();
         user.DefaultRequestHeaders.Authorization = owner.DefaultRequestHeaders.Authorization;
-        var job = await Scenario.StartAsync(user, dataset); // nobody is connected yet
+        var refused = await user.PostAsJsonAsync("/jobs", new StartJobRequest(dataset, 2), Ct);
+        (refused.StatusCode, await CodeOf(refused)).ShouldBe((HttpStatusCode.Conflict, "NoServer"));
 
         var admin = _api.CreateClientFor(null, "admin");
         var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        var job = await Scenario.StartAsync(user, dataset); // the computer has not asked for work yet
         var taken = await NextAsync(server);
         await admin.DeleteAsync($"/computers/{computer.Id}", Ct);
 
         taken!.Id.ShouldBe(job.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Jobs_that_waited_for_the_last_server_computer_do_not_wait_for_nothing(bool clusterWorkers)
+    {
+        await using var site = _api.WithWebHostBuilder(b => b.UseSetting("Compute:ClusterWorkers", clusterWorkers ? "true" : "false"));
+        var admin = _api.CreateClientFor(null, "admin");
+        using var adminHere = site.CreateClient();
+        adminHere.DefaultRequestHeaders.Authorization = admin.DefaultRequestHeaders.Authorization;
+        var (_, first) = await ConnectAsync(admin, "RemoteServer");
+        var (_, second) = await ConnectAsync(admin, "RemoteServer");
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var job = await Scenario.StartAsync(owner, dataset);
+
+        (await adminHere.DeleteAsync($"/computers/{first.Id}", Ct)).EnsureSuccessStatusCode();
+        (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.Status.ShouldBe("Queued", "the other computer can take it");
+        (await adminHere.DeleteAsync($"/computers/{second.Id}", Ct)).EnsureSuccessStatusCode();
+
+        if (clusterWorkers)
+        {
+            await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
+        }
+        else
+        {
+            var failed = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
+            (failed.Status, failed.Error).ShouldBe(("Failed", FailureCodes.ComputerDisconnected));
+        }
+    }
+
+    [Fact]
+    public async Task Jobs_that_waited_for_the_last_own_computer_end_when_it_is_disconnected()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (_, computer) = await ConnectAsync(owner);
+        await ChooseAsync(owner, "OwnComputer");
+        var job = await Scenario.StartAsync(owner, dataset);
+
+        await owner.DeleteAsync($"/computers/{computer.Id}", Ct);
+
+        var failed = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
+        (failed.Status, failed.Error).ShouldBe(("Failed", FailureCodes.ComputerDisconnected));
+    }
+
+    [Fact]
+    public async Task A_block_does_not_end_the_owners_own_training_and_the_computer_is_not_shown_as_working()
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (program, computer) = await ConnectAsync(owner);
+        await ChooseAsync(owner, "OwnComputer");
+        var job = await Scenario.StartAsync(owner, dataset, epochs: 2);
+        await NextAsync(program);
+        await using var scope = _api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrainingDb>();
+        await db.Computers.Where(c => c.Id == computer.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.LastSeenAt, (DateTimeOffset?)null), Ct);
+        var ownerId = (await db.Jobs.SingleAsync(j => j.Id == job.Id, Ct)).OwnerId.ToString();
+
+        await _scenario.DeliverAsync(new UserBlocked { UserId = ownerId, BlockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, ownerId);
+
+        (await program.GetAsync($"/computer/jobs/{job.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == job.Id, Ct)).Status.ShouldBe(JobStatus.Running);
+        (await db.Computers.AsNoTracking().SingleAsync(c => c.Id == computer.Id, Ct)).LastSeenAt.ShouldBeNull();
+        await _scenario.DeliverAsync(new UserUnblocked { UserId = ownerId, UnblockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddSeconds(1)) }, ownerId);
+        (await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/progress", new { epoch = 1, epochs = 2, loss = 1.0, map50 = 0.1 }, Ct)).EnsureSuccessStatusCode();
     }
 
     [Fact]

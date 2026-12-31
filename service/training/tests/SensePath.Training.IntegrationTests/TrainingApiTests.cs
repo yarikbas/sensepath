@@ -205,14 +205,13 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
     {
         var (owner, dataset) = await _scenario.ReadyDatasetAsync();
         var job = await Scenario.StartAsync(owner, dataset);
-        await _scenario.DeliverAsync(new TrainingSucceeded { JobId = job.Id.ToString(), Metrics = Metrics(), OnnxKey = "m.onnx", BlobKey = "m.blob", FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, job.Id.ToString());
+        await _scenario.DeliverAsync(new TrainingSucceeded { JobId = job.Id.ToString(), Metrics = Metrics(), OnnxKey = "m.onnx", BlobKey = "m.blob", Evaluation = Evaluation(), FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, job.Id.ToString());
         var model = (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single();
         var admin = factory.CreateClientFor(roles: "admin");
 
         (await owner.PostAsync($"/models/{model.Id}/publish", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        var published = await admin.PostAsync($"/models/{model.Id}/publish", null, Ct);
-
-        (await published.Content.ReadFromJsonAsync<ModelResponse>(Ct))!.Published.ShouldBeTrue();
+        (await CodeOf(await admin.PostAsync($"/models/{model.Id}/publish", null, Ct))).ShouldBe("NotShared");
+        await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct);
         var announced = await _scenario.OutboxAsync<ModelPublished>("training.model-events", model.Id.ToString());
         (announced.Version, announced.BlobKey, announced.Metrics.Map50).ShouldBe((1, "m.blob", 0.82));
         announced.Labels.ShouldBe(["uah-100", "uah-500"]);
@@ -224,8 +223,47 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
         (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.Single().TakenDownReason.ShouldBe("Плутає купюри");
         (await (await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct)).Content.ReadAsStringAsync(Ct)).ShouldContain("TakenDown");
         var journal = (await admin.GetFromJsonAsync<SensePath.ServiceDefaults.AdminActionResponse[]>("/admin/journal", Ct))!;
-        journal.Take(2).Select(a => (a.Kind, a.Subject, a.Details)).ShouldBe([("modelTakenDown", model.Name, "Плутає купюри"), ("modelPublished", model.Name, null)]);
+        var last = journal[0];
+        (last.Kind, last.Subject, last.Details).ShouldBe(("modelTakenDown", model.Name, "Плутає купюри"));
         (await _scenario.OutboxAsync<ModelUnpublished>("training.model-events", model.Id.ToString())).ModelId.ShouldBe(model.Id.ToString());
+
+        var published = await admin.PostAsync($"/models/{model.Id}/publish", null, Ct);
+        (await published.Content.ReadFromJsonAsync<ModelResponse>(Ct))!.Published.ShouldBeTrue();
+        (await admin.GetFromJsonAsync<SensePath.ServiceDefaults.AdminActionResponse[]>("/admin/journal", Ct))![0].Kind.ShouldBe("modelPublished");
+        (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_model_withdrawn_by_its_owner_is_only_freed_by_the_admin()
+    {
+        var (owner, model) = await TrainedAsync(evaluation: Evaluation());
+        await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct);
+        var admin = factory.CreateClientFor(roles: "admin");
+        await admin.PostAsJsonAsync($"/models/{model.Id}/unpublish", new TakeDownRequest("Плутає купюри"), Ct);
+        (await owner.PostAsync($"/models/{model.Id}/unshare", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var freed = (await (await admin.PostAsync($"/models/{model.Id}/publish", null, Ct)).Content.ReadFromJsonAsync<ModelResponse>(Ct))!;
+
+        (freed.Published, freed.TakenDownReason).ShouldBe((false, null));
+        (await _scenario.AllOutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(double.NaN)]
+    [InlineData(null)]
+    public async Task A_result_that_cannot_be_true_ends_the_training_as_failed(double? map50)
+    {
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var job = await Scenario.StartAsync(owner, dataset);
+        var metrics = map50 is { } value ? new ModelMetrics { Map50 = value } : null;
+
+        var result = await _scenario.DeliverAsync(new TrainingSucceeded { JobId = job.Id.ToString(), Metrics = metrics, OnnxKey = "m.onnx", FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, job.Id.ToString());
+
+        result.ShouldBe(InboxResult.Handled);
+        var failed = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
+        (failed.Status, failed.Error).ShouldBe(("Failed", "InvalidResult"));
+        (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.ShouldBeEmpty();
     }
 
     [Fact]
@@ -318,7 +356,7 @@ public sealed class TrainingApiTests(TrainingApiFactory factory)
         details.GetProperty("model").GetProperty("metrics").GetProperty("recall").GetDouble().ShouldBe(0.5);
         (await factory.CreateClientFor().GetAsync($"/models/{model.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-        await factory.CreateClientFor(roles: "admin").PostAsync($"/models/{model.Id}/publish", null, Ct);
+        await owner.PostAsJsonAsync($"/models/{model.Id}/share", new ShareModelRequest("Олена"), Ct);
         (await _scenario.OutboxAsync<ModelPublished>("training.model-events", model.Id.ToString())).Evaluation.ShouldBe(Evaluation());
     }
 

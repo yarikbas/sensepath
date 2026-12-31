@@ -90,6 +90,9 @@ public interface ITrainingStore
     /// <summary>Queued remote jobs waiting for a server computer (not for an owner's own computer).</summary>
     Task<IReadOnlyList<TrainingJob>> JobsWaitingForServerAsync(CancellationToken cancellationToken);
 
+    /// <summary>The same for jobs that wait for a computer of their owner.</summary>
+    Task<IReadOnlyList<TrainingJob>> JobsWaitingForOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken);
+
     /// <summary>
     /// Running jobs whose worker or connected computer gave no sign since <paramref name="quietSince"/>, and jobs
     /// that wait for a worker since before <paramref name="waitingSince"/>.

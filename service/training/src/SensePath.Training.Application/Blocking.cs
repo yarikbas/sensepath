@@ -5,7 +5,7 @@ namespace SensePath.Training.Application;
 /// <summary>
 /// Applies an account block or unblock from identity. Runs while the event is handled (the caller saves).
 /// </summary>
-public sealed class Blocking(ITrainingStore store, IComputeProvider compute, TimeProvider clock)
+public sealed class Blocking(ITrainingStore store, IComputeProvider compute, WaitingJobs waiting, TimeProvider clock)
 {
     public async Task BlockAsync(Guid ownerId, DateTimeOffset at, CancellationToken ct)
     {
@@ -20,30 +20,21 @@ public sealed class Blocking(ITrainingStore store, IComputeProvider compute, Tim
         await store.SaveChangesAsync(ct);
         var now = clock.GetUtcNow();
 
-        // A job the owner's computer is running for someone else can no longer be reported on: the refused
-        // computer keeps retrying, which would keep refreshing its liveness and hide the job from the inactivity
-        // cleanup. Fail those jobs now, as disconnecting the computer does, so the training reroutes.
+        // A job the owner's computer is running for someone else can no longer be reported on: fail it now, as
+        // disconnecting the computer does, so that the other person can start it again. The owner's own job stays: the
+        // program goes on with it and reports after the block. If that takes more than a day, QuietJobs ends it.
         foreach (var computer in await store.ComputersOfAsync(ownerId, ct))
         {
-            foreach (var job in await store.RunningJobsOnAsync(computer.Id, ct))
+            foreach (var job in (await store.RunningJobsOnAsync(computer.Id, ct)).Where(j => j.OwnerId != ownerId))
             {
                 job.Fail(FailureCodes.ComputerDisconnected, now);
             }
         }
 
-        // If this block removed the last server computer, the queued remote jobs that were waiting for one are
-        // stranded: new routing avoids it, but theirs was decided already. Move them to the cluster when it has
-        // workers, so they run instead of waiting until the inactivity sweep fails them a week later.
-        if (compute.HasWorkers && !await store.HasServerComputerAsync(ct))
+        // A block is lifted some day, but nobody knows when: without workers the jobs wait for that.
+        if (compute.HasWorkers)
         {
-            foreach (var job in await store.JobsWaitingForServerAsync(ct))
-            {
-                if (await store.FindDatasetAsync(job.DatasetId, ct) is { } dataset)
-                {
-                    job.SendToCluster();
-                    compute.Submit(job, dataset);
-                }
-            }
+            await waiting.ServerGoneAsync(ct);
         }
     }
 

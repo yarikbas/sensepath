@@ -150,6 +150,13 @@ internal sealed class TrainingStore(TrainingDb db) : ITrainingStore
             FOR UPDATE SKIP LOCKED
             """).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<TrainingJob>> JobsWaitingForOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        await db.Jobs.FromSql($"""
+            SELECT * FROM training_jobs
+            WHERE "Status" = 'Queued' AND "WaitsForComputer" AND "Place" = 'OwnComputer' AND "OwnerId" = {ownerId}
+            FOR UPDATE SKIP LOCKED
+            """).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<TrainingJob>> QuietJobsAsync(DateTimeOffset quietSince, DateTimeOffset waitingSince, CancellationToken cancellationToken) =>
         await db.Jobs
             .Where(j => (j.Status == JobStatus.Queued && j.CreatedAt < waitingSince)

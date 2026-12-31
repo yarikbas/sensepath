@@ -75,15 +75,24 @@ export class AdminModelsPage implements OnInit {
       this.focus('textarea');
       return;
     }
-    await this.change('adminModels.takenDown', model, () => this.api.takeDown(model.id, reason));
+    await this.change(
+      () => 'adminModels.takenDown',
+      model,
+      () => this.api.takeDown(model.id, reason),
+    );
   }
 
   protected giveBack(model: TrainedModel): Promise<void> {
-    return this.change('adminModels.givenBack', model, () => this.api.publish(model.id));
+    // Its author may have taken the model back meanwhile: then only the ban is lifted.
+    return this.change(
+      (now) => (now.published ? 'adminModels.givenBack' : 'adminModels.freed'),
+      model,
+      () => this.api.publish(model.id),
+    );
   }
 
   private async change(
-    done: string,
+    done: (now: TrainedModel) => string,
     model: TrainedModel,
     call: () => Promise<TrainedModel>,
   ): Promise<void> {
@@ -97,7 +106,7 @@ export class AdminModelsPage implements OnInit {
       const now = await call();
       this.all.update((all) => all!.map((m) => (m.id === now.id ? now : m)));
       this.asking.set(null);
-      this.status.set({ key: done, name: model.name });
+      this.status.set({ key: done(now), name: model.name });
       this.focus('[role="status"]');
     } catch (e) {
       this.error.set(trainingErrorKey(e));

@@ -196,6 +196,12 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
                 OnnxKey = $"jobs/{job.Id}/model.onnx",
                 BlobKey = $"jobs/{job.Id}/model.blob",
                 Metrics = new ModelMetrics { Map50 = 0.9, Map5095 = 0.6, Precision = 0.9, Recall = 0.8 },
+                Evaluation = new Contracts.Training.V1.ModelEvaluation
+                {
+                    Threshold = 0.5,
+                    Photos = 8,
+                    Classes = { new ClassQuality { Label = "cup", Objects = 5, Found = 4, Named = 4 }, new ClassQuality { Label = "keys", Objects = 5, Found = 4, Named = 4 } },
+                },
                 FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
             },
             job.Id.ToString());

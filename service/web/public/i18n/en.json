@@ -856,11 +856,15 @@
     }
   },
   "jobFailures": {
+    "TooFewPhotos": "The training did not start: too few photos are left in the dataset. At least two are needed, one to train on and one to check on. Add photos and try again.",
+    "InvalidResult": "The training ended, but the measured result is broken, so there is no model. Start the training again.",
     "NoSignOfLife": "Training stopped: the computer has been silent for more than a day. Check that it is on and its program is running, then start the training again.",
     "NobodyTookIt": "Training stopped: no computer took it for a week. Check that the program on the computer is running, then start the training again.",
     "ComputerDisconnected": "Training stopped because the computer was disconnected. Connect it again or choose another place to train."
   },
   "trainingErrors": {
+    "NoServer": "There is no server that could train the model now. Try later or connect your own computer in the settings.",
+    "NotShared": "The author has not given this model to other people, so it cannot be shown to everyone.",
     "NoComputer": "You chose to train on your own computer, but none is connected yet. Connect it in the settings.",
     "TooManyComputers": "Up to 10 computers can be connected. Disconnect the ones you do not use.",
     "InvalidComputerName": "Enter a computer name, up to 50 characters.",
@@ -2169,6 +2173,7 @@
     "why": "Why do you take the model down? Its author will see the reason.",
     "giveBack": "Give back",
     "takenDown": "The model “{{name}}” is taken down. Its author will see the reason.",
+    "freed": "The ban is lifted. The author took the model “{{name}}” back earlier, so others will not see it until it is released again.",
     "givenBack": "Everybody can use the model “{{name}}” again."
   },
   "adminStats": {
