@@ -67,7 +67,7 @@ public sealed class CreateLibraryForNewUser(CatalogDb db) : IHandleEvent<UserReg
 
 ## Events that can never succeed
 
-Without a way out, one broken event would stop every event behind it. Such an event is moved to the `dead_letters` table of the service that could not send or handle it, with its bytes and the error, and the log gets an error line with its id. After fixing the cause, send it again:
+Without a way out, one broken event would stop every event behind it. Such an event is moved to the `dead_letters` table of the service that could not send or handle it, with its bytes and the error, the log gets an error line with its id, and `GET /admin/stats` counts it (`failedEvents`), so the overview of an admin shows that something waits. After fixing the cause, send it again:
 
 ```sql
 INSERT INTO outbox_messages ("Id", "Topic", "Key", "Payload", "OccurredAt", "Attempts")
