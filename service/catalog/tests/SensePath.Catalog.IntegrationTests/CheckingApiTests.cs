@@ -100,14 +100,23 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         }
     }
 
-    private async Task<List<DatasetReady>> AnnouncedAsync(Guid dataset)
+    private Task<List<DatasetReady>> AnnouncedAsync(Guid dataset) => EventsAsync<DatasetReady>(dataset);
+
+    private async Task<List<T>> EventsAsync<T>(Guid dataset)
+        where T : Google.Protobuf.IMessage<T>, new()
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var rows = await scope.ServiceProvider.GetRequiredService<CatalogDb>().Set<OutboxMessage>()
             .Where(m => m.Topic == "catalog.dataset-events" && m.Key == dataset.ToString()).ToListAsync(Ct);
         return [.. rows.Select(r => EventEnvelope.Parser.ParseFrom(r.Payload)).OrderBy(e => e.OccurredAt.ToDateTimeOffset())
-            .Where(e => e.Payload.Is(DatasetReady.Descriptor)).Select(e => e.Payload.Unpack<DatasetReady>())];
+            .Where(e => e.Payload.Is(new T().Descriptor)).Select(e => e.Payload.Unpack<T>())];
     }
+
+    /// <summary>What annotators have earned with a dataset so far, one number for each announcement.</summary>
+    private async Task<int[]> EarnedAsync(Guid dataset) =>
+        [.. (await EventsAsync<PhotosChecked>(dataset)).Select(e => e.CheckedBy.ShouldHaveSingleItem().BoxCount)];
+
+    private static async Task ReopenAsync(Setup s) => (await s.Owner.PostAsync($"/datasets/{s.Id}/reopen", null, Ct)).EnsureSuccessStatusCode();
 
     private static async Task<string> CodeOf(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString()!;
@@ -152,7 +161,7 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         var ready = (await AnnouncedAsync(s.Id)).ShouldHaveSingleItem();
         (ready.ImageCount, ready.AnnotationCount, ready.LabeledImageCount).ShouldBe((2, 2, 2));
         var share = ready.CheckedBy.ShouldHaveSingleItem();
-        (share.AnnotatorId, share.BoxCount).ShouldBe((_annotatorId.ToString(), 2));
+        (share.AnnotatorId, share.BoxCount, ready.ChecksAnnounced).ShouldBe((_annotatorId.ToString(), 2, true));
         ready.ManifestKey.ShouldBe($"exports/{s.Id}/manifest.json");
     }
 
@@ -428,6 +437,123 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         (await CodeOf(await RefuseAsync(Annotator, s.Photos[0], "Ugly"))).ShouldBe("InvalidRefusal");
         (await CodeOf(await RefuseAsync(Annotator, s.Photos[0], "Other"))).ShouldBe("InvalidNote");
         (await ImagesAsync(s)).ShouldAllBe(p => p.Check == "Waiting");
+    }
+
+    [Fact]
+    public async Task Every_decision_earns_once_also_a_refusal_and_when_the_owner_takes_the_dataset_back_or_deletes_it()
+    {
+        var s = await SentAsync(photos: 4);
+        (await AcceptAsync(Annotator, s.Photos[0], s.Box, s.Box with { X = 0.5 })).EnsureSuccessStatusCode();
+        (await RefuseAsync(Annotator, s.Photos[1], "Unclear")).EnsureSuccessStatusCode();
+        (await EarnedAsync(s.Id)).ShouldBeEmpty("the annotator can still change the decision");
+        await ReopenAsync(s);
+        (await EarnedAsync(s.Id)).ShouldBe([3]);
+
+        await SendAsync(s);
+        await FinishAsync(s with { Photos = s.Photos[2..] });
+        (await EarnedAsync(s.Id)).ShouldBe([3, 2]);
+        await ReopenAsync(s);
+        await SendAsync(s);
+        (await EarnedAsync(s.Id)).ShouldBe([3, 2], "nothing new was checked");
+
+        var deleted = await SentAsync();
+        (await RefuseAsync(Annotator, deleted.Photos[0], "NotThere")).EnsureSuccessStatusCode();
+        (await deleted.Owner.DeleteAsync($"/datasets/{deleted.Id}", Ct)).EnsureSuccessStatusCode();
+        (await EarnedAsync(deleted.Id)).ShouldBe([1]);
+
+        var returned = await SentAsync(photos: 1);
+        (await RefuseAsync(Annotator, returned.Photos[0], "NotThere")).EnsureSuccessStatusCode();
+        (await EarnedAsync(returned.Id)).ShouldBe([1]);
+    }
+
+    [Fact]
+    public async Task Other_boxes_on_a_checked_photo_are_checked_again()
+    {
+        var name = $"Глечик {Guid.NewGuid():N}";
+        var s = await SentAsync(photos: 2, name: name, publish: true);
+        await FinishAsync(s);
+        await ReopenAsync(s);
+
+        (await SaveLabelsAsync(s, 0, null, s.Box)).EnsureSuccessStatusCode();
+        (await ImagesAsync(s)).ShouldAllBe(i => i.Check == "Accepted", "these are the boxes it had");
+        (await SaveLabelsAsync(s, 0, null, s.Box with { Width = 0.9 })).EnsureSuccessStatusCode();
+
+        (await ImagesAsync(s)).Single(i => i.Id == s.Photos[0]).Check.ShouldBe("Waiting");
+        (await CatalogueAsync()).Single(c => c.Name == name).Photos.ShouldBe(1, "nobody has checked the other one");
+        (await SendAsync(s, publish: true)).ShouldBe("Labeling");
+        (await AcceptAsync(factory.CreateClientFor(null, "annotator"), s.Photos[0], s.Box)).EnsureSuccessStatusCode();
+        (await DatasetAsync(s)).Status.ShouldBe("Ready");
+        (await CatalogueAsync()).Single(c => c.Name == name).Photos.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_class_that_leaves_takes_photos_of_an_archive_that_show_nothing_else()
+    {
+        var cup = await CupOfTheCatalogueAsync();
+        var s = await DraftAsync(photos: 1, alsoClasses: [cup.Id]);
+        var archive = await AddPhotosAsync(s.Id, null, [.. Enumerable.Range(0, 3).Select(_ => (ulong)Random.Shared.NextInt64())]);
+        var all = s with { Photos = [.. s.Photos, .. archive] };
+        var ofCup = s.Box with { ClassId = cup.Id };
+        (await SaveLabelsAsync(all, 0, null, ofCup)).EnsureSuccessStatusCode();
+        (await SaveLabelsAsync(all, 1, null, ofCup)).EnsureSuccessStatusCode();
+        (await SaveLabelsAsync(all, 2, null, ofCup, s.Box)).EnsureSuccessStatusCode();
+        await SendAsync(all);
+        foreach (var (photo, boxes) in new[] { (all.Photos[0], new[] { ofCup }), (archive[0], [ofCup]), (archive[1], [ofCup, s.Box]) })
+        {
+            (await AcceptAsync(Annotator, photo, boxes)).EnsureSuccessStatusCode();
+        }
+
+        await ReopenAsync(all);
+        (await s.Owner.PutAsJsonAsync($"/datasets/{s.Id}", new SaveDatasetRequest("Дім", null, [s.Thing.Id]), Ct)).EnsureSuccessStatusCode();
+
+        var left = await ImagesAsync(all);
+        left.Select(i => (i.Id, i.Check)).ShouldBe([(all.Photos[0], "Waiting"), (archive[1], "Accepted"), (archive[2], "Waiting")], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task A_refused_photo_can_still_earn_its_owner_a_discount_later()
+    {
+        var hash = (ulong)Random.Shared.NextInt64();
+        var refused = await SentAsync(photos: 2, hashes: [hash, (ulong)Random.Shared.NextInt64()]);
+        (await RefuseAsync(Annotator, refused.Photos[0], "NotThere")).EnsureSuccessStatusCode();
+        await FinishAsync(refused with { Photos = refused.Photos[1..] });
+        var again = await SentAsync(photos: 1, hashes: [hash]);
+        await ReopenAsync(refused);
+
+        await FinishAsync(again);
+
+        (await AnnouncedAsync(again.Id)).ShouldHaveSingleItem().LabeledImageCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_wanted_thing_is_no_longer_wanted_once_the_catalogue_has_its_photos()
+    {
+        var name = $"Лійка {Guid.NewGuid():N}";
+        var personId = Guid.NewGuid();
+        var person = factory.CreateClientFor(personId, "user");
+        var own = await person.CreateClassAsync($"liika-{Guid.NewGuid():N}"[..20], name.ToUpperInvariant());
+        var created = await person.PostAsJsonAsync("/datasets", new SaveDatasetRequest(name, null, [own.Id], "wanted"), Ct);
+        var wanted = (await created.Content.ReadFromJsonAsync<DatasetResponse>(Ct))!.Id;
+        await CollectAsync();
+        (await person.GetFromJsonAsync<DatasetResponse>($"/datasets/{wanted}", Ct))!.Status.ShouldBe("Draft");
+
+        await FinishAsync(await SentAsync(photos: 1, name: name, publish: true));
+        await CollectAsync();
+        await CollectAsync();
+
+        var thing = (await CatalogueAsync()).Single(c => c.Name == name);
+        var found = (await person.GetFromJsonAsync<DatasetResponse>($"/datasets/{wanted}", Ct))!;
+        (found.Status, found.Classes.ShouldHaveSingleItem().Id).ShouldBe(("Ready", thing.Id));
+        (await person.GetFromJsonAsync<ClassResponse[]>("/classes", Ct))!.ShouldNotContain(c => c.Id == own.Id);
+        (await Annotator.GetFromJsonAsync<List<WantedClassResponse>>("/classes/wanted", Ct))!.ShouldNotContain(w => w.Name == name);
+        (await EventsAsync<WantedThingCollected>(wanted)).ShouldHaveSingleItem().ClassKey.ShouldBe(thing.Key);
+        (await CodeOf(await factory.CreateClientFor(personId, "user", "helper").PostAsync($"/datasets/{wanted}/reopen", null, Ct))).ShouldBe("WrongStatus");
+    }
+
+    private async Task CollectAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<CatalogService>().CollectWantedAsync(Ct);
     }
 
     [Fact]

@@ -143,11 +143,12 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
         await _api.DeliverAsync(new UserDeleted { UserId = userId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId.ToString());
         await CleanLeftoversAsync();
 
-        (await user.GetFromJsonAsync<DatasetPage>("/datasets", Ct))!.Total.ShouldBe(0);
+        (await user.GetAsync("/datasets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, "a token outlives the account by minutes");
         (await ExistsAsync($"{key}.clean")).ShouldBeFalse();
         await using var scope = _api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
         (await db.Classes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.Datasets.CountAsync(d => d.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.PhotoConsents.CountAsync(c => c.UserId == userId, Ct)).ShouldBe(0);
         (await db.RewardedPhotos.CountAsync(p => p.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Set<OutboxMessage>().Where(m => m.Topic == "catalog.dataset-events" && m.Key == dataset.ToString()).ToListAsync(Ct))

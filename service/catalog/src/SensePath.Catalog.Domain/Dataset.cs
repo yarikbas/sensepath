@@ -188,13 +188,16 @@ public sealed class Dataset
         ArgumentNullException.ThrowIfNull(emptyClasses);
         Move(DatasetStatus.Labeling, DatasetStatus.Draft, now);
         var names = string.Join(", ", emptyClasses);
-        ReviewNote = names.Length > MaxReviewNoteLength ? $"{names[..(MaxReviewNoteLength - 1)]}…" : names;
+        ReviewNote = names.Length > MaxReviewNoteLength ? $"{names[..CutAt(names, MaxReviewNoteLength - 1)]}…" : names;
     }
+
+    /// <summary>Never half an emoji: the database refuses such a text.</summary>
+    private static int CutAt(string text, int most) => char.IsHighSurrogate(text[most - 1]) ? most - 1 : most;
 
     /// <summary>The owner wants to change a dataset that is being checked or is ready. Models made of it stay.</summary>
     public void Reopen(DateTimeOffset now)
     {
-        if (Kind == DatasetKind.Personal || Status == DatasetStatus.Draft)
+        if (Kind != DatasetKind.Training || Status == DatasetStatus.Draft)
         {
             throw new DomainException("WrongStatus", "Only a dataset that was sent can be reopened.");
         }
@@ -226,6 +229,23 @@ public sealed class Dataset
         }
 
         UpdatedAt = now;
+    }
+
+    /// <summary>The catalogue has photos of what the person wanted: <paramref name="thing"/>, maybe under another name.</summary>
+    public void MarkCollected(ObjectClass thing, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(thing);
+        if (Kind != DatasetKind.Wanted || !thing.IsLibrary)
+        {
+            throw new InvalidOperationException("Only a wanted thing is found in the catalogue.");
+        }
+
+        Move(DatasetStatus.Draft, DatasetStatus.Ready, now);
+        if (!ClassIds.Contains(thing.Id))
+        {
+            _classes.Clear();
+            _classes.Add(new DatasetClass(Id, thing.Id));
+        }
     }
 
     /// <summary>The personal item has enough cleaned photos; devices may use them as references.</summary>

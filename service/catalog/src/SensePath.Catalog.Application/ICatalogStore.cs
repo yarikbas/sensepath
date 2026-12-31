@@ -53,7 +53,11 @@ public interface ICatalogStore
     /// <summary>Every dataset and personal item of the user.</summary>
     Task<IReadOnlyList<Dataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    /// <summary>What people want and the catalogue does not have yet.</summary>
     Task<IReadOnlyList<WantedClass>> WantedClassesAsync(CancellationToken cancellationToken);
+
+    /// <summary>The same thing by thing: everything wanted whose photos are not collected.</summary>
+    Task<IReadOnlyList<Dataset>> WantedDatasetsAsync(CancellationToken cancellationToken);
 
     Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, IReadOnlyCollection<DatasetKind> kinds, DatasetQuery query, CancellationToken cancellationToken);
 
@@ -96,7 +100,10 @@ public interface ICatalogStore
     /// <summary>Photos of any dataset with one of these files and no <see cref="DatasetImage.Credit"/>.</summary>
     Task<IReadOnlyList<DatasetImage>> UncreditedImagesAsync(IReadOnlyCollection<string> objectKeys, CancellationToken cancellationToken);
 
-    /// <summary>Hashes of the photos in every approved training dataset except this one, whoever owns it, deleted ones included.</summary>
+    /// <summary>
+    /// Hashes of the photos in every approved training dataset except this one, whoever owns it, deleted ones included.
+    /// Refused photos have earned nothing.
+    /// </summary>
     Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken);
 
     /// <summary>Before an approved dataset goes: keeps the hashes of its photos (<see cref="RewardedPhoto"/>), at once.</summary>

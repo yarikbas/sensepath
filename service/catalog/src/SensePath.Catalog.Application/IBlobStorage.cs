@@ -32,9 +32,16 @@ public interface ICatalogEvents
 
     /// <summary>Every photo is checked; training may use the dataset.</summary>
     /// <param name="labeledImageCount">New photos the owner earns a discount for.</param>
-    /// <param name="checkedBy">Boxes each annotator checked; empty when all photos came from the catalogue.</param>
+    /// <param name="checkedBy">Boxes each annotator checked, only for information; empty when all photos came from the catalogue.</param>
     void DatasetReady(
         Domain.Dataset dataset, IReadOnlyList<Domain.ObjectClass> classes, int imageCount, int labeledImageCount, int annotationCount, string manifestKey, IReadOnlyDictionary<Guid, int> checkedBy, DateTimeOffset approvedAt);
+
+    /// <summary>The dataset is not being checked any more, and annotators earn for what they have decided.</summary>
+    /// <param name="checkedBy">For each annotator the boxes on accepted photos and one for each refused photo.</param>
+    void PhotosChecked(Domain.Dataset dataset, IReadOnlyDictionary<Guid, int> checkedBy, DateTimeOffset checkedAt);
+
+    /// <summary>The catalogue has photos of a thing somebody wanted.</summary>
+    void WantedThingCollected(Domain.Dataset wanted, Domain.ObjectClass thing, DateTimeOffset collectedAt);
 
     /// <summary>A personal item is ready; devices use its cleaned photos as references.</summary>
     void PersonalItemReady(Domain.Dataset item, Domain.ObjectClass itemClass, IReadOnlyList<string> photoKeys, DateTimeOffset readyAt);

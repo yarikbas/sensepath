@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Domain;
+using SensePath.Messaging;
 
 namespace SensePath.Catalog.Infrastructure.Persistence;
 
@@ -64,7 +65,7 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     }
 
     public async Task<IReadOnlyList<WantedClass>> WantedClassesAsync(CancellationToken cancellationToken) =>
-        await db.Datasets.Where(d => d.Kind == DatasetKind.Wanted)
+        await db.Datasets.Where(d => d.Kind == DatasetKind.Wanted && d.Status == DatasetStatus.Draft)
 #pragma warning disable CA1304, CA1311 // the database does it
             .GroupBy(d => d.Name.ToLower())
 #pragma warning restore CA1304, CA1311
@@ -73,6 +74,9 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             .Take(MaxWanted)
             .Select(w => new WantedClass(w.Name, w.People, w.Since))
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Dataset>> WantedDatasetsAsync(CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.Kind == DatasetKind.Wanted && d.Status == DatasetStatus.Draft).OrderBy(d => d.CreatedAt).ToListAsync(cancellationToken);
 
     public Task<DateTimeOffset?> PhotoConsentAsync(Guid userId, CancellationToken cancellationToken) =>
         db.PhotoConsents.Where(c => c.UserId == userId).Select(c => (DateTimeOffset?)c.GivenAt).SingleOrDefaultAsync(cancellationToken);
@@ -207,7 +211,7 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     {
         var present = await (from image in db.Set<DatasetImage>()
                              join dataset in db.Datasets on image.DatasetId equals dataset.Id
-                             where dataset.Id != exceptDatasetId && dataset.Status == DatasetStatus.Ready && dataset.Kind == DatasetKind.Training && image.PerceptualHash != null
+                             where dataset.Id != exceptDatasetId && dataset.Status == DatasetStatus.Ready && dataset.Kind == DatasetKind.Training && image.PerceptualHash != null && image.Check != PhotoCheck.Refused
                              select image.PerceptualHash!.Value).ToListAsync(cancellationToken);
         return [.. present, .. await db.RewardedPhotos.Select(p => p.Hash).ToListAsync(cancellationToken)];
     }
@@ -218,7 +222,7 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             $"""
             INSERT INTO rewarded_photos ("OwnerId", "Hash")
             SELECT "OwnerId", "PerceptualHash" FROM dataset_images
-            WHERE "DatasetId" = {datasetId} AND "PerceptualHash" IS NOT NULL AND NOT "SharesFiles"
+            WHERE "DatasetId" = {datasetId} AND "PerceptualHash" IS NOT NULL AND NOT "SharesFiles" AND "Check" <> 'Refused'
             ON CONFLICT DO NOTHING
             """,
             cancellationToken);
@@ -299,6 +303,7 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             ["images"] = await db.Set<DatasetImage>().CountAsync(i => i.Status == ImageStatus.Processed, cancellationToken),
             ["annotations"] = await db.Set<Annotation>().CountAsync(cancellationToken),
             ["classes"] = await db.Classes.CountAsync(cancellationToken),
+            [DeadLetters.Counter] = await db.DeadLettersAsync(cancellationToken),
         };
         var uploads = await db.Set<DatasetImage>().Where(i => i.UploadedAt >= since).Select(i => i.UploadedAt!.Value).ToListAsync(cancellationToken);
         return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>

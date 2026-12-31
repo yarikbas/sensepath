@@ -151,6 +151,7 @@ public sealed class AnnotatorService(ICatalogStore store, IBlobStorage blobs, Ca
         if (await checking.EmptyClassesAsync(dataset, boxes.Select(b => b.ClassId), ct) is { Count: > 0 } empty)
         {
             dataset.Return(empty, now);
+            await catalog.SettleChecksAsync(dataset, now, ct);
             await checking.RemoveCataloguePhotosAsync(dataset.Id, ct);
         }
         else

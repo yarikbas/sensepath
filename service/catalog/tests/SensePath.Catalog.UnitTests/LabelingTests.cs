@@ -63,6 +63,16 @@ public sealed class LabelingTests
     }
 
     [Fact]
+    public void A_long_note_is_not_cut_in_the_middle_of_an_emoji()
+    {
+        var dataset = Sent();
+
+        dataset.Return([new string('я', Dataset.MaxReviewNoteLength - 2) + "😀😀"], Now);
+
+        dataset.ReviewNote.ShouldBe(new string('я', Dataset.MaxReviewNoteLength - 2) + "…");
+    }
+
+    [Fact]
     public void The_owner_can_take_back_what_was_sent()
     {
         var sent = Sent();

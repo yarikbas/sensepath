@@ -82,11 +82,20 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     public async Task<Dataset> UpdateDatasetAsync(Caller caller, Guid id, string name, string? description, IReadOnlyCollection<Guid> classIds, CancellationToken ct)
     {
         var dataset = await OwnDatasetAsync(caller, id, ct);
-        dataset.Update(name, description, await ClassesAsync(classIds, ct), clock.GetUtcNow());
-        store.Remove((await store.AnnotationsOfAsync(id, ct)).Where(b => !dataset.ClassIds.Contains(b.ClassId)));
-        // Photos of a class go with it, or they would come back to life with nothing to show.
         var now = clock.GetUtcNow();
-        await RemovePhotosAsync([.. (await store.ImagesOfAsync(id, ct)).Where(i => i.ClassId is { } shown && !dataset.ClassIds.Contains(shown))], now, ct);
+        dataset.Update(name, description, await ClassesAsync(classIds, ct), now);
+        var boxes = (await store.AnnotationsOfAsync(id, ct)).ToLookup(b => dataset.ClassIds.Contains(b.ClassId));
+        store.Remove(boxes[false]);
+        var emptied = boxes[false].Select(b => b.ImageId).Except(boxes[true].Select(b => b.ImageId)).ToHashSet();
+        var images = await store.ImagesOfAsync(id, ct);
+        // Photos of a class go with it, also those of an archive, which only their boxes tell about. Left without boxes,
+        // they would teach a model that there is nothing on them.
+        var gone = images.Where(i => i.ClassId is { } shown ? !dataset.ClassIds.Contains(shown) : emptied.Contains(i.Id)).ToList();
+        await RemovePhotosAsync(gone, now, ct);
+        foreach (var image in images.Except(gone).Where(i => i.Check == PhotoCheck.Accepted && emptied.Contains(i.Id)))
+        {
+            image.CheckAgain(); // the owner says that a class that has stayed is on it, and nobody has marked it
+        }
 
         await store.SaveChangesAsync(ct);
         return dataset;
@@ -128,6 +137,61 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
                 await ReplaceClassAsync(dataset, personal, same, ct);
             }
         }
+    }
+
+    /// <summary>
+    /// What people wanted and the catalogue has by now becomes a thing of the catalogue. Runs by the clock: photos get
+    /// there from annotators, with a release, or while somebody is still typing what they want.
+    /// </summary>
+    public async Task CollectWantedAsync(CancellationToken ct)
+    {
+        var wanted = await store.WantedDatasetsAsync(ct);
+        if (wanted.Count == 0)
+        {
+            return;
+        }
+
+        var catalogue = await store.VisibleClassesAsync(StarterLibrary.OwnerId, ct);
+        var own = (await store.FindClassesAsync([.. wanted.SelectMany(w => w.ClassIds).Distinct()], ct)).ToDictionary(c => c.Id);
+        foreach (var dataset in wanted)
+        {
+            var asked = own[dataset.ClassIds[0]];
+            if (catalogue.FirstOrDefault(c => c.Id == asked.Id || c.Key == asked.Key || IsNamed(c, asked.Name) || IsNamed(c, dataset.Name)) is not { } thing)
+            {
+                continue;
+            }
+
+            var now = clock.GetUtcNow();
+            dataset.MarkCollected(thing, now);
+            events.WantedThingCollected(dataset, thing, now);
+            await store.SaveChangesAsync(ct);
+            if (!asked.IsLibrary && !await store.ClassInUseAsync(asked.Id, ct))
+            {
+                store.Remove(asked);
+                await store.SaveChangesAsync(ct);
+            }
+        }
+    }
+
+    private static bool IsNamed(ObjectClass thing, string name) => string.Equals(thing.Name, name.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The dataset is not being checked any more: it is ready, goes back to its owner or is deleted. Annotators earn for
+    /// every decision once. The caller saves.
+    /// </summary>
+    internal async Task SettleChecksAsync(Dataset dataset, DateTimeOffset now, CancellationToken ct)
+    {
+        var decided = (await store.ImagesOfAsync(dataset.Id, ct)).Where(i => i.SettleCheck()).ToList();
+        if (decided.Count == 0)
+        {
+            return;
+        }
+
+        var boxes = (await store.AnnotationsOfAsync(dataset.Id, ct)).ToLookup(b => b.ImageId);
+        events.PhotosChecked(
+            dataset,
+            decided.GroupBy(i => i.CheckedById!.Value).ToDictionary(g => g.Key, g => g.Sum(i => i.Check == PhotoCheck.Refused ? 1 : boxes[i.Id].Count())),
+            now);
     }
 
     /// <summary>The classes of a dataset, ordered by name.</summary>
@@ -194,6 +258,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     private async Task DeleteAsync(Dataset dataset, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
+        await SettleChecksAsync(dataset, now, ct);
         await RemovePhotosAsync(await store.ImagesOfAsync(dataset.Id, ct), now, ct);
         store.AddRange([Leftover.Of(DatasetManifest.KeyFor(dataset.Id), now)]);
         store.Remove(dataset);

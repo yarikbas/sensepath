@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Catalog.Domain;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Infrastructure.Persistence;
 
@@ -103,6 +104,7 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
 
         modelBuilder.AddOutbox();
         modelBuilder.AddInbox();
+        modelBuilder.AddDeletedPeople();
 
         modelBuilder.Entity<Annotation>(a =>
         {

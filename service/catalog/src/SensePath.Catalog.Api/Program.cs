@@ -2,6 +2,7 @@ using SensePath.Catalog.Api;
 using SensePath.Catalog.Api.Endpoints;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure;
+using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,6 +19,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.UseDeletedPeople<CatalogDb>();
 app.UseAuthorization();
 
 app.MapOpenApi();
