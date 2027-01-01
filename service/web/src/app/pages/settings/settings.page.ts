@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
@@ -18,6 +19,7 @@ import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { newestOf } from '../../core/devices/loaded';
 import {
+  DeviceConfig,
   DeviceSettings,
   DirectionFormat,
   GESTURES,
@@ -62,6 +64,8 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   protected readonly gestures = GESTURES;
   protected readonly settings = signal<DeviceSettings | null>(null);
   private readonly saved = signal<DeviceSettings | null>(null);
+  /** The version the page shows, with the changes of the person on top. */
+  private version = 0;
   /** The page could not be opened; answers to saving are in `status` and `error`. */
   protected readonly loadError = signal<string | null>(null);
   protected readonly error = signal<Message | null>(null);
@@ -93,6 +97,7 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
       const settings = { ...config.settings, volume };
       this.settings.set(settings);
       this.saved.set(settings);
+      this.version = config.version;
     } catch (e) {
       this.loadError.set(devicesErrorKey(e));
     }
@@ -160,15 +165,33 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
     this.error.set(null);
     this.busy.set(true);
     try {
-      const saved = await this.api.saveConfig(s);
+      const saved = await this.store(s);
       // Changed meanwhile, by voice for one: that is not saved yet and must not be lost.
-      this.settings.update((now) => (now === s ? saved.settings : now));
+      this.settings.update((now) => now && { ...saved.settings, ...changes(s, now) });
       this.saved.set(saved.settings);
       this.status.set({ key: (await this.sent()) ? 'settings.savedAndSent' : 'settings.saved' });
     } catch (e) {
       this.error.set({ key: devicesErrorKey(e) });
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /** What was saved in another window meanwhile stays, and the changes made here are put on top of it. */
+  private async store(settings: DeviceSettings, tries = 3): Promise<DeviceConfig> {
+    try {
+      const saved = await this.api.saveConfig(settings, this.version);
+      this.version = saved.version;
+      return saved;
+    } catch (e) {
+      const isChanged = e instanceof HttpErrorResponse && e.error?.code === 'ConfigChanged';
+      if (!isChanged || tries === 1) {
+        throw e;
+      }
+      const latest = await this.api.config();
+      const mine = changes(this.saved()!, settings);
+      this.version = latest.version;
+      return this.store({ ...latest.settings, ...mine }, tries - 1);
     }
   }
 
@@ -246,4 +269,12 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
       direction: t(`settings.directionFormats.${s.direction}`),
     };
   }
+}
+
+/** The fields of `to` that are not as they were in `from`. */
+function changes(from: DeviceSettings, to: DeviceSettings): Partial<DeviceSettings> {
+  const isSame = (key: string) =>
+    JSON.stringify(from[key as keyof DeviceSettings]) ===
+    JSON.stringify(to[key as keyof DeviceSettings]);
+  return Object.fromEntries(Object.entries(to).filter(([key]) => !isSame(key)));
 }

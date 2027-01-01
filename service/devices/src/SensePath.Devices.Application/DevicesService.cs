@@ -21,15 +21,21 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
     // ---- Settings ----
 
     public async Task<ConfigVersion> ConfigAsync(Caller caller, CancellationToken ct) =>
-        await store.LatestConfigAsync(caller.UserId, ct) ?? ConfigVersion.Create(caller.UserId, null, DeviceSettings.Default, clock.GetUtcNow());
+        await store.LatestConfigAsync(caller.UserId, ct) ?? ConfigVersion.Unsaved(caller.UserId, clock.GetUtcNow());
 
     public Task<IReadOnlyList<ConfigVersion>> ConfigHistoryAsync(Caller caller, CancellationToken ct) =>
         store.ConfigHistoryAsync(caller.UserId, ct);
 
-    public async Task<ConfigVersion> SaveConfigAsync(Caller caller, DeviceSettings settings, CancellationToken ct)
+    /// <param name="replaces">The version that was changed; null when the caller does not mind what was there.</param>
+    public async Task<ConfigVersion> SaveConfigAsync(Caller caller, DeviceSettings settings, int? replaces, CancellationToken ct)
     {
         await entitlements.RequireAsync(caller.UserId, ct);
         var previous = await store.LatestConfigAsync(caller.UserId, ct);
+        if (replaces is { } known && known != (previous?.Version ?? 0))
+        {
+            throw new DomainException("ConfigChanged", "The settings were changed meanwhile, in another window for one.");
+        }
+
         var config = ConfigVersion.Create(caller.UserId, previous, settings, clock.GetUtcNow());
         store.Add(config);
         await store.SaveAsync(ct);

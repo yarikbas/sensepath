@@ -31,8 +31,8 @@ describe('DevicesApi', () => {
     expect(await read).toEqual(CONFIG);
 
     const changed = { ...SETTINGS, volume: 50 };
-    const saved = api.saveConfig(changed);
-    const req = http.expectOne('/api/devices/config');
+    const saved = api.saveConfig(changed, 4);
+    const req = http.expectOne('/api/devices/config?replaces=4');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual(changed);
     req.flush({ ...CONFIG, version: 2, settings: changed });

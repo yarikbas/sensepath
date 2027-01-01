@@ -106,13 +106,35 @@ describe('SettingsPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(api.saveConfig).toHaveBeenCalledWith({
-      ...SETTINGS,
-      language: 'en',
-      voice: 'en_US-lessac-medium',
-      volume: 50,
-      direction: 'clock',
-    });
+    expect(api.saveConfig).toHaveBeenCalledWith(
+      {
+        ...SETTINGS,
+        language: 'en',
+        voice: 'en_US-lessac-medium',
+        volume: 50,
+        direction: 'clock',
+      },
+      CONFIG.version,
+    );
+  });
+
+  it('keeps what was saved in another window and adds its own changes', async () => {
+    const { fixture, el } = await setup();
+    const elsewhere = { ...SETTINGS, speechRate: 1.5, volume: 30 };
+    api.saveConfig.mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 409, error: { code: 'ConfigChanged' } }),
+    );
+    api.config.mockResolvedValue({ ...CONFIG, version: 7, settings: elsewhere });
+    choose(el, 'input[name=volume]', '50');
+    fixture.detectChanges();
+
+    el.querySelector<HTMLButtonElement>('button.save')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.saveConfig).toHaveBeenLastCalledWith({ ...elsewhere, volume: 50 }, 7);
+    expect(el.querySelector<HTMLInputElement>('input[name=speechRate]')!.value).toBe('1.5');
+    expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
   async function saved(el: HTMLElement, fixture: ComponentFixture<unknown>) {
@@ -236,7 +258,7 @@ describe('SettingsPage', () => {
 
     expect(handler!('зберегти')).toBe('Зберігаю…');
     await fixture.whenStable();
-    expect(api.saveConfig).toHaveBeenCalledWith({ ...SETTINGS, volume: 60 });
+    expect(api.saveConfig).toHaveBeenCalledWith({ ...SETTINGS, volume: 60 }, CONFIG.version);
 
     expect(handler!('прочитай налаштування')).toContain('гучність 60%');
     expect(handler!('мій профіль')).toBeNull();

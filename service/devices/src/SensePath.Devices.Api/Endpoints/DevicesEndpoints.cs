@@ -5,6 +5,7 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Devices.Api.Endpoints;
 
+/// <param name="Version">0 until something is saved. Sent back as <c>?replaces=</c>, it gives a 409 <c>ConfigChanged</c> when there is a newer one.</param>
 public sealed record ConfigResponse(int Version, DeviceSettings Settings, DateTimeOffset CreatedAt);
 
 public sealed record DeviceResponse(Guid Id, string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Revoked, Guid? InstalledPackageId);
@@ -88,8 +89,8 @@ internal static class DevicesEndpoints
         api.MapGet("/config", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             ToResponse(await devices.ConfigAsync(user.ToCaller(), ct)));
 
-        api.MapPut("/config", async (DeviceSettings settings, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            ToResponse(await devices.SaveConfigAsync(user.ToCaller(), settings, ct)));
+        api.MapPut("/config", async (DeviceSettings settings, int? replaces, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            ToResponse(await devices.SaveConfigAsync(user.ToCaller(), settings, replaces, ct)));
 
         api.MapGet("/config/history", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.ConfigHistoryAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
