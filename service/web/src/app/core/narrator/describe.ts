@@ -27,10 +27,15 @@ const NAMED_ROLES = [
 const GROUPS = 'dialog, [role=dialog], [role=alertdialog], fieldset, [role=group], nav';
 const DIALOGS = 'dialog, [role=dialog], [role=alertdialog]';
 
+/** A password is one also while the person looks at it, and nobody else may hear it. */
+export function isPassword(el: Element): el is HTMLInputElement {
+  return el.matches('input:is([type=password], [autocomplete$=password])');
+}
+
 /** What a screen reader would say about a control: name, kind, value, state and hint. */
 export function describe(el: Element, words: Words): string {
-  const isPassword = el instanceof HTMLInputElement && el.type === 'password';
-  const role = isPassword ? 'password' : el.matches('a[href]') ? 'button' : (getRole(el) ?? '');
+  const isSecret = isPassword(el);
+  const role = isSecret ? 'password' : el.matches('a[href]') ? 'button' : (getRole(el) ?? '');
   // A paragraph has no name, so its text is said. A status is read as a message anyway.
   const name = squeeze(
     spokenName(el) || (el.matches('p:not([role])') ? (el.textContent ?? '') : ''),
@@ -40,7 +45,7 @@ export function describe(el: Element, words: Words): string {
     role === 'button' && name ? words('namedButton', { name }) : name,
     role === 'button' && name
       ? ''
-      : isPassword || NAMED_ROLES.includes(role)
+      : isSecret || NAMED_ROLES.includes(role)
         ? words(`role.${role}`)
         : '',
     // The label of a slider often shows its value already.
@@ -69,6 +74,9 @@ export function openState(el: Element, words: Words): string {
 
 /** The part that changes while the person works with the control. */
 export function valueOf(el: Element, words: Words): string {
+  if (isPassword(el)) {
+    return el.value ? words('hiddenValue', { count: el.value.length }) : words('empty');
+  }
   if (el instanceof HTMLInputElement) {
     switch (el.type) {
       case 'checkbox':
@@ -81,9 +89,6 @@ export function valueOf(el: Element, words: Words): string {
       case 'submit':
       case 'file':
         return '';
-      case 'password':
-        // Never the password itself: other people may hear it.
-        return el.value ? words('hiddenValue', { count: el.value.length }) : words('empty');
       default:
         return el.value || words('empty');
     }

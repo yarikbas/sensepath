@@ -110,6 +110,8 @@
     "disclaimer": "I understand that SensePath is not a medical device and does not guarantee safety while moving around",
     "newPassword": "New password",
     "submitPassword": "Save password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "passwordNeeds": "Needed: {{rules}}.",
     "passwordSaved": "Password saved. Sign in with your new password.",
     "tooManyAttempts": "Too many attempts. Wait a minute and try again.",

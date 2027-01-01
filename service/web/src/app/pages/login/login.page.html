@@ -38,11 +38,13 @@
           <mat-label>{{ 'auth.password' | transloco }}</mat-label>
           <input
             matInput
+            #passwordField
             type="password"
             formControlName="password"
             autocomplete="current-password"
             required
           />
+          <app-show-password matSuffix [for]="passwordField" />
           @if (form.controls.password.hasError('required')) {
             <mat-error role="alert">{{ 'auth.required' | transloco }}</mat-error>
           }

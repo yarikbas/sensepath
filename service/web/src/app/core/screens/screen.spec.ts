@@ -41,6 +41,16 @@ describe('Screen', () => {
     expect(screen.read(false)).toContain('Enter');
   });
 
+  it('gives the button that shows a password no digit and does not read the password', () => {
+    show(`<label for="p">Пароль</label>
+      <input id="p" type="text" autocomplete="current-password" value="Secret1">
+      <app-show-password><button>Сховати пароль</button></app-show-password>
+      <button id="b">Далі</button>`);
+    expect(texts(screen.keyed())).toEqual(['b']);
+    expect(screen.read(true)).not.toMatch(/Secret1|Сховати/);
+    expect(screen.opening(true).join()).not.toMatch(/Secret1|Сховати/);
+  });
+
   it('puts the main button first and the others after it, in the order of the page', () => {
     show(`<h1>Пакети</h1><a href="/x" id="a">Оновити</a>
       <button class="mat-mdc-unelevated-button" id="b">Зібрати</button>

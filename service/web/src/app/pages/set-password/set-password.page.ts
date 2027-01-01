@@ -15,12 +15,14 @@ import { Part, Parts } from '../../core/screens/parts';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { focusFirstInvalid, serviceErrorKey } from '../form-utils';
 import { LetterSent } from '../spoken-code/letter-sent';
+import { ShowPassword } from '../../core/ui/show-password';
 import { SpokenCode } from '../spoken-code/spoken-code';
 
 /** Sets or replaces the password: first a letter with three words, then the words and the password. */
 @Component({
   selector: 'app-set-password-page',
   imports: [
+    ShowPassword,
     Dictate,
     LetterSent,
     ReactiveFormsModule,
@@ -115,7 +117,7 @@ export class SetPasswordPage {
       // Only the server knows the rules; the next key press clears its verdict.
       this.form.controls.password.setErrors({ rules: this.named(broken) });
       this.form.markAllAsTouched();
-      this.focus('input[type="password"]');
+      this.focus('input[autocomplete="new-password"]');
     } else {
       this.parts()?.open('code');
       this.focus('app-spoken-code input');

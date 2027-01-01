@@ -24,6 +24,7 @@ import { Narrator } from './core/narrator/narrator';
 import { NewsBar } from './core/news/news-bar';
 import { News } from './core/news/news.service';
 import { Back } from './core/screens/back';
+import { GuideFocus } from './core/screens/guide-focus';
 import { ClosedNote } from './core/auth/closed-note';
 import { OpenPage, PAGES, PageId, START, choicesOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
@@ -68,6 +69,7 @@ export class App {
   protected readonly stillDown = signal(false);
   /** The very first screen: nothing but the choice between going on with the assistant and without it. */
   protected readonly welcoming = computed(() => this.assistant.asking() === 'welcome');
+  private readonly guideFocus = inject(GuideFocus);
   private readonly welcome = viewChild<string, ElementRef<HTMLElement>>('welcome', {
     read: ElementRef,
   });
@@ -250,6 +252,7 @@ export class App {
 
   /** What the page is about, for those who use their own screen reader or none. */
   private focusTitle(): void {
+    if (this.guideFocus.offer()) return;
     const title = this.document.querySelector<HTMLElement>('main h1');
     title?.setAttribute('tabindex', '-1');
     title?.focus();

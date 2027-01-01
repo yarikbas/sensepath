@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { goodPassword, mailAddress, notBlank } from '../../core/auth/typed';
 import { serviceErrorKey } from '../form-utils';
 import { Dictate } from '../../core/dictation/dictate';
+import { ShowPassword } from '../../core/ui/show-password';
 import { Part, Parts } from '../../core/screens/parts';
 
 interface ProblemDetails {
@@ -19,6 +20,7 @@ interface ProblemDetails {
 @Component({
   selector: 'app-register-page',
   imports: [
+    ShowPassword,
     Dictate,
     ReactiveFormsModule,
     MatButtonModule,

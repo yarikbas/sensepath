@@ -188,6 +188,17 @@ describe('PageNarrator', () => {
     expect((await said(() => password.focus())).join()).not.toContain('Secret1');
   });
 
+  it('says no letter of a password that is shown on the screen', async () => {
+    await show('<input type="text" autocomplete="new-password" aria-label="Пароль" value="ab">');
+    const password = page.querySelector('input')!;
+    password.setSelectionRange(0, 0);
+    expect(
+      await said(() =>
+        password.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true })),
+      ),
+    ).toEqual([]);
+  });
+
   it('names the letter to which the arrows lead, so that a text can be checked', async () => {
     await show(
       '<input aria-label="Назва" value="к.@"><input type="password" value="ab"><input type="email" value="a@b">',

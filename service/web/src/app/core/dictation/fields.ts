@@ -1,3 +1,4 @@
+import { isPassword } from '../narrator/describe';
 import { spokenName } from '../narrator/name';
 import { squeeze } from '../narrator/narrator';
 
@@ -84,9 +85,11 @@ function kindOf(el: TextField | HTMLSelectElement): FieldKind {
   if (el instanceof HTMLSelectElement) {
     return 'list';
   }
+  if (isPassword(el)) {
+    return 'password';
+  }
   switch (el.type) {
     case 'email':
-    case 'password':
     case 'number':
       return el.type;
     case 'range':

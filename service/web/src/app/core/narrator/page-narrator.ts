@@ -11,6 +11,7 @@ import {
   sentence,
   signNames,
   valueOf,
+  isPassword,
 } from './describe';
 import { nameOf } from '../dictation/fields';
 import { Screen, isTextField } from '../screens/screen';
@@ -196,7 +197,8 @@ export class PageNarrator {
       return;
     }
     const { value, selectionStart, type } = target as HTMLInputElement;
-    const letter = selectionStart === null || type === 'password' ? '' : value[selectionStart];
+    const letter =
+      selectionStart === null || isPassword(target as Element) ? '' : value[selectionStart];
     if (letter && type !== 'email') {
       const names = signNames(this.i18n.translateObject('narrator.characters'));
       void this.narrator.say(names.get(letter) ?? letter);

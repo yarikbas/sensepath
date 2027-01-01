@@ -11,12 +11,14 @@ import { mailAddress } from '../../core/auth/typed';
 import { Letter } from '../../core/auth/letter';
 import { serviceErrorKey } from '../form-utils';
 import { Dictate } from '../../core/dictation/dictate';
+import { ShowPassword } from '../../core/ui/show-password';
 import { Part, Parts } from '../../core/screens/parts';
 
 /** Checks the credentials before asking for the three words from the letter. */
 @Component({
   selector: 'app-login-page',
   imports: [
+    ShowPassword,
     Dictate,
     ReactiveFormsModule,
     RouterLink,

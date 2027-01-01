@@ -1,14 +1,22 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { isShown, isUnavailable, nameOf, workingArea } from '../dictation/fields';
-import { Words, labelled, sentence, valueOf, withoutDoubleMarks } from '../narrator/describe';
+import {
+  Words,
+  isPassword,
+  labelled,
+  sentence,
+  valueOf,
+  withoutDoubleMarks,
+} from '../narrator/describe';
 import { TOUCH_ONLY } from '../ui/touch';
 import { Narrator, squeeze } from '../narrator/narrator';
 import { piecesOf, textOf } from '../narrator/reading-order';
 
 const CONTROLS = 'a[href], button, [role=button], input:not([type=hidden]), select, textarea';
-/** A person who listens starts to write with a command, so the microphone beside a field is not told. */
-const ASIDE = 'app-dictate *, [tabindex="-1"]';
+/** A person who listens starts to write with a command, so the microphone and the eye in a field are not told. */
+const IN_FIELD = 'app-dictate, app-show-password';
+const ASIDE = `:is(${IN_FIELD}) *, [tabindex="-1"]`;
 const TEXT =
   'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit])';
 /** The next step a page offers: told after everything else, and only Enter presses it. */
@@ -165,7 +173,7 @@ export class Screen {
         element === last ||
         isBefore(element) ||
         element.closest(GUIDE) ||
-        element.closest('app-dictate') ||
+        element.closest(IN_FIELD) ||
         isLeftOut(element, explain, opening) ||
         (opening && element.closest('[data-on-request]')) ||
         (element.tagName === 'H1' && !opening && this.isKnown(element))
@@ -315,7 +323,7 @@ export class Screen {
     if (this.isTouch) {
       return labelled(nameOf(field), valueOf(field, this.words));
     }
-    return value && (field as HTMLInputElement).type !== 'password'
+    return value && !isPassword(field)
       ? withoutDoubleMarks(this.i18n.translate('keys.filled', { name: nameOf(field), value }))
       : this.i18n.translate('keys.type', { name: nameOf(field) });
   }

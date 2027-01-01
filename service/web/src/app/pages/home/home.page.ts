@@ -2,6 +2,8 @@ import {
   Component,
   DestroyRef,
   InjectionToken,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -17,6 +19,7 @@ import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { LinkPipe } from '../../core/site-map/link.pipe';
 import { FlashPlace } from '../../core/ui/flash';
+import { GuideFocus } from '../../core/screens/guide-focus';
 import { Icon } from '../../core/ui/icon';
 import { Choices } from '../choices/choices';
 
@@ -127,6 +130,13 @@ export class HomePage {
       if (!this.loading()) {
         // What comes after this is told by the line above the page.
         this.news.listed.set(untracked(this.news.all).map((n) => n.id));
+      }
+    });
+    const guide = inject(GuideFocus);
+    const injector = inject(Injector);
+    effect(() => {
+      if (this.step() !== undefined && !this.loading()) {
+        afterNextRender(() => guide.offer(), { injector });
       }
     });
     effect(() => {
