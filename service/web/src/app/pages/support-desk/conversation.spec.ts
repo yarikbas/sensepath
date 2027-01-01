@@ -23,7 +23,8 @@ const ANSWERED = staffed(
 );
 
 describe('Conversation', () => {
-  afterEach(() => sessionStorage.clear());
+  // A page that is taken away keeps what was written in it.
+  beforeEach(() => sessionStorage.clear());
 
   const staff = {
     take: vi.fn(),

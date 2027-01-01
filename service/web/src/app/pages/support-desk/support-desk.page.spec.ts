@@ -66,6 +66,7 @@ describe('SupportDeskPage', () => {
   }
 
   afterEach(() => vi.useRealTimers());
+  beforeEach(() => sessionStorage.clear());
 
   it('lists what waits, and says what is urgent and who answers', async () => {
     const { el } = await setup('answer', undefined, [
