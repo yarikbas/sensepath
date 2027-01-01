@@ -320,14 +320,53 @@ public class AuthServiceTests
     public async Task Reusing_a_rotated_token_revokes_the_whole_family()
     {
         var login = await LoginAliceAsync();
-        var refreshed = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+        var second = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+        var third = await _sut.RefreshAsync(second.Tokens!.RefreshToken, CancellationToken.None);
 
         var reuse = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
 
-        reuse.Error.ShouldBe(AuthError.RefreshTokenReused);
+        reuse.Error.ShouldBe(AuthError.RefreshTokenReused, "the answer arrived: its token was used");
         _refreshTokens.Items.ShouldAllBe(t => t.IsRevoked);
-        (await _sut.RefreshAsync(refreshed.Tokens!.RefreshToken, CancellationToken.None))
+        (await _sut.RefreshAsync(third.Tokens!.RefreshToken, CancellationToken.None))
             .Error.ShouldBe(AuthError.RefreshTokenReused);
+    }
+
+    [Fact]
+    public async Task A_page_reloaded_before_the_answer_came_goes_on_with_the_old_token()
+    {
+        var login = await LoginAliceAsync();
+        await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None); // never reaches the page
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None); // neither does this one
+        _clock.Advance(TimeSpan.FromSeconds(10));
+
+        var again = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+
+        again.Succeeded.ShouldBeTrue();
+        _refreshTokens.Items.Count(t => t.IsActive(_clock.GetUtcNow())).ShouldBe(1, "the lost answers open nothing");
+        (await _sut.RefreshAsync(again.Tokens!.RefreshToken, CancellationToken.None)).Succeeded.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_rotated_token_is_theft_once_the_answer_had_time_to_come()
+    {
+        var login = await LoginAliceAsync();
+        await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+        _clock.Advance(TimeSpan.FromSeconds(61));
+
+        (await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None)).Error.ShouldBe(AuthError.RefreshTokenReused);
+
+        _refreshTokens.Items.ShouldAllBe(t => t.IsRevoked);
+    }
+
+    [Fact]
+    public async Task A_rotated_token_does_not_bring_back_a_session_that_was_signed_out()
+    {
+        var login = await LoginAliceAsync();
+        var refreshed = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+        await _sut.LogoutAsync(refreshed.Tokens!.RefreshToken, CancellationToken.None);
+
+        (await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None)).Succeeded.ShouldBeFalse();
     }
 
     [Fact]

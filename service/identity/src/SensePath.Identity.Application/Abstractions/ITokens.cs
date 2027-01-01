@@ -25,6 +25,8 @@ public interface IRefreshTokenRepository
 
     Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken);
 
+    Task<RefreshToken?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
+
     /// <summary>Ends every session token that descends from the same login. Takes effect at once.</summary>
     Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken);
 

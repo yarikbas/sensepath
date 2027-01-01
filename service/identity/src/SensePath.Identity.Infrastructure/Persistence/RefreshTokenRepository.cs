@@ -12,6 +12,9 @@ internal sealed class RefreshTokenRepository(IdentityDb db) : IRefreshTokenRepos
     public Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
         db.RefreshTokens.SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
 
+    public Task<RefreshToken?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        db.RefreshTokens.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+
     public Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken) =>
         RevokeAsync(db.RefreshTokens.Where(t => t.FamilyId == familyId), now, cancellationToken);
 

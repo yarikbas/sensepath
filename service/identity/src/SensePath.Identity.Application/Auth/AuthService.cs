@@ -210,14 +210,15 @@ public sealed partial class AuthService(
             return AuthResult.Failure(AuthError.InvalidRefreshToken);
         }
 
-        if (current.IsRevoked)
+        var unused = await UnusedSuccessorAsync(current, now, cancellationToken);
+        if (current.IsRevoked && unused is null)
         {
             // A rotated or revoked token was presented again: assume theft and end the whole session family.
             await refreshTokens.RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
             return AuthResult.Failure(AuthError.RefreshTokenReused);
         }
 
-        if (!current.IsActive(now))
+        if (unused is null && !current.IsActive(now))
         {
             return AuthResult.Failure(AuthError.InvalidRefreshToken);
         }
@@ -230,7 +231,9 @@ public sealed partial class AuthService(
         }
 
         var secret = secrets.Generate();
-        var successor = current.Rotate(secret.Hash, now, _options.RefreshTokenLifetime);
+        var successor = unused is null
+            ? current.Rotate(secret.Hash, now, _options.RefreshTokenLifetime)
+            : current.RotateAgain(unused, secret.Hash, now, _options.RefreshTokenLifetime);
         await refreshTokens.AddAsync(successor, cancellationToken);
         if (!await refreshTokens.TrySaveRotationAsync(cancellationToken))
         {
@@ -239,6 +242,18 @@ public sealed partial class AuthService(
         }
 
         return AuthResult.Success(CreatePair(account, secret.Value, successor));
+    }
+
+    /// <summary>The token given for a used one, when it was given just now and nobody has used it: that answer was lost.</summary>
+    private async Task<RefreshToken?> UnusedSuccessorAsync(RefreshToken used, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (used is not { RevokedAt: { } usedAt, ReplacedById: { } successorId } || now - usedAt > _options.LostAnswerGrace)
+        {
+            return null;
+        }
+
+        var successor = await refreshTokens.FindByIdAsync(successorId, cancellationToken);
+        return successor?.IsActive(now) == true ? successor : null;
     }
 
     public async Task LogoutAsync(string refreshToken, CancellationToken cancellationToken)

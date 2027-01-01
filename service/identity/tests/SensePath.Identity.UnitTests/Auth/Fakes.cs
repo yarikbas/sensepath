@@ -16,6 +16,9 @@ internal sealed class InMemoryRefreshTokens : IRefreshTokenRepository
     public Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
         Task.FromResult(Items.SingleOrDefault(t => t.TokenHash == tokenHash));
 
+    public Task<RefreshToken?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.SingleOrDefault(t => t.Id == id));
+
     /// <summary>Another request has just used the same token.</summary>
     public bool LoseTheRace { get; set; }
 
