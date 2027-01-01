@@ -10,6 +10,20 @@ Internet ──HTTPS──> Traefik (<name>.<region>.cloudapp.azure.com, certifi
 every night: databases and files ──> a storage account outside the cluster
 ```
 
+## In the browser
+
+Nothing to install: open [Cloud Shell](https://portal.azure.com/#cloudshell/) (Bash) in the Azure portal and paste
+
+```bash
+rm -rf sensepath; git clone --depth 1 -b main https://github.com/yarikbas/sensepath && bash sensepath/service/deploy/azure/cloud.sh
+```
+
+`cloud.sh` finds an allowed region and server size, asks for your email, the GitHub token and the mailbox (points 2 and 3
+below), and runs `up.sh`. The same line updates the site later and asks nothing. If Cloud Shell closes in the middle,
+paste it again. Stop and start the server with the buttons on the page of the cluster.
+
+Use either this or the scripts below for one site, not both: they choose its public name differently (`NAME` sets it).
+
 ## What you need once
 
 1. **Azure for Students** activated, then `az login` (Azure CLI with Bicep: `az bicep install`),
