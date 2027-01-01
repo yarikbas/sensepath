@@ -39,7 +39,8 @@ import { Choices } from '../choices/choices';
       margin: 0 0 1rem;
       padding: 1rem 1.25rem;
       border-radius: var(--site-radius);
-      background: var(--site-soft);
+      border: 1.5px solid var(--site-line);
+      background: var(--mat-sys-surface);
     }
 
     dt {

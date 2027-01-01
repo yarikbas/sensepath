@@ -10,9 +10,19 @@
     <app-parts #parts>
       <section appPart="volume" partTitle="settings.volume" partIcon="volume">
         <h2>{{ 'settings.volume' | transloco }}</h2>
+        <app-dial
+          [of]="volume"
+          [value]="s.volume"
+          [min]="limits.volume.min"
+          [max]="limits.volume.max"
+          unit="%"
+        />
         <label class="field">
-          <span>{{ 'settings.volume' | transloco }}: {{ s.volume }}%</span>
+          <span class="cdk-visually-hidden"
+            >{{ 'settings.volume' | transloco }}: {{ s.volume }}%</span
+          >
           <input
+            #volume
             type="range"
             name="volume"
             [min]="limits.volume.min"
@@ -27,9 +37,19 @@
 
       <section appPart="speed" partTitle="settings.speechRate" partIcon="speed">
         <h2>{{ 'settings.speechRate' | transloco }}</h2>
+        <app-dial
+          [of]="speechRate"
+          [value]="s.speechRate"
+          [min]="limits.speechRate.min"
+          [max]="limits.speechRate.max"
+          unit="×"
+        />
         <label class="field">
-          <span>{{ 'settings.speechRate' | transloco }}: {{ s.speechRate }}×</span>
+          <span class="cdk-visually-hidden"
+            >{{ 'settings.speechRate' | transloco }}: {{ s.speechRate }}×</span
+          >
           <input
+            #speechRate
             type="range"
             name="speechRate"
             [min]="limits.speechRate.min"
@@ -63,9 +83,18 @@
 
       <section appPart="certainty" partTitle="settings.certainty" partIcon="certainty">
         <h2>{{ 'settings.certainty' | transloco }}</h2>
+        <app-dial
+          [of]="confidenceThreshold"
+          [value]="s.confidenceThreshold"
+          [min]="limits.confidenceThreshold.min"
+          [max]="limits.confidenceThreshold.max"
+          [times]="100"
+          unit="%"
+        />
         <label class="field">
           <span>{{ 'settings.threshold' | transloco }}: {{ percent(s.confidenceThreshold) }}%</span>
           <input
+            #confidenceThreshold
             type="range"
             name="confidenceThreshold"
             [min]="limits.confidenceThreshold.min"

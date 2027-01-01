@@ -254,17 +254,17 @@
         <button
           mat-flat-button
           type="button"
-          class="delete"
+          class="delete danger"
           data-voice-confirm
           aria-describedby="delete-warning"
           [disabled]="busy()"
           disabledInteractive
           (click)="delete()"
         >
-          {{ 'configuration.deleteNow' | transloco }}
+          <app-icon name="remove" />{{ 'configuration.deleteNow' | transloco }}
         </button>
         <button mat-stroked-button type="button" (click)="open(null)">
-          {{ 'configuration.keep' | transloco }}
+          {{ 'common.keep' | transloco }}
         </button>
       </section>
     </app-parts>

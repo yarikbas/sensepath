@@ -4,6 +4,7 @@
 
 /* What a press of the button does, on the other side of the name. */
 small {
+  flex: none;
   margin-inline-start: auto;
   color: var(--mat-sys-primary);
   font-size: 1.05rem;

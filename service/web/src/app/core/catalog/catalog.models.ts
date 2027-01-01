@@ -42,6 +42,8 @@ export interface DatasetSummary {
   /** The owner's cleaned photos, and about how many of them an annotator has decided. */
   photos?: number;
   checked?: number;
+  /** A link to its oldest photo, for a short time. */
+  cover?: string | null;
 }
 
 export interface DatasetPage {

@@ -1,0 +1,20 @@
+// What the person has, in one card: the drawing and the sentence about it.
+.unit {
+  margin-bottom: 1.25rem;
+  padding: 1.5rem 1.25rem 1.25rem;
+  border: 1.5px solid var(--site-line);
+  border-radius: 22px;
+  background: var(--mat-sys-surface);
+
+  .states {
+    margin-top: 1.25rem;
+  }
+
+  .state {
+    padding: 0.875rem 1rem;
+  }
+
+  .state:last-child {
+    margin-bottom: 0;
+  }
+}

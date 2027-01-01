@@ -210,6 +210,7 @@ export class ItemPage implements OnInit {
       title: 'items.confirmRemove',
       text: 'items.confirmRemoveText',
       action: 'items.remove',
+      danger: 'removes',
       params: { side: this.nameOf(side) },
     });
     if (!isSure) {

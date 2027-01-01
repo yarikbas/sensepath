@@ -19,8 +19,14 @@
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <app-spoken-code [control]="form.controls.code" fillOnly />
     <div class="actions">
-      <button mat-flat-button type="submit" class="confirm" [disabled]="busy()" disabledInteractive>
-        {{ 'deleteAccount.confirm' | transloco }}
+      <button
+        mat-flat-button
+        type="submit"
+        class="confirm danger"
+        [disabled]="busy()"
+        disabledInteractive
+      >
+        <app-icon name="remove" />{{ 'deleteAccount.confirm' | transloco }}
       </button>
       <button mat-button type="button" class="cancel" (click)="close()">
         {{ 'common.cancel' | transloco }}
@@ -34,13 +40,13 @@
     <button
       mat-stroked-button
       type="button"
-      class="open"
+      class="open danger"
       aria-describedby="delete-account-what delete-account-stays"
       [disabled]="busy()"
       disabledInteractive
       (click)="open()"
     >
-      {{ 'deleteAccount.open' | transloco }}
+      <app-icon name="remove" />{{ 'deleteAccount.open' | transloco }}
     </button>
   }
 }
