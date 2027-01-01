@@ -71,15 +71,19 @@ export function spokenPassword(
   return password;
 }
 
-const DECIMAL = /(\S+)\s+(?:кома|крапка|comma|point)\s+(\S+)/iu;
+const DECIMAL = /\s(?:кома|крапка|comma|point)\s/iu;
 
-export function spokenNumber(text: string, words: Record<string, number>): number | null {
+export function spokenNumber(said: string, words: Record<string, number>): number | null {
+  const text = said.replace(/[’ʼ`]/g, "'");
   // "Одна кома п'ять" is 1.5, not the last of two numbers.
-  const [whole, part] = (DECIMAL.exec(text) ?? [])
-    .slice(1)
-    .map((w) => words[w.toLocaleLowerCase()] ?? Number(w));
-  if (Number.isInteger(whole) && Number.isInteger(part)) {
-    return Number(`${whole}.${part}`);
+  const sides = text.split(DECIMAL).map((side) => side.trim().split(/\s+/));
+  if (sides.length === 2) {
+    const isNumber = (word: string) => valueOf(word, words) !== undefined;
+    const before = sides[0].reduce<string[]>((run, w) => (isNumber(w) ? [...run, w] : []), []);
+    const end = sides[1].findIndex((word) => !isNumber(word));
+    const whole = digitsOf(before, words);
+    const part = digitsOf(end < 0 ? sides[1] : sides[1].slice(0, end), words);
+    if (whole && part) return Number(`${whole}.${part}`);
   }
   // "1 2" are digits said one by one, "1 000" is a thousand written by the browser.
   const spaced = /(?<!\d)\d(?:\s+\d)+(?!\d)/.exec(text);
@@ -96,6 +100,20 @@ export function spokenNumber(text: string, words: Record<string, number>): numbe
     .filter((w) => w in words)
     .map((w) => words[w]);
   return known.length > 0 ? together(known) : null;
+}
+
+function valueOf(word: string, words: Record<string, number>): number | undefined {
+  return /^\d+$/.test(word) ? Number(word) : words[word.toLocaleLowerCase()];
+}
+
+/** "Двадцять п'ять" is "25" and "нуль п'ять" is "05": after the comma the zeros count. */
+function digitsOf(said: string[], words: Record<string, number>): string | null {
+  if (said.length === 1 && /^\d+$/.test(said[0])) return said[0];
+  const parts = said.map((word) => valueOf(word, words)!);
+  const first = parts.findIndex((part) => part !== 0);
+  if (first < 0) return '0'.repeat(parts.length) || null;
+  const number = together(parts.slice(first));
+  return number === null ? null : '0'.repeat(first) + number;
 }
 
 /**

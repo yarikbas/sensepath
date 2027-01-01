@@ -18,6 +18,7 @@ import { StaffSupportApi } from '../../core/support/staff-support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
 import { StaffTicket } from '../../core/support/support.models';
 import { Flash, FlashPlace } from '../../core/ui/flash';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 import { Conversation } from './conversation';
 
 export const LIST_POLL_MS = 30_000;
@@ -52,6 +53,7 @@ export class SupportDeskPage implements OnInit {
   private readonly router = inject(Router);
   private readonly destroyed = inject(DestroyRef);
   private readonly flash = inject(Flash);
+  private readonly focus = injectFocusAfterRender();
 
   readonly box = input.required<Box>();
   /** The open ticket. */
@@ -111,6 +113,8 @@ export class SupportDeskPage implements OnInit {
     await this.router.navigate([this.path()], {
       queryParams: { ticket: next?.ticket.id },
     });
+    // The next conversation takes the focus itself.
+    if (!next) this.focus('h1');
   }
 
   protected async load(page = 1): Promise<void> {

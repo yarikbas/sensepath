@@ -140,6 +140,18 @@ describe('SupportDeskPage', () => {
     expect(el.querySelector('.flash')?.textContent).toBe('Звернення закрито.');
   });
 
+  it('says once that the last ticket is closed and starts from the top of the page', async () => {
+    const { el, settle } = await setup('answer', 't1', [row('t1', { mine: true })]);
+    document.body.append(el);
+    await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
+    el.querySelector<HTMLButtonElement>('.send-close')!.click();
+    await settle();
+    const statuses = [...el.querySelectorAll('[role=status]')].map((s) => s.textContent?.trim());
+    expect(statuses.filter((text) => text === 'Звернення закрито.')).toHaveLength(1);
+    expect(document.activeElement).toBe(el.querySelector('h1'));
+    el.remove();
+  });
+
   it('shows an admin only what support asked about', async () => {
     const { el } = await setup('admin', 't1');
     expect(staff.forAdmin).toHaveBeenCalled();

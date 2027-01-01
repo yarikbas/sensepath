@@ -142,6 +142,11 @@ describe('VoiceControlService', () => {
     input.heard.next('користувачі та ролі');
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(output.said.at(-1)).toContain('лише для тих, кому адміністратор дав');
+    // One word in common with a page of somebody else is not a wish to open it.
+    input.heard.next('історія мого міста');
+    expect(output.said.at(-1)).not.toContain('лише для тих');
+    input.heard.next('відкрий огляд');
+    expect(output.said.at(-1)).toContain('лише для тих');
     input.heard.next('вхід');
     expect(output.said.at(-1)).toBe('Ви вже ввійшли в акаунт.');
     input.heard.next('режим сайту');

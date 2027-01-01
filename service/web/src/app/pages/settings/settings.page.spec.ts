@@ -82,6 +82,19 @@ describe('SettingsPage', () => {
     expect(fixture.componentInstance.hasUnsaved()).toBe(false);
   });
 
+  it('keeps the pressed button on the page until the device has got the changes', async () => {
+    const { fixture, el } = await setup();
+    choose(el, 'input[name=volume]', '50');
+    const sending = later<unknown[]>();
+    api.packages.mockReturnValue(sending.promise);
+
+    el.querySelector<HTMLButtonElement>('.save')!.click();
+    await vi.waitFor(() => expect(api.packages).toHaveBeenCalled());
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLElement>('.save-row')!.hidden).toBe(false);
+    sending.resolve([]);
+  });
+
   it('saves what the user changed', async () => {
     const { fixture, el } = await setup();
 

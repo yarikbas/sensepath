@@ -139,7 +139,8 @@ export class Conversation {
     if (this.id() === ticket.id && (await this.refresh())) {
       return;
     }
-    const closed = await this.run(ticket, (id) => this.tickets.close(id), 'desk.closed');
+    // The page says that it is closed: this conversation goes away.
+    const closed = await this.run(ticket, (id) => this.tickets.close(id));
     if (closed && this.id() === ticket.id) {
       this.finished.emit();
     }

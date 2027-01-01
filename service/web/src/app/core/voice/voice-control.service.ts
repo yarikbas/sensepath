@@ -479,7 +479,7 @@ export class VoiceControlService {
     const { go: _go, more: _more, ...rest } = phrases;
     const command =
       new VoiceCommandMatcher<VoiceCommandId>(this.ofThisMode(rest)).match(transcript) ??
-      new VoiceCommandMatcher<VoiceCommandId>(rest).match(transcript);
+      this.ofOtherModes(transcript, said, rest);
     if (command && this.isAside(command, said, phrases)) {
       this.tellAside(command, transcript, said, phrases, missed + 1);
     } else if (command) {
@@ -517,6 +517,17 @@ export class VoiceControlService {
       this.tell(answer);
     }
     return true;
+  }
+
+  /** A page of somebody else ends the phrase: "відкрий огляд", but "історія платежів" is not "історія". */
+  private ofOtherModes(
+    transcript: string,
+    said: string,
+    rest: Partial<Phrases>,
+  ): VoiceCommandId | null {
+    const command = new VoiceCommandMatcher<VoiceCommandId>(rest).match(transcript);
+    const isNamed = (phrase: string) => ` ${said}`.endsWith(` ${normalizeTranscript(phrase)}`);
+    return command && isPage(command) && !rest[command]?.some(isNamed) ? null : command;
   }
 
   /** "Пристрій не бачить мої ключі" only mentions a page: most of its words are about something else. */

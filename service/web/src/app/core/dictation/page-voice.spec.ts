@@ -733,6 +733,14 @@ describe('PageVoice', () => {
     expect(voice.handle('натисни сонце')).toContain('Немає кнопки');
   });
 
+  it('names the buttons when the person did not say which one, or the number is not there', () => {
+    show('<button>Зберегти</button>');
+    TestBed.inject(Narrator).set(true);
+    expect(voice.handle('натисни')).toContain('Кнопки й посилання: Зберегти.');
+    expect(voice.handle('номер вісім')).toContain('Немає кнопки «номер вісім»');
+    expect(voice.handle('номер моєї картки')).toBeNull();
+  });
+
   it('presses a button by a number written as «No 2»', () => {
     show('<button>Перша</button><button>Друга</button>');
     TestBed.inject(Narrator).set(true);
@@ -787,6 +795,9 @@ describe('PageVoice', () => {
     expect(voice.handle('поле поріг')).not.toContain('0.5');
     expect(voice.handle('70')).toBe('Записано: 70%.');
     expect($('input').value).toBe('0.7');
+    // One percent, as on the settings page, and not the whole.
+    voice.handle('1');
+    expect(Number($('input').value)).toBeLessThan(0.7);
   });
 
   it('presses «Показати ще» without the rest of its name', () => {

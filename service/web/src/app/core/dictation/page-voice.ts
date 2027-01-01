@@ -182,7 +182,8 @@ export class PageVoice {
       this.answerWindow(said) ??
       this.command(this.withoutPoliteness(said)) ??
       this.pressBare(said) ??
-      this.eraseOnly(said)
+      this.eraseOnly(said) ??
+      this.noNumber(said)
     );
   }
 
@@ -239,6 +240,16 @@ export class PageVoice {
     }
     const button = { element, name: nameOf(element) };
     return element.matches(FINAL) ? this.makeSure(button) : this.press(button);
+  }
+
+  /** "Номер вісім" where there are five. */
+  private noNumber(said: string): string | null {
+    const isNumbered = (this.i18n.translateObject('dictation.numberWords') as string[]).some(
+      (word) =>
+        said.startsWith(`${word} `) &&
+        spokenNumber(said.slice(word.length), this.map('numbers')) !== null,
+    );
+    return this.narrator.on() && isNumbered ? this.t('noButton', { said }) : null;
   }
 
   /** Asks about commands of the whole site; `take` runs one and returns what is left to say. */
@@ -369,7 +380,7 @@ export class PageVoice {
       case 'field':
         return this.openNamed(rest);
       case 'press':
-        return this.pressNamed(rest);
+        return rest ? this.pressNamed(rest) : this.whatIsHere();
       case 'choose':
         return this.mark(rest, true);
       case 'clear':
@@ -884,7 +895,7 @@ export class PageVoice {
         // A share is said in percent: "70" is 0.7.
         const { max } = element as HTMLInputElement;
         if (max === '' || Number(max) > 1) return this.write(field, `${number}`);
-        this.write(field, `${number > 1 ? number / 100 : number}`);
+        this.write(field, `${number < 1 ? number : number / 100}`);
         return this.t('written', { value: `${Math.round(Number(this.valueOf(field)) * 100)}%` });
       }
       case 'email': {

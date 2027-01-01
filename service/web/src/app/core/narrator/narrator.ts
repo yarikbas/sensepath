@@ -306,6 +306,11 @@ export class Narrator {
       if (answers.some((answer) => normalizeTranscript(answer) === heard.trim())) {
         return false;
       }
+      // "Як видалити акаунт?" is offered to be asked, in full or by its last words.
+      const question = /([^.?!:]+)\?$/.exec(this.lastSaid.text.trim())?.[1];
+      if (question && ` ${normalizeTranscript(question)} `.endsWith(heard)) {
+        return false;
+      }
     }
     return (
       (age < SHORT_ECHO_MS && said === heard) ||

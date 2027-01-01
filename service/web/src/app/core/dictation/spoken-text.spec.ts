@@ -58,6 +58,11 @@ describe('spokenNumber', () => {
   it('understands a fraction said in words', () => {
     expect(spokenNumber('один кома п', words)).toBe(1.5);
     expect(spokenNumber('2 кома 3', words)).toBe(2.3);
+    expect(spokenNumber('двадцять три кома п', words)).toBe(23.5);
+    expect(spokenNumber('поріг нуль кома нуль п', { ...words, нуль: 0 })).toBe(0.05);
+    expect(spokenNumber('два кома двадцять п', words)).toBe(2.25);
+    expect(spokenNumber('п’ять', { "п'ять": 5 })).toBe(5);
+    expect(spokenNumber('сума 120 кома 50', words)).toBe(120.5);
   });
 
   it('reads digits said one by one as one number instead of adding them up', () => {

@@ -223,4 +223,18 @@ describe('Narrator', () => {
       vi.useRealTimers();
     }
   });
+
+  it('takes the words of the question it has just offered for an answer', async () => {
+    const narrator = create();
+    void narrator.say('Можливо, ви хотіли запитати: Як зареєструватися? Як видалити акаунт?');
+    await speech.finish();
+    expect(narrator.isEcho('видалити акаунт')).toBe(true);
+    vi.setSystemTime(Date.now() + 800);
+    try {
+      expect(narrator.isEcho('видалити акаунт')).toBe(false);
+      expect(narrator.isEcho('як видалити акаунт')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
