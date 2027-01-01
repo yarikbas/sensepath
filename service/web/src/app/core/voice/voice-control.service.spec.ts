@@ -200,6 +200,7 @@ describe('VoiceControlService', () => {
         window.dispatchEvent(new Event('focus'));
       } else {
         input.heard.next(way);
+        expect(output.said.at(-1)).toContain('1: Відкрити профіль');
       }
       input.heard.next('два');
       expect(pressed).toHaveBeenCalledOnce();

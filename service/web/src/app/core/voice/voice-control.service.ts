@@ -458,7 +458,8 @@ export class VoiceControlService {
       return;
     }
     if (this.isAway && (!this.dictating() || page?.waiting) && page?.isNumber(said)) {
-      this.tell(this.t('voice.away'));
+      // "Повтори" must tell the choices again, not this advice.
+      this.tell(this.t('voice.away'), { aside: true });
       return;
     }
     const chosen = page?.answer(transcript) ?? null;
@@ -949,15 +950,15 @@ export class VoiceControlService {
   }
 
   /** Says it in both ways: aloud and, for a screen reader, in the live region. */
-  tell(text: string, { firm = false } = {}): Promise<void> {
-    this.lastAnnouncement = text;
+  tell(text: string, { firm = false, aside = false } = {}): Promise<void> {
+    if (!aside) this.lastAnnouncement = text;
     this.narrator.willBeAnnounced(text);
     void this.announcer.announce(text);
-    return this.speak(text, false, firm);
+    return this.speak(text, false, firm, aside);
   }
 
   /** A screen reader reads the announcement, so the site itself keeps silent next to it. */
-  private speak(text: string, byItem = false, firm = false): Promise<void> {
+  private speak(text: string, byItem = false, firm = false, aside = false): Promise<void> {
     if (this.narrator.ownReader()) {
       return Promise.resolve();
     }
@@ -966,7 +967,7 @@ export class VoiceControlService {
     const reading =
       byItem && text.length > LONG_TEXT
         ? this.narrator.sayParts(text.split(/(?<=[.!?…])\s+(?=[^\p{Ll}])/u))
-        : this.narrator.say(text, { firm });
+        : this.narrator.say(text, { firm, aside });
     return reading.then(() => {
       if (phrase === this.phrase) {
         this.isReading.set(false);
