@@ -128,7 +128,12 @@ def sign_up(address: str, letters: str, name: str) -> str:
             raise SystemExit(f"{method} {path} answered {status}: {answer[:200]!r}")
         return json.loads(answer) if answer else {}
 
-    code = must("POST", "/api/identity/auth/register", {"email": email, "displayName": name, "password": password, "preferredLanguage": "uk"})
+    code = must("POST", "/api/identity/auth/register",{
+        "email": email,
+        "displayName": name,
+        "password": password,
+        "preferredLanguage": "uk",
+    })
     words = _words_from_letter(Site(letters), email)
     tokens = must(
         "POST", "/api/identity/auth/code/confirm", {"codeId": code["codeId"], "code": words}
