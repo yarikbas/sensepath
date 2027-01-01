@@ -253,10 +253,9 @@ model_url="$WEB/api/training/models/$(job | jq -r .modelId)"
 curl -sf "$model_url" -H "Authorization: Bearer $access" \
   | jq -e '.model.name == "Де мої ключі" and .model.purpose == "Home" and (.evaluation.classes | length == 1)' >/dev/null \
   || { echo "the model has no name or no detailed quality" >&2; exit 1; }
-[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST "$model_url/share" "${auth[@]}" -d '{"author":"someone@example.com"}') == 400 ]] \
-  || { echo "an email could become the public signature of a model" >&2; exit 1; }
-curl -sf -X POST "$model_url/share" "${auth[@]}" -d '{"author":"Smoke"}' | jq -e '.author == "Smoke" and .sharedAt != null' >/dev/null \
-  || { echo "the model was not shared with its signature" >&2; exit 1; }
+# What the pretending trainer "made" does not load anywhere, so its quality is too low for other people to get it.
+curl -s -X POST "$model_url/share" "${auth[@]}" -d '{"author":"Smoke"}' | jq -e '.code == "QualityTooLow"' >/dev/null \
+  || { echo "a model that sees too little could be given to other people" >&2; exit 1; }
 
 echo "10j. The real agent installs a package with the ready-made model and the user's own keys"
 keys_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
