@@ -99,7 +99,7 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats?from=
 | Site speech | `SpeechOutput`, `LiveVoice` (web) | Recordings made ahead with HolosTTS (MIT), the same voice in `speech` for everything else | A browser voice only for other languages and as a fallback. |
 | Compute | `IComputeProvider` + connected computers (ADR-0009) | A server computer (GTX 1050 PC) or the user's own, chosen in the settings | Later: Azure GPU VM, RunPod, Kaggle. |
 | Labeling | none | The site's own box editor, stored by `catalog` | Label Studio had its own accounts, its own look and needed a second review. |
-| Face blurring | `FaceDetector` (Rust trait in `media`) | YuNet (OpenCV Zoo, MIT, 230 KB ONNX) run by `tract` (pure Rust) | No native ONNX runtime in the container. Faces are pixelated in coarse blocks, which cannot be undone. |
+| Face blurring | `FaceDetector` (Rust trait in `media`) | YuNet (OpenCV Zoo, MIT, 230 KB ONNX) run by `tract` (pure Rust) | No native ONNX runtime in the container. The photo is looked at whole and in overlapping parts, each turned four ways, because the model misses small, sideways and upside-down faces. Faces are pixelated in coarse blocks, which cannot be undone. |
 
 **How a model is checked.** After the training ml-worker runs it on the fifth of the photos it did not learn from and counts, for
 every class, how many objects there are, how many it found and how many times it named the class, at the certainty from which

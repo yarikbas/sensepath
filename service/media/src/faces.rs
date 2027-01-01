@@ -28,12 +28,14 @@ const CLOSER_SCORE_THRESHOLD: f32 = 0.75;
 const OVERLAP_THRESHOLD: f32 = 0.3;
 
 /// The model misses faces narrower than about 10 of its pixels, and a photo from a phone is shrunk six times to fit it.
-/// So parts of the photo are looked at too: squares of this side...
-const PART_SIDE: u32 = 960;
+/// So parts of the photo are looked at too: squares of this side, which are not shrunk at all...
+const PART_SIDE: u32 = SIZE;
 /// ...or of this share of the longer side, so that the number of parts does not grow with the camera.
 const PART_SHARE: f32 = 0.24;
 /// How much neighbouring parts overlap: a face cut by one border is whole in the next part.
 const PART_OVERLAP: f32 = 0.2;
+/// A face that takes more of a part than this is seen in the whole photo as well, so here it is a mistake.
+const PART_FACE_SHARE: f32 = 0.25;
 
 type Runnable = Arc<TypedRunnableModel>;
 
@@ -166,7 +168,9 @@ impl FaceDetector for YuNet {
         };
         let mut found = self.look_around(image, whole, SCORE_THRESHOLD)?;
         for part in parts(width, height) {
-            found.extend(self.look_around(image, part, CLOSER_SCORE_THRESHOLD)?);
+            let largest = part.width.max(part.height) as f32 * PART_FACE_SHARE;
+            let faces = self.look_around(image, part, CLOSER_SCORE_THRESHOLD)?;
+            found.extend(faces.into_iter().filter(|f| f.x1 - f.x0 <= largest));
         }
         Ok(suppress_overlaps(found)
             .into_iter()
@@ -281,7 +285,7 @@ mod tests {
 
     #[test]
     fn a_picture_the_model_sees_well_has_no_parts() {
-        assert!(parts(960, 700).is_empty());
+        assert!(parts(640, 480).is_empty());
     }
 
     #[test]

@@ -130,3 +130,16 @@ fn finds_a_face_at_the_edge_of_a_picture_from_a_phone() {
     );
     assert!(covers(&faces, x, y), "{faces:?}");
 }
+
+#[test]
+fn finds_a_tiny_face_in_a_small_picture() {
+    let side = 64;
+    let picture = portrait_on((1200, 900), &astronaut(), side, 1010, 90);
+    let at = |v: u32| v * side / 512;
+    let faces = model().detect(&picture).unwrap();
+    let (x, y) = (
+        1010 + at(FACE.x + FACE.width / 2),
+        90 + at(FACE.y + FACE.height / 2),
+    );
+    assert!(covers(&faces, x, y), "{faces:?}");
+}
