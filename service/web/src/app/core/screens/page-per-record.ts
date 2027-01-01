@@ -22,7 +22,8 @@ export class PagePerRecord extends BaseRouteReuseStrategy {
     // The page that could not be loaded is opened once more; what is around it stays.
     if (
       !future.firstChild &&
-      future.routeConfig?.component &&
+      // The route of a page loaded on demand names no component, its snapshot does.
+      future.component &&
       this.injector.get(PageAgain).isOpening
     ) {
       return false;

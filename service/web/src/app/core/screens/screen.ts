@@ -144,7 +144,11 @@ export class Screen {
   ): string[] {
     const area = workingArea(this.document);
     const keyed = this.keyed();
-    const asked = this.asked();
+    const first = this.asked();
+    const isBefore = (element: Element) =>
+      from !== null &&
+      (element.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const asked = first && !isBefore(first) ? first : undefined;
     const lead: string[] = [];
     // Every button with the words that follow it; the words before the first one have no button.
     const groups: { key: number; said: string[] }[] = [{ key: -1, said: [] }];
@@ -159,7 +163,7 @@ export class Screen {
     for (const { element, control } of piecesOf(area, this.words)) {
       if (
         element === last ||
-        (from && element.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) ||
+        isBefore(element) ||
         element.closest(GUIDE) ||
         element.closest('app-dictate') ||
         isLeftOut(element, explain, opening) ||

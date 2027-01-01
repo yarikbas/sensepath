@@ -803,6 +803,22 @@ describe('PageVoice', () => {
     expect(pressed).toHaveBeenCalledTimes(3);
   });
 
+  it.each(['так', 'натисни так видалити назавжди'])(
+    'warns again after «%s» when the person was away since the warning',
+    (said) => {
+      TestBed.inject(Narrator).set(true);
+      const pressed = vi.fn();
+      show(`<h1>Видалити «Дім»?</h1><p id="w">Це назавжди.</p>
+        <button data-voice-confirm aria-describedby="w">Так, видалити назавжди</button>`);
+      $('button').addEventListener('click', pressed);
+      voice.interrupt();
+      expect(voice.handle(said)).toContain('Це назавжди.');
+      expect(pressed).not.toHaveBeenCalled();
+      voice.handle('так');
+      expect(pressed).toHaveBeenCalledOnce();
+    },
+  );
+
   it('finds the button of the open page in the words that also name the page', () => {
     show(
       '<button data-voice-confirm>Оплатити 15,00 USD</button><button>Скасувати підписку</button>',

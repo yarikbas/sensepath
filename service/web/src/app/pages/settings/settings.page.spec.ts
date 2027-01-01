@@ -139,6 +139,29 @@ describe('SettingsPage', () => {
     expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
+  it('takes only its own changes along when the other window saves twice', async () => {
+    const { fixture, el } = await setup();
+    const changed = () => new HttpErrorResponse({ status: 409, error: { code: 'ConfigChanged' } });
+    api.saveConfig.mockRejectedValueOnce(changed()).mockRejectedValueOnce(changed());
+    for (const [version, speechRate] of [
+      [7, 1.5],
+      [8, 2],
+    ]) {
+      api.config.mockResolvedValueOnce({
+        ...CONFIG,
+        version,
+        settings: { ...SETTINGS, speechRate },
+      });
+    }
+    choose(el, 'input[name=volume]', '50');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.save')!.click();
+    await fixture.whenStable();
+
+    const expected = { ...SETTINGS, speechRate: 2, volume: 50 };
+    expect(api.saveConfig).toHaveBeenLastCalledWith(expected, 8);
+  });
+
   async function saved(el: HTMLElement, fixture: ComponentFixture<unknown>) {
     choose(el, 'input[name=volume]', '50');
     fixture.detectChanges();

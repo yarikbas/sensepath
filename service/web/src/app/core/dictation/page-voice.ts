@@ -83,6 +83,8 @@ export class PageVoice {
   private readonly spoken = new WeakSet<Element>();
   /** What a phrase may have meant; the person picks one by its number. */
   private choices: Choice[] = [];
+  /** The final button whose warning was heard before the person went away, so it has to be told again. */
+  private unwarned: Element | null = null;
   private stoppedQuestion: Button | null = null;
 
   /** The element that takes the dictation now. */
@@ -271,7 +273,7 @@ export class PageVoice {
     if (!button || others.length > 0) {
       return null;
     }
-    return button.element.matches(FINAL) && !this.isYes(button.name)
+    return button.element.matches(FINAL) && !this.isAnswerToWarning(button)
       ? this.makeSure(button)
       : this.press(button);
   }
@@ -293,7 +295,8 @@ export class PageVoice {
   }
 
   /** "Так, видалити": the page has warned and asked already, and this button is the answer. */
-  private isYes(name: string): boolean {
+  private isAnswerToWarning({ element, name }: Button): boolean {
+    if (element === this.unwarned) return false;
     const yes = this.i18n.translateObject('voice.yesPhrases') as string[];
     return yes.some((word) => normalizeTranscript(name).startsWith(`${word} `));
   }
@@ -409,6 +412,7 @@ export class PageVoice {
 
   /** The person was away: a "yes" they say now may be for somebody else. A list with numbers stays. */
   interrupt(): void {
+    this.unwarned = workingArea(this.document).querySelector(FINAL);
     if (this.choices.length === 1) this.stopQuestion();
   }
 
@@ -1357,7 +1361,7 @@ export class PageVoice {
       element: button.element,
       take: () =>
         button.element.matches(FINAL) &&
-        !(this.isYes(button.name) && normalizeTranscript(button.name) === said)
+        !(this.isAnswerToWarning(button) && normalizeTranscript(button.name) === said)
           ? this.makeSure(button)
           : this.press(button),
     }));
@@ -1391,6 +1395,7 @@ export class PageVoice {
       return this.t('unavailable', { name: button.name });
     }
     this.end();
+    this.unwarned = null;
     this.choices = [{ ...button, take: () => this.press(button) }];
     const warning = button.element.getAttribute('aria-describedby');
     const description = warning && this.document.getElementById(warning)?.textContent;

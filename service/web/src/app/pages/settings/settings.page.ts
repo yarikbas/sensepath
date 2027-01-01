@@ -190,7 +190,11 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   }
 
   /** What was saved in another window meanwhile stays, and the changes made here are put on top of it. */
-  private async store(settings: DeviceSettings, tries = 3): Promise<DeviceConfig> {
+  private async store(
+    settings: DeviceSettings,
+    mine = changes(this.saved()!, settings),
+    tries = 3,
+  ): Promise<DeviceConfig> {
     try {
       const saved = await this.api.saveConfig(settings, this.version);
       this.version = saved.version;
@@ -201,9 +205,8 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
         throw e;
       }
       const latest = await this.api.config();
-      const mine = changes(this.saved()!, settings);
       this.version = latest.version;
-      return this.store({ ...latest.settings, ...mine }, tries - 1);
+      return this.store({ ...latest.settings, ...mine }, mine, tries - 1);
     }
   }
 

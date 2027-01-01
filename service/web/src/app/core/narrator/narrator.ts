@@ -164,7 +164,7 @@ export class Narrator {
 
   /**
    * Resolves when the text has been read or dropped. Without `wait` it replaces everything else, but
-   * a `firm` phrase is said to its end.
+   * a `firm` phrase is said to its end. After an `aside` "repeat" says what was said before it.
    */
   say(
     text: string,
@@ -175,6 +175,7 @@ export class Narrator {
       firm = false,
       resumable = false,
       once = false,
+      aside = false,
     } = {},
   ): Promise<void> {
     if (!text || this.document.hidden) {
@@ -192,11 +193,13 @@ export class Narrator {
       }
       const phrase = { text, lang, key, firm, resumable, once };
       this.queue.push({ ...phrase, done });
-      if (!wait || (this.isAsked && !once)) {
-        this.lastWords = [];
-        this.isAsked = false;
+      if (!aside) {
+        if (!wait || (this.isAsked && !once)) {
+          this.lastWords = [];
+          this.isAsked = false;
+        }
+        if (!once) this.lastWords.push(phrase);
       }
-      if (!once) this.lastWords.push(phrase);
       if (this.current === null) {
         this.next();
       } else {

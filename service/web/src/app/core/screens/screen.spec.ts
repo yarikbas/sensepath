@@ -33,6 +33,14 @@ describe('Screen', () => {
     }
   });
 
+  it('leaves out the question of a field that stands before the title it reads from', () => {
+    show(`<label for="s">Код</label><input id="s" inputmode="numeric">
+      <h2 id="t">Картка</h2><p>Статус</p><button>Назад</button>`);
+    const from = page.querySelector('#t');
+    expect(screen.read(false, undefined, from)).toBe('Картка. Статус. Кнопка 1: «Назад».');
+    expect(screen.read(false)).toContain('Enter');
+  });
+
   it('puts the main button first and the others after it, in the order of the page', () => {
     show(`<h1>Пакети</h1><a href="/x" id="a">Оновити</a>
       <button class="mat-mdc-unelevated-button" id="b">Зібрати</button>
