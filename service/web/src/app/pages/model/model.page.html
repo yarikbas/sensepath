@@ -103,19 +103,12 @@
     <h2 id="quality-heading">{{ 'model.quality' | transloco }}</h2>
     <div class="scores">
       @for (s of scores(); track s.key) {
-        <div class="panel score">
-          <h3>{{ 'model.scores.' + s.key | transloco }}</h3>
-          <p class="big" [class.low]="s.value < s.min">{{ percent(s.value) }}%</p>
-          <div class="meter" aria-hidden="true">
-            <span
-              class="value"
-              [class.low]="s.value < s.min"
-              [style.width.%]="percent(s.value)"
-            ></span>
-            <span class="least" [style.left.%]="percent(s.min)"></span>
-          </div>
-          <p class="hint">{{ 'model.least' | transloco: { min: percent(s.min) } }}</p>
-        </div>
+        <app-quality-meter
+          class="panel"
+          [name]="'model.scores.' + s.key | transloco"
+          [value]="s.value"
+          [least]="s.min"
+        />
       }
     </div>
     @if (evaluation(); as e) {

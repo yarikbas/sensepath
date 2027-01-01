@@ -13,7 +13,7 @@
           {{ 'sets.page.edit' | transloco }}
         </a>
       }
-      <button mat-button type="button" class="delete" (click)="remove(d)">
+      <button mat-button type="button" class="delete danger" (click)="remove(d)">
         {{ 'sets.page.delete' | transloco }}
       </button>
     </div>
@@ -34,7 +34,7 @@
     </li>
   </ol>
 
-  <section class="next panel" [class.returned]="returned()">
+  <section class="next next-step" [class.returned]="returned()">
     @switch (d.status) {
       @case ('Draft') {
         @if (returned()) {
@@ -279,7 +279,7 @@
           </li>
         }
       </ul>
-      <a routerLink="/datasets/starter">{{ 'sets.page.credits' | transloco }}</a>
+      <a class="credits" routerLink="/datasets/starter">{{ 'sets.page.credits' | transloco }}</a>
     </section>
   }
 

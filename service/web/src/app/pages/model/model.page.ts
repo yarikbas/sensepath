@@ -24,6 +24,7 @@ import {
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { ModelBadge } from '../models/model-badge';
+import { QualityMeter } from '../quality/quality-meter';
 import { QualityWords } from '../quality/quality-words';
 
 /**
@@ -42,6 +43,7 @@ import { QualityWords } from '../quality/quality-words';
     QualityWords,
     ModelBadge,
     RouterLink,
+    QualityMeter,
   ],
   templateUrl: './model.page.html',
   styleUrl: './model.page.scss',
@@ -174,6 +176,7 @@ export class ModelPage implements OnInit {
       title: 'models.confirmUnpublish',
       text: 'models.confirmUnpublishText',
       action: 'models.unpublish',
+      danger: 'stops',
       params: { name: model.name, version: model.version },
     });
   }

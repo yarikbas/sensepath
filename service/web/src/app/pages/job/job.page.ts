@@ -108,6 +108,7 @@ export class JobPage implements OnInit {
       title: 'training.confirmCancel',
       text: 'training.confirmCancelText',
       action: 'training.cancel',
+      danger: 'stops',
     });
     if (!sure) {
       return;

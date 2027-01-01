@@ -222,6 +222,7 @@ export class SetPage implements OnInit {
       title: 'dataset.confirmDeletePhoto',
       text: 'common.cannotUndo',
       action: 'dataset.confirm',
+      danger: 'removes',
       params: { name: this.photoName(image) },
     });
     if (!sure) {
@@ -293,6 +294,7 @@ export class SetPage implements OnInit {
       title: 'dataset.confirmDeleteTitle',
       text: 'dataset.confirmDelete',
       action: 'dataset.confirm',
+      danger: 'removes',
       params: { name: dataset.name },
     });
     if (!sure) {
