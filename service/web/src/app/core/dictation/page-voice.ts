@@ -227,9 +227,19 @@ export class PageVoice {
     if (!this.narrator.on()) {
       return null;
     }
-    const [button, ...others] = buttonsOf(this.document, 'area').filter(
-      (b) => normalizeTranscript(b.name) === said,
-    );
+    const named = buttonsOf(this.document, 'area').map((button) => ({
+      button,
+      name: normalizeTranscript(button.name),
+    }));
+    const exact = named.filter(({ name }) => name === said);
+    // "Так" is enough for "Так, увійти": the page has asked, and this is the answer.
+    const yes = this.i18n.translateObject('voice.yesPhrases') as string[];
+    const isAnswer = said === this.t('no') || yes.includes(said);
+    const found =
+      exact.length > 0 || !isAnswer
+        ? exact
+        : named.filter(({ name }) => name.startsWith(`${said} `));
+    const [button, ...others] = found.map((f) => f.button);
     if (!button || others.length > 0) {
       return null;
     }
@@ -843,7 +853,7 @@ export class PageVoice {
         return 'done';
       if (
         phrases.spell.includes('прочитай по буквах') &&
-        /^прочитай по ?бук[авхіу]{0,4}(?: в[а-яіїє]{2,10})?$/u.test(request)
+        /^пр[а-яіїє]{1,5}ай по ?бук[а-яії]{0,4}(?: в[а-яіїє]{2,10})?$/u.test(request)
       )
         return 'spell';
     }

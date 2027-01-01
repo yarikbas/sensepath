@@ -32,6 +32,24 @@ public class SpokenCodeTests
     public void What_speech_recognition_adds_or_changes_does_not_matter(string heard) =>
         SpokenCode.Normalize(heard).ShouldBe(SpokenCode.Normalize("яблуко книга річка"));
 
+    /// <summary>What recognisers made of the words as a person read them aloud.</summary>
+    [Theory]
+    [InlineData("Зирка, сокел, снег.", "зірка сокіл сніг")]
+    [InlineData("Літак. Попуга. Вікно.", "літак папуга вікно")]
+    [InlineData("Осінь, чесник, велосипед.", "осінь часник велосипед")]
+    [InlineData("Жираф, мусоріг, буряк", "жираф носоріг буряк")]
+    [InlineData("Джарало. Запах. Масло.", "джерело запах масло")]
+    [InlineData("Горіх. Синейця. Павук.", "горіх синиця павук")]
+    [InlineData("Роза. Кишеня. Дельфін.", "гроза кишеня дельфін")]
+    public void A_word_heard_not_quite_right_is_the_closest_one(string heard, string letter) =>
+        SpokenCode.Normalize(heard).ShouldBe(SpokenCode.Normalize(letter));
+
+    [Theory]
+    [InlineData("мої слова яблуко книга річка", "яблуко книга річка")] // "слова" is not "слива"
+    [InlineData("яблуко книга комп'ютер", "яблуко книга")]
+    public void A_word_of_no_letter_is_left_out(string heard, string left) =>
+        SpokenCode.Normalize(heard).ShouldBe(SpokenCode.Normalize(left));
+
     [Fact]
     public void The_words_and_their_order_matter()
     {

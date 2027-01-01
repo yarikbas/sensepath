@@ -1,8 +1,8 @@
-import { signal } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { HomePage } from './home.page';
+import { HOME_WAIT_MS, HomePage } from './home.page';
 import { Role } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Advice, NextStep } from '../../core/next-step/next-step';
@@ -14,6 +14,13 @@ import { translocoTesting } from '../../../testing/i18n';
 describe('HomePage', () => {
   const DONE: Advice = { step: 'done', page: 'settings', path: '/settings' };
   const nextStep = { find: vi.fn() };
+  const known = signal(true);
+  const listed = signal<readonly string[] | null>(null);
+
+  beforeEach(() => {
+    known.set(true);
+    listed.set(null);
+  });
 
   async function setup(
     all: NewsItem[] = [],
@@ -21,7 +28,8 @@ describe('HomePage', () => {
       query = {},
       step = DONE,
       role = 'user',
-    }: { query?: Record<string, string>; step?: Advice; role?: Role | null } = {},
+      wait = 1000,
+    }: { query?: Record<string, string>; step?: Advice; role?: Role | null; wait?: number } = {},
   ) {
     nextStep.find.mockReset().mockResolvedValue(step);
     await TestBed.configureTestingModule({
@@ -36,8 +44,14 @@ describe('HomePage', () => {
         { provide: NextStep, useValue: nextStep },
         {
           provide: News,
-          useValue: { all: signal(all), shown: signal(all.find((n) => n.id === 'told') ?? null) },
+          useValue: {
+            all: signal(all),
+            shown: signal(all.find((n) => n.id === 'told') ?? null),
+            known,
+            listed,
+          },
         },
+        { provide: HOME_WAIT_MS, useValue: wait },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(HomePage);
@@ -56,6 +70,27 @@ describe('HomePage', () => {
       '/login',
       '/register',
     ]);
+  });
+
+  it('is read only when the news and the next step are in their places', async () => {
+    known.set(false);
+    const item = { id: 'c1', key: 'news.learned', params: { name: 'Дім' }, path: '/c/1' };
+    const el = await setup([item]);
+    expect(el.querySelector('[data-loading]')).not.toBeNull();
+    expect(listed()).toBeNull();
+    known.set(true);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(el.querySelector('[data-loading]')).toBeNull();
+    expect(listed()).toEqual(['c1']);
+  });
+
+  it('does not wait long for a slow server', async () => {
+    known.set(false);
+    const el = await setup([], { wait: 1 });
+    await new Promise((r) => setTimeout(r, 10));
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(el.querySelector('[data-loading]')).toBeNull();
+    expect(listed()).toEqual([]);
   });
 
   it('shows the name of the person, but does not say it', async () => {

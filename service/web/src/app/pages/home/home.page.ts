@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  InjectionToken,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -26,6 +35,9 @@ const SILENT: readonly Step[] = [
   'answer',
 ];
 
+/** So long the page waits for the news and the next step, in order to be read once and as a whole. */
+export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory: () => 1000 });
+
 @Component({
   selector: 'app-home-page',
   imports: [Choices, FlashPlace, Icon, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
@@ -48,6 +60,9 @@ const SILENT: readonly Step[] = [
     }
     @if (auth.user()) {
       <app-choices page="home" />
+      @if (loading()) {
+        <span hidden data-loading></span>
+      }
       @if (waiting(); as list) {
         <section class="news" aria-labelledby="news-title">
           <h2 id="news-title">{{ 'home.newsTitle' | transloco }}</h2>
@@ -114,7 +129,23 @@ export class HomePage {
   /** Null when there is nothing left to do, undefined until it is known. */
   protected readonly step = signal<Advice | null | undefined>(undefined);
 
+  private readonly isLate = signal(false);
+  protected readonly loading = computed(
+    () => !this.isLate() && !(this.news.known() && this.step() !== undefined),
+  );
+
   constructor() {
+    const limit = setTimeout(() => this.isLate.set(true), inject(HOME_WAIT_MS));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(limit);
+      this.news.listed.set(null);
+    });
+    effect(() => {
+      if (!this.loading()) {
+        // What comes after this is told by the line above the page.
+        this.news.listed.set(untracked(this.news.all).map((n) => n.id));
+      }
+    });
     effect(() => {
       this.step.set(undefined);
       if (this.auth.user()) {

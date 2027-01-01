@@ -102,8 +102,8 @@ export class PageKeys {
       this.narrator.handle(guide);
       guide.focus();
     }
-    // While the page is being drawn, its reading tells the step as well.
-    const words = this.screen.isSettling() ? '' : this.screen.guideWords(true);
+    // Until the page has been read, its reading tells the step as well.
+    const words = this.screen.isOpened ? this.screen.guideWords(true) : '';
     if (words) void this.narrator.sayParts([words], true);
   }
 

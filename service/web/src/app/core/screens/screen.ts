@@ -54,6 +54,9 @@ export class Screen {
   /** Next steps the person has heard about. */
   private readonly told = new WeakSet<Element>();
 
+  /** The title of the page that has been told to the person. */
+  private opened: Element | null = null;
+
   private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
 
   /** Everything that can be used, in the order of the page. */
@@ -83,6 +86,11 @@ export class Screen {
     return this.controls().find((el) => el.closest(GUIDE)) ?? null;
   }
 
+  /** The open page has been told, so what appears on it now has to be told apart. */
+  get isOpened(): boolean {
+    return this.opened !== null && workingArea(this.document).contains(this.opened);
+  }
+
   /** How to start the next step; empty when there is none or, with `once`, when it has been told. */
   guideWords(once = false): string {
     const guide = this.guide();
@@ -110,6 +118,7 @@ export class Screen {
 
   /** On arrival, name the task and the field that already has focus before other options. */
   opening(explain: boolean, prompt = (field: Control) => this.prompt(field)): string[] {
+    this.opened = workingArea(this.document).querySelector('h1');
     const parts = this.parts(explain, prompt, true).filter(Boolean);
     // A field can contain the page title in its label, e.g. "Spoken password, three words".
     if (parts[0] && parts[1]?.startsWith(`${parts[0]},`)) parts.shift();

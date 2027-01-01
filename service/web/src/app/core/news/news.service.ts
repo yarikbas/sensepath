@@ -93,6 +93,10 @@ export class News {
     })),
   ]);
 
+  /** The services have been asked and have answered, or cannot. */
+  readonly known = signal(false);
+  /** What the open home page lists itself; null until it is ready to be read. */
+  readonly listed = signal<readonly string[] | null>(null);
   /** What is told above the page right now. */
   readonly shown = signal<NewsItem | null>(null);
 
@@ -102,6 +106,7 @@ export class News {
       this.answered.set([]);
       this.sentBack.set([]);
       this.finished.set([]);
+      this.known.set(false);
       void this.refresh();
     });
     const timer = setInterval(() => {
@@ -149,6 +154,7 @@ export class News {
     if (configurations.status === 'fulfilled') {
       this.finished.set(configurations.value.filter(hasJustLearned));
     }
+    this.known.set(true);
   }
 
   /** The person has opened the ticket or the configuration as it was at this moment. */

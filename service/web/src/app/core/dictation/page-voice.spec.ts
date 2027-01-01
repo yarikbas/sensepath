@@ -775,6 +775,24 @@ describe('PageVoice', () => {
     expect(input.value).toBe('Кімната чим, потім.');
   });
 
+  it('takes a bare yes or no for the answer with which a button begins', () => {
+    show('<button id="yes">Так, увійти</button><button id="no">Ні, зареєструватися</button>');
+    TestBed.inject(Narrator).set(true);
+    const pressed: string[] = [];
+    document.addEventListener('click', (e) => pressed.push((e.target as Element).id));
+    voice.handle('так');
+    voice.handle('ні');
+    expect(pressed).toEqual(['yes', 'no']);
+  });
+
+  it('spells the address when the command was heard not quite right', () => {
+    show('<label>Пошта <input type="email"></label>');
+    voice.begin($('input'), true);
+    voice.handle('іван равлик приклад крапка тест');
+    expect(voice.handle('Прощай по буклах.')).toContain('равлик');
+    expect($('input').value).toBe('ivan@pryklad.test');
+  });
+
   it('asks about a button whose name was heard not quite right', () => {
     show('<button>Завантажити конфігурацію</button><button>Від’єднати пристрій</button>');
     const pressed = vi.fn();

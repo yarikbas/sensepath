@@ -4,6 +4,7 @@ import { translocoTesting } from '../../../testing/i18n';
 import { Narrator } from '../narrator/narrator';
 import { Back } from './back';
 import { PageKeys } from './page-keys';
+import { Screen } from './screen';
 
 describe('PageKeys', () => {
   let page: HTMLElement;
@@ -113,8 +114,19 @@ describe('PageKeys', () => {
     ]);
   });
 
+  it('leaves the next step to the reading of the page until the page has been read', async () => {
+    await show(three + '<button data-guide id="g">Почати</button>');
+    expect(narrator.sayParts).not.toHaveBeenCalled();
+    expect(TestBed.inject(Screen).opening(false).at(-1)).toContain('Наступний крок: Почати');
+    page.querySelector('#b')!.textContent = 'Бб';
+    page.querySelector('#c')!.remove();
+    await new Promise((r) => setTimeout(r));
+    expect(narrator.sayParts).not.toHaveBeenCalled();
+  });
+
   it('starts the next step with Enter, however late it is known, and moves no digit', async () => {
     await show(three);
+    TestBed.inject(Screen).opening(false);
     page.querySelector<HTMLElement>('#a')!.focus();
     page
       .querySelector('main')!

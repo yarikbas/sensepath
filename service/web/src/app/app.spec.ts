@@ -30,6 +30,8 @@ describe('App shell', () => {
     returned: signal<unknown[]>([]),
     all: signal<unknown[]>([]),
     shown: signal(null),
+    known: signal(true),
+    listed: signal(null),
   };
   const voice = {
     notice: signal(false),

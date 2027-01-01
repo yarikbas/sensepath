@@ -126,6 +126,8 @@ export class SpokenCode {
     this.heard = [];
     this.control().setErrors({ wrong: true });
     this.control().markAsTouched();
+    // Spoken words are an answer as well, and only an answer can be shown as wrong.
+    this.control().markAsDirty();
     this.field().nativeElement.focus();
     this.field().nativeElement.select();
   }
