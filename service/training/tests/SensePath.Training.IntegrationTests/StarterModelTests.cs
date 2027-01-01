@@ -224,6 +224,8 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
         await Scenario.StartAsync(owner, copy);
         var job = (await (await program.PostAsync("/computer/jobs/next", null, Ct)).Content.ReadFromJsonAsync<ComputerJobResponse>(Ct))!;
         _api.Files.Images[$"catalog-images/datasets/{DatasetId}/cup.clean"] = [1, 2];
+        _api.Files.Images[$"catalog-images/exports/{copy}/manifest.json"] = System.Text.Encoding.UTF8.GetBytes(
+            $$"""{"images":[{"key":"datasets/{{DatasetId}}/cup.clean"},{"key":"datasets/{{copy}}/own.clean"}]}""");
         _api.Files.Images[$"catalog-images/datasets/{copy}/own.clean"] = [3];
         _api.Files.Images[$"catalog-images/datasets/{DatasetId}/../{copy}/own.clean"] = [4];
 

@@ -134,18 +134,25 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     public async Task Computer_downloads_only_the_photos_of_its_dataset()
     {
         var (_, program, _, dataset, job) = await RunningOnLaptopAsync();
-        _api.Files.Images[$"catalog-images/exports/{dataset}/manifest.json"] = "{}"u8.ToArray();
+        var (other, published) = (Guid.NewGuid(), Guid.NewGuid());
+        var manifest = $$"""{"images":[{"key":"datasets/{{dataset}}/a.clean"},{"key":"datasets/{{published}}/c.clean"},{"key":"datasets/{{published}}/gone.clean"}]}""";
+        _api.Files.Images[$"catalog-images/exports/{dataset}/manifest.json"] = System.Text.Encoding.UTF8.GetBytes(manifest);
+        _api.Files.Images[$"catalog-images/datasets/{published}/c.clean"] = [5];
+        _api.Files.Images[$"catalog-images/datasets/{published}/private.clean"] = [6];
         _api.Files.Images[$"catalog-images/datasets/{dataset}/a.clean"] = [1, 2, 3];
-        var other = Guid.NewGuid();
         _api.Files.Images[$"catalog-images/datasets/{other}/b.clean"] = [4];
         _api.Files.Images[$"catalog-images/datasets/{dataset}/../{other}/b.clean"] = [4];
 
         async Task<HttpResponseMessage> PhotoAsync(string key) =>
             await program.GetAsync($"/computer/jobs/{job.Id}/photo?key={Uri.EscapeDataString(key)}", Ct);
 
-        (await program.GetStringAsync($"/computer/jobs/{job.Id}/manifest", Ct)).ShouldBe("{}");
+        (await program.GetStringAsync($"/computer/jobs/{job.Id}/manifest", Ct)).ShouldBe(manifest);
         (await (await PhotoAsync($"datasets/{dataset}/a.clean")).Content.ReadAsByteArrayAsync(Ct)).ShouldBe([1, 2, 3]);
         (await PhotoAsync($"datasets/{dataset}/missing.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        // Somebody else has published it, and the dataset uses it where it is.
+        (await (await PhotoAsync($"datasets/{published}/c.clean")).Content.ReadAsByteArrayAsync(Ct)).ShouldBe([5]);
+        (await PhotoAsync($"datasets/{published}/private.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await PhotoAsync($"datasets/{published}/gone.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await PhotoAsync($"datasets/{other}/b.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await PhotoAsync($"datasets/{dataset}/../{other}/b.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -163,11 +170,15 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         early.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeOf(early)).ShouldBe("ModelMissing");
 
-        (await program.PutAsync($"/computer/jobs/{job.Id}/files/model.onnx", new ByteArrayContent([7, 7]), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var junk = await program.PutAsync($"/computer/jobs/{job.Id}/files/model.onnx", new ByteArrayContent([7, 7]), Ct);
+        junk.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeOf(junk)).ShouldBe("InvalidModel");
+        byte[] onnx = [0x08, 0x08, 0x3A, 0x03, 0x12, 0x01, 0x67];
+        (await program.PutAsync($"/computer/jobs/{job.Id}/files/model.onnx", new ByteArrayContent(onnx), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await program.PutAsync($"/computer/jobs/{job.Id}/files/evil.exe", new ByteArrayContent([7]), Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await program.PostAsJsonAsync($"/computer/jobs/{job.Id}/succeeded", success, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        _api.Files.Models[$"jobs/{job.Id}/model.onnx"].ShouldBe([7, 7]);
+        _api.Files.Models[$"jobs/{job.Id}/model.onnx"].ShouldBe(onnx);
         (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!.Status.ShouldBe("Succeeded");
         var model = (await owner.GetFromJsonAsync<ModelResponse[]>("/models", Ct))!.ShouldHaveSingleItem();
         (model.HasBlob, model.Metrics.Map50).ShouldBe((false, 0.82));

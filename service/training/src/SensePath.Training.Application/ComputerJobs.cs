@@ -1,9 +1,10 @@
+using System.Diagnostics.CodeAnalysis;
 using SensePath.Training.Domain;
 
 namespace SensePath.Training.Application;
 
 /// <summary>What the program on a connected computer does: takes a job, downloads its data, reports, uploads the model.</summary>
-public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, WorkerReports reports, TimeProvider clock)
+public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, WorkerReports reports, ManifestPhotos photos, TimeProvider clock)
 {
     public const string OnnxFile = "model.onnx";
     public const string BlobFile = "model.blob";
@@ -52,18 +53,18 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
     }
 
     /// <summary>
-    /// Only photos the job may be trained on: catalog stores them as <c>datasets/{datasetId}/{name}</c>. A copy of
-    /// the ready-made dataset uses the shared photos where they are, in the folder of that dataset.
+    /// Only photos the job may be trained on: catalog stores them as <c>datasets/{datasetId}/{name}</c>. Photos that
+    /// others have published stay where they are, in the folders of their datasets, and the manifest names them.
     /// </summary>
     public async Task<Stream> PhotoAsync(TrainingComputer computer, Guid jobId, string? key, CancellationToken ct)
     {
         var dataset = await DatasetOfAsync(computer, jobId, ct);
-        if (!IsPhotoOf(dataset, key) && !(await store.FindStarterAsync(ct) is { } starter && IsPhotoOf(starter, key)))
+        if (!IsPhoto(key) || (!key.StartsWith($"datasets/{dataset.DatasetId}/", StringComparison.Ordinal) && !await photos.ContainsAsync(dataset, key, ct)))
         {
             throw new NotFoundException("Photo not found.");
         }
 
-        return await files.OpenImageAsync(dataset.Bucket, key!, ct) ?? throw new NotFoundException("Photo not found.");
+        return await files.OpenImageAsync(dataset.Bucket, key, ct) ?? throw new NotFoundException("Photo not found.");
     }
 
     public async Task UploadAsync(TrainingComputer computer, Guid jobId, string file, Stream content, CancellationToken ct)
@@ -74,7 +75,16 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
             throw new NotFoundException("Unknown model file.");
         }
 
-        await files.SaveModelAsync(job.ArtifactPrefix + file, content, ct);
+        // The server refuses bodies over 30 MB, so memory is enough.
+        using var body = new MemoryStream();
+        await content.CopyToAsync(body, ct);
+        if (body.Length == 0 || (file == OnnxFile && !OnnxShape.IsModel(body.GetBuffer().AsSpan(0, (int)body.Length))))
+        {
+            throw new DomainException("InvalidModel", "The file is not a model.");
+        }
+
+        body.Position = 0;
+        await files.SaveModelAsync(job.ArtifactPrefix + file, body, ct);
         if (await store.FindJobAsync(jobId, ct) is null)
         {
             // The dataset was deleted during the upload.
@@ -115,14 +125,12 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
         await store.SaveChangesAsync(ct);
     }
 
-    private static bool IsPhotoOf(TrainableDataset dataset, string? key)
-    {
-        var folder = $"datasets/{dataset.DatasetId}/";
-        return key is not null
-            && key.StartsWith(folder, StringComparison.Ordinal)
-            && !key.AsSpan(folder.Length).ContainsAny('/', '\\')
-            && !key.Contains("..", StringComparison.Ordinal);
-    }
+    /// <summary><c>datasets/{datasetId}/{name}</c> and nothing that leads elsewhere.</summary>
+    private static bool IsPhoto([NotNullWhen(true)] string? key) =>
+        key?.Split('/') is ["datasets", var dataset, { Length: > 0 }]
+        && Guid.TryParse(dataset, out _)
+        && !key.Contains('\\', StringComparison.Ordinal)
+        && !key.Contains("..", StringComparison.Ordinal);
 
     private async Task<TrainingJob> ActiveJobAsync(TrainingComputer computer, Guid jobId, CancellationToken ct) =>
         await JobAsync(computer, jobId, ct) is { IsActive: true } job ? job : throw new NotFoundException("Training not found.");

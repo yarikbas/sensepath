@@ -877,7 +877,8 @@
     "InvalidResult": "The training ended, but the measured result is broken, so there is no model. Start the training again.",
     "NoSignOfLife": "Training stopped: the computer has been silent for more than a day. Check that it is on and its program is running, then start the training again.",
     "NobodyTookIt": "Training stopped: no computer took it for a week. Check that the program on the computer is running, then start the training again.",
-    "ComputerDisconnected": "Training stopped because the computer was disconnected. Connect it again or choose another place to train."
+    "ComputerDisconnected": "Training stopped because the computer was disconnected. Connect it again or choose another place to train.",
+    "PhotosMissing": "The training has stopped: no photo of one of the things could be loaded, so the model would not know it. Check the photos of the dataset and start the training again."
   },
   "trainingErrors": {
     "NoServer": "There is no server that could train the model now. Try later or connect your own computer in the settings.",

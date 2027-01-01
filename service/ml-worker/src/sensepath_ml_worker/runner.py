@@ -99,6 +99,10 @@ class JobRunner:
         if dataset.val_count == 0:
             raise JobFailure("TooFewPhotos")  # nothing to check the model on: nobody would know how good it is
 
+        if dataset.lost_labels:
+            log.warning("Job %s: no photo left of %s", job.job_id, ", ".join(dataset.lost_labels))
+            raise JobFailure("PhotosMissing")
+
         def on_epoch(report: EpochReport) -> None:
             if self._is_cancelled(job.job_id):
                 raise JobCancelled(job.job_id)

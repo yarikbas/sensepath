@@ -68,6 +68,18 @@ def test_photo_that_was_taken_out_of_the_dataset_meanwhile_is_left_out(tmp_path)
     assert {a["image_id"] for a in train["annotations"]} == {i["id"] for i in train["images"]}
 
 
+def test_class_whose_photos_are_all_gone_is_named(tmp_path):
+    m = parse_manifest(manifest_bytes())
+    gone = {img.key for img in m.images if img.boxes[0].label == "uah-500"}
+
+    def fetch(key):
+        if key in gone:
+            raise FileNotFoundError(key)
+        return jpeg()
+
+    assert prepare_coco(m, fetch, tmp_path).lost_labels == ("uah-500",)
+
+
 def test_dataset_without_a_single_photo_left_is_refused(tmp_path):
     def fetch(key):
         raise FileNotFoundError(key)

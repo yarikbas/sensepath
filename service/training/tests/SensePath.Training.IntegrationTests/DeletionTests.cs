@@ -125,7 +125,7 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
         (await computer.PostAsync("/computer/jobs/next", null, Ct)).EnsureSuccessStatusCode();
         _api.Files.WhileSaving = () => DeleteDatasetAsync(dataset); // a slow upload
 
-        using var body = new ByteArrayContent([1, 2, 3]);
+        using var body = new ByteArrayContent([0x08, 0x08, 0x3A, 0x03, 0x12, 0x01, 0x67]);
         var answer = await computer.PutAsync($"/computer/jobs/{job.Id}/files/model.onnx", body, Ct);
 
         answer.StatusCode.ShouldBe(HttpStatusCode.NotFound);

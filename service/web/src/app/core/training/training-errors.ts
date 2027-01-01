@@ -28,6 +28,7 @@ const JOB_FAILURES = new Set([
   'ComputerDisconnected',
   'InvalidResult',
   'TooFewPhotos',
+  'PhotosMissing',
 ]);
 
 /** i18n key that explains why a job failed, or null when there are only the worker's own words. */

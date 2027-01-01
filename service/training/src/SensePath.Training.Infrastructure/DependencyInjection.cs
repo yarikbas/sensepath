@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<ComputersService>();
         services.AddScoped<WaitingJobs>();
         services.AddScoped<ComputerJobs>();
+        services.AddSingleton<ManifestPhotos>();
         services.Configure<ComputeOptions>(configuration.GetSection(ComputeOptions.SectionName));
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.TryAddSingleton<ITrainingFiles, S3TrainingFiles>();

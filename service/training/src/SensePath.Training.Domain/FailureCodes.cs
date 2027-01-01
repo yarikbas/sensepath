@@ -13,5 +13,8 @@ public static class FailureCodes
     /// <summary>Reported by a worker: fewer than two photos are left, so there is nothing to check the model on.</summary>
     public const string TooFewPhotos = nameof(TooFewPhotos);
 
-    public static bool Contains(string? error) => error is NoSignOfLife or NobodyTookIt or ComputerDisconnected or InvalidResult or TooFewPhotos;
+    /// <summary>Reported by a worker: no photo of one of the things could be loaded.</summary>
+    public const string PhotosMissing = nameof(PhotosMissing);
+
+    public static bool Contains(string? error) => error is NoSignOfLife or NobodyTookIt or ComputerDisconnected or InvalidResult or TooFewPhotos or PhotosMissing;
 }
