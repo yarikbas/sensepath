@@ -13,9 +13,11 @@ public sealed record CheckSummaryResponse(int Waiting, int OwnWaiting, int Accep
 
 /// <summary>A photo to decide about. Every one of <paramref name="Classes"/> that is on it gets a box.</summary>
 /// <param name="ClassId">What the owner says is on the photo.</param>
+/// <param name="Others">Things of the catalogue that the annotator has marked besides them.</param>
 /// <param name="Check"><c>Waiting</c>, or <c>Accepted</c>/<c>Refused</c> when the annotator decides again.</param>
 public sealed record CheckPhotoResponse(
-    Guid Id, Uri? DownloadUrl, int? Width, int? Height, Guid? ClassId, IReadOnlyList<ClassResponse> Classes, IReadOnlyList<BoxResponse> Boxes, string Check, string? Refusal, string? RefusalNote);
+    Guid Id, Uri? DownloadUrl, int? Width, int? Height, Guid? ClassId, IReadOnlyList<ClassResponse> Classes, IReadOnlyList<BoxResponse> Boxes, string Check, string? Refusal, string? RefusalNote,
+    IReadOnlyList<ClassResponse> Others);
 
 public sealed record PastDecisionResponse(
     Guid Id, Uri? ThumbnailUrl, IReadOnlyList<string> Classes, string Check, string? Refusal, string? RefusalNote, DateTimeOffset CheckedAt, bool CanChange);
@@ -82,6 +84,9 @@ internal static class LabelingEndpoints
             return new CheckSummaryResponse(summary.Waiting, summary.OwnWaiting, summary.Accepted, summary.Refused);
         });
 
+        tasks.MapGet("/classes", async (ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
+            (await annotator.CatalogueAsync(user.ToCaller(), ct)).Select(ClassEndpoints.ToResponse));
+
         tasks.MapPost("/next", async (Guid? insteadOf, ClaimsPrincipal user, AnnotatorService annotator, CancellationToken ct) =>
             await annotator.NextAsync(user.ToCaller(), insteadOf, ct) is { } photo ? Results.Ok(ToResponse(photo)) : Results.NoContent())
             .Produces<CheckPhotoResponse>();
@@ -129,7 +134,8 @@ internal static class LabelingEndpoints
         ToResponse(p.Boxes),
         p.Image.Check.ToString(),
         p.Image.Refusal?.ToString(),
-        p.Image.RefusalNote);
+        p.Image.RefusalNote,
+        [.. p.Others.Select(ClassEndpoints.ToResponse)]);
 
     private static IReadOnlyList<NewBox> ToBoxes(IReadOnlyList<BoxResponse>? boxes) => [.. (boxes ?? []).Select(b => new NewBox(b.ClassId, b.X, b.Y, b.Width, b.Height))];
 

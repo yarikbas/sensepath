@@ -24,8 +24,9 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
     public async Task<IReadOnlyList<ObjectClass>> LibraryClassesAsync(CancellationToken cancellationToken) =>
         await db.Classes.Where(c => c.OwnerId == null).ToListAsync(cancellationToken);
 
-    public Task<bool> ClassInUseAsync(Guid classId, CancellationToken cancellationToken) =>
-        db.Set<DatasetClass>().AnyAsync(dc => dc.ClassId == classId, cancellationToken);
+    public async Task<bool> ClassInUseAsync(Guid classId, CancellationToken cancellationToken) =>
+        await db.Set<DatasetClass>().AnyAsync(dc => dc.ClassId == classId, cancellationToken)
+        || await db.Set<Annotation>().AnyAsync(a => a.ClassId == classId, cancellationToken);
 
     public Task<Dataset?> FindDatasetAsync(Guid id, CancellationToken cancellationToken) =>
         db.Datasets.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);

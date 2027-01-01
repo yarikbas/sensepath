@@ -196,6 +196,8 @@ export interface CheckPhoto {
   classId: string | null;
   /** Everything the model will look for: all of it has to be outlined. */
   classes: DatasetClass[];
+  /** Things of the catalogue that have a box here besides them. */
+  others: DatasetClass[];
   boxes: Box[];
   check: PhotoCheck;
   refusal: PhotoRefusal | null;

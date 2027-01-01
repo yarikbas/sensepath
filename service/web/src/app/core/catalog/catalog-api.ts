@@ -191,6 +191,11 @@ export class CatalogApi {
     );
   }
 
+  /** What else can be marked on a photo: everything the catalogue has. */
+  checkCatalogue(): Promise<ObjectClass[]> {
+    return firstValueFrom(this.http.get<ObjectClass[]>(`${CHECKING}/classes`));
+  }
+
   checkHistory(page: number): Promise<CheckHistory> {
     return firstValueFrom(this.http.get<CheckHistory>(`${CHECKING}/history`, { params: { page } }));
   }

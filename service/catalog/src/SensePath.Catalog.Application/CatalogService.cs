@@ -83,10 +83,12 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
     {
         var dataset = await OwnDatasetAsync(caller, id, ct);
         var now = clock.GetUtcNow();
+        var before = dataset.ClassIds.ToList();
         dataset.Update(name, description, await ClassesAsync(classIds, ct), now);
-        var boxes = (await store.AnnotationsOfAsync(id, ct)).ToLookup(b => dataset.ClassIds.Contains(b.ClassId));
-        store.Remove(boxes[false]);
-        var emptied = boxes[false].Select(b => b.ImageId).Except(boxes[true].Select(b => b.ImageId)).ToHashSet();
+        var boxes = await store.AnnotationsOfAsync(id, ct);
+        var removed = boxes.Where(b => before.Contains(b.ClassId) && !dataset.ClassIds.Contains(b.ClassId)).ToList();
+        store.Remove(removed);
+        var emptied = removed.Select(b => b.ImageId).Except(boxes.Where(b => dataset.ClassIds.Contains(b.ClassId)).Select(b => b.ImageId)).ToHashSet();
         var images = await store.ImagesOfAsync(id, ct);
         // Photos of a class go with it, also those of an archive, which only their boxes tell about. Left without boxes,
         // they would teach a model that there is nothing on them.

@@ -21,6 +21,13 @@ const PHOTO: CheckPhoto = {
   check: 'Waiting',
   refusal: null,
   refusalNote: null,
+  others: [],
+};
+const KEYS: CheckPhoto = {
+  ...PHOTO,
+  classId: 'k',
+  classes: [{ id: 'k', key: 'keys', name: 'Ключі', library: true }],
+  boxes: [{ ...BOX, classId: 'k' }],
 };
 
 describe('CheckPage', () => {
@@ -30,6 +37,7 @@ describe('CheckPage', () => {
     checkSummary: vi.fn(),
     decide: vi.fn(),
     correctClass: vi.fn(),
+    checkCatalogue: vi.fn(),
   };
 
   async function setup(
@@ -41,6 +49,11 @@ describe('CheckPage', () => {
     api.nextPhoto.mockResolvedValueOnce(photo).mockResolvedValue({ ...PHOTO, id: 'p2' });
     api.checkedPhoto.mockResolvedValue(photo);
     api.checkSummary.mockResolvedValue(summary);
+    api.checkCatalogue.mockResolvedValue([
+      { id: 'u', key: 'umbrella', name: 'Парасоля', library: true },
+      { id: 'c2', key: 'cup', name: 'Чашка', library: true },
+      { id: 'k', key: 'keys', name: 'Ключі', library: true },
+    ]);
     TestBed.configureTestingModule({
       imports: [CheckPage, translocoTesting()],
       providers: [provideRouter([]), { provide: CatalogApi, useValue: api }],
@@ -97,6 +110,60 @@ describe('CheckPage', () => {
     await press('button.send');
     expect(api.correctClass).toHaveBeenCalledWith('p1', 'c1', { key: 'telefon', name: 'Телефон' });
     expect(api.decide).toHaveBeenCalledWith('p1', { boxes: [{ ...BOX, classId: 'lib' }] });
+  });
+
+  it('lets mark another thing of the catalogue on the same photo', async () => {
+    const { el, press } = await setup(KEYS);
+    const list = el.querySelector<HTMLSelectElement>('.other select')!;
+    expect([...list.options].slice(1).map((o) => o.text.trim())).toEqual(['Парасоля', 'Чашка']);
+
+    list.value = 'c2';
+    list.dispatchEvent(new Event('change'));
+    await press('h1'); // the list is drawn again
+    await press('.add-box');
+
+    expect(el.querySelector('.chosen .choose')!.textContent).toContain('Чашка');
+    expect([...list.options].map((o) => o.text.trim())).not.toContain('Чашка');
+    await press('button.send');
+    const [, { boxes }] = api.decide.mock.calls[0];
+    expect(boxes.map((b: Box) => b.classId)).toEqual(['k', 'c2']);
+    expect(el.querySelectorAll('.choose').length).toBe(2); // the next photo has its own two
+  });
+
+  it('shows the other things again when a decision is corrected', async () => {
+    const cup = { id: 'c2', key: 'cup', name: 'Чашка', library: true };
+    const boxes = [...KEYS.boxes, { ...BOX, classId: 'c2' }];
+    const { el } = await setup({ ...KEYS, check: 'Accepted', boxes, others: [cup] }, 'p1');
+    expect([...el.querySelectorAll('.choose')].map((b) => b.textContent)).toEqual([
+      expect.stringContaining('Ключі'),
+      expect.stringContaining('Чашка'),
+    ]);
+    expect(el.querySelectorAll('.box').length).toBe(2);
+  });
+
+  it('asks for what the photo is for when only another thing is outlined', async () => {
+    const cup = { id: 'c2', key: 'cup', name: 'Чашка', library: true };
+    const { el, press } = await setup({
+      ...KEYS,
+      boxes: [{ ...BOX, classId: 'c2' }],
+      others: [cup],
+    });
+    await press('button.send');
+    expect(api.decide).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Обведіть «Ключі»');
+  });
+
+  it('says why a name of the catalogue cannot be changed', async () => {
+    const { el } = await setup(KEYS);
+    expect(el.querySelector('.correct')).toBeNull();
+    expect(el.textContent).toContain('Це назва з каталогу');
+  });
+
+  it('works without the list of other things', async () => {
+    const { el, press } = await setup(KEYS);
+    api.checkCatalogue.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    await press('button.send');
+    expect(el.querySelector('[role=alert]')).toBeNull();
   });
 
   it('sends nothing without a box', async () => {
