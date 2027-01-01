@@ -1,0 +1,29 @@
+// The name of a field stands above it, whoever draws the field, and is never cut.
+@mixin label-above($size, $room) {
+  padding-top: $room;
+
+  .mdc-floating-label.mdc-floating-label {
+    position: absolute;
+    top: -$room;
+    left: 0;
+    max-width: none;
+    overflow: visible;
+    transform: none !important;
+    color: var(--mat-sys-on-surface) !important;
+    font-size: $size;
+    font-weight: 600;
+    letter-spacing: normal;
+    line-height: 1.5;
+  }
+
+  .mdc-notched-outline__notch {
+    border-top: inherit;
+    width: 0 !important;
+    clip-path: none !important;
+    padding: 0;
+  }
+
+  .mat-mdc-input-element::placeholder {
+    color: var(--mat-sys-on-surface-variant) !important;
+  }
+}

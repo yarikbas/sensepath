@@ -2,6 +2,7 @@
 // Shared pieces; a page adds only what is its own.
 
 @use '@angular/material' as mat;
+@use 'fields';
 
 .workspace {
   @include mat.theme-overrides(
@@ -228,34 +229,8 @@
     color: var(--mat-sys-on-surface-variant);
   }
 
-  // The name of a field stands above it, whoever draws the field, and is never cut.
   mat-form-field {
-    padding-top: 1.75rem;
-
-    .mdc-floating-label.mdc-floating-label {
-      position: absolute;
-      top: -1.75rem;
-      left: 0;
-      max-width: none;
-      overflow: visible;
-      transform: none !important;
-      color: var(--mat-sys-on-surface);
-      font-size: 0.9375rem;
-      font-weight: 600;
-      letter-spacing: normal;
-      line-height: 1.5;
-    }
-
-    .mdc-notched-outline__notch {
-      border-top: inherit;
-      width: 0 !important;
-      clip-path: none !important;
-      padding: 0;
-    }
-
-    .mat-mdc-input-element::placeholder {
-      color: var(--mat-sys-on-surface-variant) !important;
-    }
+    @include fields.label-above(0.9375rem, 1.75rem);
 
     .mat-mdc-form-field-subscript-wrapper {
       letter-spacing: normal;

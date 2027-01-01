@@ -50,7 +50,7 @@ type CodeCommand = 'again' | 'clear';
     TranslocoPipe,
   ],
   template: `
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-form-field class="long-name" appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ 'code.label' | transloco }}</mat-label>
       <input
         matInput
