@@ -376,11 +376,13 @@ code_id=$(post /users/me/delete/code '{}' -H "Authorization: Bearer $access" | j
 retry 60 letters_are $((known + 1))
 [[ $(delete_account wrong) == 400 ]] || { echo "an open session was enough to delete the account" >&2; exit 1; }
 [[ $(delete_account "$(words)") == 204 ]] || { echo "could not delete the account" >&2; exit 1; }
-# Every table of every service, except sent events (gone after a week) and paid payments (kept for the books).
+# Every table of every service, except sent events (gone after a week), paid payments (kept for the books)
+# and the bare ids of deleted people (kept for 30 days, so that a late event brings nothing back).
 traces_of_user() {
   for db in identity catalog training devices billing support; do
     { kubectl -n "$NAMESPACE" exec postgres-0 -- pg_dump -U postgres --data-only \
-      --exclude-table='*.outbox_messages' --exclude-table='*.payments' "$db" || echo "cannot look for $user_id"; } \
+      --exclude-table='*.outbox_messages' --exclude-table='*.payments' \
+      --exclude-table='*.deleted_people' "$db" || echo "cannot look for $user_id"; } \
       | { grep -e "$user_id" -e "$EMAIL" || true; } | sed "s/^/$db: /"
   done
 }
