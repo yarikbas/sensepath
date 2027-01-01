@@ -143,12 +143,28 @@ describe('HomePage', () => {
     expect(Object.keys(uk.nextStep).sort()).toEqual([...shown, 'title'].sort());
   });
 
-  it('keeps the first place for a new item when there is nothing left to do', async () => {
+  it('offers a new item as the next step when there is nothing left to do', async () => {
     const el = await setup();
-    const first = el.querySelector<HTMLAnchorElement>('a')!;
-    expect([first.textContent!.trim(), first.getAttribute('href')]).toEqual([
+    const last = [...el.querySelectorAll<HTMLAnchorElement>('a')].at(-1)!;
+    expect([last.textContent!.trim(), last.getAttribute('href')]).toEqual([
       'Додати свій предмет',
       '/items/new',
     ]);
+    expect(last.matches('[data-guide]')).toBe(true);
+  });
+
+  it('puts the next step after everything else, so that nothing moves when it is known', async () => {
+    const step: Advice = { step: 'device', page: 'device', path: '/device?part=connect' };
+    const news = {
+      id: 'c1',
+      key: 'news.learned',
+      params: { name: 'Дім' },
+      path: '/configurations/c1',
+    };
+    const el = await setup([news], { step });
+    const links = [...el.querySelectorAll('a')];
+    expect(links[0].getAttribute('href')).toBe('/configurations');
+    expect(links.at(-1)!.textContent!.trim()).toBe('Під’єднати пристрій');
+    expect(links.at(-1)!.closest('[data-guide]')).not.toBeNull();
   });
 });

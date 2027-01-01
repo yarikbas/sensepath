@@ -34,8 +34,12 @@ import type { TextField } from './fields';
   `,
   styles: `
     .on {
-      color: var(--mat-sys-error);
-      outline: 2px solid currentColor;
+      --mat-icon-button-icon-color: var(--mat-sys-on-error);
+
+      background: var(--mat-sys-error);
+      color: var(--mat-sys-on-error);
+      outline: 2px solid var(--mat-sys-error);
+      outline-offset: -2px;
     }
   `,
 })
@@ -48,7 +52,7 @@ export class Dictate {
 
   readonly for = input.required<TextField>();
   protected readonly name = signal('');
-  protected readonly on = computed(() => this.voice.dictating() === this.for());
+  protected readonly on = computed(() => this.voice.hears(this.for()));
 
   constructor() {
     // The label may be drawn after this button.

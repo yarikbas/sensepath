@@ -47,21 +47,6 @@ const SILENT: readonly Step[] = [
       }
     }
     @if (auth.user()) {
-      @if (step(); as s) {
-        @if (s.step !== 'configuration') {
-          <section class="next-step" aria-labelledby="step-title">
-            <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
-            <a mat-flat-button [routerLink]="s.path | link">{{
-              'nextStep.' + s.step | transloco: s
-            }}</a>
-          </section>
-        }
-      } @else if (step() === null && auth.mode() === 'user') {
-        <!-- With nothing left to do the other keys still stay where they were. -->
-        <a mat-flat-button class="usual" routerLink="/items/new">
-          <app-icon name="add" />{{ 'pages.itemNew' | transloco }}
-        </a>
-      }
       <app-choices page="home" />
       @if (waiting(); as list) {
         <section class="news" aria-labelledby="news-title">
@@ -76,9 +61,29 @@ const SILENT: readonly Step[] = [
           </ul>
         </section>
       }
+      <!-- It is known later than the rest, so it stands last: nothing that is read or numbered moves. -->
+      @if (step(); as s) {
+        @if (s.step !== 'configuration') {
+          <section class="next-step" data-guide aria-labelledby="step-title">
+            <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
+            <a mat-flat-button [routerLink]="s.path | link">{{
+              'nextStep.' + s.step | transloco: s
+            }}</a>
+          </section>
+        }
+      } @else if (step() === null && auth.mode() === 'user') {
+        <a mat-flat-button class="usual" data-guide routerLink="/items/new">
+          <app-icon name="add" />{{ 'pages.itemNew' | transloco }}
+        </a>
+      }
     } @else {
       <a mat-flat-button routerLink="/login">{{ 'home.accountYes' | transloco }}</a>
       <a mat-stroked-button routerLink="/register">{{ 'home.accountNo' | transloco }}</a>
+    }
+  `,
+  styles: `
+    [data-guide] {
+      margin-top: 1.5rem !important;
     }
   `,
 })

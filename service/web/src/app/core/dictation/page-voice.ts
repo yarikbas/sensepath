@@ -12,6 +12,7 @@ import { EditWords, replaceSaid } from './edit-text';
 import {
   Button,
   Field,
+  OWN_VOICE,
   TextField,
   buttonsOf,
   fieldsOf,
@@ -181,6 +182,7 @@ export class PageVoice {
     return (
       this.pressNumber(said) ??
       this.answerWindow(said) ??
+      this.startGuide(said) ??
       this.command(this.withoutPoliteness(said)) ??
       this.pressBare(said) ??
       this.eraseOnly(said) ??
@@ -192,7 +194,8 @@ export class PageVoice {
   private eraseOnly(said: string): string | null {
     const [field, ...others] = this.fields();
     const { erase } = this.map<string[]>('inField');
-    if (!field || others.length > 0 || !isWritten(field) || !erase.includes(said)) {
+    const isOurs = field && isWritten(field) && !hasOwnVoice(field);
+    if (!isOurs || others.length > 0 || !erase.includes(said)) {
       return null;
     }
     this.write(field, '');
@@ -210,6 +213,13 @@ export class PageVoice {
       `[role=alertdialog] ${isYes ? '.accept' : '.refuse'}`,
     );
     return button && this.press({ element: button, name: nameOf(button) });
+  }
+
+  /** "Далі" starts the next step that the page offers, as Enter does. */
+  private startGuide(said: string): string | null {
+    const words = this.i18n.translateObject('dictation.guideWords') as string[];
+    const element = this.narrator.on() && words.includes(said) ? this.screen.guide() : null;
+    return element && this.press({ element, name: nameOf(element) });
   }
 
   /** "Так" said to "1. Так. 2. Ні." needs no "натисни". Another program may say such names itself. */
@@ -482,7 +492,7 @@ export class PageVoice {
   }
 
   private open(field: Field, write: boolean): string {
-    if (field.elements[0].matches('[data-own-voice]')) {
+    if (hasOwnVoice(field)) {
       this.end();
       this.focus(field.elements[0]);
       return this.i18n.translate('code.sayNow');
@@ -1172,7 +1182,10 @@ export class PageVoice {
     }
     const focused = this.document.activeElement;
     const moved = this.fields().find((f) => f.elements.some((e) => e === focused));
-    if (moved && moved.elements[0] !== field.elements[0]) {
+    if (moved && hasOwnVoice(moved)) {
+      // The page itself takes the words for this one, without a command first.
+      this.end();
+    } else if (moved && moved.elements[0] !== field.elements[0]) {
       this.current.set(moved);
       this.history = [];
     } else if (!field.elements[0].isConnected) {
@@ -1271,4 +1284,9 @@ function isWhole(said: string, name: string): boolean {
   const [first] = name.split(/[,:] | \(/);
   const isFirst = first.includes(' ') && normalizeTranscript(first) === normalizeTranscript(said);
   return isFirst || findNames(name, [said]).length > 0;
+}
+
+/** What is said there is understood by the page, not written down as it is. */
+function hasOwnVoice(field: Field): boolean {
+  return field.elements[0].matches(OWN_VOICE);
 }

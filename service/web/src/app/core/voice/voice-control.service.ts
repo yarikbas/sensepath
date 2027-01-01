@@ -18,7 +18,7 @@ import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import { TOUCH_ONLY } from '../ui/touch';
 import { News } from '../news/news.service';
-import type { TextField } from '../dictation/fields';
+import { OWN_VOICE, type TextField, workingArea } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
@@ -112,6 +112,8 @@ export class VoiceControlService {
   private readonly pageVoice = signal<PageVoice | null>(null);
   /** The microphone was turned on for one field and goes off with it. */
   private readonly forField = signal(false);
+  /** That field, when its page understands the words itself. */
+  private readonly ownField = signal<TextField | null>(null);
   /** The field waits for the agreement to use the microphone. */
   private wanted: TextField | null = null;
   private readonly isNotice = signal(false);
@@ -146,6 +148,12 @@ export class VoiceControlService {
   private readonly recognitionHints = toObservable(
     computed(() => (this.isActive() ? (this.pageVoice()?.recognitionHints() ?? []) : [])),
   );
+
+  /** What is said now goes into this field, so its microphone is shown as working. */
+  hears(field: TextField): boolean {
+    if (this.dictating() === field) return true;
+    return field.matches(OWN_VOICE) && (this.listening() || this.ownField() === field);
+  }
 
   constructor() {
     // Only a hidden page stops listening: the browser's own prompt or another window takes the focus too, and a
@@ -257,8 +265,14 @@ export class VoiceControlService {
       this.finishField();
       return;
     }
+    if (this.ownField() === field) {
+      this.stop();
+      this.tell(this.t('dictation.done'));
+      return;
+    }
     if (!this.isActive()) {
       this.forField.set(true);
+      this.ownField.set(field.matches(OWN_VOICE) ? field : null);
       this.listen();
     }
     this.tell(page.begin(field, true));
@@ -282,6 +296,7 @@ export class VoiceControlService {
     this.wanted = null;
     this.isReading.set(false);
     this.narrator.stop(true);
+    this.ownField.set(null);
     this.finishField();
   }
 
@@ -373,12 +388,15 @@ export class VoiceControlService {
     this.subscription?.unsubscribe();
     this.subscription = null;
     this.forField.set(false);
+    this.ownField.set(null);
     this.pageVoice()?.end();
     this.isActive.set(false);
     this.narrator.followVoiceControl(false);
   }
 
   private finishField(): void {
+    // Until the page has its words, the next ones are said without another press.
+    if (this.ownField()?.isConnected && !this.ownField()?.value) return;
     if (this.forField() && !this.dictating() && !this.pageVoice()?.waiting) {
       this.stop();
     }
@@ -476,6 +494,8 @@ export class VoiceControlService {
     if (answer !== null) {
       if (answer) {
         this.tell(answer);
+      } else if (this.ownField()) {
+        return;
       }
       this.finishField();
       return;
@@ -792,6 +812,9 @@ export class VoiceControlService {
       !this.auth.isAuthenticated()
     ) {
       return this.t('voice.tryLogin');
+    }
+    if (!wrongLanguage && workingArea(this.document).querySelector(OWN_VOICE)) {
+      return this.t('code.notHeard');
     }
     const more = wrongLanguage
       ? this.t('voice.listensIn')

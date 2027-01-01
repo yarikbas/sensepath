@@ -41,7 +41,10 @@ describe('TicketPage', () => {
         { provide: SupportApi, useValue: api },
         { provide: AuthService, useValue: fakeAuth(mode) },
         { provide: News, useValue: news },
-        { provide: VoiceControlService, useValue: { supported: true, dictating } },
+        {
+          provide: VoiceControlService,
+          useValue: { supported: true, dictating, hears: () => false },
+        },
         { provide: SOUND_RECORDER, useValue: recorder },
       ],
     }).compileComponents();

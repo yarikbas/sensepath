@@ -75,7 +75,8 @@ export function liveStepsOf(text: string, clips: Clips): Step[] {
       return [...prefix, ...wholeNumbers(value, clips)];
     }
     const steps = stepsOf(sentence, clips);
-    if (!isChoppy(sentence, steps)) return wholeNumbers(sentence, clips);
+    if (!isChoppy(sentence, steps) && !hasLoneWords(sentence, clips))
+      return wholeNumbers(sentence, clips);
     separate = true;
     return partsOf(sentence, clips);
   });
@@ -94,6 +95,21 @@ function isChoppy(sentence: string, steps: readonly Step[]): boolean {
   // Even a short instruction sounds broken when each word has its own recording.
   if (pieces === FEW_PIECES) return tokens.length === pieces && !/\d/.test(sentence);
   return pieces > tokens.length / 2;
+}
+
+/** Two words of a name next to each other, each from its own recording: "… «пристрій | мовчить»". */
+function hasLoneWords(sentence: string, clips: Clips): boolean {
+  const pieces = planOf(sentence, clips);
+  return pieces.some(({ step, start }, i) => {
+    const next = pieces[i + 1];
+    if (pieces.length < FEW_PIECES || !next || !('clip' in step) || !('clip' in next.step))
+      return false;
+    const isWord = (from: number, to?: number) => {
+      const said = sentence.slice(from, to).match(/[\p{L}\d]+/gu) ?? [];
+      return said.length === 1 && /[а-яіїєґ]/i.test(said[0]);
+    };
+    return isWord(start, next.start) && isWord(next.start, pieces[i + 2]?.start);
+  });
 }
 
 function partsOf(sentence: string, clips: Clips): Step[] {

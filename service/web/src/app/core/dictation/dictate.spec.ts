@@ -18,6 +18,7 @@ describe('Dictate', () => {
   const voice = {
     supported: true,
     dictating: signal<HTMLElement | null>(null),
+    hears: (field: HTMLElement) => voice.dictating() === field,
     dictate: vi.fn(),
   };
 

@@ -276,6 +276,7 @@
       "let me",
       "let's"
     ],
+    "guideWords": ["next", "enter", "press enter", "start"],
     "politeEndings": ["please", "thank you"],
     "heardAsClear": ["uncheck the"],
     "heardAsField": ["fields", "filled", "filed", "feel", "fill", "fill in"],
@@ -2337,6 +2338,7 @@
   "code": {
     "label": "Spoken password, three words from the letter",
     "sayNow": "I am listening. Say the three words from the email.",
+    "notHeard": "I did not catch that. Just say the three words from the email one after another.",
     "sayWords": "{{name}}. Say the three words from the email now, or type them separated by spaces and press Enter.",
     "sayWordsTouch": "{{name}}. Say them. If the letter is missing, say “send a new letter”.",
     "typeWords": "{{name}}. Type them with spaces between them and press Enter.",
@@ -2464,6 +2466,10 @@
     "again": "Show from the beginning"
   },
   "keys": {
+    "guide": "Next step: {{name}}. Press Enter and I will take you through it right away.",
+    "guideVoice": "Next step: {{name}}. Press Enter or say “next” and I will take you through it right away.",
+    "guideTouch": "Next step: {{name}}. Its button is at the bottom of the page.",
+    "guideTouchVoice": "Next step: {{name}}. Say “next” and I will take you through it right away.",
     "actions": "On this page:",
     "choiceDetails": "For a description, say “more about” followed by the section name.",
     "rest": "There are more buttons: {{count}}. The down arrow leads to them.",

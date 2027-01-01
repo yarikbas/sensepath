@@ -11,6 +11,8 @@ const CONTROLS = 'a[href], button, [role=button], input:not([type=hidden]), sele
 const ASIDE = 'app-dictate *, [tabindex="-1"]';
 const TEXT =
   'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=button], [type=submit])';
+/** The next step a page offers: told after everything else, and only Enter presses it. */
+const GUIDE = '[data-guide]';
 /** Left and right arrows change them, so Enter is free for the main button. */
 const DIALS = 'select, input[type=range]';
 const LIVE = '[role=alert], [role=status]';
@@ -49,6 +51,9 @@ export class Screen {
   /** Introductions are told once in a visit: whoever comes back to a page knows them. */
   private readonly introduced = new Set<string>();
 
+  /** Next steps the person has heard about. */
+  private readonly told = new WeakSet<Element>();
+
   private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
 
   /** Everything that can be used, in the order of the page. */
@@ -60,7 +65,7 @@ export class Screen {
 
   /** What the keys press: the first is under 1 and Enter, the second under 2 and so on. */
   keyed(): Control[] {
-    const all = this.controls().filter((el) => !isTextField(el));
+    const all = this.numbered();
     const main =
       all.find((el) => el.hasAttribute('cdkFocusInitial')) ??
       all.find((el) => el.matches('.mat-mdc-unelevated-button')) ??
@@ -68,9 +73,28 @@ export class Screen {
     return main ? [main, ...all.filter((el) => el !== main)].slice(0, MOST_KEYS) : [];
   }
 
-  /** Where the person starts: the field that is asked about or the main thing to press. */
+  /** Everything that may have a digit. The next step has none, so it never moves the digits of the others. */
+  private numbered(): Control[] {
+    return this.controls().filter((el) => !isTextField(el) && !el.closest(GUIDE));
+  }
+
+  /** The next step the page offers, if it does. */
+  guide(): Control | null {
+    return this.controls().find((el) => el.closest(GUIDE)) ?? null;
+  }
+
+  /** How to start the next step; empty when there is none or, with `once`, when it has been told. */
+  guideWords(once = false): string {
+    const guide = this.guide();
+    if (!guide || (once && this.told.has(guide))) return '';
+    this.told.add(guide);
+    const key = `keys.guide${this.isTouch ? 'Touch' : ''}${this.narrator.isListening ? 'Voice' : ''}`;
+    return this.i18n.translate(key, { name: nameOf(guide) });
+  }
+
+  /** Where the person starts: the field that is asked about, the next step or the main thing to press. */
   beginning(): Control | null {
-    return this.asked() ?? this.keyed()[0] ?? null;
+    return this.asked() ?? this.guide() ?? this.keyed()[0] ?? null;
   }
 
   /** A list or a slider when the page begins with it, otherwise a field to write in. */
@@ -109,6 +133,7 @@ export class Screen {
     for (const { element, control } of piecesOf(area, this.words)) {
       if (
         element === last ||
+        element.closest(GUIDE) ||
         element.closest('app-dictate') ||
         isLeftOut(element, explain, opening) ||
         (opening && element.closest('[data-on-request]')) ||
@@ -167,7 +192,7 @@ export class Screen {
         said.push(`${nameOf(element)}: ${valueOf(element, this.words)}`);
       }
     }
-    const rest = this.controls().filter((el) => !isTextField(el)).length - keyed.length;
+    const rest = this.numbered().length - keyed.length;
     if (rest > 0 && !this.isTouch) {
       said.push(this.i18n.translate('keys.rest', { count: rest }));
     }
@@ -175,7 +200,8 @@ export class Screen {
     if (area.querySelector('app-choices .intro') && (!opening || this.introduce(details))) {
       said.push(details);
     }
-    return opening ? [...lead, question, ...said] : [...said, question];
+    const guide = this.guideWords();
+    return opening ? [...lead, question, ...said, guide] : [...said, question, guide];
   }
 
   /** True when it has not been told yet. */

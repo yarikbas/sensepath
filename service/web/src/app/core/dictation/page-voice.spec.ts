@@ -49,6 +49,33 @@ describe('PageVoice', () => {
     expect(voice.handle('натисни Головна')).toBe('Ви вже тут: Головна.');
   });
 
+  it('leaves the three words of a letter to their page, also after another field was open', () => {
+    show('<label>Пароль <input type="password"></label>');
+    voice.begin($('input'));
+    show('<label>Слова <input data-own-voice></label>');
+    $('input').focus();
+    expect(voice.takes('яблуко річка кіт')).toBe(false);
+    expect(voice.insist('яблуко річка кіт')).toBeNull();
+    expect(voice.handle('очистити')).toBeNull();
+
+    show('<label>Пароль <input type="password"></label>');
+    voice.begin($('input'), true);
+    show('<label>Слова <input data-own-voice></label>');
+    $('input').focus();
+    expect(voice.takes('яблуко річка вікно')).toBe(false);
+    expect($('input').value).toBe('');
+  });
+
+  it('starts the next step of the page with «далі»', () => {
+    show('<a href="/x">Профіль</a><section data-guide><button>Під’єднати</button></section>');
+    const pressed = vi.fn();
+    $('button').onclick = pressed;
+    expect(voice.handle('далі')).toBeNull();
+    TestBed.inject(Narrator).set(true);
+    voice.handle('далі');
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
   it('takes «тихо» and «повтори» as commands while the person dictates, not as words', () => {
     show('<label>Назва <input></label>');
     voice.handle('ввести в форму');

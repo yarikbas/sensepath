@@ -38,6 +38,7 @@ describe('ConfirmPage', () => {
             supported: true,
             tell,
             dictating: signal(null),
+            hears: () => false,
             setPageHandler: (handler: PageVoiceHandler) => {
               say = handler;
               return () => undefined;

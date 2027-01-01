@@ -13,6 +13,7 @@ describe('PageKeys', () => {
     mode,
     repeat: vi.fn(),
     say: vi.fn(),
+    sayParts: vi.fn(),
     handle: vi.fn(),
     stop: vi.fn(),
     willBeAnnounced: vi.fn(),
@@ -110,6 +111,45 @@ describe('PageKeys', () => {
       ['b', '1'],
       ['c', '2'],
     ]);
+  });
+
+  it('starts the next step with Enter, however late it is known, and moves no digit', async () => {
+    await show(three);
+    page.querySelector<HTMLElement>('#a')!.focus();
+    page
+      .querySelector('main')!
+      .insertAdjacentHTML(
+        'beforeend',
+        '<section data-guide><button id="g">Почати</button></section>',
+      );
+    await new Promise((r) => setTimeout(r));
+    const keys = [...page.querySelectorAll('[data-key]')].map((el) => el.getAttribute('data-key'));
+    expect(keys).toEqual(['1', '2', '3', 'Enter']);
+    // It waits for the end of what is being read and is told once.
+    expect(document.activeElement!.id).toBe('g');
+    expect(narrator.handle).toHaveBeenCalled();
+    expect(narrator.stop).not.toHaveBeenCalled();
+    page.querySelector('#b')!.textContent = 'Бб';
+    page.querySelector('#c')!.remove();
+    await new Promise((r) => setTimeout(r));
+    expect(narrator.sayParts.mock.calls).toEqual([
+      [[expect.stringMatching(/^Наступний крок: Почати\. Натисніть Enter/)], true],
+    ]);
+
+    page.querySelector<HTMLElement>('main')!.focus();
+    expect(press('Enter')).toBe(true);
+    expect(press('1')).toBe(true);
+    expect(clicked).toEqual(['g', 'a']);
+  });
+
+  it('leaves a person who has gone to another button there when the next step appears', async () => {
+    await show(three);
+    page.querySelector<HTMLElement>('#b')!.focus();
+    page
+      .querySelector('main')!
+      .insertAdjacentHTML('beforeend', '<button data-guide id="g">Почати</button>');
+    await new Promise((r) => setTimeout(r));
+    expect(document.activeElement!.id).toBe('b');
   });
 
   it('takes the person along when another button becomes the main one', async () => {
