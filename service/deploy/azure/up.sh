@@ -7,7 +7,7 @@
 #
 # The first run asks for the Gmail address that sends the letters and its app password.
 # Optional: RESOURCE_GROUP (sensepath), LOCATION (westeurope), CLUSTER (sensepath),
-# NODE_SIZE (Standard_B2s_v2; any x64 size with 2 vCPU and 8 GB that your subscription may use),
+# NODE_SIZE (Standard_D2as_v5; any x64 size with 2 vCPU and 8 GB that your subscription may use),
 # NAME (public name prefix, sensepath-<random>), TAG (commit on main, the newest one),
 # ADMIN_EMAIL (registers as the first admin, defaults to ACME_EMAIL),
 # SMTP_USER and SMTP_PASSWORD (replace the saved mailbox).
@@ -19,7 +19,7 @@ set -euo pipefail
 RESOURCE_GROUP=${RESOURCE_GROUP:-sensepath}
 LOCATION=${LOCATION:-westeurope}
 CLUSTER=${CLUSTER:-sensepath}
-NODE_SIZE=${NODE_SIZE:-Standard_B2s_v2}
+NODE_SIZE=${NODE_SIZE:-Standard_D2as_v5}
 ADMIN_EMAIL=${ADMIN_EMAIL:-$ACME_EMAIL}
 NAMESPACE=sensepath
 STATE=service/deploy/azure/.name

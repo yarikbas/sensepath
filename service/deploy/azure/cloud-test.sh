@@ -14,7 +14,7 @@ case "$*" in
   "vm list-usage"*) echo '[{"name":{"value":"cores"},"limit":"6","currentValue":"0"},{"name":{"value":"bsv2"},"limit":"4","currentValue":"0"},{"name":{"value":"dsv6"},"limit":"4","currentValue":"0"},{"name":{"value":"full"},"limit":"0","currentValue":"0"}]' ;;
   "vm list-skus"*) case "$*" in
       *italynorth*) echo "[$(sku Standard_B2pls_v2 bsv2 Arm64),$(sku Standard_B2s_v2 full x64),$(sku Standard_D2s_v6 dsv6 x64)]" ;;
-      *) [[ -n ${NO_SIZES:-} ]] && echo '[]' || echo "[$(sku Standard_D2s_v6 dsv6 x64),$(sku Standard_B2s_v2 bsv2 x64)]" ;;
+      *) case "${SIZES:-all}" in none) echo '[]' ;; burst) echo "[$(sku Standard_B2s_v2 bsv2 x64)]" ;; *) echo "[$(sku Standard_B2s_v2 bsv2 x64),$(sku Standard_D2s_v6 dsv6 x64),$(sku Standard_D2as_v5 dsv6 x64)]" ;; esac ;;
     esac ;;
   "group show"*) [[ -n ${GROUP:-} ]] && echo "$GROUP" || exit 3 ;;
   "aks show"*) [[ -n ${CLUSTER_JSON:-} ]] && echo "$CLUSTER_JSON" || exit 3 ;;
@@ -39,12 +39,15 @@ run() { : > "$LOG"; bash "$here/cloud.sh" > "$box/out" 2>&1; }
 logged() { grep -qE -- "$1" "$LOG" || fail "$2"; }
 
 printf 'me@example.test\ntoken\n' | run || fail "the first run stops: $(cat "$box/out")"
-logged '^up polandcentral Standard_B2s_v2 sensepath-[0-9a-f]{6} me@example.test yarikbas token$' "the first run does not take the cheap size in an allowed region"
+logged '^up polandcentral Standard_D2as_v5 sensepath-[0-9a-f]{6} me@example.test yarikbas token$' "the first run does not take the cheapest supported size in an allowed region"
 name=$(awk '/^up/ { print $4 }' "$LOG")
 ! grep -q token "$box/out" || [[ $(grep -c 'token' "$box/out") == "$(grep -ci 'github token' "$box/out")" ]] || fail "the token is shown"
 echo "ok: a new site gets an allowed region and size"
 
-if printf 'me@example.test\ntoken\n' | NO_SIZES=1 GROUP=austriaeast run; then fail "a region without sizes is accepted"; fi
+if printf 'me@example.test\ntoken\n' | SIZES=burst GROUP=polandcentral run; then fail "takes a B-series server, which AKS does not support"; fi
+echo "ok: never takes a B-series server"
+
+if printf 'me@example.test\ntoken\n' | SIZES=none GROUP=austriaeast run; then fail "a region without sizes is accepted"; fi
 grep -q 'austriaeast' "$box/out" || fail "the message does not name the region"
 echo "ok: says when nothing fits"
 

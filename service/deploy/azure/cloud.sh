@@ -56,18 +56,19 @@ print(*sorted(found, key=lambda r: near.index(r) if r in near else len(near)))')
   choice=$(for region in $regions; do
     az vm list-usage --location "$region" --output json > "/tmp/usage.$$" || continue
     az vm list-skus --location "$region" --resource-type virtualMachines --output json > "/tmp/sizes.$$" || continue
-    # 2 vCPU and 8 GB, not Arm, and within the quota of the subscription. The cheap B-series goes first.
+    # 2 vCPU and 8 GB, not Arm, and within the quota of the subscription. Not B-series: AKS does not support it
+    # for the pool that runs its own pods. The cheapest goes first.
     python3 - "$region" "/tmp/usage.$$" "/tmp/sizes.$$" <<'PY'
 import json, sys
 region, usage, sizes = sys.argv[1], json.load(open(sys.argv[2])), json.load(open(sys.argv[3]))
 free = {u["name"]["value"].lower(): int(u["limit"]) - int(u["currentValue"]) for u in usage}
-order = ["Standard_B2s_v2", "Standard_B2as_v2"]
+order = ["Standard_D2as_v5", "Standard_D2s_v5", "Standard_D2as_v4", "Standard_D2s_v3"]
 for size in sizes:
     can = {c["name"]: c["value"] for c in size.get("capabilities") or []}
     wanted = {"vCPUs": "2", "MemoryGB": "8", "CpuArchitectureType": "x64", "PremiumIO": "True"}
-    if all(can.get(k) == v for k, v in wanted.items()) and min(free.get("cores", 0), free.get(size["family"].lower(), 0)) >= 2:
+    if not size["name"].startswith("Standard_B") and all(can.get(k) == v for k, v in wanted.items()) and min(free.get("cores", 0), free.get(size["family"].lower(), 0)) >= 2:
         name = size["name"]
-        print(order.index(name) if name in order else 2 if name.startswith("Standard_D2") else 3, region, name)
+        print(order.index(name) if name in order else 4 if name.startswith("Standard_D2") else 5, region, name)
 PY
   done | sort -s -n -k1,1 | sed -n 1p)
   rm -f "/tmp/usage.$$" "/tmp/sizes.$$"

@@ -24,7 +24,7 @@ foreach ($name in 'GHCR_USER', 'GHCR_TOKEN', 'ACME_EMAIL') {
 $resourceGroup = if ($env:RESOURCE_GROUP) { $env:RESOURCE_GROUP } else { 'sensepath' }
 $location = if ($env:LOCATION) { $env:LOCATION } else { 'westeurope' }
 $cluster = if ($env:CLUSTER) { $env:CLUSTER } else { 'sensepath' }
-$nodeSize = if ($env:NODE_SIZE) { $env:NODE_SIZE } else { 'Standard_B2s_v2' }
+$nodeSize = if ($env:NODE_SIZE) { $env:NODE_SIZE } else { 'Standard_D2as_v5' }
 $adminEmail = if ($env:ADMIN_EMAIL) { $env:ADMIN_EMAIL } else { $env:ACME_EMAIL }
 $namespace = 'sensepath'
 $state = 'service/deploy/azure/.name'

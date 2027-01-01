@@ -37,8 +37,8 @@ refuses "the pretend trainer" --set ml-worker.enabled=true
 refuses "a floating version" --set-string global.imageTag=
 refuses "no backups" --set backup.enabled=false
 
-# New subscriptions cannot create the first B-series since July 2026, and students may use only some sizes.
-! grep -q "nodeSize string = 'Standard_B2ms'" service/deploy/azure/main.bicep || fail "the default server size is closed for new subscriptions"
+# AKS does not support B-series for the pool that runs its own pods, and students may use only some sizes.
+! grep -qE "nodeSize string = 'Standard_B|NODE_SIZE:-Standard_B|else \{ 'Standard_B" service/deploy/azure/{main.bicep,up.sh,up.ps1} || fail "the default server size is not supported by AKS"
 for script in up.sh up.ps1; do
   grep -qE 'parameters.*nodeSize=' "service/deploy/azure/$script" || fail "$script cannot choose the size of the server"
   grep -qE "provider'?,? '?register" "service/deploy/azure/$script" || fail "$script does not switch on the services of a new subscription"

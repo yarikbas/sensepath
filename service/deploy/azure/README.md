@@ -57,8 +57,8 @@ Running it again is safe and renews the key for the backups, which is valid for 
 - **Another region or server size:** set `LOCATION` and `NODE_SIZE` before the first run. Azure for Students allows only a
   few regions (Azure portal → Policy → Assignments → "Allowed resource deployment regions") and not every size in them.
   Look for a size with 2 vCPU and 8 GB that is not Arm (no `p` after the number):
-  `az vm list-skus --location <region> --resource-type virtualMachines --output table`. The first B-series (`Standard_B2ms`)
-  is [closed for new subscriptions](https://learn.microsoft.com/azure/virtual-machines/migration/sizes/previous-gen-series-capacity-limitations).
+  `az vm list-skus --location <region> --resource-type virtualMachines --output table`. Not B-series:
+  [AKS does not support it](https://learn.microsoft.com/azure/aks/quotas-skus-regions#system-node-pools) for a cluster's first pool.
 - **Back to an older version:** `TAG=<commit on main>`. The database keeps its newer tables, so go back only over
   commits without migrations.
 
@@ -120,7 +120,7 @@ Settings → "Where to train models", connect the GPU PC as a server and run the
 
 ## Cost and memory (student credit)
 
-One `Standard_B2s_v2` node (2 vCPU, 8 GB, about 7 GB of it for pods) runs the whole stack; the AKS control plane is
+One `Standard_D2as_v5` node (2 vCPU, 8 GB, about 7 GB of it for pods) runs the whole stack; the AKS control plane is
 the free tier. Stop the cluster when you do not need it, and start it before the demo:
 
 ```bash
