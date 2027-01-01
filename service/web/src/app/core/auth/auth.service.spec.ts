@@ -300,6 +300,8 @@ describe('AuthService', () => {
 
     expect(await refreshing).toBe(false);
     expect(storage.getRefreshToken()).toBe('refresh-1');
+    // Or the person would be asked "do you have an account?".
+    expect(auth.unreachable()).toBe(status !== 409);
   });
 
   it('keeps the session when there is no network', async () => {

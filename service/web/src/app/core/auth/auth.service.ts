@@ -345,9 +345,9 @@ export class AuthService {
   }
 }
 
-/** No answer at all, or a failure of the server itself. */
+/** No answer, a busy server or its own failure. 409 is only another tab refreshing at this moment. */
 function isOutage(error: unknown): boolean {
-  return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500);
+  return error instanceof HttpErrorResponse && ![401, 409].includes(error.status);
 }
 
 /** The account id from a JWT access token's `sub` claim, or null when it cannot be read. */
