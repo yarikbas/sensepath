@@ -47,6 +47,8 @@ public sealed class IdentityDb(DbContextOptions<IdentityDb> options)
             code.Property(c => c.CodeHash).HasMaxLength(256).IsRequired();
             code.Property(c => c.Purpose).HasConversion<string>().HasMaxLength(20);
             code.Property(c => c.PasswordHash).HasMaxLength(256);
+            code.Property(c => c.DisplayName).HasMaxLength(100);
+            code.Property(c => c.PreferredLanguage).HasMaxLength(16);
             code.HasIndex(c => c.ExpiresAt);
             code.HasOne<ApplicationUser>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
         });

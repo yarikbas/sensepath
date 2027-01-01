@@ -65,10 +65,12 @@ public sealed partial class AuthService(
             return new RegistrationResult(Guid.Empty, registration.Errors);
         }
 
+        // Nobody has read a letter at this address yet, so the last one who typed it is asked in their own language.
+        var addressee = owner.EmailConfirmed ? owner : owner with { DisplayName = newUser.DisplayName, PreferredLanguage = newUser.PreferredLanguage };
         // Anybody can register any address, so these letters come out of the share for strangers.
-        var receiver = Receiver(owner, LetterPurpose.Password);
-        return new RegistrationResult(
-            await DeliverCodeAsync(receiver, LetterPurpose.SignIn, codes.HashPassword(newUser.Password), cancellationToken), []);
+        var receiver = Receiver(addressee, LetterPurpose.Password);
+        var typed = new TypedRegistration(codes.HashPassword(newUser.Password), newUser.DisplayName, newUser.PreferredLanguage);
+        return new RegistrationResult(await DeliverCodeAsync(receiver, LetterPurpose.SignIn, typed, cancellationToken), []);
     }
 
     /// <param name="email">The address that was typed.</param>
@@ -106,13 +108,14 @@ public sealed partial class AuthService(
         }
 
         // A letter of a registration may have been asked for by a stranger; after a login the password was right.
-        var share = letter.PasswordHash is null ? LetterPurpose.SignIn : LetterPurpose.Password;
+        var share = letter.Registration is null ? LetterPurpose.SignIn : LetterPurpose.Password;
         if (!letterQuota.TryTake(account.Id, share))
         {
             return new LoginResult(Guid.Empty, AuthError.LetterLimit);
         }
 
-        var next = await DeliverCodeAsync(account, LetterPurpose.SignIn, letter.PasswordHash, cancellationToken);
+        var receiver = account.EmailConfirmed ? account : account with { PreferredLanguage = letter.Registration?.PreferredLanguage ?? account.PreferredLanguage };
+        var next = await DeliverCodeAsync(receiver, LetterPurpose.SignIn, letter.Registration, cancellationToken);
         await codes.RetireAsync(codeId, cancellationToken);
         return new LoginResult(next);
     }
@@ -147,21 +150,21 @@ public sealed partial class AuthService(
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var result = AuthResult.Failure(AuthError.InvalidCode);
-        if (await TakeCodeAsync(codeId, code, LetterPurpose.SignIn, cancellationToken) is var (owner, passwordHash))
+        if (await TakeCodeAsync(codeId, code, LetterPurpose.SignIn, cancellationToken) is var (owner, registration))
         {
-            if (passwordHash is not null)
+            if (registration is not null)
             {
                 // Whoever was in before did not prove that the mailbox is theirs, or has just been replaced.
                 await refreshTokens.RevokeAllAsync(owner.Id, clock.GetUtcNow(), cancellationToken);
             }
 
-            var account = passwordHash is null
+            var account = registration is null
                 ? await users.ConfirmEmailAsync(owner.Id, cancellationToken)
-                : await users.AcceptRegistrationAsync(owner.Id, passwordHash, cancellationToken);
+                : await users.AcceptRegistrationAsync(owner.Id, registration, cancellationToken);
             if (account is not null)
             {
                 result = await IssueNewFamilyAsync(account, cancellationToken);
-                if (passwordHash is not null)
+                if (registration is not null)
                 {
                     // The password is new: wrong tries of the old one do not count any more.
                     attempts.Forget(account.Email);
@@ -384,14 +387,14 @@ public sealed partial class AuthService(
         return null;
     }
 
-    private async Task<Guid> DeliverCodeAsync(UserAccount? receiver, LetterPurpose purpose, string? passwordHash, CancellationToken cancellationToken)
+    private async Task<Guid> DeliverCodeAsync(UserAccount? receiver, LetterPurpose purpose, TypedRegistration? registration, CancellationToken cancellationToken)
     {
         var words = SpokenCode.Generate(receiver?.PreferredLanguage ?? "uk");
-        var id = await codes.KeepAsync(receiver?.Id, SpokenCode.Normalize(string.Join(' ', words)), purpose, passwordHash, cancellationToken);
+        var id = await codes.KeepAsync(receiver?.Id, SpokenCode.Normalize(string.Join(' ', words)), purpose, registration, cancellationToken);
         if (receiver is not null)
         {
             var sound = voice.SayPassword(receiver.PreferredLanguage, words);
-            var letter = CodeLetter.Create(receiver, words, sound, _options.CodeLifetime, purpose, isRegistration: passwordHash is not null);
+            var letter = CodeLetter.Create(receiver, words, sound, _options.CodeLifetime, purpose, isRegistration: registration is not null);
             await email.SendAsync(letter, cancellationToken);
         }
 
@@ -402,10 +405,10 @@ public sealed partial class AuthService(
     private async Task<TakenLetter?> TakeCodeAsync(Guid codeId, string code, LetterPurpose purpose, CancellationToken cancellationToken) =>
         await codes.TakeAsync(codeId, SpokenCode.Normalize(code), purpose, cancellationToken) is { } letter
         && await users.FindByIdAsync(letter.UserId, cancellationToken) is { Blocked: false } account
-            ? new TakenLetter(account, letter.PasswordHash)
+            ? new TakenLetter(account, letter.Registration)
             : null;
 
-    private sealed record TakenLetter(UserAccount Account, string? PasswordHash);
+    private sealed record TakenLetter(UserAccount Account, TypedRegistration? Registration);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "User {UserId} has received too many letters; this one is not sent")]
     private static partial void LogTooManyLetters(ILogger logger, Guid userId);

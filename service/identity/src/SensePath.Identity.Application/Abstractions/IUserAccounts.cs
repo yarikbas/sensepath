@@ -40,6 +40,9 @@ public interface IUserAccounts
     /// <summary>Remembers that the person reads mail at the address. Null when the account is gone.</summary>
     Task<UserAccount?> ConfirmEmailAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>The language of the letters to the person; the site speaks it too. False when the account is gone.</summary>
+    Task<bool> SetLanguageAsync(Guid userId, string language, CancellationToken cancellationToken);
+
     /// <summary>The codes of the rules a password breaks; empty when it is good.</summary>
     Task<IReadOnlyList<string>> BrokenPasswordRulesAsync(string password, CancellationToken cancellationToken);
 
@@ -47,10 +50,10 @@ public interface IUserAccounts
     Task<UserAccount?> SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The person who registered has read the letter: the password typed at that registration becomes the password of
-    /// the account, also when the account was there before. Every other letter stops working.
+    /// The person who registered has read the letter: the password, the name and the language typed at that registration
+    /// become those of the account, also when the account was there before. Every other letter stops working.
     /// </summary>
-    Task<UserAccount?> AcceptRegistrationAsync(Guid userId, string passwordHash, CancellationToken cancellationToken);
+    Task<UserAccount?> AcceptRegistrationAsync(Guid userId, TypedRegistration registration, CancellationToken cancellationToken);
 
     /// <summary>
     /// Takes the account's row lock for a block/unblock transition and returns whether the account exists. A
