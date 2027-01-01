@@ -16,8 +16,22 @@ internal sealed class InMemoryRefreshTokens : IRefreshTokenRepository
     public Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
         Task.FromResult(Items.SingleOrDefault(t => t.TokenHash == tokenHash));
 
-    public Task<RefreshToken?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
-        Task.FromResult(Items.SingleOrDefault(t => t.Id == id));
+    /// <summary>What another request does after this one has read the used token and before it reads the successor.</summary>
+    public Action<RefreshToken>? BeforeSuccessorIsRead { get; set; }
+
+    public Task<RefreshToken?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var token = Items.SingleOrDefault(t => t.Id == id);
+        if (token is not null)
+        {
+            BeforeSuccessorIsRead?.Invoke(token);
+        }
+
+        return Task.FromResult(token);
+    }
+
+    public Task<bool> IsFamilyActiveAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.Any(t => t.FamilyId == familyId && t.IsActive(now)));
 
     /// <summary>Another request has just used the same token.</summary>
     public bool LoseTheRace { get; set; }
