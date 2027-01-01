@@ -90,9 +90,30 @@ describe('RegisterPage', () => {
     auth.register.mockRejectedValue(refused({ registration: ['PasswordRequiresDigit'] }));
     fillValid();
     await submit();
-    const said = el.querySelector('.form-error')?.textContent;
+    const said = el.querySelector('mat-error')?.textContent;
     expect(said).toContain('цифра');
     expect(said).not.toContain('8 символів');
+    // The field says it; the same above the form would be read twice and stay on other questions.
+    expect(el.querySelector('.form-error')).toBeNull();
+  });
+
+  it('does not let a name of spaces or a weak password go on to the next question', async () => {
+    const { el, fill, fillValid, submit, settled } = await setup();
+    fillValid();
+    fill('displayName', '   ');
+    await submit();
+    expect(el.querySelector('mat-error')?.textContent).toContain("Обов'язкове");
+    fill('displayName', 'Олена');
+    fill('password', 'secret1');
+    for (let i = 0; i < 4; i++) {
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await settled();
+    }
+    expect(el.querySelector<HTMLElement>('[appPart=password]')!.hidden).toBe(false);
+    const said = el.querySelector('mat-error')?.textContent;
+    expect(said).toContain('велика латинська літера');
+    expect(said).not.toContain('цифра');
+    expect(auth.register).not.toHaveBeenCalled();
   });
 
   it('never reads out the codes of the server', async () => {

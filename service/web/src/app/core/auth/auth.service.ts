@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { SELF_CHOSEN } from './access';
 import {
@@ -62,6 +62,11 @@ export class AuthService {
       ? chosen
       : (DEFAULT_MODES.find((r) => mine.includes(r)) ?? null);
   });
+
+  constructor() {
+    const stop = this.storage.onCleared(() => this.signedOutElsewhere());
+    inject(DestroyRef).onDestroy(stop);
+  }
 
   /** Whether the current mode is one of these; other roles of the person do not count. */
   hasAnyRole(roles: readonly Role[]): boolean {
@@ -151,6 +156,25 @@ export class AuthService {
         this.forget(isRefusal(error));
         this.unreachable.set(!isRefusal(error));
       }
+    }
+  }
+
+  /** Another tab may have signed the person in while this one was still waiting for the words. */
+  async joinSession(): Promise<boolean> {
+    if (this.isAuthenticated() || !this.storage.getRefreshToken()) {
+      return false;
+    }
+    await this.restoreSession();
+    return this.isAuthenticated();
+  }
+
+  /** The language of the letters. They come all the same when this fails, only in the old language. */
+  async setLanguage(language: string): Promise<void> {
+    try {
+      await firstValueFrom(this.http.put(`${IDENTITY_API}/users/me/language`, { language }));
+      this.profile.update((now) => now && { ...now, preferredLanguage: language });
+    } catch {
+      // Asked again with the next visit.
     }
   }
 
@@ -277,6 +301,13 @@ export class AuthService {
       }
       return false;
     }
+  }
+
+  /** Who signs out on a shared computer means the whole browser, not one of its tabs. */
+  private signedOutElsewhere(): void {
+    const wasActive = this.isAuthenticated();
+    this.forget();
+    this.endSession(wasActive);
   }
 
   /** Announces that a live session just ended on its own, so a listener can take the person to login. */

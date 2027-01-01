@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
+import { goodPassword, mailAddress } from '../../core/auth/typed';
 import { Dictate } from '../../core/dictation/dictate';
 import { Part, Parts } from '../../core/screens/parts';
 import { injectFocusAfterRender } from '../../core/ui/focus';
@@ -53,11 +54,11 @@ export class SetPasswordPage {
   private readonly words = viewChild(SpokenCode);
 
   protected readonly ask = this.fb.group({
-    email: [this.auth.user()?.email ?? '', [Validators.required, Validators.email]],
+    email: [this.auth.user()?.email ?? '', [Validators.required, mailAddress]],
   });
   protected readonly form = this.fb.group({
     code: ['', Validators.required],
-    password: ['', Validators.required],
+    password: ['', [Validators.required, goodPassword((codes) => this.named(codes))]],
   });
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -112,8 +113,7 @@ export class SetPasswordPage {
       this.error.set(service);
     } else if (broken.length > 0) {
       // Only the server knows the rules; the next key press clears its verdict.
-      const rules = broken.map((code) => this.i18n.translate(`passwordRules.${code}`)).join(', ');
-      this.form.controls.password.setErrors({ rules });
+      this.form.controls.password.setErrors({ rules: this.named(broken) });
       this.form.markAllAsTouched();
       this.focus('input[type="password"]');
     } else {
@@ -121,6 +121,10 @@ export class SetPasswordPage {
       this.focus('app-spoken-code input');
       this.words()?.refuse();
     }
+  }
+
+  private named(rules: readonly string[]): string {
+    return rules.map((code) => this.i18n.translate(`passwordRules.${code}`)).join(', ');
   }
 
   private focusInvalid(): void {

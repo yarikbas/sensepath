@@ -18,6 +18,7 @@ import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
+import { LetterLanguage } from './core/auth/letter-language';
 import { SessionExit } from './core/auth/session-exit';
 import { libraryNamesInterceptor } from './core/i18n/library-names.interceptor';
 import { WrongAnswer } from './core/ui/wrong-answer';
@@ -75,6 +76,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(AuthService).restoreSession()),
     // Take the person to the login page (and say so) when their session ends on its own.
     provideAppInitializer(() => void inject(SessionExit)),
+    provideAppInitializer(() => void inject(LetterLanguage)),
     // Own-reader users: move the focus to the page content on an in-app navigation (the site stays silent).
     provideAppInitializer(() => void inject(NavigationFocus)),
     provideServiceWorker('ngsw-worker.js', {

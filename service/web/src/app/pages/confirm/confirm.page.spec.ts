@@ -12,7 +12,12 @@ import { WrongAnswer } from '../../core/ui/wrong-answer';
 import { ConfirmPage } from './confirm.page';
 
 describe('ConfirmPage', () => {
-  const auth = { mode: () => null, confirmCode: vi.fn(), resendLetter: vi.fn() };
+  const auth = {
+    mode: () => null,
+    confirmCode: vi.fn(),
+    resendLetter: vi.fn(),
+    joinSession: vi.fn(),
+  };
   const assistant = { on: signal(false) };
   const tell = vi.fn();
   const LETTER: SentLetter = {
@@ -26,6 +31,7 @@ describe('ConfirmPage', () => {
     tell.mockClear();
     auth.confirmCode.mockReset().mockResolvedValue(undefined);
     auth.resendLetter.mockReset().mockResolvedValue(undefined);
+    auth.joinSession.mockReset().mockResolvedValue(false);
     let say: PageVoiceHandler = () => null;
     TestBed.configureTestingModule({
       imports: [ConfirmPage, translocoTesting()],
@@ -62,6 +68,7 @@ describe('ConfirmPage', () => {
     const el = fixture.nativeElement as HTMLElement;
     const settle = async () => {
       fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
       await fixture.whenStable();
       fixture.detectChanges();
     };
@@ -164,6 +171,15 @@ describe('ConfirmPage', () => {
     await settle();
     expect(auth.confirmCode).toHaveBeenLastCalledWith('яблуко море літак');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+  });
+
+  it('goes on when the words have already let the person in from another tab', async () => {
+    const { el, type, router } = await setup();
+    auth.confirmCode.mockRejectedValueOnce(new HttpErrorResponse({ status: 400 }));
+    auth.joinSession.mockResolvedValue(true);
+    await type('яблуко море літак');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+    expect(el.querySelector('mat-error')).toBeNull();
   });
 
   it('shows that spoken words were wrong although nobody has touched the page', async () => {

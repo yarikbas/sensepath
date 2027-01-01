@@ -17,6 +17,8 @@ export interface TokenStorage {
   /** The account the stored session belongs to, or null when unknown (e.g. a token from an older version). */
   getAccountId(): string | null;
   clear(): void;
+  /** Another tab of this browser has signed out. Returns how to stop listening. */
+  onCleared(listener: () => void): () => void;
 }
 
 // The token keeps its historic key and plain-string shape so older tabs stay compatible during an upgrade.
@@ -85,12 +87,24 @@ export class LocalTokenStorage implements TokenStorage {
       // ignore
     }
   }
+
+  onCleared(listener: () => void): () => void {
+    // The browser tells only the other tabs; without a key the whole storage was emptied.
+    const heard = ({ key, newValue }: StorageEvent) => {
+      if ((key === KEY && newValue === null) || key === null) {
+        listener();
+      }
+    };
+    window.addEventListener('storage', heard);
+    return () => window.removeEventListener('storage', heard);
+  }
 }
 
 /** Adapter for tests and for browsers where storage is unavailable. */
 export class MemoryTokenStorage implements TokenStorage {
   private token: string | null = null;
   private account: string | null = null;
+  private readonly listeners = new Set<() => void>();
   getRefreshToken(): string | null {
     return this.token;
   }
@@ -104,6 +118,15 @@ export class MemoryTokenStorage implements TokenStorage {
   clear(): void {
     this.token = null;
     this.account = null;
+  }
+  onCleared(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  /** What another tab would do. */
+  clearElsewhere(): void {
+    this.clear();
+    this.listeners.forEach((listener) => listener());
   }
 }
 
