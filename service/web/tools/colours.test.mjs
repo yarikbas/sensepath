@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 const source = readFileSync(new URL('../src/styles/_colours.scss', import.meta.url), 'utf8');
 const colours = Object.fromEntries(
-  [...source.matchAll(/^\s*\$([\w-]+): \(light: (#\w{6}), dark: (#\w{6})\);/gm)].map(
+  [...source.matchAll(/^\$([\w-]+):\s*\(\s*light:\s*(#\w{6}),\s*dark:\s*(#\w{6}),?\s*\);/gm)].map(
     ([, name, light, dark]) => [name, { light, dark }],
   ),
 );
@@ -27,6 +27,7 @@ const WORDS = [
   ['ink', ['page', 'card', 'chosen', 'next', 'picture']],
   ['quiet', ['page', 'card', 'chosen', 'next']],
   ['main', ['page', 'card', 'picture']],
+  ['on-picture', ['picture']],
   ['on-main', ['main']],
   ['on-chosen', ['chosen']],
   ['ok', ['ok-soft', 'card', 'page']],
@@ -61,4 +62,9 @@ for (const [least, pairs] of [
 test('no page has a colour of its own, except what lies on a photo', () => {
   const styles = readFileSync(new URL('../src/styles.scss', import.meta.url), 'utf8');
   assert.doesNotMatch(styles, /#[0-9a-f]{3,8}\b/i);
+});
+
+test('a colour given to a variable of the site is worked out, not written as it stands', () => {
+  const styles = readFileSync(new URL('../src/styles.scss', import.meta.url), 'utf8');
+  assert.doesNotMatch(styles, /--[a-z-]+: c\./);
 });

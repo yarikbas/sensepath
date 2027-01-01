@@ -97,6 +97,19 @@ describe('Parts', () => {
     return { harness, el, shown };
   }
 
+  it('draws how far the questions have got, only for the eye', async () => {
+    const { harness, el } = await open('/register');
+    const rail = () => el.querySelector('.step .rail')!;
+    const dots = () => [...rail().querySelectorAll('i')].map((dot) => dot.className);
+    expect(rail().getAttribute('aria-hidden')).toBe('true');
+    expect(dots()).toEqual(['now', '']);
+    const page = harness.routeDebugElement!.componentInstance as Questions;
+    page.name.setValue('Оля');
+    page.parts().next();
+    await harness.fixture.whenStable();
+    expect(dots()).toEqual(['passed', 'now']);
+  });
+
   it('starts with the names of the parts and opens the chosen one', async () => {
     const { harness, el, shown } = await open('/device');
     const links = () => [...el.querySelectorAll<HTMLAnchorElement>('.choices a')];

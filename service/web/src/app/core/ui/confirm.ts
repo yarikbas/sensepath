@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
+import { Icon } from './icon';
 
 /** Translation keys of a question; `params` go to the title and the text. */
 export interface Question {
@@ -11,6 +12,8 @@ export interface Question {
   action: string;
   /** The other answer when both are harmless, like "do not save"; the question starts on `action` then. */
   refuse?: string;
+  /** It takes away something that does not come back: the button says so by its colour too. */
+  danger?: 'removes' | 'stops';
   params?: Record<string, unknown>;
 }
 
@@ -18,7 +21,7 @@ const TEXT_ID = 'confirm-text';
 
 @Component({
   selector: 'app-confirm-dialog',
-  imports: [MatButtonModule, MatDialogModule, TranslocoPipe],
+  imports: [Icon, MatButtonModule, MatDialogModule, TranslocoPipe],
   template: `
     <h2 mat-dialog-title>{{ question.title | transloco: question.params }}</h2>
     <mat-dialog-content [id]="textId">{{
@@ -40,9 +43,18 @@ const TEXT_ID = 'confirm-text';
         </button>
       } @else {
         <button mat-button type="button" class="refuse" cdkFocusInitial [mat-dialog-close]="false">
-          {{ 'common.cancel' | transloco }}
+          {{ (question.danger ? 'common.keep' : 'common.cancel') | transloco }}
         </button>
-        <button mat-flat-button type="button" class="accept" [mat-dialog-close]="true">
+        <button
+          mat-flat-button
+          type="button"
+          class="accept"
+          [class.danger]="!!question.danger"
+          [mat-dialog-close]="true"
+        >
+          @if (question.danger === 'removes') {
+            <app-icon name="remove" />
+          }
           {{ question.action | transloco }}
         </button>
       }

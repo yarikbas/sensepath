@@ -40,7 +40,7 @@ import { safeReturnUrl } from './pages/form-utils';
     TranslocoPipe,
   ],
   templateUrl: './app.html',
-  styleUrl: './app.scss',
+  styleUrls: ['./app.scss', './app-header.scss'],
   host: {
     '(document:keydown)': 'answerWelcome($event)',
     '(document:keydown.escape)': 'goBack($event)',
@@ -58,6 +58,7 @@ export class App {
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly retrying = signal(false);
   /** The server was asked again and still did not answer. */
   protected readonly stillDown = signal(false);
@@ -117,6 +118,11 @@ export class App {
       const { classList } = this.document.body;
       classList.toggle('simple', this.simple());
       classList.toggle('workspace', !this.simple());
+    });
+    // On a phone the menu is wider than the screen: the open page has to be seen in it.
+    effect(() => {
+      this.page.id();
+      afterNextRender(() => this.showInMenu(), { injector });
     });
     let wasWelcoming = false;
     effect(() => {
@@ -224,6 +230,14 @@ export class App {
   }
 
   /** A panel disappears together with the button that was pressed in it: the focus goes to the assistant. */
+  private showInMenu(): void {
+    const menu = this.element.querySelector('header nav');
+    const open = menu?.querySelector<HTMLElement>('[aria-current]');
+    if (menu && open) {
+      menu.scrollLeft = open.offsetLeft - (menu.clientWidth - open.offsetWidth) / 2;
+    }
+  }
+
   private leave(panel: string): void {
     if (this.isIn(panel)) {
       this.assistantButton()?.nativeElement.focus();

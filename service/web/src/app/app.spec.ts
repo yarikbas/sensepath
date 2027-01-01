@@ -357,6 +357,11 @@ describe('App shell', () => {
     const link = el.querySelector('a.mode')!;
     expect(link.textContent).toContain('Режим: Помічник');
     expect(link.getAttribute('href')).toBe('/settings/mode');
+    // On a phone the menu is a line below it, so it comes first for the Tab key too.
+    expect(
+      link.compareDocumentPosition(el.querySelector('header nav')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     auth.roles.set(['user', 'helper']);
     await fixture.whenStable();
