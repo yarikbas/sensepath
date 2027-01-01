@@ -11,6 +11,14 @@
 .next {
   display: block !important;
 
+  // The text is long here: on a phone the line would lie behind it.
+  &::before,
+  &::after {
+    @media (width < 45rem) {
+      display: none;
+    }
+  }
+
   h2 {
     margin: 0 0 0.375rem;
   }

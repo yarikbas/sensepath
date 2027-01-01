@@ -12,23 +12,23 @@ const BARS = 9;
   template: `
     <b>{{ now() }}{{ unit() }}</b>
     @for (height of bars; track height; let i = $index) {
-      <i [class.on]="i <= lit()" [style.height.%]="height"></i>
+      <i [class.on]="i <= lit()" [style.height.%]="height" [style.--depth.%]="height"></i>
     }
   `,
   styles: `
     :host {
       display: flex;
       align-items: end;
-      gap: 0.625rem;
-      height: 5.5rem;
+      gap: 0.5rem;
+      height: 9rem;
       margin-bottom: 1rem;
     }
 
     b {
       flex: none;
       min-width: 2.6ch;
-      margin-inline-end: 1rem;
-      font-size: 4rem;
+      margin-inline-end: 0.5rem;
+      font-size: 4.5rem;
       font-weight: 750;
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.04em;
@@ -37,19 +37,20 @@ const BARS = 9;
 
     i {
       flex: 1;
-      max-width: 1.25rem;
-      border-radius: 6px;
-      background: var(--mat-sys-surface-container-highest);
+      box-sizing: border-box;
+      border: 2px solid var(--mat-sys-outline);
+      border-radius: 8px;
     }
 
     .on {
-      background: var(--mat-sys-primary);
+      border-color: transparent;
+      background: color-mix(in srgb, var(--mat-sys-primary) var(--depth), var(--site-gold));
     }
 
     @media (width < 45rem) {
       :host {
         gap: 0.3rem;
-        height: 4.5rem;
+        height: 7rem;
       }
 
       b {

@@ -20,48 +20,29 @@
   }
 }
 
-/* What the device does, where there is room beside the words: among the things it finds one. */
+/* The logo's line, as large as the screen, where there is room beside the words. */
 .ornament {
   position: fixed;
-  top: 50%;
-  // In the middle between the words and the edge of the window.
-  left: calc(75% + 11.5rem);
-  translate: -50% -50%;
-  width: min(19rem, 50vw - 26.5rem);
-
-  rect {
-    fill: var(--mat-sys-surface);
-    stroke: var(--site-line);
-    stroke-width: 1.5;
-
-    &.found {
-      fill: var(--site-next);
-      stroke: none;
-    }
-  }
+  z-index: -1;
+  top: 0;
+  right: 0;
+  // From the words to the edge of the window, whatever its shape is.
+  width: calc(50vw - 24rem);
+  height: 100dvh;
+  background: linear-gradient(90deg, transparent 45%, var(--site-next) 45%);
 
   path {
     fill: none;
-    stroke: var(--mat-sys-on-surface-variant);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .found path {
-    stroke: var(--site-on-picture);
-  }
-
-  .frame {
     stroke: var(--mat-sys-primary);
-    stroke-width: 5;
+    stroke-width: 92;
+    stroke-linecap: round;
   }
 
   circle {
     fill: var(--site-dot);
   }
 
-  @media (width < 80rem) {
+  @media (width < 75rem) {
     display: none;
   }
 }

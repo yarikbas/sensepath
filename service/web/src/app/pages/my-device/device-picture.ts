@@ -15,16 +15,17 @@ const REACHED: Partial<Record<LoadState, number>> = { preparing: 0, waiting: 1, 
   imports: [TranslocoPipe],
   host: { 'aria-hidden': 'true', 'data-unsaid': '' },
   template: `
-    <svg viewBox="0 0 640 120">
-      <path class="belt" d="M0 60H640" />
-      <rect class="body" x="216" y="12" width="208" height="96" rx="34" />
-      <path class="shine" d="M250 21H390" />
-      <circle class="glass" cx="320" cy="60" r="27" />
-      <circle class="lens" cx="320" cy="60" r="14" />
-      <circle class="glint" cx="314" cy="54" r="3.5" />
-      <circle class="glass" cx="259" cy="60" r="11" />
-      <circle class="glass" cx="381" cy="60" r="11" />
-      <circle class="light" cx="399" cy="34" r="4.5" />
+    <svg viewBox="0 0 640 110">
+      <path class="belt" d="M0 55H640" />
+      <path class="seam" d="M0 39H640M0 71H640" />
+      <rect class="body" x="200" y="5" width="240" height="96" rx="30" />
+      <rect class="top" x="224" y="12" width="192" height="6" rx="3" />
+      <circle class="ring" cx="320" cy="55" r="27" />
+      <circle class="eye" cx="320" cy="55" r="18" />
+      <circle class="ring" cx="326" cy="49" r="5" />
+      <circle class="eye side" cx="250" cy="55" r="14" />
+      <circle class="eye side" cx="390" cy="55" r="14" />
+      <circle class="light" cx="418" cy="30" r="6" />
     </svg>
     @if (reached() !== undefined) {
       <ol>
@@ -45,35 +46,37 @@ const REACHED: Partial<Record<LoadState, number>> = { preparing: 0, waiting: 1, 
     }
 
     .belt {
-      stroke: var(--mat-sys-surface-container-highest);
-      stroke-width: 44;
+      stroke: var(--site-gold);
+      stroke-width: 40;
+    }
+
+    .seam {
+      stroke: color-mix(in srgb, var(--site-gold) 60%, var(--mat-sys-on-surface));
+      stroke-width: 1.5;
+      stroke-dasharray: 7 6;
     }
 
     .body {
       fill: var(--site-device);
+      stroke: var(--site-line);
     }
 
-    .shine {
-      stroke: #fff;
-      stroke-width: 2;
-      stroke-linecap: round;
-      opacity: 0.16;
+    .top {
+      fill: var(--site-gold);
+      opacity: 0.5;
     }
 
-    .glass {
-      fill: #101a13;
-      stroke: #fff;
-      stroke-opacity: 0.18;
-      stroke-width: 2;
+    .ring {
+      fill: var(--site-next);
     }
 
-    .lens {
-      fill: #27402f;
+    .eye {
+      fill: #0f1a12;
     }
 
-    .glint {
-      fill: #fff;
-      opacity: 0.75;
+    .side {
+      stroke: var(--site-gold);
+      stroke-width: 3;
     }
 
     .light {
@@ -140,8 +143,8 @@ const REACHED: Partial<Record<LoadState, number>> = { preparing: 0, waiting: 1, 
       left: calc(50% - 0.875rem);
       width: 1.75rem;
       height: 1.75rem;
-      border: 5px solid var(--site-ring);
-      background: var(--site-dot) padding-box;
+      border: 5px solid var(--mat-sys-primary);
+      background: var(--site-dot);
     }
 
     :is(li.passed, li.now) + :is(li.passed, li.now)::after {

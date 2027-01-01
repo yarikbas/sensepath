@@ -18,33 +18,3 @@
     var(--c) 100% 100% / #{$thick} #{$length};
   background-repeat: no-repeat;
 }
-
-// The same corners inside a square, with the dot in the middle.
-@mixin looking($in) {
-  --c: linear-gradient(var(--site-on-picture) 0 0);
-
-  background-image:
-    radial-gradient(circle, var(--site-dot) 0.3125rem, transparent 0.34375rem), var(--c), var(--c),
-    var(--c), var(--c), var(--c), var(--c), var(--c), var(--c);
-  background-position:
-    center,
-    $in $in,
-    $in $in,
-    right $in top $in,
-    right $in top $in,
-    left $in bottom $in,
-    left $in bottom $in,
-    right $in bottom $in,
-    right $in bottom $in;
-  background-size:
-    auto,
-    0.75rem 2.5px,
-    2.5px 0.75rem,
-    0.75rem 2.5px,
-    2.5px 0.75rem,
-    0.75rem 2.5px,
-    2.5px 0.75rem,
-    0.75rem 2.5px,
-    2.5px 0.75rem;
-  background-repeat: no-repeat;
-}
