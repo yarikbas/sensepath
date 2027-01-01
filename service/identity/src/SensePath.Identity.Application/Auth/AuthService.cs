@@ -210,9 +210,18 @@ public sealed partial class AuthService(
             return AuthResult.Failure(AuthError.InvalidRefreshToken);
         }
 
-        var unused = await UnusedSuccessorAsync(current, now, cancellationToken);
+        var successor = await RecentSuccessorAsync(current, now, cancellationToken);
+        var unused = successor?.IsActive(now) == true ? successor : null;
         if (current.IsRevoked && unused is null)
         {
+            if (successor is { IsRevoked: true, ReplacedById: null }
+                && await refreshTokens.IsFamilyActiveAsync(current.FamilyId, now, cancellationToken))
+            {
+                // Nobody has used the successor, yet the session goes on without it: between the two reads another
+                // request with the same token has put a newer one in its place.
+                return AuthResult.Failure(AuthError.RefreshInProgress);
+            }
+
             // A rotated or revoked token was presented again: assume theft and end the whole session family.
             await refreshTokens.RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
             return AuthResult.Failure(AuthError.RefreshTokenReused);
@@ -231,29 +240,28 @@ public sealed partial class AuthService(
         }
 
         var secret = secrets.Generate();
-        var successor = unused is null
+        var next = unused is null
             ? current.Rotate(secret.Hash, now, _options.RefreshTokenLifetime)
             : current.RotateAgain(unused, secret.Hash, now, _options.RefreshTokenLifetime);
-        await refreshTokens.AddAsync(successor, cancellationToken);
+        await refreshTokens.AddAsync(next, cancellationToken);
         if (!await refreshTokens.TrySaveRotationAsync(cancellationToken))
         {
             // Two tabs used the same token at the same moment: only the first one gets a new pair.
             return AuthResult.Failure(AuthError.RefreshInProgress);
         }
 
-        return AuthResult.Success(CreatePair(account, secret.Value, successor));
+        return AuthResult.Success(CreatePair(account, secret.Value, next));
     }
 
-    /// <summary>The token given for a used one, when it was given just now and nobody has used it: that answer was lost.</summary>
-    private async Task<RefreshToken?> UnusedSuccessorAsync(RefreshToken used, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>The token given for a used one, when it was given just now. While nobody has used it, that answer was lost.</summary>
+    private async Task<RefreshToken?> RecentSuccessorAsync(RefreshToken used, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (used is not { RevokedAt: { } usedAt, ReplacedById: { } successorId } || now - usedAt > _options.LostAnswerGrace)
         {
             return null;
         }
 
-        var successor = await refreshTokens.FindByIdAsync(successorId, cancellationToken);
-        return successor?.IsActive(now) == true ? successor : null;
+        return await refreshTokens.FindByIdAsync(successorId, cancellationToken);
     }
 
     public async Task LogoutAsync(string refreshToken, CancellationToken cancellationToken)

@@ -400,6 +400,24 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task Refresh_that_another_one_overtakes_between_two_reads_ends_no_session()
+    {
+        var login = await LoginAliceAsync();
+        await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+        RefreshToken? newest = null;
+        _refreshTokens.BeforeSuccessorIsRead = unused =>
+        {
+            newest = _refreshTokens.Items[0].RotateAgain(unused, "newest", _clock.GetUtcNow(), TimeSpan.FromDays(1));
+            _refreshTokens.Items.Add(newest);
+        };
+
+        var result = await _sut.RefreshAsync(login.RefreshToken, CancellationToken.None);
+
+        result.Error.ShouldBe(AuthError.RefreshInProgress);
+        newest!.IsRevoked.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Letter_brings_a_sound_that_says_its_words()
     {
         byte[] sound = [1, 2, 3];
