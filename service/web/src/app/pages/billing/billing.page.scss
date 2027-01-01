@@ -35,11 +35,8 @@ section {
 :host-context(.workspace) {
   section {
     margin-block: 1rem;
-    padding: 1.25rem;
-    border: 1px solid var(--site-line);
-    border-radius: var(--site-radius);
-    background: var(--mat-sys-surface-container-high);
-    box-shadow: var(--site-shadow);
+    padding: 1rem 0 1.25rem;
+    border-top: 2px solid var(--mat-sys-on-surface);
 
     > :last-child {
       margin-bottom: 0;

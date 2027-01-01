@@ -24,10 +24,10 @@ const contrast = (a, b) => {
 
 /** WCAG 2.1 AA: 4.5 for words, 3 for the edge of what can be pressed and for signs. */
 const WORDS = [
-  ['ink', ['page', 'card', 'chosen', 'next', 'picture']],
-  ['quiet', ['page', 'card', 'chosen', 'next']],
-  ['main', ['page', 'card', 'picture']],
-  ['on-picture', ['picture']],
+  ['ink', ['page', 'card', 'chosen', 'side']],
+  ['quiet', ['page', 'card', 'chosen']],
+  ['main', ['page', 'card']],
+  ['on-dot', ['dot']],
   ['on-main', ['main']],
   ['on-chosen', ['chosen']],
   ['ok', ['ok-soft', 'card', 'page']],
@@ -37,9 +37,8 @@ const WORDS = [
 ];
 const SIGNS = [
   ['edge', ['page', 'card']],
-  ['main', ['next', 'chosen']],
-  // In the light theme the dot is always inside a ring of the main colour.
-  ['dot', ['device']],
+  ['main', ['chosen']],
+  ['stroke', ['side']],
 ];
 
 for (const [least, pairs] of [

@@ -37,10 +37,6 @@ import { Choices } from '../choices/choices';
       grid-template-columns: max-content 1fr;
       gap: 0.5rem 1.5rem;
       margin: 0 0 1rem;
-      padding: 1rem 1.25rem;
-      border-radius: var(--site-radius);
-      border: 1.5px solid var(--site-line);
-      background: var(--mat-sys-surface);
     }
 
     dt {

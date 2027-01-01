@@ -26,11 +26,14 @@ import { News } from './core/news/news.service';
 import { Back } from './core/screens/back';
 import { OpenPage, PAGES, PageId, START, choicesOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
+import { Emblem } from './core/ui/emblem';
+import { emblemOf } from './core/ui/emblems';
 import { safeReturnUrl } from './pages/form-utils';
 
 @Component({
   selector: 'app-root',
   imports: [
+    Emblem,
     NewsBar,
     NgTemplateOutlet,
     RouterOutlet,
@@ -95,6 +98,9 @@ export class App {
     return this.simple() || way?.title !== 'pages.home' ? way : null;
   });
   private readonly section = computed(() => sectionOf(this.auth, this.page.id()));
+  protected readonly emblem = computed(() =>
+    this.welcoming() ? 'home' : emblemOf(this.page.id(), this.section()),
+  );
 
   constructor() {
     inject(SpaceBar);

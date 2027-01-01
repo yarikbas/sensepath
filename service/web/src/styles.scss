@@ -7,6 +7,7 @@
 @use '@angular/cdk' as cdk;
 // Our own copy of the font: no request to another company, and it works offline.
 @use '@fontsource-variable/inter/wght.css';
+@use '@fontsource-variable/unbounded/wght.css' as display;
 @use 'styles/colours' as c;
 @use 'styles/shared';
 @use 'styles/simple';
@@ -61,14 +62,14 @@ html {
   // What Material has no name for. The same names work in both themes.
   --site-page: #{c.of(c.$page)};
   --site-line: #{c.of(c.$line)};
+  --site-rule: #{c.of(c.$edge)};
   --site-soft: #{c.of(c.$page)};
-  --site-next: #{c.of(c.$next)};
-  --site-picture: #{c.of(c.$picture)};
-  --site-on-picture: #{c.of(c.$on-picture)};
-  --site-gold: #{c.of(c.$gold)};
   --site-dot: #{c.of(c.$dot)};
-  --site-ring: #{c.of(c.$ring)};
-  --site-device: #{c.of(c.$device)};
+  --site-on-dot: #{c.of(c.$on-dot)};
+  --site-side: #{c.of(c.$side)};
+  --site-stroke: #{c.of(c.$stroke)};
+  // For the names of pages and for large numbers: its round letters are kin to the sign.
+  --site-display: 'Unbounded Variable', 'Inter Variable', Verdana, sans-serif;
   --site-ok: #{c.of(c.$ok)};
   --site-ok-soft: #{c.of(c.$ok-soft)};
   --site-warn: #{c.of(c.$warn)};

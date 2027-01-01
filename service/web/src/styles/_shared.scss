@@ -1,51 +1,48 @@
-// The look that both kinds of pages share. Its one motif is a thing that is found: corners around it and
-// a yellow dot. Every drawing is whole, small and beside the words, never behind them. Everything here
-// is only for the eye: nothing is said.
+// The look that both kinds of pages share. Its one motif is the letter of the logo: a thick line with
+// round ends and a yellow dot. The signs of the parts of the site are drawn so (core/ui/emblem.ts), and
+// so are the main buttons. Every sign is whole. Everything here is only for the eye: nothing is said.
 
 @use 'corners' as frame;
 
 $tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12.5 5 5 9-10' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
-// The yellow dot in a ring: "here".
-@mixin dot {
-  content: '';
-  flex: none;
-  box-sizing: border-box;
-  width: 1.125rem;
-  height: 1.125rem;
-  border: 4px solid var(--site-ring);
-  border-radius: 50%;
-  background: var(--site-dot) padding-box;
-}
+$plan: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='50 20 236 250'%3E%3Cg fill='none' stroke='%23000' stroke-width='12' stroke-linecap='round'%3E%3Cpath d='M196 72H128a44 44 0 0 0 0 88h64a44 44 0 0 1 0 88H84' stroke-dasharray='1 26.6'/%3E%3Ccircle cx='236' cy='72' r='28' stroke-width='8'/%3E%3C/g%3E%3C/svg%3E");
+$forward: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6' fill='none' stroke='%23f7f0e6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
-// What the person does next: the one bright block of a page.
-.next-step {
-  padding: 0.875rem 1rem 1rem;
-  border: 1.5px solid var(--site-gold);
-  border-radius: 22px;
-  background: var(--site-next);
-  color: var(--mat-sys-on-surface);
+// What the person does next: the brightest button of a page.
+main .next-step.next-step .mdc-button.mat-mdc-button-base.mat-mdc-unelevated-button {
+  --mat-button-filled-label-text-color: var(--site-on-dot);
 
-  h2 {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
+  background: var(--site-dot);
+  color: var(--site-on-dot);
 
-    &::before {
-      @include dot;
-    }
+  &:hover {
+    background: color-mix(in srgb, var(--site-dot) 88%, #fff);
+  }
+
+  // The dot is the button itself here, so its end is dark.
+  &::after {
+    border-color: transparent;
+    background-color: var(--site-on-dot);
+    color: #f7f0e6;
+  }
+
+  &[data-key]::after {
+    background: var(--site-on-dot);
+  }
+
+  &:not([data-key])::after {
+    background-image: $forward;
   }
 }
 
-// Nothing here yet: an empty frame that waits for a thing.
+// Nothing here yet: the sign of the site as a plan, with the place where the dot will stand.
 .empty:is(div, section)::before {
   content: '';
-  width: 4.5rem;
-  height: 4.5rem;
-  border-radius: 18px;
-  background-color: var(--site-picture);
-
-  @include frame.looking(1rem);
+  width: 7rem;
+  height: 7rem;
+  background: var(--mat-sys-primary);
+  mask: $plan center / contain no-repeat;
 }
 
 .seen {

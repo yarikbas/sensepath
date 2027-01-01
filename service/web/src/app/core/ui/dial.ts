@@ -28,6 +28,7 @@ const BARS = 9;
       flex: none;
       min-width: 2.6ch;
       margin-inline-end: 1rem;
+      font-family: var(--site-display);
       font-size: 4rem;
       font-weight: 750;
       font-variant-numeric: tabular-nums;

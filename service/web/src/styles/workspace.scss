@@ -19,15 +19,15 @@
       container-height: 48px,
       container-vertical-padding: 12px,
       container-text-size: 1rem,
-      outlined-container-shape: 12px,
+      outlined-container-shape: 24px,
       outlined-outline-color: var(--mat-sys-outline),
     )
   );
   @include mat.button-overrides(
     (
-      filled-container-shape: 12px,
-      outlined-container-shape: 12px,
-      text-container-shape: 12px,
+      filled-container-shape: 24px,
+      outlined-container-shape: 24px,
+      text-container-shape: 24px,
       filled-container-height: 48px,
       outlined-container-height: 48px,
       text-container-height: 48px,
@@ -54,7 +54,7 @@
 
   main {
     max-width: 76rem;
-    padding: 2rem 1.25rem 4rem;
+    padding: 2.25rem 1.25rem 4rem;
   }
 
   // A line that the eye can follow to its end.
@@ -64,8 +64,9 @@
 
   h1 {
     margin: 0 0 1rem;
-    font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.4rem);
-    font-weight: 750;
+    font-family: var(--site-display);
+    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.5rem);
+    font-weight: 600;
   }
 
   // The focus comes here by itself when a page opens: there is nothing to press.
@@ -76,8 +77,9 @@
 
   h2 {
     margin: 2.25rem 0 0.75rem;
-    font-size: 1.35rem;
-    font-weight: 700;
+    font-family: var(--site-display);
+    font-size: 1.1875rem;
+    font-weight: 600;
   }
 
   h3 {
@@ -121,7 +123,7 @@
   .panels {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
-    gap: 1rem;
+    gap: 1.5rem 2rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -130,10 +132,8 @@
   .panel {
     box-sizing: border-box;
     display: block;
-    padding: 1.25rem;
-    border: 1.5px solid var(--site-line);
-    border-radius: var(--site-radius);
-    background: var(--mat-sys-surface);
+    padding: 1rem 0 0.5rem;
+    border-top: 2px solid var(--mat-sys-on-surface);
     color: inherit;
 
     > :first-child {
@@ -145,43 +145,20 @@
     }
   }
 
-  // The home page: where a person can go from here, as cards.
+  // The home page: where a person can go from here, in two columns of large names.
   .choices {
-    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
-    gap: 1rem;
-    margin-block: 1.5rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+    column-gap: 3rem;
+    margin-block: 1.5rem 2rem;
 
-    li {
-      justify-content: start;
-      padding: 1.125rem 1.25rem;
-      border-color: var(--site-line);
-      font-size: 1.125rem;
+    > * + * {
+      margin-top: 0 !important;
     }
 
-    // Five of them: three and two, with no empty place at the end.
-    &:has(> li:nth-child(5):last-child) {
-      @media (width >= 68rem) {
-        grid-template-columns: repeat(6, 1fr);
-
-        li {
-          grid-column: span 2;
-        }
-
-        li:nth-child(n + 4) {
-          grid-column: span 3;
-        }
-      }
-    }
-
-    li:has(> app-icon) {
-      min-height: 6rem;
-      padding-inline-start: 5.5rem;
-    }
-
-    li > app-icon {
-      top: 1.125rem;
-      inset-inline-start: 1.125rem;
-      translate: none;
+    > li {
+      margin-bottom: -1px;
+      padding-block: 1.25rem;
     }
 
     li :is(a, button) {
@@ -189,7 +166,7 @@
     }
 
     li p {
-      font-size: 0.9375rem;
+      font-size: 1rem;
     }
   }
 
@@ -254,9 +231,9 @@
     box-sizing: border-box;
     max-width: 100%;
     min-height: 48px;
-    padding: 0.5rem 0.875rem;
+    padding: 0.5rem 1.25rem;
     border: 1px solid var(--mat-sys-outline);
-    border-radius: 12px;
+    border-radius: 24px;
     background: var(--mat-sys-surface);
     color: var(--mat-sys-on-surface);
     font: inherit;
@@ -324,13 +301,10 @@
 
   a.panel {
     text-decoration: none;
-    transition:
-      border-color 0.15s,
-      transform 0.15s;
 
     &:hover {
       border-color: var(--mat-sys-primary);
-      transform: translateY(-2px);
+      color: var(--mat-sys-primary);
     }
   }
 
@@ -387,9 +361,7 @@
   // Around a table: thin frame, and a wide table scrolls inside of it.
   .table-box {
     overflow-x: auto;
-    border: 1.5px solid var(--site-line);
-    border-radius: var(--site-radius);
-    background: var(--mat-sys-surface);
+    border-top: 2px solid var(--mat-sys-on-surface);
   }
 
   table {
@@ -424,10 +396,7 @@
     display: grid;
     justify-items: start;
     gap: 0.75rem;
-    padding: 2.5rem 1.5rem;
-    border: 1.5px solid var(--site-line);
-    border-radius: var(--site-radius);
-    background: var(--mat-sys-surface);
+    padding: 1.5rem 0;
 
     h2 {
       margin: 0;
@@ -453,8 +422,9 @@
 
     dd {
       margin: 0;
+      font-family: var(--site-display);
       font-size: 1.25rem;
-      font-weight: 650;
+      font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
   }
