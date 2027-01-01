@@ -74,6 +74,11 @@ public interface ISupportStore
     void Remove(QuickReply reply);
 
     /// <summary>Deletes the user's tickets and their name on the replies they gave as support; what they held is free again.</summary>
+    /// <summary>The person does not belong to the team any more: nobody can hand them a ticket, and the ones they held are free.</summary>
+    Task LeftTeamAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task JoinedTeamAsync(Guid userId, CancellationToken cancellationToken);
+
     Task DeleteUserAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <exception cref="DomainException"><c>TicketTaken</c>: somebody changed the same ticket a moment earlier.</exception>

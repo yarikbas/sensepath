@@ -169,6 +169,7 @@ internal static class UserEndpoints
     {
         AuthError.None => Results.NoContent(),
         AuthError.OwnAccount => Results.ValidationProblem(new Dictionary<string, string[]> { ["user"] = [nameof(AuthError.OwnAccount)] }),
+        AuthError.NotAdmin => Results.Forbid(),
         _ => Results.NotFound(),
     };
 
@@ -177,6 +178,7 @@ internal static class UserEndpoints
         SetRolesOutcome.Updated => Results.NoContent(),
         SetRolesOutcome.UserNotFound => Results.NotFound(),
         SetRolesOutcome.Conflict => Results.Conflict(),
+        SetRolesOutcome.NotAdmin => Results.Forbid(),
         _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = [outcome.ToString()] }),
     };
 

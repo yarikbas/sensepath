@@ -14,6 +14,9 @@ public enum SetRolesOutcome
     /// <summary>The person would be left without any role.</summary>
     NoRole,
 
+    /// <summary>The one who asks is not an admin any more, whatever their token still says.</summary>
+    NotAdmin,
+
     /// <summary>The account was being changed at the same moment.</summary>
     Conflict,
 }

@@ -23,7 +23,10 @@ public static class DependencyInjection
         services.AddScoped<SupportService>();
         services.AddScoped<KnowledgeService>();
         services.AddEventOutbox<SupportDb>(configuration);
-        services.AddEventInbox<SupportDb>(configuration).Handle<UserDeleted, UserDeletedHandler>();
+        services.AddEventInbox<SupportDb>(configuration)
+            .Handle<UserDeleted, UserDeletedHandler>()
+            .Handle<UserRolesChanged, TeamHandler>()
+            .Handle<UserBlocked, TeamHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

@@ -15,6 +15,8 @@ message UserRegistered {
   google.protobuf.Timestamp registered_at = 5;
 }
 
+// An admin gave or took roles: these are all the roles the person has from now on. Services that remember who
+// belongs to the team forget those who have left it.
 message UserRolesChanged {
   string user_id = 1;
   repeated string roles = 2;

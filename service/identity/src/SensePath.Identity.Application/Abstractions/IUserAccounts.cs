@@ -60,6 +60,12 @@ public interface IUserAccounts
     /// </summary>
     Task<bool> LockForTransitionAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whether the person is an admin who is not blocked. Changes that admins make to people wait for one another here
+    /// until the caller's transaction ends, so two admins cannot shut each other out and leave the site without one.
+    /// </summary>
+    Task<bool> LockAsAdminAsync(Guid userId, CancellationToken cancellationToken);
+
     /// <summary>Blocks the account from <paramref name="since"/>, or unblocks it when null. False when there is no such account.</summary>
     Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken);
 

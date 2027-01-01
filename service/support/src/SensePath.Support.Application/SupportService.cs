@@ -194,6 +194,10 @@ public sealed class SupportService(ISupportStore store, ISupportEvents events, T
     /// <summary>The person's tickets go. What they answered to others as support stays, without their name.</summary>
     public Task UserDeletedAsync(Guid userId, CancellationToken cancellationToken) => store.DeleteUserAsync(userId, time.GetUtcNow(), cancellationToken);
 
+    /// <summary>An admin changed what the person may do; <paramref name="inTeam"/> says whether they answer people from now on.</summary>
+    public Task TeamChangedAsync(Guid userId, bool inTeam, CancellationToken cancellationToken) =>
+        inTeam ? store.JoinedTeamAsync(userId, cancellationToken) : store.LeftTeamAsync(userId, time.GetUtcNow(), cancellationToken);
+
     /// <summary>An admin without the support role, or one who was asked, does not take the ticket away from support.</summary>
     private static bool AnswersAsAdmin(Caller caller, Ticket ticket) =>
         caller.IsAdmin && (!caller.IsSupport || (ticket.WaitsForAdmin && ticket.AssigneeId != caller.UserId));

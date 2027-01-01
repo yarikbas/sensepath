@@ -1,6 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SensePath.Contracts.Common.V1;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Identity.Api.Endpoints;
+using SensePath.Identity.Infrastructure.Persistence;
+using SensePath.Messaging;
 
 namespace SensePath.Identity.IntegrationTests;
 
@@ -152,6 +158,68 @@ public class AdminUsersTests(IdentityApiFactory factory)
         var change = await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["superuser"]), Ct);
 
         change.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task A_person_is_never_left_without_a_role()
+    {
+        var target = await RegisterTargetAsync("keep-a-role");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+
+        var change = await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest([]), Ct);
+
+        change.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await change.Content.ReadAsStringAsync(Ct)).ShouldContain("NoRole");
+    }
+
+    [Fact]
+    public async Task Two_admins_cannot_take_the_role_from_each_other()
+    {
+        var (first, second) = (await factory.CreateClientWithRoleAsync("admin"), await factory.CreateClientWithRoleAsync("admin"));
+        var firstId = (await first.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.Id;
+        var secondId = (await second.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.Id;
+
+        var answers = await Task.WhenAll(
+            first.PutAsJsonAsync($"/admin/users/{secondId}/roles", new SetRolesRequest(["user"]), Ct),
+            second.PutAsJsonAsync($"/admin/users/{firstId}/roles", new SetRolesRequest(["user"]), Ct));
+
+        answers.Select(a => a.StatusCode).Order().ToList().ShouldBe([HttpStatusCode.NoContent, HttpStatusCode.Forbidden], "the second one is not an admin any more, whatever the token says");
+    }
+
+    [Fact]
+    public async Task Who_has_just_lost_the_admin_role_or_was_blocked_cannot_block_anybody()
+    {
+        var target = await RegisterTargetAsync("stays");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+        foreach (var block in new[] { false, true })
+        {
+            var former = await factory.CreateClientWithRoleAsync("admin");
+            var formerId = (await former.GetFromJsonAsync<UserResponse>("/users/me", Ct))!.Id;
+            (await (block
+                ? admin.PutAsync($"/admin/users/{formerId}/block", null, Ct)
+                : admin.PutAsJsonAsync($"/admin/users/{formerId}/roles", new SetRolesRequest(["user"]), Ct))).EnsureSuccessStatusCode();
+
+            (await former.PutAsync($"/admin/users/{target}/block", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await former.DeleteAsync($"/admin/users/{target}/block", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+    }
+
+    [Fact]
+    public async Task Other_services_learn_which_roles_a_person_has_now()
+    {
+        var target = await RegisterTargetAsync("announced");
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+
+        (await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["user", "support"]), Ct)).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/admin/users/{target}/roles", new SetRolesRequest(["support", "user"]), Ct)).EnsureSuccessStatusCode();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDb>();
+        (await db.Set<OutboxMessage>().Where(m => m.Topic == "identity.user-events" && m.Key == target.ToString()).ToListAsync(Ct))
+            .Select(m => EventEnvelope.Parser.ParseFrom(m.Payload).Payload)
+            .Where(p => p.TryUnpack<UserRolesChanged>(out _))
+            .Select(p => p.Unpack<UserRolesChanged>())
+            .ShouldHaveSingleItem("what changes nothing is not announced").Roles.Order().ShouldBe(["support", "user"]);
     }
 
     [Fact]

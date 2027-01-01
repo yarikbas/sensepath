@@ -307,7 +307,7 @@ public sealed partial class AuthService(
 
     /// <summary>
     /// Keeps a person out: no sign-in, no letters, and every session ends once its access token expires. The own
-    /// account is refused, so the site is never left without an admin. Nothing is deleted, and
+    /// account is refused, and so is a caller who is not an admin any more, so the site is never left without an admin. Nothing is deleted, and
     /// <see cref="UnblockAsync"/> takes it back.
     /// </summary>
     public async Task<AuthError> BlockAsync(Guid callerId, Guid userId, CancellationToken cancellationToken)
@@ -318,6 +318,11 @@ public sealed partial class AuthService(
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        if (!await users.LockAsAdminAsync(callerId, cancellationToken))
+        {
+            return AuthError.NotAdmin;
+        }
+
         // Lock the row first, then read the clock: an overlapping unblock is serialized behind this lock, so the
         // timestamps order the two transitions the way they commit. Reading the clock before the lock let a block
         // that waited for the lock stamp a time older than the unblock that had committed meanwhile, after which
@@ -341,6 +346,11 @@ public sealed partial class AuthService(
     public async Task<AuthError> UnblockAsync(Guid callerId, Guid userId, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        if (!await users.LockAsAdminAsync(callerId, cancellationToken))
+        {
+            return AuthError.NotAdmin;
+        }
+
         // Same ordering as BlockAsync: lock, then read the clock, so a block and an unblock that race order by
         // commit instead of by whichever happened to read the clock first.
         if (!await users.LockForTransitionAsync(userId, cancellationToken))

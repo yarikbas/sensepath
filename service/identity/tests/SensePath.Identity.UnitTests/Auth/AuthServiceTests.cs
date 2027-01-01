@@ -538,6 +538,7 @@ public class AuthServiceTests
     public async Task Blocking_an_account_ends_its_sessions_and_unblocking_starts_none()
     {
         _users.FindByCredentialsAsync("alice@example.com", "pw", Arg.Any<CancellationToken>()).Returns(Alice);
+        _users.LockAsAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
         _users.LockForTransitionAsync(Alice.Id, Arg.Any<CancellationToken>()).Returns(true);
         _users.SetBlockedAsync(Alice.Id, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(true);
         await LoginAliceAsync();
@@ -567,6 +568,7 @@ public class AuthServiceTests
     [Fact]
     public async Task Blocking_an_unknown_account_is_reported()
     {
+        _users.LockAsAdminAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(true);
         // LockForTransitionAsync is left returning false (no such row), so the transition stops before it changes
         // anything or emits an event: the clock is read and the state written only once the row is locked.
         (await _sut.BlockAsync(Alice.Id, Guid.NewGuid(), CancellationToken.None)).ShouldBe(AuthError.AccountNotFound);

@@ -77,6 +77,9 @@ public sealed class Colleague
 {
     public static readonly TimeSpan RememberedFor = TimeSpan.FromDays(30);
 
+    /// <summary>A token that says "support" may live a little longer than the role; whoever comes later has the role again.</summary>
+    public static readonly TimeSpan TokenOutlivesRole = TimeSpan.FromHours(1);
+
     private Colleague()
     {
     }
@@ -86,6 +89,9 @@ public sealed class Colleague
     public string Name { get; private set; } = string.Empty;
 
     public DateTimeOffset SeenAt { get; private set; }
+
+    /// <summary>When the person lost the role or was blocked; null for who belongs to the team.</summary>
+    public DateTimeOffset? LeftAt { get; private set; }
 
     public static Colleague Create(Guid id, string name, DateTimeOffset now) => new() { Id = id, Name = name, SeenAt = now };
 

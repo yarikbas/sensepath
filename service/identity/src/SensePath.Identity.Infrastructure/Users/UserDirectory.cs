@@ -8,7 +8,7 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Identity.Infrastructure.Users;
 
-internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, IdentityDb db, TimeProvider clock) : IUserDirectory
+internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, IdentityDb db, IIdentityEvents events, TimeProvider clock) : IUserDirectory
 {
     public async Task<UserPage> ListAsync(string? search, string? role, bool annotatorRequests, int page, int pageSize, CancellationToken cancellationToken)
     {
@@ -62,6 +62,17 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Id
             return SetRolesOutcome.UnknownRole;
         }
 
+        if (roles.Count == 0)
+        {
+            return SetRolesOutcome.NoRole;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (!await db.LockAsAdminAsync(adminId, cancellationToken))
+        {
+            return SetRolesOutcome.NotAdmin;
+        }
+
         var user = await userManager.FindByIdAsync(userId.ToString());
         if (user is null)
         {
@@ -75,13 +86,13 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Id
             return SetRolesOutcome.Updated;
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (given.Contains(Roles.Annotator))
         {
             user.AnnotatorRequest = null; // saved with the roles
         }
 
         db.Add(AdminAction.Now(clock, adminId, "rolesChanged", user.Email!, string.Join(' ', [.. given.Select(r => $"+{r}"), .. taken.Select(r => $"-{r}")])));
+        events.UserRolesChanged(userId, roles);
         var changed = await userManager.RemoveFromRolesAsync(user, taken);
         if (changed.Succeeded)
         {

@@ -122,6 +122,8 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
         // same scoped context UserManager writes through, so the lock is held for the whole transaction.
         (await db.Users.FromSql($"""SELECT * FROM identity."AspNetUsers" WHERE "Id" = {userId} FOR UPDATE""").ToListAsync(cancellationToken)).Count > 0;
 
+    public Task<bool> LockAsAdminAsync(Guid userId, CancellationToken cancellationToken) => db.LockAsAdminAsync(userId, cancellationToken);
+
     public async Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken) =>
         // One statement: saving the whole user would fail when the person signs in at the same moment.
         await userManager.Users.Where(u => u.Id == userId)

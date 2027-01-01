@@ -128,6 +128,10 @@ internal sealed class RecordingIdentityEvents : IIdentityEvents
 
     public void UserRegistered(UserAccount account) => Registered.Add(account);
 
+    public void UserRolesChanged(Guid userId, IReadOnlyCollection<string> roles)
+    {
+    }
+
     public void UserDeleted(Guid userId) => Deleted.Add(userId);
 
     public void UserBlocked(Guid userId, DateTimeOffset blockedAt) => Blocked.Add(userId);

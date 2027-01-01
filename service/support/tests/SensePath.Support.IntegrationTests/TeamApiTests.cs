@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SensePath.Contracts.Identity.V1;
 using SensePath.Support.Api.Endpoints;
 using SensePath.Support.Domain;
 using SensePath.Support.Infrastructure.Persistence;
@@ -75,6 +76,30 @@ public sealed class TeamApiTests(SupportApiFactory factory)
         (await ListAsync(b)).ShouldContain(t => t.Ticket.Id == ticket.Id && t.Mine && t.AssigneeName == "Test User");
         await ReadAsync<TicketResponse>(await StaffAsync(b, ticket.Id, "hand-over", new HandOverRequest(null)));
         (await ListAsync(a)).ShouldContain(t => t.Ticket.Id == ticket.Id && t.AssigneeId == null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Who_has_left_the_team_keeps_no_ticket_and_is_offered_to_nobody(bool blocked)
+    {
+        var ticket = await OpenAsync(factory.CreateClientFor());
+        var (anna, borys) = (Guid.NewGuid(), Guid.NewGuid());
+        var (a, b) = (factory.CreateClientFor(anna, "support"), factory.CreateClientFor(borys, "support"));
+        await ListAsync(a);
+        await ListAsync(b);
+        await ReadAsync<TicketResponse>(await StaffAsync(a, ticket.Id, "take"));
+
+        await factory.DeliverAsync(blocked ? new UserBlocked { UserId = anna.ToString() } : (Google.Protobuf.IMessage)new UserRolesChanged { UserId = anna.ToString(), Roles = { "user" } }, anna);
+
+        // The token still says "support" for some minutes, and the page that is open there asks for the queue again.
+        await ListAsync(a);
+        (await ReadAsync<List<ColleagueResponse>>(await b.GetAsync("/staff/colleagues", Ct))).ShouldNotContain(c => c.Id == anna);
+        (await ReadAsync<TicketResponse>(await StaffAsync(b, ticket.Id, "take"))).Staff!.Mine.ShouldBeTrue();
+        await ShouldRefuseAsync(await StaffAsync(b, ticket.Id, "hand-over", new HandOverRequest(anna)), HttpStatusCode.BadRequest, "UnknownColleague");
+
+        await factory.DeliverAsync(new UserRolesChanged { UserId = anna.ToString(), Roles = { "support" } }, anna);
+        (await ReadAsync<List<ColleagueResponse>>(await b.GetAsync("/staff/colleagues", Ct))).ShouldContain(c => c.Id == anna);
     }
 
     [Fact]

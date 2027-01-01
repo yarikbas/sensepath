@@ -3,12 +3,17 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
+using SensePath.Contracts.Common.V1;
+using SensePath.Messaging;
+using SensePath.Support.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
 // One database for all the tests, and some of them count its tickets: they take turns.
@@ -86,6 +91,28 @@ public sealed class SupportApiFactory : WebApplicationFactory<Program>, IAsyncLi
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
+    }
+
+    /// <summary>An event of the identity service, as it comes from Kafka.</summary>
+    public async Task DeliverAsync(IMessage message, Guid userId)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var envelope = new EventEnvelope
+        {
+            EventId = Guid.NewGuid().ToString(),
+            EventType = message.Descriptor.FullName,
+            AggregateId = userId.ToString(),
+            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            Payload = Any.Pack(message),
+        }.ToByteArray();
+        await using var scope = Services.CreateAsyncScope();
+        var processor = new InboxProcessor<SupportDb>(
+            scope.ServiceProvider.GetRequiredService<SupportDb>(),
+            scope.ServiceProvider,
+            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
+            "support",
+            TimeProvider.System);
+        (await processor.ProcessAsync(envelope, TestContext.Current.CancellationToken)).ShouldBe(InboxResult.Handled);
     }
 
     private sealed class StaticDocument(string address, string json) : IDocumentRetriever
