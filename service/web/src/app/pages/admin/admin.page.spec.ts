@@ -73,7 +73,7 @@ describe('AdminPage', () => {
     ]);
     expect(waiting[0].textContent).toContain('2');
     expect(waiting[1].textContent).toContain('5');
-    expect(waiting[2].textContent).toContain('Події, які не вдалося обробити');
+    expect(waiting[2].textContent).toContain('Збої обміну між сервісами');
     expect(waiting[2].textContent).toContain('3');
   });
 
@@ -89,7 +89,7 @@ describe('AdminPage', () => {
     expect(rows[0]).toContain('додано «Розмітник», забрано «Користувач пристрою»');
     expect(rows[1]).toContain('Причина: Плутає речі');
     expect(rows[2]).toContain('7,50');
-    expect(rows[2]).toContain('30 → 14');
+    expect(rows[2]).toContain('пробний період був 30 дн., став 14 дн.');
     expect(rows[3]).toContain('Адміністратор · заблоковано x@example.com');
     expect(api.names).toHaveBeenCalledWith(['u2', 'gone']);
   });

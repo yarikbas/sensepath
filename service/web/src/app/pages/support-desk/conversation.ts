@@ -26,7 +26,7 @@ import {
 } from '../../core/support/support.models';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import type { Box } from './support-desk.page';
-import { UnsentReplies } from './unsent-replies';
+import { Unsent } from '../../core/support/unsent';
 
 /** A small form under the reply. One is open at a time. */
 type Panel = 'hand' | 'admin' | 'question';
@@ -73,7 +73,7 @@ export class Conversation {
   protected readonly status = signal<string | null>(null);
   /** The sound that is open: its message and an address for the player. */
   protected readonly sound = signal<{ message: string; url: string } | null>(null);
-  private readonly unsent = inject(UnsentReplies);
+  private readonly unsent = inject(Unsent);
   /** The ticket whose reply is in the field. */
   private opened: string | null = null;
   protected readonly isSaving = signal(false);
@@ -256,6 +256,12 @@ export class Conversation {
       this.status.set('desk.newMessage');
     }
     return isNew;
+  }
+
+  /** Kept at once: a reload or a session that has ended must not take the reply away. */
+  protected setReply(text: string): void {
+    this.reply.set(text);
+    this.putAside();
   }
 
   private putAside(): void {

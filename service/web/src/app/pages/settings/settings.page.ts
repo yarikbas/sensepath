@@ -164,7 +164,7 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
     }
   }
 
-  protected async save(): Promise<void> {
+  async save(): Promise<void> {
     const s = this.settings();
     if (!s || this.busy()) {
       return;

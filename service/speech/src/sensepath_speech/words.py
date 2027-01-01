@@ -129,7 +129,7 @@ MONTHS = {
 DAY = re.compile(rf"\b([1-9]|[12]\d|3[01]) ({'|'.join(map(re.escape, MONTHS))})(?!\w)")
 # A year at the end of a sentence keeps its dot.
 YEAR = re.compile(r"\b20(?!00)(\d\d) (?:року\b|р\b(?:\.(?!\s*$|\s+[«А-ЯІЇЄҐ]))?)")
-HOUR = re.compile(r"\bо (\d|1\d|2[0-3]):(\d\d)\b")
+HOUR = re.compile(r"\bо ([01]?\d|2[0-3]):(\d\d)\b")
 TIME = re.compile(r"\b(\d\d?):(\d\d)\b")
 
 
@@ -150,7 +150,7 @@ def dates(text: str) -> str:
     text = DAY.sub(lambda m: f"{ordinal(int(m[1]))} {MONTHS[m[2]]}", text)
     text = YEAR.sub(lambda m: f"дві ти+сячі {ordinal(int(m[1]))} ро+ку", text)
     text = HOUR.sub(lambda m: _at(int(m[1]), m[2]), text)
-    text = TIME.sub(r"\1 \2", text)
+    text = TIME.sub(lambda m: f"{int(m[1])} {m[2]}", text)
     text = CHAIN.sub(_chain, text)
     return MEASURE.sub(_measure, text)
 
@@ -163,11 +163,13 @@ CODE = re.compile(r"(?:\b[Кк]од|\b[Нн]омер|№)\s*:?\s*$")
 
 
 def _chain(found: re.Match[str]) -> str:
-    """Two rising numbers are a range; other numbers with hyphens are said one after another."""
+    """Two rising numbers that count something are a range; others are said one after another."""
     parts = re.split("[–-]", found[0])
     before = found.string[: found.start()]
     padded = any(len(part) > 1 and part.startswith("0") for part in parts)
-    if len(parts) == 2 and not padded and int(parts[0]) < int(parts[1]) and not CODE.search(before):
+    after = found.string[found.end() :]
+    counts = "–" in found[0] or re.match(r"\s?[^\W\d_]|\s?%", after) or re.search(r"\b[Вв]ід $", before)
+    if len(parts) == 2 and counts and not padded and int(parts[0]) < int(parts[1]) and not CODE.search(before):
         return f"{parts[0]} до {parts[1]}" if re.search(r"\b[Вв]ід $", before) else f"від {parts[0]} до {parts[1]}"
     return ", ".join(parts)
 
@@ -218,14 +220,20 @@ UNITS = {
     "хв": ("хвили+на", "хвили+ни", "хвили+н", "хвили+ни", True),
     "год": ("годи+на", "годи+ни", "годи+н", "годи+ни", True),
     "грн": ("гри+вня", "гри+вні", "гри+вень", "гри+вні", True),
+    "usd": ("до+лар", "до+лари", "до+ларів", "до+лара", False),
     "мб": ("мегаба+йт", "мегаба+йти", "мегаба+йтів", "мегаба+йта", False),
     "гб": ("гігаба+йт", "гігаба+йти", "гігаба+йтів", "гігаба+йта", False),
     "кб": ("кілоба+йт", "кілоба+йти", "кілоба+йтів", "кілоба+йта", False),
 }  # fmt: skip
+# What a hundredth of the money is called, and whether it is feminine.
+COINS = {
+    "грн": ("копі+йка", "копі+йки", "копі+йок", True),
+    "usd": ("цент", "це+нти", "це+нтів", False),
+}
 # A dot after a shortened word goes with it unless a new sentence follows.
 MEASURE = re.compile(
     r"(?:\b([Вв]ід|[Дд]о|[Пп]ротягом) )?(?<![\d.,])(\d{1,6}(?:[.,]\d{1,2})?) ?"
-    r"(м|км|см|мм|кг|г|хв|год|грн|МБ|мб|ГБ|гб|КБ|кб)(?![\w'/])(?:\.(?=\s+[\dа-яіїєґ]))?"
+    r"(м|км|см|мм|кг|г|хв|год|грн|USD|МБ|мб|ГБ|гб|КБ|кб)(?![\w'/])(?:\.(?=\s+[\dа-яіїєґ]))?"
 )
 
 
@@ -250,10 +258,11 @@ def _measure(found: re.Match[str]) -> str:
     one, few, many, of_one, feminine = UNITS[unit]
     whole, _, part = written.partition(",")
     value = int(whole)
-    if unit == "грн" and part and not bound:
+    if unit in COINS and part and not bound:
+        *names, of_coins = COINS[unit]
         coins = int(part.ljust(2, "0"))
-        said = f"{_counted(value, True)} {_form(value, one, few, many)}"
-        change = f"{_counted(coins, True)} {_form(coins, 'копі+йка', 'копі+йки', 'копі+йок')}"
+        said = f"{_counted(value, feminine)} {_form(value, one, few, many)}"
+        change = f"{_counted(coins, of_coins)} {_form(coins, *names)}"
         return f"{said} {change}" if coins else said
     if part:
         amount = (BOUNDS if bound else SAID).get(written) or decimal(whole, ",", part)

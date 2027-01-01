@@ -12,6 +12,7 @@ import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 import { openPart } from '../../../testing/steps';
 import { QUESTION, SUMMARY, TICKET } from '../../../testing/support';
+import { Unsent } from '../../core/support/unsent';
 import { SupportPage } from './support.page';
 
 @Component({ template: '' })
@@ -195,13 +196,13 @@ describe('SupportPage', () => {
     expect(el.querySelector('ul.tickets a')?.getAttribute('href')).toBe('/support/t1');
   });
 
-  it('knows about words that would be lost', async () => {
-    const { fixture, write, send } = await setup();
-    expect(fixture.componentInstance.hasUnsaved()).toBe(false);
+  it('keeps the words of an unsent request until they are sent', async () => {
+    const { write, send } = await setup();
+    const unsent = TestBed.inject(Unsent);
     write('Не чує');
-    expect(fixture.componentInstance.hasUnsaved()).toBe(true);
+    expect(unsent.of('new')).toBe('Не чує');
     await send();
-    expect(fixture.componentInstance.hasUnsaved()).toBe(false);
+    expect(unsent.of('new')).toBe('');
   });
 
   it('does not send an empty request and says what went wrong', async () => {

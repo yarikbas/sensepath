@@ -391,6 +391,19 @@ describe('ConfigurationPage', () => {
     expect(shownPart()).toBe('part-add');
   });
 
+  it('takes the bare name of a thing where it has asked for one, and saves from any part', async () => {
+    await setup();
+    expect(hear('зберегти конфігурацію')).toContain('Змін немає');
+    hear('додай ще річ');
+    await settle();
+    expect(hear('парасоля')).toBe('');
+    await settle();
+    expect(status()).toContain('Додано: Парасоля.');
+    expect(hear('зберегти конфігурацію')).toBe('');
+    await settle();
+    expect(api.changeConfiguration).toHaveBeenCalled();
+  });
+
   it('goes to make an own thing by voice as the link does', async () => {
     await setup();
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);

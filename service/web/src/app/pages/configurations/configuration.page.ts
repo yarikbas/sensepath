@@ -37,6 +37,8 @@ import { Icon } from '../../core/ui/icon';
 import { PageError } from '../../core/ui/page-error';
 
 const LIST = '/configurations';
+/** The parts where the person has been asked to name a thing. */
+const ASKS_A_THING = ['add', 'which', 'missing'];
 
 interface Message {
   key: string;
@@ -399,6 +401,16 @@ export class ConfigurationPage implements OnInit {
     }
     if (!command) {
       const part = this.parts()?.now()?.id();
+      if (part !== 'name' && this.commands.saveRequested(said)) {
+        if (!this.draft.changed()) return this.i18n.translate('configuration.nothingToSave');
+        void this.save();
+        return '';
+      }
+      // The page has asked which thing to add, so its name alone is the answer.
+      if (part && ASKS_A_THING.includes(part) && list.find(said).length > 0) {
+        this.look(said);
+        return '';
+      }
       if (part && part !== 'things') return null;
       if (this.commands.listRequested(said)) {
         const names = this.inside()

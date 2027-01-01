@@ -201,7 +201,7 @@ describe('PageVoice', () => {
     voice.handle('від дому кома з брелоком');
     expect($<HTMLTextAreaElement>('textarea').value).toBe('Від дому, з брелоком');
 
-    expect(voice.handle('далі')).toBe('Пошта. Говоріть.');
+    expect(voice.handle('далі')).toMatch(/^Пошта\. Говоріть\. Знак «@»/);
     expect(voice.handle('олена равлик джимейл крапка ком')).toBe('');
     expect(voice.handle('прочитай по буквах')).toBe(
       'o, l, e, n, a, равлик, g, m, a, i, l, крапка, c, o, m',
@@ -706,7 +706,7 @@ describe('PageVoice', () => {
   it('tells where the person is and what is there', () => {
     document.title = 'Пакети — SensePath';
     show(FORM);
-    expect(voice.handle('де я')).toBe('Сторінка: Пакети — SensePath.');
+    expect(voice.handle('де я')).toBe('Сторінка: Пакети.');
     const here = voice.handle('що тут є');
     expect(here).toContain('Поля: Назва, Опис, Пошта.');
     expect(here).toContain('Кнопки й посилання: Зберегти.');
@@ -783,6 +783,39 @@ describe('PageVoice', () => {
     voice.handle('так');
     voice.handle('ні');
     expect(pressed).toEqual(['yes', 'no']);
+  });
+
+  it('asks no second time when the button itself is the answer to a warning', () => {
+    TestBed.inject(Narrator).set(true);
+    const pressed = vi.fn();
+    for (const said of ['так', 'так видалити', 'натисни так видалити']) {
+      show(`<p id="w">Це назавжди.</p>
+        <button data-voice-confirm aria-describedby="w">Так, видалити</button><button>Ні, залишити</button>`);
+      $('button').addEventListener('click', pressed);
+      expect(voice.handle(said)).toBe('Так, видалити.');
+    }
+    expect(pressed).toHaveBeenCalledTimes(3);
+    // Only a part of the name is not an answer.
+    expect(voice.handle('натисни видалити')).toContain('Скажіть «так»');
+    voice.handle('ні');
+    expect(pressed).toHaveBeenCalledTimes(3);
+  });
+
+  it('finds the button of the open page in the words that also name the page', () => {
+    show(
+      '<button data-voice-confirm>Оплатити 15,00 USD</button><button>Скасувати підписку</button>',
+    );
+    expect(voice.pressHere('підписка')).toBeNull();
+    expect(voice.pressHere('оплатити підписку')).toContain('Натиснути «Оплатити 15,00 USD»?');
+    expect(voice.suggestHere('оплатити')).toContain('Натиснути «Оплатити 15,00 USD»?');
+    expect(voice.suggestHere('опл')).toBeNull();
+  });
+
+  it('writes the sign of an address also when it is called a dog, and tells how to say it', () => {
+    show('<label>Пошта <input type="email"></label>');
+    expect(voice.begin($('input'), true)).toContain('«равлик» або «собака»');
+    voice.handle('іван собака приклад крапка тест');
+    expect($('input').value).toBe('ivan@pryklad.test');
   });
 
   it('spells the address when the command was heard not quite right', () => {

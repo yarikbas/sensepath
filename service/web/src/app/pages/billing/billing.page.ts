@@ -209,6 +209,15 @@ export class BillingPage implements OnInit {
     this.message.set(null);
     this.busy.set(true);
     try {
+      // One page of payment at a time: an old one would hold the discount and could be paid as well.
+      for (const { id } of this.unfinished()) {
+        const old = await this.api.cancelPayment(id);
+        if (old.status === 'succeeded') {
+          this.message.set(CONFIRMED[old.status]);
+          await this.load();
+          return;
+        }
+      }
       const result = await start();
       if (result.checkout) {
         this.openCheckout(result.checkout);

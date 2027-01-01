@@ -1,8 +1,10 @@
-import { Component, inject } from '@angular/core';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { Component, DestroyRef, inject } from '@angular/core';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AssistantSwitch, SpeechDetail } from '../../core/assistant/assistant-switch';
 import { LANGUAGES, SiteLanguage } from '../../core/i18n/site-language';
 import { Narrator } from '../../core/narrator/narrator';
+import { normalizeTranscript } from '../../core/voice/voice-command-matcher';
+import { VoiceControlService } from '../../core/voice/voice-control.service';
 
 /** The language of the site and who reads it (`/profile/voice`): the site itself or a screen reader. */
 @Component({
@@ -70,4 +72,21 @@ export class SiteVoicePage {
   protected readonly language = inject(SiteLanguage);
   protected readonly narrator = inject(Narrator);
   protected readonly assistant = inject(AssistantSwitch);
+  private readonly i18n = inject(TranslocoService);
+
+  constructor() {
+    const stop = inject(VoiceControlService).setPageHandler((said) => this.hear(said));
+    inject(DestroyRef).onDestroy(stop);
+  }
+
+  /** Each language is written in its own letters here, but it is called in the language that is spoken. */
+  private hear(transcript: string): string | null {
+    const said = normalizeTranscript(transcript);
+    const names = this.i18n.translateObject('siteVoice.languageNames') as Record<string, string[]>;
+    const id = this.languages.find((language) => names[language].includes(said));
+    if (!id) return null;
+    if (id === this.language.current()) return this.i18n.translate('siteVoice.sameLanguage');
+    this.language.choose(id);
+    return '';
+  }
 }

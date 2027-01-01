@@ -20,6 +20,10 @@ export type Step = Sound | Words | Whole;
 const TOKENS = /\d+|\p{L}+(?:'\p{L}+)*|[%@+]|(?<=[\p{L}\d_])[._/:,-](?=[\p{L}\d_])/gu;
 /** Numbers are written as "10 000", with a space that does not break the line. */
 const THOUSANDS = /(?<=\d)[\u00a0\u202f](?=\d{3}(?!\d))/g;
+/** "5,00 USD" is five dollars. */
+const NO_COINS = /(?<=\d)[,.]00(?=[\s\u00a0\u202f](?:USD|UAH|грн))/g;
+/** "07:36" is seven thirty-six: the zero is only for the eye. */
+const EARLY_HOUR = /(?<![\d:])0(?=\d:\d\d(?![\d:]))/g;
 
 const AFTER_SENTENCE_MS = 280;
 const AFTER_PART_MS = 120;
@@ -129,7 +133,7 @@ function partsOf(sentence: string, clips: Clips): Step[] {
 }
 
 function normalized(text: string): string {
-  return text.normalize('NFC').replace(THOUSANDS, '');
+  return text.normalize('NFC').replace(THOUSANDS, '').replace(NO_COINS, '').replace(EARLY_HOUR, '');
 }
 
 /** The same as `stepsOf`, with the sentences that have a number kept together. */

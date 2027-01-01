@@ -223,6 +223,13 @@ describe('liveStepsOf', () => {
     expect(written(whole.otherwise)).toEqual(['натисніть', 'кнопку', 'і', 'тримайте', 'її']);
   });
 
+  it('leaves out the zeros that nobody says in a price and in a time', () => {
+    const numbers = clips('5', '7', '36', 'usd', 'ціна');
+    expect(plan('5,00\u00a0USD', numbers, stepsOf)).toEqual(['5', 'usd']);
+    expect(plan('07:36', numbers, stepsOf)).toEqual(['7', '36']);
+    expect(liveStepsOf('Ціна 5,00 USD.', numbers)[0]).toMatchObject({ whole: 'Ціна 5 USD.' });
+  });
+
   it('keeps a short instruction together even when all three words have recordings', () => {
     expect(live('Натисніть і тримайте.')).toEqual(['<Натисніть і тримайте.>']);
   });

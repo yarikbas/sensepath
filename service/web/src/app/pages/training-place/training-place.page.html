@@ -96,10 +96,17 @@
           maxlength="50"
           autocomplete="off"
           [value]="name()"
-          (input)="name.set($any($event.target).value)"
+          (input)="name.set($any($event.target).value); nameError.set(false)"
+          [attr.aria-invalid]="nameError()"
+          [attr.aria-describedby]="nameError() ? 'computer-name-error' : null"
         />
         <mat-hint>{{ 'trainingPlace.nameHint' | transloco }}</mat-hint>
       </mat-form-field>
+      @if (nameError()) {
+        <p id="computer-name-error" class="form-error" role="alert">
+          {{ 'trainingErrors.InvalidComputerName' | transloco }}
+        </p>
+      }
       @if (isAdmin) {
         <label class="server">
           <input

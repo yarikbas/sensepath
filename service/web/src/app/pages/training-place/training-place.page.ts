@@ -65,6 +65,7 @@ export class TrainingPlacePage implements OnInit {
   protected readonly server = signal(false);
   protected readonly status = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly nameError = signal(false);
   protected readonly busy = signal(false);
 
   /** The chosen own computer is not running, so a new training would only wait. */
@@ -126,6 +127,11 @@ export class TrainingPlacePage implements OnInit {
 
   protected async connect(event: Event): Promise<void> {
     event.preventDefault();
+    this.nameError.set(!this.name().trim());
+    if (this.nameError()) {
+      (event.target as HTMLFormElement).querySelector('input')?.focus();
+      return;
+    }
     await this.run(async () => {
       const place = this.server() ? 'RemoteServer' : 'OwnComputer';
       this.connected.set(await this.api.connectComputer(this.name(), place));

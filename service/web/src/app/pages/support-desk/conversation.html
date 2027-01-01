@@ -88,7 +88,7 @@
           rows="5"
           [maxLength]="maxText"
           [value]="reply()"
-          (input)="reply.set(field.value)"
+          (input)="setReply(field.value)"
         ></textarea>
         <div class="buttons">
           @if (admin()) {

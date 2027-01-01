@@ -86,7 +86,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
     return now ? this.money(now.minimumCents, now) : '';
   }
 
-  protected async save(): Promise<void> {
+  async save(): Promise<void> {
     const now = this.current();
     if (!now || this.busy()) {
       return;
@@ -122,9 +122,11 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
 
   /** Everybody pays these prices from the next minute on, so the old and the new ones are read out first. */
   private sure(now: Prices, wanted: ChangePrices): Promise<boolean> {
+    const isMonthSame = wanted.monthlyCents === now.monthlyCents;
+    const isTrialSame = wanted.trialDays === now.trialDays;
     return this.confirm.ask({
       title: 'prices.confirmTitle',
-      text: 'prices.confirmText',
+      text: `prices.confirm${isTrialSame ? 'Month' : isMonthSame ? 'Trial' : 'Text'}`,
       action: 'prices.confirm',
       params: {
         month: this.money(wanted.monthlyCents, now),

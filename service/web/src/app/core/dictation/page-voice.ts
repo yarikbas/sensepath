@@ -44,6 +44,8 @@ const MOST_CHOICES = 9;
 const GUESSED: readonly Command[] = ['form', 'here', 'where'];
 /** How alike a name heard not quite right has to be; the person is asked before it is pressed. */
 const LIKE_A_NAME = 0.6;
+/** A shorter word may begin the name of a button by chance. */
+const SHORTEST_START = 5;
 /** In the middle of dictation the words may as well be a text. */
 const SURELY_A_NAME = 0.7;
 
@@ -243,7 +245,37 @@ export class PageVoice {
     if (!button || others.length > 0) {
       return null;
     }
+    return button.element.matches(FINAL) && !this.isYes(button.name)
+      ? this.makeSure(button)
+      : this.press(button);
+  }
+
+  /** "Так, видалити": the page has warned and asked already, and this button is the answer. */
+  private isYes(name: string): boolean {
+    const yes = this.i18n.translateObject('voice.yesPhrases') as string[];
+    return yes.some((word) => normalizeTranscript(name).startsWith(`${word} `));
+  }
+
+  /**
+   * "Оплатити підписку" names the page, and once the person is there, its button "Оплатити". Null when
+   * no button, or more than one, has all its words in what was said.
+   */
+  pressHere(said: string): string | null {
+    const found = buttonsOf(this.document, 'area').filter(
+      ({ name }) => findNames(actionOf(name), [said]).length > 0,
+    );
+    const [button, ...others] = found;
+    if (!button || others.length > 0) return null;
     return button.element.matches(FINAL) ? this.makeSure(button) : this.press(button);
+  }
+
+  /** "Оплатити" begins the name of one button only: the person is asked about it, not about a page. */
+  suggestHere(said: string): string | null {
+    if (said.length < SHORTEST_START) return null;
+    const [button, ...others] = buttonsOf(this.document, 'area').filter(({ name }) =>
+      `${normalizeTranscript(name)} `.startsWith(`${said} `),
+    );
+    return button && others.length === 0 ? this.suggest(button) : null;
   }
 
   /** "Два" or "номер два" presses the button with this number, as the key does. */
@@ -426,7 +458,7 @@ export class PageVoice {
       case 'here':
         return rest ? null : this.whatIsHere();
       case 'where':
-        return rest ? null : this.t('here', { page: this.document.title });
+        return rest ? null : this.t('here', { page: this.title() });
       case 'back':
         return rest ? null : this.goBack();
     }
@@ -520,8 +552,13 @@ export class PageVoice {
     this.writing.set(write);
     this.history = [];
     this.focus(field.elements[0]);
-    const hint = write ? this.once(isWritten(field) ? 'hintText' : 'hint') : '';
-    return `${this.prompt(field)} ${hint}`.trim();
+    const hints = [
+      ...(field.kind === 'email' ? ['hintEmail'] : []),
+      isWritten(field) ? 'hintText' : 'hint',
+    ];
+    return [this.prompt(field), ...(write ? hints.map((hint) => this.once(hint)) : [])]
+      .filter(Boolean)
+      .join(' ');
   }
 
   /** How to say a password is told once for each field, and the rules are for a new one only. */
@@ -1106,7 +1143,11 @@ export class PageVoice {
     const choices = found.map((button) => ({
       name: button.name,
       element: button.element,
-      take: () => (button.element.matches(FINAL) ? this.makeSure(button) : this.press(button)),
+      take: () =>
+        button.element.matches(FINAL) &&
+        !(this.isYes(button.name) && normalizeTranscript(button.name) === said)
+          ? this.makeSure(button)
+          : this.press(button),
     }));
     if (choices.length > 1) {
       return this.ask(choices);
@@ -1185,12 +1226,17 @@ export class PageVoice {
     const fields = this.fields().map((f) => f.name);
     const buttons = buttonsOf(this.document, 'area').map((b) => b.name);
     return [
-      this.t('here', { page: this.document.title }),
+      this.t('here', { page: this.title() }),
       fields.length > 0 ? this.t('fields', { names: fields.join(', ') }) : '',
       buttons.length > 0 ? this.t('buttons', { names: buttons.join(', ') }) : '',
     ]
       .filter(Boolean)
       .join(' ');
+  }
+
+  /** The name of the page without the name of the site, which the person knows. */
+  private title(): string {
+    return this.document.title.split(' — ')[0];
   }
 
   /** The keyboard and the voice may be used together; and a page may drop the field. */
@@ -1303,6 +1349,11 @@ function isWhole(said: string, name: string): boolean {
   const [first] = name.split(/[,:] | \(/);
   const isFirst = first.includes(' ') && normalizeTranscript(first) === normalizeTranscript(said);
   return isFirst || findNames(name, [said]).length > 0;
+}
+
+/** "Оплатити 15,00 USD" is called by what it does. */
+function actionOf(name: string): string {
+  return name.replace(/\s+\d.*$/u, '');
 }
 
 /** What is said there is understood by the page, not written down as it is. */

@@ -524,6 +524,8 @@ export class VoiceControlService {
       this.tellAside(command, transcript, said, phrases, missed + 1);
     } else if (command) {
       this.run(command, said, phrases);
+    } else if (this.suggestHere(said)) {
+      // Asked already.
     } else if (!this.guess(said, rest, phrases)) {
       this.tellOrAsk(transcript, said, phrases, missed + 1);
     }
@@ -551,6 +553,14 @@ export class VoiceControlService {
     }
     if (!isPageCommand(id) && !Object.hasOwn(this.ofThisMode(phrases), id)) {
       return false;
+    }
+    if (!isPageCommand(id)) {
+      this.run(
+        id as VoiceCommandId,
+        isPage(id as VoiceCommandId) ? said : normalizeTranscript(phrases[id as VoiceCommandId][0]),
+        phrases,
+      );
+      return true;
     }
     const answer = this.offerOf(id, phrases).take();
     if (answer) {
@@ -634,7 +644,7 @@ export class VoiceControlService {
       return;
     }
     const turn = this.turn;
-    const commands = this.ofThisMode(phrases);
+    const commands = this.elsewhere(this.ofThisMode(phrases));
     void this.meaning
       .find(said, (id) => isPageCommand(id) || Object.hasOwn(commands, id))
       .then((ids) => {
@@ -697,9 +707,25 @@ export class VoiceControlService {
     );
   }
 
+  /** The page is open already, so its button is meant rather than the page itself. */
+  private suggestHere(said: string): boolean {
+    const question = this.forField() ? null : this.pageVoice()?.suggestHere(said);
+    if (question) this.tell(question);
+    return !!question;
+  }
+
+  /** Asking "did you mean this page?" about the page that is open leads nowhere. */
+  private elsewhere(phrases: Partial<Phrases>): Partial<Phrases> {
+    return Object.fromEntries(
+      Object.entries(phrases).filter(
+        ([id]) => !isPage(id as VoiceCommandId) || !this.isOpen(PAGES[id as PageId].path),
+      ),
+    );
+  }
+
   /** The phrase was heard not quite right: a harmless command is run at once, others need a yes. */
   private guess(said: string, commands: Partial<Phrases>, phrases: Phrases): boolean {
-    const found = closestCommand<VoiceCommandId>(said, this.ofThisMode(commands));
+    const found = closestCommand<VoiceCommandId>(said, this.elsewhere(this.ofThisMode(commands)));
     if (!found) {
       return false;
     }
@@ -740,7 +766,7 @@ export class VoiceControlService {
 
   private run(command: VoiceCommandId, said: string, phrases: Phrases): void {
     if (isPage(command)) {
-      this.goTo(command);
+      this.goTo(command, said);
       return;
     }
     switch (command) {
@@ -863,11 +889,17 @@ export class VoiceControlService {
     }
   }
 
-  private goTo(asked: PageId): void {
+  private goTo(asked: PageId, said = ''): void {
     // A guest goes on to the login page and from there to the page.
     const page = pageFor(this.auth, asked) ?? (this.auth.isAuthenticated() ? null : asked);
     if (page) {
-      this.open(PAGES[page].path, this.t(`pages.${page}`));
+      // "Під'єднати пристрій" names the page and, once the person is there, its button.
+      const pressed = this.isOpen(PAGES[page].path) ? this.pageVoice()?.pressHere(said) : null;
+      if (pressed) {
+        this.tell(pressed);
+      } else if (pressed !== '') {
+        this.open(PAGES[page].path, this.t(`pages.${page}`));
+      }
       return;
     }
     const { access } = PAGES[asked];
@@ -883,8 +915,12 @@ export class VoiceControlService {
     );
   }
 
+  private isOpen(path: string): boolean {
+    return pathOf(this.router.url) === path;
+  }
+
   private open(path: string, title: string): void {
-    if (pathOf(this.router.url) === path) {
+    if (this.isOpen(path)) {
       this.tell(this.t('voice.alreadyHere', { page: title }));
       return;
     }

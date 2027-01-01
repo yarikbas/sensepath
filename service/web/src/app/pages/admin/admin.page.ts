@@ -182,12 +182,15 @@ export class AdminPage implements OnInit {
     if (kind === 'pricesChanged') {
       const [oldMonth, oldTrial, month, trial] = (details ?? '').split(' ').map(Number);
       const money = (cents: number) => formatMoney(cents, subject, this.i18n.getActiveLang());
-      return this.i18n.translate(key, {
-        oldMonth: money(oldMonth),
-        month: money(month),
-        oldTrial,
-        trial,
-      });
+      const changed = [
+        ...(oldMonth === month
+          ? []
+          : [this.i18n.translate(`${key}Month`, { old: money(oldMonth), now: money(month) })]),
+        ...(oldTrial === trial
+          ? []
+          : [this.i18n.translate(`${key}Trial`, { old: oldTrial, now: trial })]),
+      ];
+      return this.i18n.translate(key, { changes: changed.join(', ') });
     }
     return this.i18n.translate(key, { subject });
   }

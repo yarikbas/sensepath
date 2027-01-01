@@ -126,7 +126,7 @@ describe('TrainingPlacePage', () => {
       'service/ml-worker/connect.sh https://site.example secret1',
     ]);
     expect(api.computers).toHaveBeenCalledTimes(2);
-    expect(el.querySelector('[role=status]')!.textContent).toContain('Комп’ютер під’єднано');
+    expect(el.querySelector('[role=status]')!.textContent).toContain('Комп’ютер додано');
 
     el.querySelector<HTMLButtonElement>('.command button')!.click();
     await settle();
@@ -172,13 +172,22 @@ describe('TrainingPlacePage', () => {
     expect(api.connectComputer).toHaveBeenCalledWith('ПК', 'RemoteServer');
   });
 
+  it('asks for the name next to its field, before the server is asked', async () => {
+    const { el, settle } = await setup();
+    connect(el, ' ');
+    await settle();
+    expect(api.connectComputer).not.toHaveBeenCalled();
+    expect(el.querySelector('form #computer-name-error')!.textContent).toContain('Введіть назву');
+    expect(document.activeElement).toBe(el.querySelector('input[name=computerName]'));
+  });
+
   it('explains a refused name', async () => {
     const { el, settle } = await setup();
     api.connectComputer.mockRejectedValue(
       new HttpErrorResponse({ status: 400, error: { code: 'InvalidComputerName' } }),
     );
 
-    connect(el, ' ');
+    connect(el, 'ПК');
     await settle();
 
     expect(el.querySelector('[role=alert]')!.textContent).toContain('назву');

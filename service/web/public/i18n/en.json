@@ -114,7 +114,7 @@
     "tooManyAttempts": "Too many attempts. Wait a minute and try again.",
     "loginIntro": "Enter your email and password. After verification we will email you three words. Say them here or type them.",
     "askForCode": "Send the spoken password",
-    "setPasswordIntro": "Enter your email to get three words for setting a new password. After saving it, sign in with the new password.",
+    "setPasswordIntro": "Enter your email and we will send three words to it. Two steps follow: enter those words and choose a new password. After saving it, sign in with the new password.",
     "agree": "I agree, sign me up",
     "disclaimerTitle": "Important to know"
   },
@@ -436,7 +436,8 @@
     "nothingToReplace": "I heard “{{said}}”. There is no such letter or word in the field.",
     "noWayBack": "This is the home page, there is nowhere to go back to.",
     "numberWords": ["press the button", "press number", "press", "number", "button", "digit"],
-    "checkEmail": "If the address is right, say “next”. If not, say “clear” and dictate it again."
+    "checkEmail": "If the address is right, say “next”. If not, say “clear” and dictate it again.",
+    "hintEmail": "Say “at” for the @ sign and “dot” for a full stop."
   },
   "latin": {
     "а": "a",
@@ -491,10 +492,10 @@
     "behind": "Load the changes onto the device"
   },
   "unsaved": {
-    "title": "Leave without saving?",
-    "text": "You have changed the settings but not saved them. If you leave, the changes are lost. To save them, choose “Cancel” and press “Save” on the page.",
-    "message": "You have written a message but not sent it. If you leave, the text will be lost.",
-    "leave": "Leave without saving"
+    "title": "Leave the page?",
+    "text": "You have changed this page but not saved it.",
+    "message": "The text of the message stays here until you close the tab, but the recording of your voice will be lost if you leave now.",
+    "leave": "Leave"
   },
   "voice": {
     "listening": "Listening",
@@ -740,11 +741,11 @@
     "waitingOwnComputer": "Waiting for your computer. Start the training program on it.",
     "progress": "Training progress",
     "chartTitle": "How the model learned",
-    "chartHint": "The error should fall and the score rise.",
+    "chartHint": "The error should fall and the score rise. The score shows how well the model finds and names things on photos it has not seen: 100% means no mistakes.",
     "table": "The numbers of every pass",
     "epoch": "Pass",
     "loss": "Error",
-    "map50": "Score (mAP)",
+    "map50": "Overall score (mAP)",
     "cancel": "Cancel training",
     "confirmCancel": "Cancel the training?",
     "confirmCancelText": "Everything the model has learned so far will be lost. To get a model, the training has to start again.",
@@ -846,8 +847,8 @@
     "threshold": "Threshold",
     "old": "There are no detailed numbers: the model was trained before the site began to count them. Train a new version to see them.",
     "isShared": "Everyone may use it since {{date}}.",
-    "blob": "Works with the OAK-D camera and a webcam.",
-    "onnxOnly": "Works only with a webcam, not with OAK-D.",
+    "blob": "Works on a SensePath device with the OAK-D camera and with an ordinary webcam.",
+    "onnxOnly": "Works only with an ordinary webcam. It does not fit OAK-D, the camera of a SensePath device.",
     "signature": "Author signature",
     "signatureHint": "Everyone will see it. A pen name is fine.",
     "changeSignature": "Change the signature",
@@ -925,7 +926,7 @@
     "name": "Computer name",
     "nameHint": "For example, “Laptop”.",
     "server": "This is the remote server: it trains models for all users",
-    "connected": "The computer is connected. Now run the command shown below on it.",
+    "connected": "The computer is added. It will come online when you run the command shown below on it.",
     "connect": "Connect",
     "commandTitle": "Run this on the computer “{{name}}”",
     "commandHelp": "Open a terminal in the folder with the SensePath code, paste the command and keep the window open. The command contains a secret key, so do not show it to anyone. The site shows it only once.",
@@ -1189,12 +1190,14 @@
     "minimumError": "The payment service takes no less than {{min}}.",
     "trialError": "Enter a whole number from 0 to {{max}}.",
     "confirmTitle": "Change the prices?",
-    "confirmText": "Month of the subscription: {{month}} (now {{oldMonth}}). Trial period in days: {{trial}} (now {{oldTrial}}).",
+    "confirmText": "A month of the subscription will cost {{month}} instead of {{oldMonth}}. Trial period in days: {{trial}} instead of {{oldTrial}}.",
     "confirm": "Change the prices",
     "saved": "The new prices apply.",
     "same": "Nothing has changed.",
     "loadFailed": "The prices could not be loaded.",
-    "saveFailed": "The prices could not be saved. The old ones still apply."
+    "saveFailed": "The prices could not be saved. The old ones still apply.",
+    "confirmMonth": "A month of the subscription will cost {{month}} instead of {{oldMonth}}.",
+    "confirmTrial": "Trial period in days: {{trial}} instead of {{oldTrial}}."
   },
   "admin": {
     "unavailable": "Did not answer: {{names}}. Their numbers appear when the services are back.",
@@ -1237,7 +1240,7 @@
         "annotators": "Annotators",
         "blocked": "Blocked",
         "annotatorRequests": "Ask for the annotator role",
-        "failedEvents": "Events that could not be handled"
+        "failedEvents": "Failed exchanges between services"
       },
       "catalog": {
         "datasets": "Datasets",
@@ -1245,7 +1248,7 @@
         "images": "Photos",
         "annotations": "Annotations",
         "classes": "Classes",
-        "failedEvents": "Events that could not be handled"
+        "failedEvents": "Failed exchanges between services"
       },
       "training": {
         "jobs": "Training runs",
@@ -1253,7 +1256,7 @@
         "failedJobs": "Failed",
         "models": "Models",
         "publishedModels": "Released models",
-        "failedEvents": "Events that could not be handled"
+        "failedEvents": "Failed exchanges between services"
       },
       "devices": {
         "devices": "Paired devices",
@@ -1261,7 +1264,7 @@
         "failedPackages": "Failed to build",
         "configs": "Users with settings",
         "personalItems": "Personal items",
-        "failedEvents": "Events that could not be handled"
+        "failedEvents": "Failed exchanges between services"
       },
       "billing": {
         "accounts": "Accounts",
@@ -1270,7 +1273,7 @@
         "revenueCents": "Revenue",
         "refundedCents": "Refunded",
         "creditsEarnedCents": "Discounts earned",
-        "failedEvents": "Events that could not be handled"
+        "failedEvents": "Failed exchanges between services"
       },
       "support": {
         "tickets": "All tickets",
@@ -1280,7 +1283,7 @@
         "waitingForAdmin": "Waiting for an admin",
         "helped": "The answer helped",
         "notHelped": "The answer did not help",
-        "failedEvents": "Events that could not be handled"
+        "failedEvents": "Failed exchanges between services"
       }
     },
     "series": {
@@ -1325,7 +1328,7 @@
       "annotators": "Ask to become annotators",
       "tickets": "Questions from support",
       "nothing": "Nothing waits, all is calm.",
-      "events": "Events that could not be handled"
+      "events": "Failed exchanges between services of the site"
     },
     "numbers": {
       "people": "People",
@@ -1347,12 +1350,14 @@
       "annotatorDeclined": "declined the annotator role: {{subject}}",
       "modelPublished": "gave back the model “{{subject}}”",
       "modelTakenDown": "took down the model “{{subject}}”",
-      "pricesChanged": "changed the prices: month {{oldMonth}} → {{month}}, trial days {{oldTrial}} → {{trial}}",
+      "pricesChanged": "changed the prices: {{changes}}",
       "reason": "Reason: {{text}}",
       "more": "Show more",
       "empty": "What administrators change will be visible here.",
       "failed": "The actions of administrators could not be loaded.",
-      "moreFailed": "Older actions could not be loaded. Try again."
+      "moreFailed": "Older actions could not be loaded. Try again.",
+      "pricesChangedMonth": "a month was {{old}}, now {{now}}",
+      "pricesChangedTrial": "the trial was {{old}} days, now {{now}} days"
     },
     "people": {
       "intro": "Find a person by e-mail to give them a role or to block them.",
@@ -1381,7 +1386,8 @@
     "annotatorAllowed": "{{name}} is an annotator now. The role appears on the page “Mode of the site”.",
     "annotatorDeclined": "{{name}}: the annotator role is declined.",
     "noRole": "Leave at least one role. If the person must not use the site, block them.",
-    "notAdmin": "You are not an admin any more, so the change was not saved."
+    "notAdmin": "You are not an admin any more, so the change was not saved.",
+    "failedEventsHint": "“Failed exchanges between services” shows how many changes one part of the site could not take from another. If it is not zero, tell the developer."
   },
   "starter": {
     "intro": "These things have photos already, with everything marked. Things: {{classes}}, photos: {{photos}}. Add them to your datasets.",
@@ -2438,7 +2444,12 @@
     "ownHint": "The site is silent, so as not to speak at the same time. The assistant only listens to your commands.",
     "language": "Language of the site",
     "uk": "Українська",
-    "en": "English"
+    "en": "English",
+    "languageNames": {
+      "uk": ["ukrainian", "in ukrainian", "the ukrainian language"],
+      "en": ["english", "in english"]
+    },
+    "sameLanguage": "The site is in this language already."
   },
   "assistantSwitch": {
     "button": "Assistant",
@@ -2809,6 +2820,14 @@
       "what things are here",
       "name all things"
     ],
+    "saveCommands": [
+      "save",
+      "save it",
+      "save the configuration",
+      "save configuration",
+      "save changes"
+    ],
+    "nothingToSave": "There is nothing to save: no changes were made.",
     "continueCommands": ["next", "continue", "continue to my device"],
     "itself": ["configuration", "the configuration", "this configuration"],
     "anyThing": ["thing", "a thing", "another thing", "one more thing"],

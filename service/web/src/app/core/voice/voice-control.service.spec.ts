@@ -338,6 +338,28 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toBe('Ви вже тут: Головна сторінка.');
   });
 
+  it('presses the button of the page that is open already, when the words name both', async () => {
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/billing');
+    const button = document.createElement('button');
+    button.textContent = 'Оплатити підписку';
+    const main = pageWith('');
+    main.append(button);
+    const pressed = vi.fn();
+    button.addEventListener('click', pressed);
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('оплатити підписку');
+      expect(pressed).toHaveBeenCalledTimes(1);
+    });
+    input.heard.next('підписка');
+    expect(output.said.at(-1)).toContain('Ви вже тут');
+    input.heard.next('оплатити');
+    expect(output.said.at(-1)).toContain('«Оплатити підписку»');
+    input.heard.next('так');
+    expect(pressed).toHaveBeenCalledTimes(2);
+    main.remove();
+  });
+
   it('explains when the browser cannot recognise speech', () => {
     input.supported = false;
     voice.start();
@@ -474,7 +496,7 @@ describe('VoiceControlService', () => {
     await new Promise((r) => setTimeout(r));
     void TestBed.inject(Narrator).say('Головна сторінка.');
 
-    expect(output.said.at(-1)).toBe('Ви вийшли з акаунта');
+    expect(output.said.at(-1)).toBe('Ви вийшли з акаунта.');
   });
 
   it('logs out only when nothing else was said: a screen reader reads the "Вийти" button aloud', () => {

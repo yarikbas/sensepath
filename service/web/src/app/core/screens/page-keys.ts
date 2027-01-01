@@ -1,4 +1,5 @@
 import { DOCUMENT, DestroyRef, Injectable, effect, inject } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { nameOf } from '../dictation/fields';
 import { Narrator } from '../narrator/narrator';
 import { NEWS_KEY } from '../news/news-key';
@@ -25,6 +26,7 @@ const BACK_KEY = '`';
 @Injectable({ providedIn: 'root' })
 export class PageKeys {
   private readonly narrator = inject(Narrator);
+  private readonly i18n = inject(TranslocoService);
   private readonly screen = inject(Screen);
   private readonly back = inject(Back);
   private readonly document = inject(DOCUMENT);
@@ -87,7 +89,11 @@ export class PageKeys {
     // Another button has become the main one: Enter must press the one that is told and marked.
     const [main] = keyed;
     if (here === this.onMain && here !== main && keyed.includes(here as Control)) {
+      // A command has changed the page: its answer comes first, the button after it.
+      const isAnswer = this.narrator.isAnswering;
+      if (isAnswer) this.narrator.handle(main);
       main.focus();
+      if (isAnswer) void this.narrator.say(this.named(main), { wait: true });
     } else if (main !== this.main && here.matches(MESSAGES)) {
       clearTimeout(this.telling);
       this.telling = setTimeout(() => this.tellMain(), TELL_MS);
@@ -105,6 +111,10 @@ export class PageKeys {
     // Until the page has been read, its reading tells the step as well.
     const words = this.screen.isOpened ? this.screen.guideWords(true) : '';
     if (words) void this.narrator.sayParts([words], true);
+  }
+
+  private named(button: Element): string {
+    return this.i18n.translate('narrator.namedButton', { name: nameOf(button) }) + '.';
   }
 
   /** The person is at the message about what has been done; the next step goes after it. */

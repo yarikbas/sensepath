@@ -21,6 +21,7 @@ import { More, Paged } from '../../core/screens/more';
 import { Overview, Part, Parts } from '../../core/screens/parts';
 import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
+import { Unsent } from '../../core/support/unsent';
 import {
   FrequentQuestion,
   MAX_SUBJECT,
@@ -35,6 +36,9 @@ import { TICKET_ICONS } from './icons';
 import { KeepVoice, sendVoice } from './keep-voice';
 import { subjectOf } from './subject';
 import { PageError } from '../../core/ui/page-error';
+
+/** A request that has no ticket yet. */
+const NEW = 'new';
 
 /** Frequent questions, a new question to support and my earlier ones (`/support`). */
 @Component({
@@ -62,6 +66,7 @@ export class SupportPage implements OnInit, MayHaveUnsaved {
   private readonly api = inject(SupportApi);
   private readonly router = inject(Router);
   private readonly flash = inject(Flash);
+  private readonly unsent = inject(Unsent);
   private readonly i18n = inject(TranslocoService);
 
   /** A person with a device is asked one thing at a time. */
@@ -86,7 +91,7 @@ export class SupportPage implements OnInit, MayHaveUnsaved {
   });
   /** The frequent question whose answer did not help. */
   protected readonly about = signal<string | null>(null);
-  protected readonly text = signal('');
+  protected readonly text = signal(this.unsent.of(NEW));
   protected readonly urgent = signal(false);
   protected readonly sent = signal<SupportTicket | null>(null);
   /** The recording did not go with the words that were sent. */
@@ -115,19 +120,21 @@ export class SupportPage implements OnInit, MayHaveUnsaved {
     }
   }
 
+  /** The words come back with the page, the recording of them does not. */
   hasUnsaved(): boolean {
-    return this.text().trim() !== '';
+    return this.text().trim() !== '' && this.voice.recorded();
   }
 
   /** The browser then asks in its own words whether to close the tab. */
   protected onClosing(event: Event): void {
-    if (this.hasUnsaved()) {
+    if (this.text().trim()) {
       event.preventDefault();
     }
   }
 
   protected setText(text: string): void {
     this.text.set(text);
+    this.unsent.keep(NEW, text);
     if (!text && this.voice.recorded()) {
       void this.voice.drop();
     }
@@ -159,6 +166,7 @@ export class SupportPage implements OnInit, MayHaveUnsaved {
       const ticket = await this.api.open({ subject, text, urgent: this.urgent() });
       const isWhole = await sendVoice(this.api, this.voice, ticket);
       this.text.set('');
+      this.unsent.forget(NEW);
       if (!this.simple) {
         if (!isWhole) {
           this.flash.show('support.voiceTooLong');

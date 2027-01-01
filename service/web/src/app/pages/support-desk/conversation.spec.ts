@@ -23,6 +23,8 @@ const ANSWERED = staffed(
 );
 
 describe('Conversation', () => {
+  afterEach(() => sessionStorage.clear());
+
   const staff = {
     take: vi.fn(),
     quickReplies: vi.fn(),

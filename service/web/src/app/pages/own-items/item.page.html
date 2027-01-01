@@ -7,7 +7,7 @@
 
 @if (item(); as t) {
   <h1>{{ t.name }}</h1>
-  <app-parts>
+  <app-parts #parts>
     <div appOverview class="overview">
       @if (isAny()) {
         <p>{{ (isCollected() ? 'items.collectedText' : 'items.anyText') | transloco }}</p>
@@ -145,6 +145,9 @@
         (click)="delete()"
       >
         <app-icon name="remove" />{{ 'items.deleteNow' | transloco }}
+      </button>
+      <button mat-stroked-button type="button" (click)="parts.open(null)">
+        {{ 'common.keep' | transloco }}
       </button>
     </section>
   </app-parts>
