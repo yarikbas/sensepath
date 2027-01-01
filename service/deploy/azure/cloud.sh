@@ -6,7 +6,7 @@
 #   rm -rf sensepath; git clone --depth 1 -b main https://github.com/yarikbas/sensepath && bash sensepath/service/deploy/azure/cloud.sh
 #
 # Cloud Shell forgets its files, so everything that an update needs is read back from Azure.
-# LOCATION, NODE_SIZE and NAME can be set to choose by hand.
+# LOCATION, NODE_SIZE and NAME can be set to choose by hand, each one alone too.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -58,22 +58,23 @@ print(*sorted(found, key=lambda r: near.index(r) if r in near else len(near)))')
     az vm list-skus --location "$region" --resource-type virtualMachines --output json > "/tmp/sizes.$$" || continue
     # 2 vCPU and 8 GB, not Arm, and within the quota of the subscription. Not B-series: AKS does not support it
     # for the pool that runs its own pods. The cheapest goes first.
-    python3 - "$region" "/tmp/usage.$$" "/tmp/sizes.$$" <<'PY'
+    python3 - "$region" "/tmp/usage.$$" "/tmp/sizes.$$" "${NODE_SIZE:-}" <<'PY'
 import json, sys
-region, usage, sizes = sys.argv[1], json.load(open(sys.argv[2])), json.load(open(sys.argv[3]))
+region, usage, sizes, chosen = sys.argv[1], json.load(open(sys.argv[2])), json.load(open(sys.argv[3])), sys.argv[4]
 free = {u["name"]["value"].lower(): int(u["limit"]) - int(u["currentValue"]) for u in usage}
 order = ["Standard_D2as_v5", "Standard_D2s_v5", "Standard_D2as_v4", "Standard_D2s_v3"]
 for size in sizes:
     can = {c["name"]: c["value"] for c in size.get("capabilities") or []}
     wanted = {"vCPUs": "2", "MemoryGB": "8", "CpuArchitectureType": "x64", "PremiumIO": "True"}
-    if not size["name"].startswith("Standard_B") and all(can.get(k) == v for k, v in wanted.items()) and min(free.get("cores", 0), free.get(size["family"].lower(), 0)) >= 2:
+    fits = size["name"] == chosen if chosen else not size["name"].startswith("Standard_B") and all(can.get(k) == v for k, v in wanted.items())
+    if fits and min(free.get("cores", 0), free.get(size["family"].lower(), 0)) >= int(can.get("vCPUs", 2)):
         name = size["name"]
         print(order.index(name) if name in order else 4 if name.startswith("Standard_D2") else 5, region, name)
 PY
   done | sort -s -n -k1,1 | sed -n 1p)
   rm -f "/tmp/usage.$$" "/tmp/sizes.$$"
   if [[ -z $choice ]]; then
-    echo "This subscription may not create a server with 2 vCPU and 8 GB in: $regions" >&2
+    echo "This subscription may not create ${NODE_SIZE:-a server with 2 vCPU and 8 GB} in: $regions" >&2
     exit 1
   fi
   read -r _ LOCATION NODE_SIZE <<<"$choice"

@@ -47,6 +47,12 @@ echo "ok: a new site gets an allowed region and size"
 if printf 'me@example.test\ntoken\n' | SIZES=burst GROUP=polandcentral run; then fail "takes a B-series server, which AKS does not support"; fi
 echo "ok: never takes a B-series server"
 
+printf 'me@example.test\ntoken\n' | NODE_SIZE=Standard_D2s_v6 run || fail "a size chosen by hand stops the run: $(cat "$box/out")"
+logged '^up polandcentral Standard_D2s_v6 ' "a size chosen by hand is replaced"
+if printf 'me@example.test\ntoken\n' | NODE_SIZE=Standard_D2s_v9 run; then fail "a size that no region has is accepted"; fi
+grep -q 'Standard_D2s_v9' "$box/out" || fail "the message does not name the size"
+echo "ok: keeps a size chosen by hand"
+
 if printf 'me@example.test\ntoken\n' | SIZES=none GROUP=austriaeast run; then fail "a region without sizes is accepted"; fi
 grep -q 'austriaeast' "$box/out" || fail "the message does not name the region"
 echo "ok: says when nothing fits"
