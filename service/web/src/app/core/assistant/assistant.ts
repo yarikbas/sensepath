@@ -116,7 +116,9 @@ export class Assistant {
   guessAloud(transcript: string): { answered: boolean; text: string } {
     const { answer, similar } = this.find(transcript);
     if (answer !== null) {
-      return { answered: true, text: this.aloud(this.question(answer)) };
+      // It is a guess, so the person hears which question it is the answer to.
+      const question = this.question(answer);
+      return { answered: true, text: `${question.title} ${this.aloud(question)}` };
     }
     const questions = this.titles(similar.map((id) => this.question(id)));
     return { answered: false, text: questions && this.t('similarVoice', { questions }) };

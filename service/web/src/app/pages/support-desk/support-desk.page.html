@@ -38,7 +38,12 @@
 <div class="desk" [class.open]="ticket()">
   @if (tickets(); as list) {
     @if (list.length > 0) {
-      <nav class="list panel" [attr.aria-label]="'desk.list' | transloco">
+      <!-- While a ticket is open, whoever listens hears it at once, not the whole list again. -->
+      <nav
+        class="list panel"
+        [attr.data-unsaid]="ticket() ? '' : null"
+        [attr.aria-label]="'desk.list' | transloco"
+      >
         <ul>
           @for (t of list; track t.ticket.id) {
             <li>

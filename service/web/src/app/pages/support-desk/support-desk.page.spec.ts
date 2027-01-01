@@ -142,6 +142,14 @@ describe('SupportDeskPage', () => {
     expect(el.querySelector('.flash')?.textContent).toBe('Звернення закрито.');
   });
 
+  it('does not have the whole list told again while a ticket is open', async () => {
+    const list = async (ticket?: string) =>
+      (await setup('answer', ticket, [row('t1')])).el.querySelector('nav.list')!;
+    expect((await list()).hasAttribute('data-unsaid')).toBe(false);
+    TestBed.resetTestingModule();
+    expect((await list('t1')).hasAttribute('data-unsaid')).toBe(true);
+  });
+
   it('leaves a free ticket to whoever opens it', async () => {
     const { el, settle } = await setup('answer', 't1', [row('t1', { mine: true }), row('t2')]);
     await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');

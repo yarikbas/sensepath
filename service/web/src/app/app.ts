@@ -27,6 +27,7 @@ import { Back } from './core/screens/back';
 import { ClosedNote } from './core/auth/closed-note';
 import { OpenPage, PAGES, PageId, START, choicesOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
+import { LostPage } from './core/ui/lost-page';
 import { safeReturnUrl } from './pages/form-utils';
 
 @Component({
@@ -57,6 +58,7 @@ export class App {
   protected readonly voice = inject(VoiceControlService);
   protected readonly narrator = inject(Narrator);
   protected readonly page = inject(OpenPage);
+  protected readonly lost = inject(LostPage);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);

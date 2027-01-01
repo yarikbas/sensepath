@@ -3,6 +3,7 @@ import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { DOCUMENT, signal } from '@angular/core';
+import { Back } from '../screens/back';
 import { VoiceControlService } from './voice-control.service';
 import { CommandMeaning } from './meaning/command-meaning';
 import { PHRASE_VECTORS } from './meaning/phrase-vectors';
@@ -338,6 +339,25 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).toBe('Ви вже тут: Головна сторінка.');
   });
 
+  it('leads from one part of a page to the list of them when the page is named', () => {
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/billing?part=history');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    TestBed.inject(Back).opened({ earlier: () => null });
+    voice.start();
+    input.heard.next('підписка');
+    expect(navigate).toHaveBeenCalledWith([expect.any(String)], {
+      queryParams: { part: null },
+      queryParamsHandling: 'merge',
+    });
+  });
+
+  it('opens support for a person who wants to write a request', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('написати звернення');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/support');
+  });
+
   it('presses the button of the page that is open already, when the words name both', async () => {
     vi.spyOn(router, 'url', 'get').mockReturnValue('/billing');
     const button = document.createElement('button');
@@ -353,11 +373,21 @@ describe('VoiceControlService', () => {
     });
     input.heard.next('підписка');
     expect(output.said.at(-1)).toContain('Ви вже тут');
+    input.heard.next('скасувати підписку');
+    expect(output.said.at(-1)).toContain('Скасовувати нічого не треба');
     input.heard.next('оплатити');
     expect(output.said.at(-1)).toContain('«Оплатити підписку»');
     input.heard.next('так');
     expect(pressed).toHaveBeenCalledTimes(2);
     main.remove();
+  });
+
+  it('never makes a new configuration when one has to be deleted', () => {
+    voice.start();
+    input.heard.next('видалити конфігурацію');
+    expect(router.navigateByUrl).not.toHaveBeenCalledWith('/configurations/new');
+    input.heard.next('видалити предмет');
+    expect(router.navigateByUrl).not.toHaveBeenCalledWith('/items/new');
   });
 
   it('explains when the browser cannot recognise speech', () => {

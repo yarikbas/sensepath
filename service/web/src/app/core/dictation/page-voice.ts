@@ -46,6 +46,7 @@ const GUESSED: readonly Command[] = ['form', 'here', 'where'];
 const LIKE_A_NAME = 0.6;
 /** A shorter word may begin the name of a button by chance. */
 const SHORTEST_START = 5;
+const BOXES = 'input[type=checkbox], input[type=radio]';
 /** In the middle of dictation the words may as well be a text. */
 const SURELY_A_NAME = 0.7;
 
@@ -158,7 +159,10 @@ export class PageVoice {
         return this.isNumberFor(field, said);
       case 'list':
       case 'choices':
-        return findNames(said, this.optionsOf(field)).length > 0;
+        return (
+          this.numberAmong(this.optionsOf(field), said) >= 0 ||
+          findNames(said, this.optionsOf(field)).length > 0
+        );
       case 'check':
         return false;
     }
@@ -272,9 +276,19 @@ export class PageVoice {
   /** "Оплатити" begins the name of one button only: the person is asked about it, not about a page. */
   suggestHere(said: string): string | null {
     if (said.length < SHORTEST_START) return null;
-    const [button, ...others] = buttonsOf(this.document, 'area').filter(({ name }) =>
+    const buttons = buttonsOf(this.document, 'area');
+    const begun = buttons.filter(({ name }) =>
       `${normalizeTranscript(name)} `.startsWith(`${said} `),
     );
+    // "Переглянути речі" is "Переглянути або прибрати речі", with a word left out.
+    const similar =
+      begun.length === 0 && said.includes(' ')
+        ? findNames(
+            said,
+            buttons.map(({ name }) => name),
+          ).map((i) => buttons[i])
+        : begun;
+    const [button, ...others] = similar;
     return button && others.length === 0 ? this.suggest(button) : null;
   }
 
@@ -391,14 +405,32 @@ export class PageVoice {
    */
   insist(transcript: string): string | null {
     this.follow();
-    const guessed = this.guess(this.withoutPoliteness(normalizeTranscript(transcript)));
+    const said = this.withoutPoliteness(normalizeTranscript(transcript));
+    const option = this.optionBegun(said);
+    if (option) return this.set(option, true, nameOf(option));
+    const guessed = this.guess(said);
     if (guessed !== null) {
       return guessed;
     }
+    if ((this.i18n.translateObject('dictation.cancelWords') as string[]).includes(said)) {
+      if (this.back.closeWindow()) {
+        this.end();
+        return this.t('windowClosed');
+      }
+      // "Скасувати незавершену оплату" begins with the same word, and may be meant.
+      return this.suggestHere(said) ?? this.t('nothingToCancel');
+    }
     const field = this.current();
+    if (!field && this.narrator.on() && said === this.map<string>('guideWords')[0]) {
+      // Nothing leads further by itself: one of these has to be chosen.
+      return this.whatIsHere();
+    }
     if (field && isWritten(field) && !this.writing()) {
       return this.t('howToWrite');
     }
+    // "Оплатити" is not one of the options but the button below them.
+    const button = field && !isWritten(field) ? this.suggestHere(said) : null;
+    if (button) return button;
     return field && this.inField(field, transcript, normalizeTranscript(transcript));
   }
 
@@ -1028,8 +1060,16 @@ export class PageVoice {
     }
   }
 
+  /** "Три" and "три місяці" choose "3". */
+  private numberAmong(options: string[], said: string): number {
+    const number = spokenNumber(said, this.map('numbers'));
+    return number === null ? -1 : options.indexOf(String(number));
+  }
+
   private optionSaid(field: Field, said: string): number | undefined {
     const options = this.optionsOf(field);
+    const number = this.numberAmong(options, said);
+    if (number >= 0) return number;
     const [index = closestName(said, options, SURELY_A_NAME)] = findNames(said, options);
     return index < 0 ? undefined : index;
   }
@@ -1109,6 +1149,15 @@ export class PageVoice {
       return this.t('noOption', { said, options: names.join(', ') });
     }
     return found.length === 1 ? found[0].take() : this.ask(found);
+  }
+
+  /** "Стисло" is enough for "Стисло, без вступних пояснень": one of several has to be chosen anyway. */
+  private optionBegun(said: string): HTMLInputElement | null {
+    const begun = this.boxes().filter(
+      (box) =>
+        box.type === 'radio' && `${normalizeTranscript(nameOf(box))} `.startsWith(`${said} `),
+    );
+    return begun.length === 1 && said.length >= SHORTEST_START ? begun[0] : null;
   }
 
   private boxes(): HTMLInputElement[] {
@@ -1212,6 +1261,9 @@ export class PageVoice {
     element.click();
     this.document.removeEventListener('click', onFile, { capture: true });
     if (!needsKey) this.accepted.next();
+    if (element instanceof HTMLInputElement && element.matches(BOXES)) {
+      return this.t(element.checked ? 'chosen' : 'unchosen', { value: name });
+    }
     // Such a link changes nothing on the screen, so nothing else would answer.
     const link = element.matches('a[href]:not([target], [download])');
     if (link && element.getAttribute('href') === this.router.url) {

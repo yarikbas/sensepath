@@ -61,6 +61,13 @@ describe('Screen', () => {
     expect(screen.read(true)).toMatch(/Профіль: 2\. Наступний крок: .*нього\.$/);
   });
 
+  it('gives no digit to what is not told', () => {
+    show(`<h1>Звернення</h1><nav data-unsaid><a href="/a" id="a">Клієнт</a></nav>
+      <button id="b">Надіслати</button>`);
+    expect(texts(screen.keyed())).toEqual(['b']);
+    expect(screen.read(true)).not.toContain('Клієнт');
+  });
+
   it('starts with the field that is asked about', () => {
     show(`<form><label for="f">Код</label><input id="f">
       <app-dictate><button id="m">Диктувати</button></app-dictate>

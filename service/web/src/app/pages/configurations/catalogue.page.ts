@@ -46,13 +46,14 @@ import { PageError } from '../../core/ui/page-error';
         mat-stroked-button
         type="button"
         class="all"
+        aria-controls="names"
         [attr.aria-expanded]="isWhole()"
         (click)="isWhole.set(!isWhole())"
       >
         {{ (isWhole() ? 'catalogue.hide' : 'catalogue.all') | transloco }}
       </button>
       @if (isWhole()) {
-        <ul class="names">
+        <ul id="names" class="names">
           @for (t of list.catalogue; track t.key) {
             <li>{{ t.name }}</li>
           }
@@ -123,8 +124,18 @@ export class CataloguePage implements OnInit {
 
   /** "Чи є парасоля?" said aloud; the answer on the screen is said by itself. */
   private hear(said: string): string | null {
-    const command = this.things() && this.commands.of(said);
-    if (command?.what !== 'ask' || !command.name) {
+    const things = this.things();
+    if (!things) {
+      return null;
+    }
+    // The name alone asks about it too, and "додай чашку" hears where that is done.
+    const command = this.commands.of(said) ?? { what: 'bare', name: said };
+    const isBare = command.what === 'bare';
+    if (
+      command.what === 'remove' ||
+      !command.name ||
+      (isBare && things.inCatalogue(said).length === 0)
+    ) {
       return null;
     }
     this.answer.set(this.find(command.name));

@@ -76,9 +76,12 @@ export class Screen {
     return main ? [main, ...all.filter((el) => el !== main)].slice(0, MOST_KEYS) : [];
   }
 
-  /** Everything that may have a digit. The next step has none, so it never moves the digits of the others. */
+  /** Everything that may have a digit. The next step has none, so it never moves the digits of the others,
+   * and what is not told has none either. */
   private numbered(): Control[] {
-    return this.controls().filter((el) => !isTextField(el) && !el.closest(GUIDE));
+    return this.controls().filter(
+      (el) => !isTextField(el) && !el.closest(`${GUIDE}, [data-unsaid]`),
+    );
   }
 
   /** The next step the page offers, if it does. */

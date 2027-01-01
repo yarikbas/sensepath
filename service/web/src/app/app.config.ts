@@ -12,6 +12,7 @@ import {
   TitleStrategy,
   provideRouter,
   withComponentInputBinding,
+  withNavigationErrorHandler,
 } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
@@ -21,6 +22,7 @@ import { AuthService } from './core/auth/auth.service';
 import { LetterLanguage } from './core/auth/letter-language';
 import { SessionExit } from './core/auth/session-exit';
 import { libraryNamesInterceptor } from './core/i18n/library-names.interceptor';
+import { LostPage } from './core/ui/lost-page';
 import { WrongAnswer } from './core/ui/wrong-answer';
 import { LANGUAGES, SiteLanguage, chosenLanguage } from './core/i18n/site-language';
 import { NavigationFocus } from './core/narrator/navigation-focus';
@@ -41,7 +43,11 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([authInterceptor, libraryNamesInterceptor])),
-    provideRouter(routes, withComponentInputBinding()),
+    provideRouter(
+      routes,
+      withComponentInputBinding(),
+      withNavigationErrorHandler((e) => inject(LostPage).onError(e)),
+    ),
     { provide: RouteReuseStrategy, useClass: PagePerRecord },
     { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
     { provide: ErrorStateMatcher, useExisting: WrongAnswer },

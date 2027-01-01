@@ -78,14 +78,12 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
       }
       <!-- It is known later than the rest, so it stands last: nothing that is read or numbered moves. -->
       @if (step(); as s) {
-        @if (s.step !== 'configuration') {
-          <section class="next-step" data-guide aria-labelledby="step-title">
-            <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
-            <a mat-flat-button [routerLink]="s.path | link">{{
-              'nextStep.' + s.step | transloco: s
-            }}</a>
-          </section>
-        }
+        <section class="next-step" data-guide aria-labelledby="step-title">
+          <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
+          <a mat-flat-button [routerLink]="s.path | link">{{
+            'nextStep.' + s.step | transloco: s
+          }}</a>
+        </section>
       } @else if (step() === null && auth.mode() === 'user') {
         <a mat-flat-button class="usual" data-guide routerLink="/items/new">
           <app-icon name="add" />{{ 'pages.itemNew' | transloco }}

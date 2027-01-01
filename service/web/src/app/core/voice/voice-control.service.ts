@@ -20,6 +20,7 @@ import { TOUCH_ONLY } from '../ui/touch';
 import { News } from '../news/news.service';
 import { OWN_VOICE, type TextField, workingArea } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
+import { Back } from '../screens/back';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { closestCommand } from './closest-command';
@@ -104,6 +105,7 @@ export class VoiceControlService {
   private readonly announcer = inject(LiveAnnouncer);
   private readonly document = inject(DOCUMENT);
   private readonly openPage = inject(OpenPage);
+  private readonly back = inject(Back);
 
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -725,7 +727,14 @@ export class VoiceControlService {
 
   /** The phrase was heard not quite right: a harmless command is run at once, others need a yes. */
   private guess(said: string, commands: Partial<Phrases>, phrases: Phrases): boolean {
-    const found = closestCommand<VoiceCommandId>(said, this.elsewhere(this.ofThisMode(commands)));
+    const possible = this.elsewhere(this.ofThisMode(commands));
+    // "Видалити конфігурацію" sounds like "створити конфігурацію", and must never make a new one.
+    const { remove } = this.i18n.translateObject('things.voice') as Record<string, string[]>;
+    if (remove.some((verb) => said.startsWith(`${verb} `))) {
+      delete possible.configurationNew;
+      delete possible.itemNew;
+    }
+    const found = closestCommand<VoiceCommandId>(said, possible);
     if (!found) {
       return false;
     }
@@ -898,7 +907,7 @@ export class VoiceControlService {
       if (pressed) {
         this.tell(pressed);
       } else if (pressed !== '') {
-        this.open(PAGES[page].path, this.t(`pages.${page}`));
+        this.open(PAGES[page].path, this.t(`pages.${page}`), said);
       }
       return;
     }
@@ -919,9 +928,17 @@ export class VoiceControlService {
     return pathOf(this.router.url) === path;
   }
 
-  private open(path: string, title: string): void {
+  private open(path: string, title: string, said = ''): void {
     if (this.isOpen(path)) {
-      this.tell(this.t('voice.alreadyHere', { page: title }));
+      // Inside one of its parts the page itself is the list of them.
+      const way = this.back.way();
+      if (way?.title === null && way.part === null) {
+        this.back.go();
+        return;
+      }
+      // "Скасувати підписку" names more than the page, and there may be an answer to that.
+      const { answered, text } = this.assistant.guessAloud(said);
+      this.tell(answered ? text : this.t('voice.alreadyHere', { page: title }));
       return;
     }
     void this.router.navigateByUrl(path).then((opened) => {

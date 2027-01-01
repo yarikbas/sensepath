@@ -897,6 +897,58 @@ describe('PageVoice', () => {
     expect(back.go).not.toHaveBeenCalled();
   });
 
+  it('chooses a number in a list by its word', () => {
+    show('<label>Скільки місяців <select><option>1</option><option>3</option></select></label>');
+    voice.handle('ввести в форму');
+    expect(voice.takes('три')).toBe(true);
+    expect(voice.handle('три')).toContain('3');
+    expect($<HTMLSelectElement & HTMLInputElement>('select').value).toBe('3');
+    voice.handle('ввести в форму');
+    voice.handle('один місяць');
+    expect($<HTMLSelectElement & HTMLInputElement>('select').value).toBe('1');
+  });
+
+  it('offers the button that is named while a list is open', () => {
+    show(`<label>Скільки місяців <select><option>1</option><option>3</option></select></label>
+      <button>Оплатити 5,00 USD</button>`);
+    voice.handle('ввести в форму');
+    expect(voice.insist('десять')).toContain('Немає варіанта');
+    expect(voice.insist('оплатити')).toContain('Оплатити 5,00 USD');
+  });
+
+  it('chooses one of several by the beginning of its name, and says so', () => {
+    show(`<fieldset><legend>Як читати</legend>
+      <label><input type="radio" name="r" checked> Детально, з поясненнями</label>
+      <label><input type="radio" name="r" id="b"> Стисло, без вступних пояснень</label></fieldset>
+      <label><input type="checkbox" id="c"> Показати всі</label>`);
+    expect(voice.insist('стисло')).toBe('Вибрано: Стисло, без вступних пояснень.');
+    expect($('#b').checked).toBe(true);
+    TestBed.inject(Narrator).set(true);
+    expect(voice.handle('номер три')).toBe('Вибрано: Показати всі.');
+  });
+
+  it('takes «скасувати» for the way out of a window or a button', () => {
+    back.closeWindow.mockReturnValueOnce(true);
+    expect(voice.insist('скасувати')).toBe('Вікно закрито.');
+    show('<button>Скасувати незавершену оплату</button>');
+    expect(voice.insist('скасувати')).toContain('Скасувати незавершену оплату');
+    show('<p></p>');
+    expect(voice.insist('скасувати')).toBe('Тут нічого скасовувати. Щоб вийти, скажіть «назад».');
+    expect(back.go).not.toHaveBeenCalled();
+  });
+
+  it('tells what can be chosen when nothing leads further by itself', () => {
+    show('<button>Речі вдома</button><button>Весь дім</button>');
+    TestBed.inject(Narrator).set(true);
+    expect(voice.handle('далі') ?? voice.insist('далі')).toContain('Речі вдома, Весь дім');
+  });
+
+  it('knows a button by its words when one is left out, and asks', () => {
+    show('<button>Переглянути або прибрати речі</button><button>Додати річ</button>');
+    expect(voice.suggestHere('переглянути речі')).toContain('Переглянути або прибрати речі');
+    expect(voice.suggestHere('прибрати')).toBeNull();
+  });
+
   it('writes a share said in percent', () => {
     show('<label>Поріг: 50% <input type="range" min="0.3" max="0.95" step="0.05"></label>');
     expect(voice.handle('поле поріг')).not.toContain('0.5');

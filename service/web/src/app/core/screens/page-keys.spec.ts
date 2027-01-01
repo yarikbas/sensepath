@@ -70,6 +70,7 @@ describe('PageKeys', () => {
     document.getElementById('s')!.hidden = false;
     await new Promise((r) => setTimeout(r));
     narrator.isAnswering = false;
+    await vi.waitFor(() => expect(narrator.say).toHaveBeenCalled());
     expect(document.activeElement!.id).toBe('s');
     expect(narrator.handle).toHaveBeenCalled();
     expect(narrator.say).toHaveBeenCalledWith('Кнопка «Зберегти».', { wait: true });

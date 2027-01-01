@@ -93,7 +93,14 @@ export class PageKeys {
       const isAnswer = this.narrator.isAnswering;
       if (isAnswer) this.narrator.handle(main);
       main.focus();
-      if (isAnswer) void this.narrator.say(this.named(main), { wait: true });
+      if (isAnswer) {
+        // After the message of the page about what has been done, if there is one.
+        clearTimeout(this.telling);
+        this.telling = setTimeout(
+          () => void this.narrator.say(this.named(main), { wait: true }),
+          TELL_MS,
+        );
+      }
     } else if (main !== this.main && here.matches(MESSAGES)) {
       clearTimeout(this.telling);
       this.telling = setTimeout(() => this.tellMain(), TELL_MS);

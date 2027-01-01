@@ -153,6 +153,10 @@ export class PageNarrator {
     if (this.narrator.isHandled(element) || !(this.narrator.on() || this.narrator.isAnswering)) {
       return;
     }
+    // A page that is being drawn is told whole in a moment, and its title with it.
+    if (element.matches('main :is(h1, h2)') && this.screen.isSettling()) {
+      return;
+    }
     if (!this.greeting && !this.polite) this.narrator.interrupt();
     this.focused = element;
     this.urgentBefore = this.narrator.urgentCount;
@@ -272,6 +276,14 @@ export class PageNarrator {
     }, SETTLE_MS);
   }
 
+  /** What the button has opened, when it tells where that is: it appears below, in silence. */
+  private openedBy(button: Element): string {
+    const id = button.getAttribute('aria-controls');
+    const opened = button.getAttribute('aria-expanded') === 'true' && id;
+    const list = opened && this.narrator.mode() === 'all' && this.document.getElementById(id);
+    return list ? [...list.children].map((line) => textOf(line)).join(', ') : '';
+  }
+
   private flush(): void {
     const { focused, changed, toggled, polite } = this;
     this.focused = this.changed = this.toggled = null;
@@ -302,7 +314,7 @@ export class PageNarrator {
       const isElsewhere = changed.matches(BOXES) && changed !== this.document.activeElement;
       focusText = (isElsewhere ? describe : valueOf)(changed, this.words);
     } else if (toggled?.isConnected) {
-      focusText = sentence(openState(toggled, this.words));
+      focusText = sentence(openState(toggled, this.words), this.openedBy(toggled));
     }
 
     // An error explains why an action failed. The focus tells the person where to fix it.

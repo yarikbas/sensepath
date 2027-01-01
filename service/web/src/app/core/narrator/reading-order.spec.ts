@@ -31,6 +31,11 @@ describe('piecesOf', () => {
     return found;
   };
 
+  it('makes a pause between two things in one row', () => {
+    const row = '<p><b style="display: block">v </b> <time style="display: block">7:46</time></p>';
+    expect(pieces(`${row}<p>Не <b>працює</b></p>`)).toEqual(['v. 7:46', 'Не працює']);
+  });
+
   it('does not take a whole window for the text of one of its lines', () => {
     expect(
       pieces('<div><h2>Зберегти?</h2><app-text>Є зміни.</app-text><button>Так</button></div>'),

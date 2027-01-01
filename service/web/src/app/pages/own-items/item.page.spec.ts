@@ -247,12 +247,14 @@ describe('ItemPage', () => {
     cleaned = (i) => ({ ...i, status: 'Rejected', rejection: 'TooSmall' });
     const { send, now, settle } = await setup();
     await send(photo());
+    await send(photo());
     await settle();
     expect(now()).toContain('Фото спереду не підійшло. Зображення замале');
     expect(now()).toContain('Фото 1 з 6');
     TestBed.resetTestingModule();
     const again = await setup();
-    expect(again.now()).toContain('Фото спереду не підійшло. Зображення замале');
+    // Two photos of the side were refused, and one reason is enough.
+    expect(again.now().split('Фото спереду не підійшло. Зображення замале')).toHaveLength(2);
   });
 
   it('refuses a file that is not a photo', async () => {

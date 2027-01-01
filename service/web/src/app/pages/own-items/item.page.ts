@@ -404,25 +404,28 @@ export class ItemPage implements OnInit {
     }
   }
 
-  /** Side by side: what is wrong with the photos that do not count and have no better one yet. */
+  /** Side by side: what is wrong with the last photo of a side that has no good one yet. */
   private problemsOf(images: readonly ImageItem[]): string[] {
     const now = this.images();
-    return images.flatMap((i) => {
+    const problems = new Map<Side, string>();
+    for (const i of images) {
       const side = sideOf(i);
       if (!side || this.taken().has(side) || (i.status !== 'Rejected' && !i.duplicateOf)) {
-        return [];
+        continue;
       }
       const first = now.find((other) => other.id === i.duplicateOf);
       const same = first && sideOf(first);
-      return [
+      problems.set(
+        side,
         i.status === 'Rejected'
           ? `${this.t('items.rejected', side)} ${this.i18n.translate(`dataset.rejection.${i.rejection ?? 'Unreadable'}`)}`
           : this.i18n.translate('items.same', {
               side: this.nameOf(side),
               other: same ? this.nameOf(same) : '',
             }),
-      ];
-    });
+      );
+    }
+    return [...problems.values()];
   }
 
   private readonly nameOf = (side: Side): string => this.i18n.translate(`items.side.${side}.name`);

@@ -41,5 +41,7 @@ describe('mendHeard', () => {
     expect(heard('Заповнайте форму.')).toBe('заповни форму');
     expect(heard('Трі.')).toBe('три');
     expect(heard('Далее.')).toBe('далі');
+    expect(heard('Пять.')).toBe("п'ять");
+    expect(heard('Перейменувати конфігурацію')).toBe('змінити назву');
   });
 });

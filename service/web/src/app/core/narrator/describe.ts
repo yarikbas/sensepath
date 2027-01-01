@@ -3,6 +3,7 @@ import {
   computeAccessibleName,
   getRole,
 } from 'dom-accessibility-api';
+import { spokenName } from './name';
 import { squeeze } from './narrator';
 
 /** Translates a key under `narrator.` of the language file. */
@@ -32,7 +33,7 @@ export function describe(el: Element, words: Words): string {
   const role = isPassword ? 'password' : el.matches('a[href]') ? 'button' : (getRole(el) ?? '');
   // A paragraph has no name, so its text is said. A status is read as a message anyway.
   const name = squeeze(
-    computeAccessibleName(el) || (el.matches('p:not([role])') ? (el.textContent ?? '') : ''),
+    spokenName(el) || (el.matches('p:not([role])') ? (el.textContent ?? '') : ''),
   );
   const value = valueOf(el, words);
   const parts = [

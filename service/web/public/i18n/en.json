@@ -4,6 +4,7 @@
     "skipToContent": "Skip to main content",
     "menu": "Menu",
     "logout": "Log out of the account",
+    "lostPage": "The page has not opened. Check the internet. When it is back, I will open the page myself.",
     "loggedOut": "You have logged out"
   },
   "library": {
@@ -109,7 +110,7 @@
     "disclaimer": "I understand that SensePath is not a medical device and does not guarantee safety while moving around",
     "newPassword": "New password",
     "submitPassword": "Save password",
-    "passwordNeeds": "Needed: {{rules}}",
+    "passwordNeeds": "Needed: {{rules}}.",
     "passwordSaved": "Password saved. Sign in with your new password.",
     "tooManyAttempts": "Too many attempts. Wait a minute and try again.",
     "loginIntro": "Enter your email and password. After verification we will email you three words. Say them here or type them.",
@@ -437,7 +438,9 @@
     "noWayBack": "This is the home page, there is nowhere to go back to.",
     "numberWords": ["press the button", "press number", "press", "number", "button", "digit"],
     "checkEmail": "If the address is right, say “next”. If not, say “clear” and dictate it again.",
-    "hintEmail": "Say “at” for the @ sign and “dot” for a full stop."
+    "hintEmail": "Say “at” for the @ sign and “dot” for a full stop.",
+    "cancelWords": ["cancel", "close", "never mind", "close the window"],
+    "nothingToCancel": "There is nothing to cancel here. To leave, say “back”."
   },
   "latin": {
     "а": "a",
@@ -511,9 +514,17 @@
     "didYouMean": "Did you mean “{{phrase}}”? Say “yes” or say it again.",
     "whichOne": "I am not sure what you meant: {{names}}. Say the number or say it again.",
     "heard": {
-      "whole": { "feel in the form": "fill in the form" },
-      "starts": { "pressed": "press" },
-      "words": { "sense path": "SensePath", "sense pass": "SensePath" }
+      "whole": {
+        "feel in the form": "fill in the form"
+      },
+      "starts": {
+        "pressed": "press",
+        "rename": "change the name"
+      },
+      "words": {
+        "sense path": "SensePath",
+        "sense pass": "SensePath"
+      }
     },
     "yesPhrases": ["yes", "confirm"],
     "retry": "Wait for the ready tone and try again.",
@@ -538,7 +549,14 @@
       "models": ["models", "my models"],
       "settings": ["voice and controls", "settings", "device settings"],
       "billing": ["subscription", "billing", "payment"],
-      "support": ["support", "contact support", "write to support"],
+      "support": [
+        "support",
+        "contact support",
+        "write to support",
+        "my tickets",
+        "new ticket",
+        "write a ticket"
+      ],
       "assistant": ["assistant", "open the assistant"],
       "hint": [
         "hint",
@@ -1986,7 +2004,12 @@
       "cancelSubscription": {
         "title": "How do I cancel the subscription?",
         "answer": "There is nothing to cancel. You pay for the chosen number of months in advance, and the site never takes the next payment by itself. When the term ends, the device goes on working with what it already has.",
-        "ask": ["give up the subscription", "is money taken every month"]
+        "ask": [
+          "give up the subscription",
+          "is money taken every month",
+          "cancel the subscription",
+          "stop the subscription"
+        ]
       },
       "payOther": {
         "title": "How do I pay for someone else?",
@@ -2903,7 +2926,11 @@
     "notYet": "Ready models cannot find these yet: {{names}}. Add them to a configuration, and the model will start to learn."
   },
   "device": {
-    "stage": { "ready": "Ready", "waiting": "Waits for the device", "working": "On the device" },
+    "stage": {
+      "ready": "Ready",
+      "waiting": "Waits for the device",
+      "working": "On the device"
+    },
     "none": "The device is not connected yet.",
     "unnamed": "the previous model",
     "state": {

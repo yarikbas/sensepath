@@ -104,6 +104,13 @@ describe('CataloguePage', () => {
     expect(hear('чи є у вас чашка')).toBe('');
     fixture.detectChanges();
     expect(el.querySelector('.answer')!.textContent).toContain('Так, є: Чашка');
-    expect(hear('додай чашку')).toBeNull();
+    expect(hear('додай ключі')).toBe('');
+    fixture.detectChanges();
+    expect(el.querySelector('.answer')!.textContent).toContain('Додати можна у своїй конфігурації');
+    expect(hear('чашка')).toBe('');
+    fixture.detectChanges();
+    expect(el.querySelector('.answer')!.textContent).toContain('Так, є: Чашка');
+    expect(hear('прибери чашку')).toBeNull();
+    expect(hear('погода')).toBeNull();
   });
 });

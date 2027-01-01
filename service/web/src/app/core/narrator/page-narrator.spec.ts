@@ -239,6 +239,22 @@ describe('PageNarrator', () => {
     expect(await said(add)).toEqual(['Збираємо']);
   });
 
+  it('does not read a page twice when the focus goes to a title while it is being drawn', async () => {
+    await show('<h2 tabindex="-1">Звернення</h2><p>Не працює.</p>');
+    const settled = TestBed.inject(Screen).settled();
+    expect(await said(() => $('h2').focus())).toEqual([]);
+    await settled;
+  });
+
+  it('reads the list that a button has opened', async () => {
+    await show(`<button aria-expanded="false" aria-controls="names">Весь каталог</button>
+      <ul id="names"><li>Ключі</li><li>Чашка</li></ul>`);
+    await said(() => $('button').focus());
+    expect(await said(() => $('button').setAttribute('aria-expanded', 'true'))).toEqual([
+      'розгорнуто. Ключі, Чашка.',
+    ]);
+  });
+
   it('says the error before the new focus and the status after it', async () => {
     await show('<p role="status" class="s"></p><button>Увійти</button>');
     expect(
