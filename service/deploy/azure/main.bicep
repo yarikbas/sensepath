@@ -7,8 +7,8 @@ param location string = resourceGroup().location
 
 param clusterName string = 'sensepath'
 
-@description('Standard_B2ms (2 vCPU, 8 GB) fits the whole stack; stop the cluster when not in use.')
-param nodeSize string = 'Standard_B2ms'
+@description('Standard_B2s_v2 (2 vCPU, 8 GB) fits the whole stack; stop the cluster when not in use.')
+param nodeSize string = 'Standard_B2s_v2'
 
 @minValue(1)
 param nodeCount int = 1
