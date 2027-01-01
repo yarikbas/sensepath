@@ -17,37 +17,32 @@
 
   .logo {
     margin-bottom: 1.5rem;
-
-    // The same sign stands large at the right.
-    @media (width >= 80rem) {
-      display: none;
-    }
   }
 }
 
-/* A wide screen is split in two: the words at the left, the sign of this part of the site at the right. */
-.side {
+/* The logo's line, as large as the screen, where there is room beside the words. */
+.ornament {
   position: fixed;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: var(--site-side-width);
+  z-index: -1;
+  top: 0;
+  right: 0;
+  // From the words to the edge of the window, whatever its shape is.
+  width: calc(50vw - 24rem);
+  height: 100dvh;
+  background: linear-gradient(90deg, transparent 45%, var(--site-next) 45%);
 
-  --sign: min(76%, 34rem);
-
-  @media (width < 80rem) {
-    display: none;
+  path {
+    fill: none;
+    stroke: var(--mat-sys-primary);
+    stroke-width: 92;
+    stroke-linecap: round;
   }
-}
 
-/* Beside the name of a page of a workspace, where there is room for it. */
-.plate {
-  position: absolute;
-  top: 2rem;
-  right: calc(100% + 0.5rem);
-  width: 5.5rem;
-  border-radius: 1.375rem;
+  circle {
+    fill: var(--site-dot);
+  }
 
-  @media (width < 92rem) {
+  @media (width < 75rem) {
     display: none;
   }
 }
@@ -104,7 +99,6 @@
 }
 
 main {
-  position: relative;
   box-sizing: border-box;
   margin: 0 auto;
   outline: none;

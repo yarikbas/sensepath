@@ -11,16 +11,16 @@ $page: (
 );
 $card: (
   light: #fffdf9,
-  dark: #211d1a,
+  dark: #231e1a,
 );
 // Lines inside a card, and the edge of what can be pressed.
 $line: (
-  light: #e6dccf,
-  dark: #38312b,
+  light: #e2d6c7,
+  dark: #43392f,
 );
 $edge: (
-  light: #94867a,
-  dark: #7f746b,
+  light: #857566,
+  dark: #94847a,
 );
 // The empty part of a bar.
 $track: (
@@ -55,25 +55,31 @@ $on-chosen: (
   dark: #dcecd3,
 );
 
-// The dot: what is found, what comes next, where the person is.
+// The block with the next step, the square behind a drawing, the line and its dot "you are here".
+$next: (
+  light: #f8e6a6,
+  dark: #40371a,
+);
+$picture: (
+  light: #fbf0c9,
+  dark: #352e18,
+);
+$on-picture: (
+  light: #2e5339,
+  dark: #f0d98c,
+);
+$gold: (
+  light: #dcb54e,
+  dark: #7f6a2a,
+);
 $dot: (
   light: #f4bf2a,
   dark: #f4bf2a,
 );
-
-$on-dot: (
-  light: #2a211c,
-  dark: #2a211c,
-);
-
-// Behind the sign of a part of the site, and the line of that sign.
-$side: (
-  light: #f8e6a6,
-  dark: #24432f,
-);
-$stroke: (
-  light: #2e5339,
-  dark: #f7f0e6,
+// The device itself on the drawing.
+$device: (
+  light: #1f3b29,
+  dark: #1f3b29,
 );
 
 $ok: (

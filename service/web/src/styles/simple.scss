@@ -2,13 +2,8 @@
 // that take the whole line and show the key that presses them.
 
 @use '@angular/material' as mat;
-@use 'fields';
 
-$arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6' fill='none' stroke='%232a211c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-
-// A line of a list: no box, a thin line above and below, and the words begin where the title does.
-@mixin row {
-  position: relative;
+@mixin big-button {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -20,64 +15,51 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
   height: auto;
   min-height: 64px;
   margin: 0;
-  padding: 0.625rem 0;
-  border: solid var(--site-rule);
-  border-width: 1px 0;
-  border-radius: 0;
-  background: none;
+  padding: 0.625rem 1.25rem;
+  border: 1.5px solid var(--mat-sys-outline);
+  border-radius: var(--site-radius);
+  background: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
   letter-spacing: normal;
   text-align: start;
   text-decoration: none;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
   cursor: pointer;
 
   &:hover:not(:disabled, [aria-disabled='true']) {
-    z-index: 1;
     border-color: var(--mat-sys-primary);
-    color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
   }
 }
 
-// The one thing to do: as the sign of the site, a thick line with round ends and a yellow dot.
 @mixin main-button {
-  min-height: 72px;
-  padding: 0.75rem 0.75rem 0.75rem 1.75rem;
-  border: 0;
-  border-radius: 36px;
+  border-color: var(--mat-sys-primary);
   background: var(--mat-sys-primary);
   color: var(--mat-sys-on-primary);
-  font-weight: 650;
 
   &:hover:not(:disabled, [aria-disabled='true']) {
     background: color-mix(in srgb, var(--mat-sys-primary) 88%, var(--mat-sys-on-surface));
-    color: var(--mat-sys-on-primary);
   }
+}
 
-  &::after {
-    content: '';
-    order: 3;
-    flex: none;
-    box-sizing: border-box;
-    min-width: 48px;
-    height: 48px;
-    margin-inline-start: auto;
-    padding: 0 0.875rem;
-    border: 0;
-    border-radius: 24px;
-    background: $arrow center / 1.5rem no-repeat var(--site-dot);
-    color: var(--site-on-dot);
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 48px;
-    text-align: center;
-  }
+// A drawing of what is behind the name, in a square of its own.
+@mixin drawing {
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 16px;
+  background: var(--site-picture);
+  color: var(--site-on-picture);
 
-  &[data-key]::after {
-    content: attr(data-key);
-    content: attr(data-key) / '';
-    background: var(--site-dot);
+  svg {
+    width: 1.75rem;
+    height: 1.75rem;
   }
 }
 
@@ -92,20 +74,20 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
   box-sizing: border-box;
   min-width: 40px;
   margin-inline-start: auto;
-  padding: 3px 9px;
-  border: 1px solid var(--mat-sys-outline);
-  border-bottom-width: 3px;
-  border-radius: 9px;
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 0.9375rem;
-  font-weight: 600;
+  padding: 3px 10px 4px;
+  border: 1.5px solid var(--mat-sys-outline);
+  border-bottom-width: 4px;
+  border-radius: 10px;
+  color: var(--mat-sys-on-surface);
+  font-size: 1rem;
+  font-weight: 650;
   line-height: 1.4;
   text-align: center;
 }
 
 // On a button of a bright colour it takes the colour of its words.
-.mat-mdc-unelevated-button[data-key]::after {
-  border-color: color-mix(in srgb, currentColor 55%, transparent);
+:is(.mat-mdc-unelevated-button, .leading > li:first-child :is(a, button))[data-key]::after {
+  border-color: currentColor;
   color: inherit;
 }
 
@@ -122,51 +104,40 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
   [data-key]::after {
     display: none !important;
   }
-
-  .mat-mdc-unelevated-button[data-key]::after {
-    content: '' !important;
-    display: block !important;
-    background: $arrow center / 1.5rem no-repeat var(--site-dot) !important;
-  }
 }
 
 // A list of ways to go: the whole card is the link, with a sentence about it below its name.
 .choices {
-  margin: 0 0 1.5rem;
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
   padding: 0;
   list-style: none;
 
-  > li,
-  > :is(a, button) {
-    @include row;
+  li {
+    position: relative;
+    margin: 0 !important;
   }
 
-  > * + * {
-    margin-top: -1px !important;
+  > :is(a, button),
+  li {
+    @include big-button;
+
+    padding-block: 0.625rem;
   }
 
-  > li {
-    flex-wrap: wrap;
+  li {
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
     gap: 0;
-    padding-block: 0.5625rem;
-    font-size: 1.375rem;
-    line-height: 1.3;
-
-    // The ring is around the whole line.
-    &:has(:focus-visible) {
-      z-index: 2;
-      outline: 3px solid var(--mat-sys-primary);
-      outline-offset: 2px;
-      border-radius: 6px;
-    }
   }
 
   li :is(a, button) {
     display: flex;
-    flex: 1;
     align-items: center;
     gap: 0.75rem;
-    min-width: 0;
+    width: 100%;
     min-height: 44px;
     padding: 0;
     border: 0;
@@ -189,66 +160,47 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     }
   }
 
-  li:has(> p) > :is(a, button) {
-    flex: 1 0 100%;
-    min-height: 0;
-  }
-
-  // With a sentence below the name the key stands in the middle of both.
-  li:has(> p) > [data-key]::after {
-    position: absolute;
-    top: 50%;
-    right: 0;
-    translate: 0 -50%;
-  }
-
-  li:has(> p):has(> [data-key]) {
-    padding-inline-end: 4rem;
+  li:has(:focus-visible) {
+    outline: 3px solid var(--mat-sys-primary);
+    outline-offset: 3px;
   }
 
   li p {
-    flex-basis: 100%;
     margin: 0.125rem 0 0 !important;
+    line-height: 1.35;
     color: var(--mat-sys-on-surface-variant);
-    font-size: 1.0625rem;
+    font-size: 1.05rem;
     font-weight: 400;
-    line-height: 1.4;
   }
 
-  // The drawing stands free, without a square behind it.
+  // The drawing of what is behind the name.
   li:has(> :is(app-icon, .photo)) {
-    padding-inline-start: 3.5rem;
-  }
-
-  li > :is(app-icon, .photo) {
-    position: absolute;
-    top: 50%;
-    inset-inline-start: 0;
-    translate: 0 -50%;
+    min-height: 80px;
+    padding-inline-start: 5.25rem;
   }
 
   li > app-icon {
-    color: var(--mat-sys-primary);
+    position: absolute;
+    top: 50%;
+    inset-inline-start: 1rem;
+    translate: 0 -50%;
 
-    svg {
-      width: 2rem;
-      height: 2rem;
-      stroke-width: 1.5;
-    }
-
-    &.removes {
-      color: var(--site-bad);
-    }
+    @include drawing;
   }
 
-  li:has(> .photo) {
-    min-height: 5.5rem;
-    padding-inline-start: 5.5rem;
+  // What takes something away is known by its colour too; the words say it.
+  li > app-icon.removes {
+    background: var(--site-bad-soft);
+    color: var(--site-bad);
   }
 
   li > .photo {
-    width: 4rem;
-    height: 4rem;
+    position: absolute;
+    top: 50%;
+    inset-inline-start: 1rem;
+    translate: 0 -50%;
+    width: 3.25rem;
+    height: 3.25rem;
 
     img {
       display: block;
@@ -259,39 +211,15 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     }
   }
 
-  // The first way is what most people came for.
   &.leading li:first-child {
-    margin-bottom: 1rem;
-
     @include main-button;
 
-    &::after {
-      display: none;
-    }
-
-    > app-icon {
-      position: static;
-      translate: none;
-      margin-inline-end: 0.75rem;
+    p {
       color: inherit;
     }
 
-    > :is(a, button)::after {
-      position: static;
-      translate: none;
-      margin-inline-start: auto;
-      border: 0;
-      border-radius: 24px;
-      background: var(--site-dot);
-      color: var(--site-on-dot);
-      min-width: 48px;
-      line-height: 48px;
-      padding-block: 0;
-      font-size: 1rem;
-      font-weight: 700;
-    }
-
-    p {
+    > app-icon {
+      background: color-mix(in srgb, currentColor 16%, transparent);
       color: inherit;
     }
   }
@@ -299,10 +227,15 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
 
 // One of several answers: the whole card is the label of its circle, with a sentence below the name.
 .choice {
-  @include row;
+  @include big-button;
 
   & + .choice {
-    margin-top: -1px;
+    margin-top: 0.5rem;
+  }
+
+  &:has(:checked) {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
   }
 
   small {
@@ -313,10 +246,8 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
   }
 
   &:has(:focus-visible) {
-    z-index: 2;
     outline: 3px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-    border-radius: 6px;
+    outline-offset: 3px;
   }
 
   input {
@@ -343,7 +274,7 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
       container-vertical-padding: 16px,
       container-text-size: 1.5rem,
       outlined-label-text-size: 1.25rem,
-      outlined-container-shape: 32px,
+      outlined-container-shape: 18px,
       outlined-outline-width: 1.5px,
       outlined-focus-outline-width: 3px,
       container-text-tracking: normal,
@@ -356,27 +287,7 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
   main,
   .welcome {
     max-width: 46.5rem;
-    padding: 1.25rem 1.25rem 1.125rem;
-  }
-
-  // The words keep to one edge at the left, and the sign takes what is left of a wide screen.
-  @media (width >= 80rem) {
-    --site-start: clamp(2.5rem, 5vw, 7rem);
-    --site-side-width: max(24rem, 100vw - var(--site-start) - 50rem);
-
-    app-root {
-      padding-inline: var(--site-start) var(--site-side-width);
-    }
-
-    :is(main, .welcome, .voice-panel, app-news-bar) {
-      width: 100%;
-      max-width: 46.5rem;
-      margin-inline: 0 !important;
-    }
-
-    :is(main, .welcome) {
-      padding-inline: 0;
-    }
+    padding: 1.75rem 1.25rem 3rem;
   }
 
   main,
@@ -386,9 +297,8 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     h2 {
       margin: 0 0 1.25rem;
       font: inherit;
-      font-family: var(--site-display);
-      font-size: clamp(1.75rem, 1.35rem + 1.6vw, 2.75rem);
-      font-weight: 600;
+      font-size: clamp(1.8rem, 1.5rem + 1.3vw, 2.25rem);
+      font-weight: 750;
       line-height: 1.15;
       outline: none;
       box-shadow: none;
@@ -396,8 +306,8 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
 
     h2 {
       margin-bottom: 0.75rem;
-      font-size: 1.375rem;
-      line-height: 1.25;
+      font-size: 1.5rem;
+      line-height: 1.2;
     }
 
     :is(h1, h2):has(+ p:not(:empty)) {
@@ -427,14 +337,13 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
   main:has(app-parts.open) h1 {
     margin-bottom: 0.375rem;
     color: var(--mat-sys-on-surface-variant);
-    font-family: inherit;
     font-size: 1.125rem;
     letter-spacing: 0;
   }
 
   main app-parts.open h2 {
-    font-size: clamp(1.75rem, 1.35rem + 1.6vw, 2.75rem);
-    line-height: 1.15;
+    font-size: clamp(1.8rem, 1.5rem + 1.3vw, 2.25rem);
+    line-height: 1.12;
   }
 
   // Words about the whole page have been read already when one part of it is open.
@@ -493,10 +402,6 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     margin-bottom: 0.75rem;
   }
 
-  app-spoken-code + .mat-mdc-unelevated-button {
-    margin-top: 0.875rem !important;
-  }
-
   main form {
     max-width: none;
   }
@@ -541,60 +446,6 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     &[aria-invalid='true'] {
       border-color: var(--mat-sys-error);
     }
-  }
-
-  // A slider leaves room for its key.
-  .field[data-key]:has(> [type='range']) {
-    padding-inline-end: 4.5rem;
-
-    &::after {
-      top: auto;
-      bottom: 8px;
-    }
-  }
-
-  .mat-mdc-form-field-icon-suffix {
-    padding-inline-end: 0.5rem;
-  }
-
-  .field > :is(input:not([type='range']), select, textarea):focus-visible {
-    outline-offset: -1.5px;
-    box-shadow: none;
-  }
-
-  main .mdc-button.mat-mdc-button-base.mat-mdc-button-base:not(.mat-mdc-unelevated-button) {
-    font-size: 1.375rem;
-
-    --mat-button-outlined-state-layer-color: transparent;
-    --mat-button-text-state-layer-color: transparent;
-
-    &:focus-visible {
-      z-index: 2;
-      outline-offset: 2px;
-      border-radius: 6px;
-      box-shadow: none;
-    }
-
-    // In one column with the drawings of the list above.
-    .mdc-button__label:has(app-icon) {
-      gap: 1.5rem;
-    }
-
-    app-icon svg {
-      width: 2rem;
-      height: 2rem;
-      stroke-width: 1.5;
-    }
-  }
-
-  // Lines that follow one another have one line between them.
-  :is(.choices, app-choices):has(+ :is(.choices, app-choices, .mat-mdc-outlined-button)) {
-    margin-bottom: 0;
-  }
-
-  // There may be a button for more of them in between.
-  .choices:has(+ app-more:not(:has(*)) + .mat-mdc-outlined-button) {
-    margin-bottom: -1px;
   }
 
   // The microphone is inside the field, whatever is written below it.
@@ -695,38 +546,40 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     }
 
     i {
-      z-index: 1;
       flex: none;
-      width: 1.25rem;
-      height: 1.25rem;
-      margin-inline: -0.25rem;
+      box-sizing: border-box;
+      width: 1rem;
+      height: 1rem;
+      border: 2px solid var(--mat-sys-outline);
       border-radius: 50%;
-      background: var(--mat-sys-outline);
 
       &.passed {
+        border-color: var(--mat-sys-primary);
         background: var(--mat-sys-primary);
       }
 
       &.now {
-        width: 1.75rem;
-        height: 1.75rem;
+        width: 1.625rem;
+        height: 1.625rem;
+        border: 5px solid var(--mat-sys-primary);
         background: var(--site-dot);
       }
     }
 
     b {
       flex: 1;
-      height: 0.5rem;
+      height: 2px;
       background: var(--mat-sys-outline);
 
       &.passed {
+        height: 4px;
         background: var(--mat-sys-primary);
       }
     }
   }
 
   :is(main, .welcome, .voice-panel, .mat-mdc-dialog-surface) .mdc-button.mat-mdc-button-base {
-    @include row;
+    @include big-button;
 
     .mdc-button__label {
       display: flex;
@@ -734,10 +587,6 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
       min-width: 0;
       align-items: center;
       gap: 0.75rem;
-    }
-
-    + .mdc-button.mat-mdc-button-base:not(.mat-mdc-unelevated-button) {
-      margin-top: -1px !important;
     }
 
     app-icon {
@@ -756,11 +605,6 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
 
     &.mat-mdc-unelevated-button {
       @include main-button;
-
-      // Air between the button and the lines below it.
-      + .mdc-button:not(.mat-mdc-unelevated-button) {
-        margin-top: 0.875rem !important;
-      }
     }
   }
 
@@ -770,16 +614,9 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     margin-top: 0.75rem !important;
   }
 
-  :is(.choices, app-choices, .mat-mdc-outlined-button)
-    + :is(.choices, app-choices, .mat-mdc-outlined-button) {
-    margin-top: -1px !important;
-  }
-
   mat-form-field {
     width: 100%;
     margin-bottom: 0.75rem;
-
-    @include fields.label-above(1.125rem, 2rem);
   }
 
   .mat-mdc-form-field-hint-wrapper,
@@ -791,31 +628,11 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
     margin-bottom: 1.25rem;
   }
 
-  // A name too long for one line of a phone takes two, and the field makes room for both.
-  @media (max-width: 34rem) {
-    .long-name.mat-mdc-form-field {
-      padding-top: 4.5rem;
-
-      .mdc-floating-label.mdc-floating-label {
-        top: auto;
-        bottom: calc(100% + 0.25rem);
-        width: calc(100vw - 2.5rem);
-        white-space: normal;
-      }
-    }
-  }
-
   // The question above the field is its label; the one inside is only for screen readers.
   app-parts:has(> .question) {
-    mat-form-field {
-      padding-top: 0;
-    }
-
-    .mdc-floating-label.mdc-floating-label,
+    .mdc-floating-label,
     .field:not([hidden]) > label {
       position: absolute;
-      max-width: 1px;
-      overflow: hidden;
       clip-path: inset(50%);
     }
 
@@ -828,9 +645,14 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
 
   mat-checkbox,
   mat-radio-button {
-    @include row;
+    @include big-button;
 
     padding-block: 0;
+
+    &:has(:checked) {
+      border-color: var(--mat-sys-primary);
+      background: var(--mat-sys-primary-container);
+    }
 
     .mdc-form-field {
       flex: 1;
@@ -849,6 +671,7 @@ $arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
   }
 
   .next-step h2 {
-    margin-bottom: 0.625rem;
+    margin-bottom: 0.75rem !important;
+    font-size: 1.25rem !important;
   }
 }

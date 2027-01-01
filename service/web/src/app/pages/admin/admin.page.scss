@@ -22,23 +22,13 @@ section:first-of-type h2 {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  border: 0;
-  border-radius: 2.25rem;
-  padding: 0.75rem 0.75rem 0.75rem 1.75rem;
-  background: var(--site-side);
-  color: var(--mat-sys-on-surface);
+  border-color: transparent;
+  background: var(--site-next);
   font-weight: 600;
 
   strong {
-    display: grid;
-    place-items: center;
-    min-width: 3rem;
-    height: 3rem;
-    border-radius: 1.5rem;
-    background: var(--site-dot);
-    color: var(--site-on-dot);
-    font-family: var(--site-display);
-    font-size: 1.125rem;
+    font-size: 2rem;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
   }
 }
@@ -52,7 +42,7 @@ section:first-of-type h2 {
 .numbers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
-  gap: 1.5rem 2rem;
+  gap: 1rem;
   margin: 0;
 
   dt {
@@ -62,16 +52,14 @@ section:first-of-type h2 {
 
   dd {
     margin: 0.25rem 0 0;
-    font-family: var(--site-display);
-    font-size: 2.25rem;
-    font-weight: 600;
+    font-size: 2rem;
+    font-weight: 700;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
   }
 
   .lately {
     color: var(--mat-sys-on-surface-variant);
-    font-family: var(--mat-sys-body-large-font);
     font-size: 0.875rem;
     font-weight: 400;
   }

@@ -12,6 +12,10 @@ ul {
   li {
     display: grid;
     gap: 0.125rem;
+    padding: 0.5rem 0.5rem 0.875rem;
+    border: 1px solid var(--site-line);
+    border-radius: var(--site-radius);
+    background: var(--mat-sys-surface-container-high);
   }
 
   img {

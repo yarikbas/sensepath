@@ -33,16 +33,17 @@
   }
 }
 
+// Nothing to press, and nothing is wrong.
+.done {
+  align-content: end;
+  padding-right: 11rem;
+}
+
 // The one that is pressed every day.
 .begin {
-  border: 0;
-  border-radius: 2rem;
-  background: var(--site-dot);
-  color: var(--site-on-dot);
-
-  &:hover {
-    color: inherit;
-  }
+  border-color: transparent;
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
 
   :is(mat-icon, p) {
     color: inherit;
