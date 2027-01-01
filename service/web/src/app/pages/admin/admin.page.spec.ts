@@ -47,7 +47,7 @@ describe('AdminPage', () => {
     expect(el.querySelector('.calm')!.textContent).toContain('Нічого не чекає');
     const people = el.querySelector('[data-number=people]')!.textContent!;
     expect(people).toContain('12');
-    expect(people).toContain('+4 за 30 днів');
+    expect(people).toContain('нових за 30 днів: 4');
     expect(el.querySelector('[data-number=paying]')!.textContent).toContain('15,00');
     // A service that does not answer is named, not shown as zero.
     expect(el.querySelector('[data-number=photos]')).toBeNull();

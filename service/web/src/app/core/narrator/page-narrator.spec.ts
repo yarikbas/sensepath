@@ -230,6 +230,12 @@ describe('PageNarrator', () => {
     expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Оновити: 1.']);
   });
 
+  it('does not repeat what stands before the title it was led to', async () => {
+    await show(`<h1>Режими</h1><p>Довгий опис.</p><button>Помічник</button>
+      <h2 tabindex="-1">Прохання надіслано</h2><p>Чекайте.</p>`);
+    expect(await said(() => $('h2').focus())).toEqual(['Прохання надіслано. Чекайте.']);
+  });
+
   it('leaves messages of a page that is being drawn to the one who tells the page', async () => {
     await show('<div class="s"></div>');
     const add = () => $('.s').insertAdjacentHTML('beforeend', '<p role="status">Збираємо</p>');

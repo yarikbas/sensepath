@@ -237,7 +237,11 @@ export class PageVoice {
       button,
       name: normalizeTranscript(button.name),
     }));
-    const exact = named.filter(({ name }) => name === said);
+    // "Показати ще" is the whole name of "Показати ще, лишилося: 8"; the rest only tells about it.
+    const exact = named.filter(
+      ({ name, button }) =>
+        name === said || normalizeTranscript(button.name.split(/[,.:](?!\d)/)[0]) === said,
+    );
     // "Так" is enough for "Так, увійти": the page has asked, and this is the answer.
     const yes = this.i18n.translateObject('voice.yesPhrases') as string[];
     const isAnswer = said === this.t('no') || yes.includes(said);
@@ -408,6 +412,8 @@ export class PageVoice {
     const said = this.withoutPoliteness(normalizeTranscript(transcript));
     const option = this.optionBegun(said);
     if (option) return this.set(option, true, nameOf(option));
+    const only = this.current() ? null : this.chosenInTheOnlyList(said);
+    if (only !== null) return only;
     const guessed = this.guess(said);
     if (guessed !== null) {
       return guessed;
@@ -1149,6 +1155,14 @@ export class PageVoice {
       return this.t('noOption', { said, options: names.join(', ') });
     }
     return found.length === 1 ? found[0].take() : this.ask(found);
+  }
+
+  /** "Англійська" on a page that asks nothing but the language of the device. */
+  private chosenInTheOnlyList(said: string): string | null {
+    const [field, ...others] = this.fields();
+    if (!field || field.kind !== 'list' || others.length > 0) return null;
+    const found = findNames(said, this.optionsOf(field));
+    return found.length === 1 ? this.inField(field, said, said) : null;
   }
 
   /** "Стисло" is enough for "Стисло, без вступних пояснень": one of several has to be chosen anyway. */

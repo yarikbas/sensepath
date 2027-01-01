@@ -114,9 +114,13 @@ export class Screen {
     return all[0] && isDial(all[0]) ? all[0] : all.find(isTextField);
   }
 
-  /** A full description on request. */
-  read(explain: boolean, prompt = (field: Control) => this.prompt(field)): string {
-    return sentence(...this.parts(explain, prompt));
+  /** A full description on request; with `from` only of what begins with this title. */
+  read(
+    explain: boolean,
+    prompt = (field: Control) => this.prompt(field),
+    from: Element | null = null,
+  ): string {
+    return sentence(...this.parts(explain, prompt, false, from));
   }
 
   /** On arrival, name the task and the field that already has focus before other options. */
@@ -132,7 +136,12 @@ export class Screen {
     return parts.map((part) => sentence(part));
   }
 
-  private parts(explain: boolean, prompt: (field: Control) => string, opening = false): string[] {
+  private parts(
+    explain: boolean,
+    prompt: (field: Control) => string,
+    opening = false,
+    from: Element | null = null,
+  ): string[] {
     const area = workingArea(this.document);
     const keyed = this.keyed();
     const asked = this.asked();
@@ -145,6 +154,7 @@ export class Screen {
     for (const { element, control } of piecesOf(area, this.words)) {
       if (
         element === last ||
+        (from && element.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) ||
         element.closest(GUIDE) ||
         element.closest('app-dictate') ||
         isLeftOut(element, explain, opening) ||

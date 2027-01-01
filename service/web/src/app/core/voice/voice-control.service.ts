@@ -18,7 +18,7 @@ import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import { TOUCH_ONLY } from '../ui/touch';
 import { News } from '../news/news.service';
-import { OWN_VOICE, type TextField, workingArea } from '../dictation/fields';
+import { OWN_VOICE, type TextField, isShown, workingArea } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { Back } from '../screens/back';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
@@ -924,6 +924,19 @@ export class VoiceControlService {
     );
   }
 
+  /** "Написати звернення" where a new request is being written already: nobody wants to leave it. */
+  private openPart(said: string): string | null {
+    const titles = this.document.querySelectorAll('#main-content app-parts.open h2');
+    const title = [...titles].find(isShown)?.textContent ?? '';
+    const words = new Set(normalizeTranscript(title).split(' '));
+    const own = normalizeTranscript(
+      this.document.querySelector('#main-content h1')?.textContent ?? '',
+    );
+    return said.split(' ').some((w) => w.length > 3 && words.has(w) && !own.includes(w))
+      ? title.trim()
+      : null;
+  }
+
   private isOpen(path: string): boolean {
     return pathOf(this.router.url) === path;
   }
@@ -932,6 +945,11 @@ export class VoiceControlService {
     if (this.isOpen(path)) {
       // Inside one of its parts the page itself is the list of them.
       const way = this.back.way();
+      const part = this.openPart(said);
+      if (part) {
+        this.tell(this.t('voice.alreadyHere', { page: part }));
+        return;
+      }
       if (way?.title === null && way.part === null) {
         this.back.go();
         return;

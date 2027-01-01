@@ -404,6 +404,14 @@ describe('ConfigurationPage', () => {
     expect(api.changeConfiguration).toHaveBeenCalled();
   });
 
+  it('asks for the thing again when a reload has made the page forget it', async () => {
+    await setup();
+    await router.navigate([], { queryParams: { part: 'missing' } });
+    await settle();
+    await settle();
+    expect(shownPart()).toBe('part-add');
+  });
+
   it('goes to make an own thing by voice as the link does', async () => {
     await setup();
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -421,9 +429,11 @@ describe('ConfigurationPage', () => {
 
   it('adds and removes several things named at once', async () => {
     await setup();
+    hear('додай парасолю');
+    await settle();
     hear('додай парасолю і телефон');
     await settle();
-    expect(status()).toContain('Додано: Парасоля, Телефон.');
+    expect(status()).toContain('Додано: Телефон. Уже були: Парасоля.');
     hear('додай парасолю та телефон');
     await settle();
     expect(status()).toBe('Вони вже є в цій конфігурації: Парасоля, Телефон.');

@@ -200,6 +200,19 @@ export class ConfigurationPage implements OnInit {
       if (part !== untracked(this.status)?.part) this.status.set(null);
       if (untracked(this.things)) this.error.set(null);
     });
+    // After a reload nobody knows what was asked for, so the question is asked again.
+    effect(() => {
+      const part = this.part();
+      const isLost =
+        (part === 'missing' && !this.missing()) || (part === 'which' && this.found().length === 0);
+      if (isLost) {
+        void this.router.navigate([], {
+          queryParams: { part: 'add' },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      }
+    });
     const stop = this.voice.setPageHandler((said) => this.hear(said));
     inject(DestroyRef).onDestroy(stop);
   }
@@ -299,7 +312,12 @@ export class ConfigurationPage implements OnInit {
     }
     for (const thing of fresh) this.draft.add(thing);
     this.flash.clear();
-    this.status.set({ key: 'configuration.added', params: { name: names(fresh) }, part: 'add' });
+    const known = things.filter((t) => !fresh.includes(t));
+    this.status.set({
+      key: known.length > 0 ? 'configuration.addedSome' : 'configuration.added',
+      params: { name: names(fresh), names: names(known) },
+      part: 'add',
+    });
     this.search()?.clear();
     this.open('add');
   }

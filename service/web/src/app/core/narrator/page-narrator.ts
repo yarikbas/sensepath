@@ -307,7 +307,7 @@ export class PageNarrator {
       const isTitle = focused.matches('h1, h2') && this.narrator.mode() === 'all';
       focusText =
         isNewDialog || isTitle
-          ? this.screen.read(isNewDialog)
+          ? this.screen.read(isNewDialog, undefined, isNewDialog ? null : focused)
           : this.focusDescription(focused, entered);
     } else if (changed?.isConnected) {
       // A box marked with its digit is not where the person is, so it is named as well.

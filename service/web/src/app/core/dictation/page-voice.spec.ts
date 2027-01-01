@@ -927,6 +927,26 @@ describe('PageVoice', () => {
     expect(voice.handle('номер три')).toBe('Вибрано: Показати всі.');
   });
 
+  it('chooses in the only list of a page without opening it first', () => {
+    const list = `<label>Мова пристрою <select><option>українська</option>
+      <option>англійська</option></select></label>`;
+    show(list);
+    expect(voice.insist('англійська')).toBe('Вибрано: англійська.');
+    expect($('select').value).toBe('англійська');
+    show(`${list}<label>Назва <input></label>`);
+    expect(voice.insist('українська')).toBeNull();
+  });
+
+  it('presses a button by its name without what only tells about it', () => {
+    show('<button>Показати ще, лишилося: 8</button><button>Оплатити 5,00 USD</button>');
+    const pressed = vi.fn();
+    $('button').addEventListener('click', pressed);
+    TestBed.inject(Narrator).set(true);
+    voice.handle('показати ще');
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(voice.handle('оплатити 5')).toBeNull();
+  });
+
   it('takes «скасувати» for the way out of a window or a button', () => {
     back.closeWindow.mockReturnValueOnce(true);
     expect(voice.insist('скасувати')).toBe('Вікно закрито.');

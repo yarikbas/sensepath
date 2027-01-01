@@ -351,6 +351,31 @@ describe('VoiceControlService', () => {
     });
   });
 
+  it('stays in the part that is named, with what is written there', () => {
+    auth.mode.set('user');
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/support?part=new');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    TestBed.inject(Back).opened({ earlier: () => null });
+    const main = pageWith('');
+    main.innerHTML =
+      '<h1>Підтримка</h1><app-parts class="open"><section hidden><h2>Часті питання</h2></section><h2>Нове звернення</h2></app-parts>';
+    voice.start();
+    input.heard.next('написати звернення');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toBe('Ви вже тут: Нове звернення.');
+    main.remove();
+  });
+
+  it('opens the new password for a guest who asks for it, and the language page when it is named', () => {
+    auth.isAuthenticated.set(false);
+    voice.start();
+    input.heard.next('відновити пароль');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/set-password');
+    auth.isAuthenticated.set(true);
+    input.heard.next('мова сайту');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/profile/voice');
+  });
+
   it('opens support for a person who wants to write a request', () => {
     auth.mode.set('user');
     voice.start();
