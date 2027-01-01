@@ -248,12 +248,7 @@ export class PageVoice {
 
   /** "Два" or "номер два" presses the button with this number, as the key does. */
   private pressNumber(said: string): string | null {
-    const start = (this.i18n.translateObject('dictation.numberWords') as string[]).find((word) =>
-      said.startsWith(`${word} `),
-    );
-    // The browser may write "номер три" as "No 3".
-    const word = (start ? said.slice(start.length + 1) : said).replace(/^no ?(?=\d$)/, '');
-    const number = /^\d$/.test(word) ? Number(word) : this.map<number>('numbers')[word];
+    const number = this.numberIn(said);
     // The numbers are told only where the site reads itself.
     const element = this.narrator.on() && number ? this.screen.keyed()[number - 1] : undefined;
     if (!element) {
@@ -261,6 +256,20 @@ export class PageVoice {
     }
     const button = { element, name: nameOf(element) };
     return element.matches(FINAL) ? this.makeSure(button) : this.press(button);
+  }
+
+  /** Nothing but a number, which picks a button or one of the choices. */
+  isNumber(said: string): boolean {
+    return this.numberIn(said) !== undefined;
+  }
+
+  private numberIn(said: string): number | undefined {
+    const start = (this.i18n.translateObject('dictation.numberWords') as string[]).find((word) =>
+      said.startsWith(`${word} `),
+    );
+    // The browser may write "номер три" as "No 3".
+    const word = (start ? said.slice(start.length + 1) : said).replace(/^no ?(?=\d$)/, '');
+    return /^\d$/.test(word) ? Number(word) : this.map<number>('numbers')[word];
   }
 
   /** "Номер вісім" where there are five. */

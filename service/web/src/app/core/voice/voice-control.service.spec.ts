@@ -178,6 +178,35 @@ describe('VoiceControlService', () => {
     },
   );
 
+  it.each(['повтори', 'focus'])(
+    'presses nothing by a number said in another window until %s',
+    async (way) => {
+      const main = pageWith('');
+      main.innerHTML = '<button>Відкрити профіль</button><button>Відкрити довідку</button>';
+      const pressed = vi.fn();
+      main.querySelectorAll('button')[1].onclick = pressed;
+      voice.start();
+      await vi.waitFor(() => {
+        input.heard.next('натисни відкрити');
+        expect(output.said.at(-1)).toContain('2');
+      });
+
+      window.dispatchEvent(new Event('blur'));
+      input.heard.next('два');
+      expect(pressed).not.toHaveBeenCalled();
+      expect(output.said.at(-1)).toContain('Ви в іншому вікні');
+
+      if (way === 'focus') {
+        window.dispatchEvent(new Event('focus'));
+      } else {
+        input.heard.next(way);
+      }
+      input.heard.next('два');
+      expect(pressed).toHaveBeenCalledOnce();
+      main.remove();
+    },
+  );
+
   it('checks the current configuration before offering general advice about keys', () => {
     auth.mode.set('user');
     vi.spyOn(TestBed.inject(OpenPage), 'id').mockReturnValue('configuration');

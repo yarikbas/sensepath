@@ -155,10 +155,17 @@ export class VoiceControlService {
     return field.matches(OWN_VOICE) && (this.listening() || this.ownField() === field);
   }
 
+  /** The person is in another window: a bare number may be for that one. */
+  private isAway = false;
+
   constructor() {
     // Only a hidden page stops listening: the browser's own prompt or another window takes the focus too, and a
     // person who only speaks to the site could not turn the microphone back on.
-    const interrupt = () => this.pageVoice()?.interrupt();
+    const interrupt = () => {
+      this.isAway = true;
+      this.pageVoice()?.interrupt();
+    };
+    const comeBack = () => (this.isAway = false);
     const visibility = () => {
       if (this.document.hidden) {
         this.turn++;
@@ -176,9 +183,11 @@ export class VoiceControlService {
     this.document.addEventListener('visibilitychange', visibility);
     const window = this.document.defaultView;
     window?.addEventListener('blur', interrupt);
+    window?.addEventListener('focus', comeBack);
     this.destroyRef.onDestroy(() => {
       this.document.removeEventListener('visibilitychange', visibility);
       window?.removeEventListener('blur', interrupt);
+      window?.removeEventListener('focus', comeBack);
     });
     // What the microphone has heard while the site was speaking is the site itself.
     this.destroyRef.onDestroy(() => clearTimeout(this.cueTimer));
@@ -442,8 +451,14 @@ export class VoiceControlService {
       return;
     }
     const repeat = phrases.repeat.includes(said);
+    // "Повтори" is for the site, so the person is with it again, whatever window has the focus.
+    if (repeat) this.isAway = false;
     if (repeat && !this.dictating()) {
       this.repeat();
+      return;
+    }
+    if (this.isAway && (!this.dictating() || page?.waiting) && page?.isNumber(said)) {
+      this.tell(this.t('voice.away'));
       return;
     }
     const chosen = page?.answer(transcript) ?? null;

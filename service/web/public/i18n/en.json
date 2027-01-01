@@ -504,6 +504,7 @@
     "refuse": "Keep it off",
     "failed": "I cannot hear you any more: there is no access to the microphone or to the internet. Check them, then turn the assistant off and on again.",
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
+    "away": "You are in another window. To choose by a number, say “repeat”.",
     "notUnderstood": "I did not understand. Say it in another way or say “help”.",
     "tryLogin": "I did not understand. Try “press Yes, sign in” or “press No, sign up”.",
     "didYouMean": "Did you mean “{{phrase}}”? Say “yes” or say it again.",
