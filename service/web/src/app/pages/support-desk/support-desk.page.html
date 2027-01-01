@@ -108,7 +108,9 @@
     @if (ticket(); as open) {
       <app-conversation [id]="open" [box]="box()" (changed)="changed()" (finished)="done(open)" />
     } @else if (list.length > 0) {
-      <p class="choose">{{ 'desk.choose' | transloco }}</p>
+      <div class="choose empty">
+        <p>{{ 'desk.choose' | transloco }}</p>
+      </div>
     }
   } @else if (!error()) {
     <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>

@@ -28,7 +28,7 @@ input[type='search'] {
   gap: 1.25rem;
   align-items: start;
 
-  > .empty {
+  > .empty:not(.choose) {
     grid-column: 1 / -1;
   }
 
@@ -113,10 +113,9 @@ nav.list {
 }
 
 .choose {
-  margin: 0;
-  padding: 4rem 1rem;
-  color: var(--mat-sys-on-surface-variant);
-  text-align: center;
+  align-content: end;
+  min-height: 12rem;
+  box-sizing: border-box;
 }
 
 // On a wide screen the list is there anyway.

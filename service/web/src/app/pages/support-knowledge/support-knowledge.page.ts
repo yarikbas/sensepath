@@ -87,6 +87,7 @@ export class SupportKnowledgePage implements OnInit {
       title: 'knowledge.confirm',
       text: 'common.cannotUndo',
       action: 'knowledge.remove',
+      danger: 'removes',
       params: { name: entry.title },
     });
     if (sure) {

@@ -98,7 +98,13 @@
                   ></textarea>
                 </label>
                 <div class="buttons">
-                  <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
+                  <button
+                    mat-flat-button
+                    type="submit"
+                    class="danger"
+                    [disabled]="busy()"
+                    disabledInteractive
+                  >
                     {{ 'adminModels.takeDown' | transloco }}
                   </button>
                   <button mat-button type="button" (click)="cancel()">
