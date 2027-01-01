@@ -20,7 +20,7 @@
   }
 }
 
-/* The logo's line, as large as the screen, where there is room beside the words. */
+/* The letter of the logo (icons/mark.svg), large and whole, where there is room beside the words. */
 .ornament {
   position: fixed;
   z-index: -1;
@@ -29,12 +29,15 @@
   // From the words to the edge of the window, whatever its shape is.
   width: calc(50vw - 24rem);
   height: 100dvh;
-  background: linear-gradient(90deg, transparent 45%, var(--site-next) 45%);
+  box-sizing: border-box;
+  border-left: 2.5rem solid var(--site-page);
+  padding-inline: calc(7vw - 2.5rem);
+  background: var(--site-next);
 
   path {
     fill: none;
     stroke: var(--mat-sys-primary);
-    stroke-width: 92;
+    stroke-width: 6;
     stroke-linecap: round;
   }
 
