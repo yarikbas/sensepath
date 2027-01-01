@@ -98,7 +98,10 @@ describe('News', () => {
     support.mine.mockResolvedValue([]);
     const news = await setup();
     expect(news.all()).toEqual([
-      expect.objectContaining({ key: 'news.learned', path: `/configurations/${CONFIGURATION.id}` }),
+      expect.objectContaining({
+        key: 'news.learnedDemo',
+        path: `/configurations/${CONFIGURATION.id}`,
+      }),
     ]);
 
     news.read(CONFIGURATION.id, finishedAt);

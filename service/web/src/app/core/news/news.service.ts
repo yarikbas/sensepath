@@ -81,7 +81,7 @@ export class News {
     })),
     ...this.learned().map((c) => ({
       id: `${c.id} ${c.training?.finishedAt}`,
-      key: 'news.learned',
+      key: c.training?.demo ? 'news.learnedDemo' : 'news.learned',
       params: { name: c.name },
       path: `/configurations/${c.id}`,
     })),

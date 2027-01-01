@@ -9,10 +9,11 @@ import { unsavedGuard } from './core/ui/unsaved';
 import type { Box } from './pages/support-desk/support-desk.page';
 
 /** Annotators and admins have a start page of their own. */
-const startGuard: CanActivateFn = () => {
+/** What was asked for and is closed goes along, so that the first page can tell it. */
+export const startGuard: CanActivateFn = ({ queryParams }) => {
   const auth = inject(AuthService);
   const start = auth.isAuthenticated() ? START[auth.mode()!] : undefined;
-  return start ? inject(Router).createUrlTree([PAGES[start].path]) : true;
+  return start ? inject(Router).createUrlTree([PAGES[start].path], { queryParams }) : true;
 };
 
 const setForm = () => import('./pages/set-form/set-form.page').then((m) => m.SetFormPage);

@@ -128,13 +128,17 @@ export class SetPage implements OnInit {
     return { done: photos.filter((p) => p.check !== 'Waiting').length, total: photos.length };
   });
   /** Own things without a photo that could be used. */
-  protected readonly empty = computed(() =>
-    this.things()
+  protected readonly empty = computed(() => {
+    // Photos that came with their boxes do not say which thing they show: only the server knows then.
+    if (this.fit().some((p) => !p.classId)) {
+      return '';
+    }
+    return this.things()
       .filter((t) => t.class && !t.class.library)
       .filter((t) => !t.photos.some((p) => this.fit().includes(p) || p.status === 'Uploaded'))
       .map((t) => t.class!.name)
-      .join(', '),
-  );
+      .join(', ');
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {

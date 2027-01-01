@@ -202,5 +202,8 @@
 }
 
 <main id="main-content" tabindex="-1" [hidden]="welcoming()">
+  @if (!hasHome()) {
+    <app-closed-note />
+  }
   <router-outlet />
 </main>

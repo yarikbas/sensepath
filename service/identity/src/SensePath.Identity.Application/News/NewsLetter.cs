@@ -14,6 +14,8 @@ internal static class NewsLetter
         string LearnedSubject,
         string Learned,
         string LearnedNext,
+        string DemoSubject,
+        string DemoLearned,
         string LearnedDemo,
         string OpenConfiguration,
         string AnsweredSubject,
@@ -26,6 +28,8 @@ internal static class NewsLetter
         "Модель навчилася: «{0}»",
         "Модель конфігурації «{0}» завершила навчання.",
         "Щоб пристрій почав шукати нові речі, завантажте конфігурацію на пристрій.",
+        "Демонстрація навчання завершилася: «{0}»",
+        "Демонстраційне навчання для конфігурації «{0}» завершилося.",
         "Це демонстрація: справжнє навчання запрацює пізніше, тому пристрій ще не вміє шукати нові речі.",
         "Відкрити конфігурацію",
         "Підтримка відповіла: «{0}»",
@@ -41,6 +45,8 @@ internal static class NewsLetter
             "The model has learned: “{0}”",
             "The model of the configuration “{0}” has finished learning.",
             "Load the configuration onto the device, so that it starts to look for the new things.",
+            "The demonstration of learning is over: “{0}”",
+            "The demonstration of learning for the configuration “{0}” is over.",
             "This is a demonstration: real training will work later, so the device cannot look for the new things yet.",
             "Open the configuration",
             "Support answered: “{0}”",
@@ -52,7 +58,9 @@ internal static class NewsLetter
     public static EmailMessage ModelLearned(UserAccount account, string name, bool demo, string? link)
     {
         var t = For(account);
-        return Create(account, t, With(t.LearnedSubject, name), [With(t.Learned, name), demo ? t.LearnedDemo : t.LearnedNext], t.OpenConfiguration, link);
+        return demo
+            ? Create(account, t, With(t.DemoSubject, name), [With(t.DemoLearned, name), t.LearnedDemo], t.OpenConfiguration, link)
+            : Create(account, t, With(t.LearnedSubject, name), [With(t.Learned, name), t.LearnedNext], t.OpenConfiguration, link);
     }
 
     public static EmailMessage SupportAnswered(UserAccount account, string subject, string answer, string? link)

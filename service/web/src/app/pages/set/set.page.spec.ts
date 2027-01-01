@@ -131,6 +131,12 @@ describe('SetPage', () => {
     expect(api.send).not.toHaveBeenCalled();
   });
 
+  it('lets the server decide about photos that came with boxes and without a thing', async () => {
+    api.listImages.mockResolvedValue([photo('p1', { classId: null })]);
+    const { el } = await setup();
+    expect(next(el)).not.toContain('Ще немає фото');
+  });
+
   it('goes to the check, and into the catalogue only when the owner ticks it', async () => {
     const { el, press } = await setup();
     api.send.mockResolvedValue({ ...DRAFT, status: 'Labeling' });

@@ -97,7 +97,7 @@ describe('DatasetImportPanel', () => {
     expect(el.querySelector('.import-status')?.textContent).toContain(
       'Додано фото: 4. Не вдалося додати: 1.',
     );
-    expect(el.querySelector('.failed')?.textContent).toContain('b.jpg: файл більший за 15 МБ');
+    expect(el.querySelector('.failed')?.textContent).toContain('b.jpg: Файл більший за 15 МБ.');
     expect(el.querySelector('a')?.getAttribute('href')).toBe('/datasets/d1');
     expect(navigate).not.toHaveBeenCalled();
   });

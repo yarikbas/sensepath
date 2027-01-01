@@ -24,6 +24,7 @@ import { Narrator } from './core/narrator/narrator';
 import { NewsBar } from './core/news/news-bar';
 import { News } from './core/news/news.service';
 import { Back } from './core/screens/back';
+import { ClosedNote } from './core/auth/closed-note';
 import { OpenPage, PAGES, PageId, START, choicesOf, sectionOf } from './core/site-map/site-map';
 import { VoiceControlService } from './core/voice/voice-control.service';
 import { safeReturnUrl } from './pages/form-utils';
@@ -31,6 +32,7 @@ import { safeReturnUrl } from './pages/form-utils';
 @Component({
   selector: 'app-root',
   imports: [
+    ClosedNote,
     NewsBar,
     NgTemplateOutlet,
     RouterOutlet,

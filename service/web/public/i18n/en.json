@@ -871,7 +871,8 @@
       "weak": "It has to be right in at least {{precision}}% and find at least {{recall}}% of things on photos it has not seen.",
       "toDataset": "Add photos to the dataset",
       "takenDownTitle": "An administrator took this model down",
-      "takenDown": "Other people can no longer choose it. Correct the dataset and train a new version, that one can be released."
+      "takenDown": "Other people can no longer choose it. Correct the dataset and train a new version, that one can be released.",
+      "notMine": "Everybody with a device will be able to choose this model. They will see its name, measures, the list of things and the signature of the author, but not the photos."
     }
   },
   "jobFailures": {
@@ -2930,6 +2931,7 @@
     "how": "To open it, say “open the news” or press 0.",
     "where": "The “Open” button stands before the heading of the page.",
     "none": "There is no news.",
-    "closed": "Support has closed your request “{{subject}}”"
+    "closed": "Support has closed your request “{{subject}}”",
+    "learnedDemo": "The demonstration of learning for the configuration “{{name}}” is over"
   }
 }

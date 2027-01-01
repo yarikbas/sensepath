@@ -8,13 +8,11 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { ACCESS, Area, canOpen, modesWith } from '../../core/auth/access';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { ClosedNote } from '../../core/auth/closed-note';
 import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { LinkPipe } from '../../core/site-map/link.pipe';
@@ -40,7 +38,16 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
 
 @Component({
   selector: 'app-home-page',
-  imports: [Choices, FlashPlace, Icon, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [
+    Choices,
+    ClosedNote,
+    FlashPlace,
+    Icon,
+    LinkPipe,
+    RouterLink,
+    MatButtonModule,
+    TranslocoPipe,
+  ],
   template: `
     @if (auth.user(); as user) {
       <h1>
@@ -50,14 +57,7 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
       <h1>{{ 'home.account' | transloco }}</h1>
     }
     <app-flash />
-    @if (closed(); as c) {
-      <p role="alert" class="closed">{{ c.key | transloco: { modes: c.modes } }}</p>
-      @if (c.modes) {
-        <p>
-          <a class="mode" routerLink="/settings/mode">{{ 'pages.mode' | transloco }}</a>
-        </p>
-      }
-    }
+    <app-closed-note />
     @if (auth.user()) {
       <app-choices page="home" />
       @if (loading()) {
@@ -103,22 +103,7 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
   `,
 })
 export class HomePage {
-  /** The person asked for a page that the current mode does not open. */
-  private readonly asked = toSignal(
-    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('closed'))),
-  );
   protected readonly auth = inject(AuthService);
-  private readonly i18n = inject(TranslocoService);
-  protected readonly closed = computed(() => {
-    const area = this.asked();
-    if (!area || !Object.hasOwn(ACCESS, area) || canOpen(this.auth, area as Area)) {
-      return null;
-    }
-    const modes = modesWith(this.auth, area as Area).map((m) => this.i18n.translate(`roles.${m}`));
-    return modes.length > 0
-      ? { key: 'home.closed', modes: modes.join(', ') }
-      : { key: 'home.notYours', modes: '' };
-  });
   private readonly news = inject(News);
   /** Without the one that is told above the page. */
   protected readonly waiting = computed(() => {
