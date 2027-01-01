@@ -13,7 +13,7 @@ import { BillingApi } from '../../core/billing/billing-api';
 import { ChangePrices, Prices, formatMoney, parseMoney } from '../../core/billing/billing.models';
 import { Confirm } from '../../core/ui/confirm';
 import { MayHaveUnsaved } from '../../core/ui/unsaved';
-import { focusFirstInvalid, isNetworkError } from '../form-utils';
+import { focusFirstInvalid, commonErrorKey } from '../form-utils';
 
 /** The same limits as in the billing domain (`BillingSettings`). */
 const MAX_PRICE_CENTS = 1_000_000;
@@ -71,7 +71,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
     try {
       this.show(await this.api.prices());
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'prices.loadFailed');
+      this.error.set(commonErrorKey(e) ?? 'prices.loadFailed');
     }
   }
 
@@ -111,7 +111,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
         this.message.set('prices.saved');
       }
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'prices.saveFailed');
+      this.error.set(commonErrorKey(e) ?? 'prices.saveFailed');
     } finally {
       this.form.enable();
       this.busy.set(false);

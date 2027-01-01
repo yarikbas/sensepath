@@ -119,6 +119,12 @@ describe('BillingPage', () => {
     expect(el.querySelector('ul.payments li')?.textContent).toContain('Ви скасували цю оплату.');
   });
 
+  it('tells an older unfinished payment from the one that has just been paid', async () => {
+    const { el } = await setup(ACCOUNT, { paid: 'success' }, { ...PAYMENT, status: 'pending' });
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Оплата пройшла');
+    expect(el.querySelector('.unfinished')?.textContent).toContain('Є ще одна оплата');
+  });
+
   it('does not offer to cancel what somebody else pays', async () => {
     const { el } = await setup(ACCOUNT, {}, { ...PAYMENT, status: 'pending', paidByMe: false });
     expect(el.querySelector('.unfinished')).toBeNull();

@@ -126,18 +126,27 @@ describe('SupportDeskPage', () => {
     expect(staff.history).toHaveBeenLastCalledWith({ everybody: true, search: 'заряд', page: 1 });
   });
 
-  it('goes to the next free ticket when one is closed', async () => {
+  it('goes to the next own ticket when one is closed', async () => {
     const { el, settle } = await setup('answer', 't1', [
       row('t1', { mine: true, assigneeId: 's1' }),
       row('t2', { assigneeId: 's2' }),
       row('t3'),
+      row('t4', { mine: true, assigneeId: 's1' }),
     ]);
     await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
     el.querySelector<HTMLButtonElement>('.send-close')!.click();
     await settle();
     expect(support.close).toHaveBeenCalledWith('t1');
-    expect(TestBed.inject(Router).url).toBe('/support-queue/answer?ticket=t3');
+    expect(TestBed.inject(Router).url).toBe('/support-queue/answer?ticket=t4');
     expect(el.querySelector('.flash')?.textContent).toBe('Звернення закрито.');
+  });
+
+  it('leaves a free ticket to whoever opens it', async () => {
+    const { el, settle } = await setup('answer', 't1', [row('t1', { mine: true }), row('t2')]);
+    await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
+    el.querySelector<HTMLButtonElement>('.send-close')!.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/support-queue/answer');
   });
 
   it('says once that the last ticket is closed and starts from the top of the page', async () => {

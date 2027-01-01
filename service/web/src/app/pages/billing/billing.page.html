@@ -37,7 +37,12 @@
       @if (unfinished().length > 0) {
         <div class="unfinished">
           <p>
-            {{ 'billing.unfinished' | transloco }}
+            {{
+              (message() === 'billing.returned.success'
+                ? 'billing.unfinishedOther'
+                : 'billing.unfinished'
+              ) | transloco
+            }}
             @if (heldCents() > 0) {
               {{ 'billing.unfinishedDiscount' | transloco: { amount: money(heldCents()) } }}
             }
@@ -172,8 +177,11 @@
         <ul class="contributions">
           @for (c of contributions(); track c.datasetId + c.kind) {
             <li>
-              {{ 'billing.contribution.' + c.kind | transloco: { count: c.count } }}:
-              {{ money(c.creditCents) }} · {{ c.earnedAt | localDate }}
+              {{
+                'billing.contribution.' + c.kind
+                  | transloco: { count: c.count, amount: money(c.creditCents) }
+              }}
+              · {{ c.earnedAt | localDate }}
             </li>
           }
         </ul>

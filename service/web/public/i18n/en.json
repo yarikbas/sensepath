@@ -606,7 +606,8 @@
     "cannotUndo": "This cannot be undone.",
     "loading": "Loading…",
     "next": "Next",
-    "doNotSave": "Do not save"
+    "doNotSave": "Do not save",
+    "tooFast": "Too many requests within a minute. Wait a minute and try again."
   },
   "paginator": {
     "itemsPerPage": "Items per page:",
@@ -1094,8 +1095,8 @@
     "noPayments": "No payments yet.",
     "noContributions": "No discount yet. Label photos in your datasets: each new photo gives 1 cent after review. Repeats do not count.",
     "contribution": {
-      "labeledPhotos": "Labelled photos: {{count}}",
-      "verifiedBoxes": "Boxes and refusals while checking photos: {{count}}"
+      "labeledPhotos": "Labelled photos: {{count}}. Discount: {{amount}}",
+      "verifiedBoxes": "Boxes and refusals while checking photos: {{count}}. Discount: {{amount}}"
     },
     "paidWithCredits": "Paid with your discount; no money was charged.",
     "returned": {
@@ -1106,7 +1107,8 @@
     },
     "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card.",
     "payIntroDevice": "With a subscription you can load configurations onto the device and train the model on your own items. A month costs {{price}}.",
-    "payIntroTraining": "The subscription lets you train models. A month costs {{price}}."
+    "payIntroTraining": "The subscription lets you train models. A month costs {{price}}.",
+    "unfinishedOther": "There is one more payment that you started earlier and did not finish."
   },
   "testPayment": {
     "title": "Test payment",
@@ -1370,7 +1372,9 @@
       }
     },
     "annotatorAllowed": "{{name}} is an annotator now. The role appears on the page “Mode of the site”.",
-    "annotatorDeclined": "{{name}}: the annotator role is declined."
+    "annotatorDeclined": "{{name}}: the annotator role is declined.",
+    "noRole": "Leave at least one role. If the person must not use the site, block them.",
+    "notAdmin": "You are not an admin any more, so the change was not saved."
   },
   "starter": {
     "intro": "These things have photos already, with everything marked. Things: {{classes}}, photos: {{photos}}. Add them to your datasets.",
@@ -2909,6 +2913,7 @@
     "later": "Later",
     "how": "To open it, say “open the news” or press 0.",
     "where": "The “Open” button stands before the heading of the page.",
-    "none": "There is no news."
+    "none": "There is no news.",
+    "closed": "Support has closed your request “{{subject}}”"
   }
 }

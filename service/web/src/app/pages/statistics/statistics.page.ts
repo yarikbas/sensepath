@@ -24,7 +24,7 @@ import {
 } from '../../core/admin/report';
 import { formatMoney } from '../../core/billing/billing.models';
 import { SAVE_FILE } from '../../core/ui/save-file';
-import { isNetworkError } from '../form-utils';
+import { commonErrorKey } from '../form-utils';
 
 /** Services in the order the dashboard shows them. */
 export const DASHBOARD_SERVICES = [
@@ -146,7 +146,7 @@ export class StatisticsPage implements OnInit {
       this.stats.set(await this.api.stats(period));
       this.shown.set(period);
     } catch (e) {
-      const key = isNetworkError(e) ? 'common.networkError' : 'admin.loadFailed';
+      const key = commonErrorKey(e) ?? 'admin.loadFailed';
       this.error.set(this.i18n.translate(key));
     } finally {
       this.busy.set(false);

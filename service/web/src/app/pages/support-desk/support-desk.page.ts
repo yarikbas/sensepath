@@ -104,12 +104,15 @@ export class SupportDeskPage implements OnInit {
     return this.load(this.page().page);
   }
 
-  /** Answered and closed: the next one that waits, or the bare list. */
+  /**
+   * Answered and closed: the next one this person has already taken, or the bare list. A free one is not
+   * opened by itself, because whoever opens it takes it from the others.
+   */
   protected async done(id: string): Promise<void> {
     // The conversation that would say it is gone.
     this.flash.show('desk.closed', undefined, { here: true });
     await this.load();
-    const next = this.tickets()?.find((t) => t.ticket.id !== id && (t.mine || !t.assigneeId));
+    const next = this.tickets()?.find((t) => t.ticket.id !== id && t.mine);
     await this.router.navigate([this.path()], {
       queryParams: { ticket: next?.ticket.id },
     });

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
@@ -10,7 +11,7 @@ import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TranslatedPaginatorIntl } from '../../core/i18n/translated-paginator-intl';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
-import { isNetworkError } from '../form-utils';
+import { commonErrorKey } from '../form-utils';
 
 /** Everybody, people who wait for an answer, or people with one role. */
 type Filter = 'all' | 'requests' | Role;
@@ -111,7 +112,12 @@ export class AdminUsersPage implements OnInit {
     );
   }
 
-  protected save(user: AdminUser): Promise<void> {
+  protected async save(user: AdminUser): Promise<void> {
+    if (this.roles().length === 0) {
+      this.message.set(null);
+      this.error.set('admin.noRole');
+      return;
+    }
     return this.setRoles(user, this.roles(), 'admin.rolesSaved');
   }
 
@@ -175,7 +181,8 @@ export class AdminUsersPage implements OnInit {
     try {
       await call();
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : failed);
+      const isRefused = e instanceof HttpErrorResponse && e.status === 403;
+      this.error.set(commonErrorKey(e) ?? (isRefused ? 'admin.notAdmin' : failed));
     } finally {
       this.busy.set(false);
     }
@@ -211,7 +218,7 @@ export class AdminUsersPage implements OnInit {
       }
     } catch (e) {
       if (question === this.asked) {
-        this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.loadFailed');
+        this.error.set(commonErrorKey(e) ?? 'admin.loadFailed');
       }
     }
   }

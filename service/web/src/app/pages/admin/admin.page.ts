@@ -13,7 +13,7 @@ import {
 import { periodOf, todayUtc } from '../../core/admin/report';
 import { formatMoney } from '../../core/billing/billing.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
-import { isNetworkError } from '../form-utils';
+import { commonErrorKey } from '../form-utils';
 
 /** How many actions are shown before "show more". */
 const JOURNAL_STEP = 8;
@@ -150,7 +150,7 @@ export class AdminPage implements OnInit {
     try {
       this.stats.set(await this.api.stats(periodOf('days30', todayUtc())));
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.loadFailed');
+      this.error.set(commonErrorKey(e) ?? 'admin.loadFailed');
     }
   }
 
@@ -158,7 +158,7 @@ export class AdminPage implements OnInit {
     try {
       await this.add(await this.api.journal());
     } catch (e) {
-      this.journalError.set(isNetworkError(e) ? 'common.networkError' : 'admin.journal.failed');
+      this.journalError.set(commonErrorKey(e) ?? 'admin.journal.failed');
     }
   }
 
