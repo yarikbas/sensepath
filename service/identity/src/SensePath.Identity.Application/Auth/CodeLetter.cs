@@ -1,4 +1,3 @@
-using System.Net;
 using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Domain;
 
@@ -62,19 +61,8 @@ internal static class CodeLetter
         }
 
         var text = $"{t.Code}: {code}.\n\n{reason}\n\n{body}\n\n{t.Ignore}\n";
-        var html =
-            $"""
-            <!doctype html>
-            <html lang="{WebUtility.HtmlEncode(account.PreferredLanguage)}">
-            <body style="font-family: sans-serif; font-size: 18px; line-height: 1.5;">
-              <p>{WebUtility.HtmlEncode(t.Code)}:</p>
-              <p style="font-size: 28px; font-weight: bold;">{WebUtility.HtmlEncode(code)}.</p>
-              <p>{WebUtility.HtmlEncode(reason)}</p>
-              <p>{WebUtility.HtmlEncode(body)}</p>
-              <p>{WebUtility.HtmlEncode(t.Ignore)}</p>
-            </body>
-            </html>
-            """;
+        var html = LetterLook.Page(account.PreferredLanguage,
+            [LetterLook.Paragraph($"{t.Code}:"), LetterLook.Words($"{code}."), LetterLook.Paragraph(reason), LetterLook.Paragraph(body), LetterLook.Paragraph(t.Ignore)]);
         return new EmailMessage(account.Email, $"{subject}: {code}", text, html, sound is null ? null : new EmailAttachment(t.FileName, "audio/mpeg", sound));
     }
 }

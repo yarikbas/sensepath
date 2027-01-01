@@ -1,4 +1,3 @@
-using System.Net;
 using SensePath.Identity.Application.Abstractions;
 
 namespace SensePath.Identity.Application.News;
@@ -74,26 +73,19 @@ internal static class NewsLetter
     private static EmailMessage Create(UserAccount account, Texts t, string subject, IReadOnlyList<string> paragraphs, string open, string? link)
     {
         List<string> text = [.. paragraphs];
-        List<string> html = [.. paragraphs.Select(p => $"<p>{WebUtility.HtmlEncode(p)}</p>")];
+        List<string> html = [.. paragraphs.Select(LetterLook.Paragraph)];
         if (link is not null)
         {
             text.Add($"{open}: {link}");
-            html.Add($"<p><a href=\"{WebUtility.HtmlEncode(link)}\">{WebUtility.HtmlEncode(open)}</a></p>");
+            html.Add(LetterLook.Link(open, link));
         }
 
         text.Add(t.NoReply);
-        html.Add($"<p>{WebUtility.HtmlEncode(t.NoReply)}</p>");
+        html.Add(LetterLook.Paragraph(t.NoReply));
         return new EmailMessage(
             account.Email,
             subject,
             string.Join("\n\n", text) + "\n",
-            $"""
-            <!doctype html>
-            <html lang="{t.Language}">
-            <body style="font-family: sans-serif; font-size: 18px; line-height: 1.5;">
-            {string.Join('\n', html)}
-            </body>
-            </html>
-            """);
+            LetterLook.Page(t.Language, html));
     }
 }
