@@ -52,6 +52,21 @@ fn the_cleaned_file_has_no_exif_or_gps_and_keeps_its_format() {
 }
 
 #[test]
+fn a_photo_whose_end_is_missing_is_refused() {
+    let whole = fixture("astronaut.jpg");
+    for length in [3000, whole.len() / 2, whole.len() - 3] {
+        assert_eq!(
+            Photo::decode(&whole[..length], &Limits::default()).err(),
+            Some(Rejection::Unreadable),
+            "{length} bytes"
+        );
+    }
+    // Phones put a short video or a thumbnail after the picture.
+    let more = [&whole[..], b"more"].concat();
+    assert!(Photo::decode(&more, &Limits::default()).is_ok());
+}
+
+#[test]
 fn png_stays_png() {
     let limits = Limits {
         min_side: 1,

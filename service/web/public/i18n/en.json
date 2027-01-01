@@ -637,7 +637,7 @@
     "EmptyFile": "Empty file.",
     "UploadMissing": "The file did not reach the storage.",
     "InvalidCredit": "The author or the license is not given properly.",
-    "InvalidBox": "A box goes outside the photo.",
+    "InvalidBox": "The box is outside the photo or too small.",
     "TooManyBoxes": "More than 500 boxes on a photo.",
     "Unknown": "The action failed. Please try again.",
     "NoClasses": "First choose at least one thing.",
@@ -654,7 +654,9 @@
     "LibraryClass": "This thing is from the catalogue, its name cannot be changed.",
     "InvalidName": "Write a name of up to 100 characters.",
     "SameClassTwice": "Two of the chosen things have the same name. Keep one.",
-    "InvalidRefusal": "Choose what is wrong with the photo."
+    "InvalidRefusal": "Choose what is wrong with the photo.",
+    "PhotoTaken": "Somebody else has already checked this photo.",
+    "PhotoTakenBack": "The author took this photo back, so the decision cannot be changed."
   },
   "import": {
     "title": "Or from an archive",
@@ -2665,7 +2667,9 @@
       "hidden": "Hidden, because this photo must not be shown",
       "emptyTitle": "You have not checked anything yet",
       "empty": "Check your first photo and it will appear here."
-    }
+    },
+    "takenBack": "The author took this photo back. Here is another one.",
+    "takenBackOnly": "The author took this photo back."
   },
   "modes": {
     "intro": "Choose what you are going to do. The site shows only what this role needs. You can change the role at any time, everything is kept.",
