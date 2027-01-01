@@ -13,6 +13,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { SubscriptionNote } from '../../core/billing/subscription-note';
 import { DRAFT } from '../../core/configurations/address';
 import { ConfigurationDraft } from '../../core/configurations/draft';
 import { ReadyModelList, ReadyModels } from '../../core/configurations/ready-models';
@@ -33,6 +34,7 @@ import { VoiceControlService } from '../../core/voice/voice-control.service';
 import { normalizeTranscript } from '../../core/voice/voice-command-matcher';
 import { ThingSearch } from './thing-search';
 import { Icon } from '../../core/ui/icon';
+import { PageError } from '../../core/ui/page-error';
 
 const LIST = '/configurations';
 
@@ -47,6 +49,7 @@ interface Message {
 @Component({
   selector: 'app-configuration-page',
   imports: [
+    PageError,
     Dictate,
     FlashPlace,
     Icon,
@@ -55,6 +58,7 @@ interface Message {
     Part,
     Parts,
     RouterLink,
+    SubscriptionNote,
     MatButtonModule,
     ThingSearch,
     TranslocoPipe,
@@ -152,7 +156,11 @@ export class ConfigurationPage implements OnInit {
         !saved.training?.things.includes(key) &&
         (draft.things.includes(key) || draft.items.some((i) => i.classKey === key)),
     );
-    return [trainingNote(saved.training, list, this.i18n), unknownNote(unknown, list, this.i18n)]
+    const { training } = saved;
+    return [
+      trainingNote({ ...draft, training }, list, this.i18n),
+      unknownNote(unknown, list, this.i18n),
+    ]
       .filter(Boolean)
       .join(' ');
   });
@@ -188,6 +196,7 @@ export class ConfigurationPage implements OnInit {
     effect(() => {
       const part = this.part();
       if (part !== untracked(this.status)?.part) this.status.set(null);
+      if (untracked(this.things)) this.error.set(null);
     });
     const stop = this.voice.setPageHandler((said) => this.hear(said));
     inject(DestroyRef).onDestroy(stop);
@@ -243,7 +252,10 @@ export class ConfigurationPage implements OnInit {
     this.status.set(null);
     const found = this.list()!.find(name);
     const [only, ...others] = found;
-    if (!only) {
+    const several = this.list()!.several(name);
+    if (several) {
+      this.addAll(several);
+    } else if (!only) {
       this.missing.set(name);
       this.open('missing');
     } else if (others.length === 0) {
@@ -270,14 +282,34 @@ export class ConfigurationPage implements OnInit {
     this.open('add');
   }
 
+  /** "Додай чашку і ключі." */
+  private addAll(things: readonly Thing[]): void {
+    const names = (of: readonly Thing[]) => of.map((t) => t.name).join(', ');
+    const fresh = this.outside(things);
+    if (fresh.length === 0) {
+      this.status.set({
+        key: 'configuration.alreadyAll',
+        params: { names: names(things) },
+        part: this.part(),
+      });
+      this.search()?.clear();
+      return;
+    }
+    for (const thing of fresh) this.draft.add(thing);
+    this.flash.clear();
+    this.status.set({ key: 'configuration.added', params: { name: names(fresh) }, part: 'add' });
+    this.search()?.clear();
+    this.open('add');
+  }
+
   protected remove(thing: Thing): void {
     this.draft.remove(thing);
+    this.tellRemoved(thing.name);
+  }
+
+  private tellRemoved(name: string): void {
     this.flash.clear();
-    this.status.set({
-      key: 'configuration.removed',
-      params: { name: thing.name },
-      part: this.part(),
-    });
+    this.status.set({ key: 'configuration.removed', params: { name }, part: this.part() });
     // The pressed button is gone.
     this.focus(this.inside().length > 0 ? '.inside button' : '#things-title');
   }
@@ -338,7 +370,8 @@ export class ConfigurationPage implements OnInit {
   /** Going to take photos of a thing for this configuration is not leaving it. */
   async mayLeave(url: string): Promise<boolean> {
     const own = `${LIST}/${this.draft.now()?.id ?? DRAFT}`;
-    if (!this.draft.changed() || /^\/items/.test(url) || url.split(/[?#]/)[0] === own) {
+    // The draft outlives the way to the payment, without which it cannot be saved.
+    if (!this.draft.changed() || /^\/(items|billing)/.test(url) || url.split(/[?#]/)[0] === own) {
       return true;
     }
     let may = false;
@@ -389,7 +422,10 @@ export class ConfigurationPage implements OnInit {
     }
     if (what === 'add') {
       if (this.means('ownThing', name)) {
-        return null;
+        // The thing that was looked for keeps its name, and the new one its way back here.
+        const missing = this.part() === 'missing' ? { name: this.missing(), part: 'kind' } : {};
+        void this.router.navigate(['/items/new'], { queryParams: { ...missing, for: this.id() } });
+        return '';
       }
       if (name && !this.means('anyThing', name)) {
         this.look(name);
@@ -398,6 +434,12 @@ export class ConfigurationPage implements OnInit {
       } else {
         this.open('add');
       }
+      return '';
+    }
+    const several = list.several(name, (t) => this.draft.has(t));
+    if (several) {
+      for (const one of several) this.draft.remove(one);
+      this.tellRemoved(several.map((t) => t.name).join(', '));
       return '';
     }
     const [thing, ...others] = list.find(name).filter((t) => this.draft.has(t));

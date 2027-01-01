@@ -2,7 +2,7 @@
   @if (!draft.now() || !list()) {
     <h1>{{ 'pages.configuration' | transloco }}</h1>
   }
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!list()" />
 }
 
 @if (draft.now(); as d) {
@@ -17,6 +17,8 @@
         <span>{{ s.key | transloco: s.params }}</span>
       }
     </p>
+
+    <app-subscription-note />
 
     <app-parts>
       <div appOverview class="overview">

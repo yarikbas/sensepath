@@ -2,6 +2,7 @@ import { Injectable, Injector, inject } from '@angular/core';
 import { ActivatedRouteSnapshot, BaseRouteReuseStrategy } from '@angular/router';
 import { ConfigurationDraft } from '../configurations/draft';
 import { DRAFT } from '../configurations/address';
+import { PageAgain } from '../ui/page-again';
 
 /**
  * Another record is another page. The router would keep the page and only change its id, and the page
@@ -16,6 +17,14 @@ export class PagePerRecord extends BaseRouteReuseStrategy {
     current: ActivatedRouteSnapshot,
   ): boolean {
     if (!super.shouldReuseRoute(future, current)) {
+      return false;
+    }
+    // The page that could not be loaded is opened once more; what is around it stays.
+    if (
+      !future.firstChild &&
+      future.routeConfig?.component &&
+      this.injector.get(PageAgain).isOpening
+    ) {
       return false;
     }
     const [to, from] = [future.params, current.params];

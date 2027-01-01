@@ -1,10 +1,11 @@
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { SubscriptionNote } from '../../core/billing/subscription-note';
 import { DRAFT } from '../../core/configurations/address';
 import { ConfigurationDraft } from '../../core/configurations/draft';
 import { UnsavedChanges } from '../../core/configurations/unsaved';
@@ -16,18 +17,23 @@ import { Dictate } from '../../core/dictation/dictate';
 import { More, Paged } from '../../core/screens/more';
 import { Part, Parts } from '../../core/screens/parts';
 import { MAX_NAME, ThingList, Things } from '../../core/things/things';
+import { ThingCommands } from '../../core/things/thing-commands';
 import { Icon } from '../../core/ui/icon';
+import { VoiceControlService } from '../../core/voice/voice-control.service';
+import { PageError } from '../../core/ui/page-error';
 
 /** A new configuration: its name and the ready model it starts from (`/configurations/new`). */
 @Component({
   selector: 'app-configuration-new-page',
   imports: [
+    PageError,
     Dictate,
     Icon,
     More,
     Part,
     Parts,
     ReactiveFormsModule,
+    SubscriptionNote,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
@@ -36,9 +42,10 @@ import { Icon } from '../../core/ui/icon';
   template: `
     <h1>{{ 'pages.configurationNew' | transloco }}</h1>
     @if (error(); as e) {
-      <p role="alert" class="error">{{ e | transloco }}</p>
+      <app-page-error [error]="e" [loaded]="!!models()" />
     }
     @if (models(); as list) {
+      <app-subscription-note />
       <form (submit)="next($event)" novalidate>
         <app-parts steps>
           <div appPart="name" partTitle="configuration.nameIt" [partControl]="name">
@@ -98,6 +105,7 @@ export class ConfigurationNewPage implements OnInit {
   private readonly unsaved = inject(UnsavedChanges);
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
+  private readonly commands = inject(ThingCommands);
 
   private readonly parts = viewChild(Parts);
   protected readonly isLast = computed(() => this.parts()?.last() ?? false);
@@ -116,6 +124,11 @@ export class ConfigurationNewPage implements OnInit {
       ({ value }) => (this.taken?.includes(lower(value)) ? { taken: true } : null),
     ],
   });
+
+  constructor() {
+    const stop = inject(VoiceControlService).setPageHandler((said) => this.hear(said));
+    inject(DestroyRef).onDestroy(stop);
+  }
 
   async ngOnInit(): Promise<void> {
     try {
@@ -150,6 +163,30 @@ export class ConfigurationNewPage implements OnInit {
     }
     this.draft.begin(this.name.value.trim(), model.id, model.labels);
     await this.router.navigate(['/configurations', DRAFT], { replaceUrl: true });
+  }
+
+  /** "Додай ключі" and "чи є ключі" come here a page too early. */
+  private hear(said: string): string | null {
+    const [command, models, things] = [this.commands.of(said), this.models(), this.things()];
+    if (!command || !models || !things) {
+      return null;
+    }
+    if (command.what === 'add') {
+      return this.i18n.translate('configuration.modelFirst');
+    }
+    if (command.what !== 'ask' || !command.name) {
+      return null;
+    }
+    const wanted = things.inCatalogue(command.name);
+    const knowing = models.offered.filter((m) => wanted.some((t) => m.labels.includes(t.key)));
+    return knowing.length > 0
+      ? this.i18n.translate('configuration.modelsKnow', {
+          name: wanted.find((t) => knowing[0].labels.includes(t.key))!.name,
+          models: knowing.map((m) => `«${models.title(m, things)}»`).join(', '),
+        })
+      : this.i18n.translate('configuration.noModelKnows', {
+          name: wanted[0]?.name ?? command.name,
+        });
   }
 
   /** A name to agree with instead of writing one: "Моя конфігурація 2". */

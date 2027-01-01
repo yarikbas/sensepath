@@ -607,7 +607,8 @@
     "loading": "Loading…",
     "next": "Next",
     "doNotSave": "Do not save",
-    "tooFast": "Too many requests within a minute. Wait a minute and try again."
+    "tooFast": "Too many requests within a minute. Wait a minute and try again.",
+    "again": "Try again"
   },
   "paginator": {
     "itemsPerPage": "Items per page:",
@@ -627,17 +628,17 @@
     "found": "Datasets found: {{count}}"
   },
   "catalogErrors": {
-    "ClassKeyTaken": "A class with this key already exists",
-    "InvalidClassKey": "Key: lowercase Latin letters, digits and hyphens",
+    "ClassKeyTaken": "A class with this key already exists.",
+    "InvalidClassKey": "Key: lowercase Latin letters, digits and hyphens.",
     "ClassNotFound": "One of the chosen classes no longer exists. Reload the page.",
     "DatasetLocked": "The dataset is no longer a draft, so it cannot be changed.",
-    "UnsupportedImageType": "unsupported format",
-    "FileTooLarge": "the file is larger than 15 MB",
-    "EmptyFile": "empty file",
-    "UploadMissing": "the file did not reach the storage",
-    "InvalidCredit": "the author or the license is not given properly",
-    "InvalidBox": "a box goes outside the photo",
-    "TooManyBoxes": "more than 500 boxes on a photo",
+    "UnsupportedImageType": "This file format does not fit.",
+    "FileTooLarge": "The file is larger than 15 MB.",
+    "EmptyFile": "Empty file.",
+    "UploadMissing": "The file did not reach the storage.",
+    "InvalidCredit": "The author or the license is not given properly.",
+    "InvalidBox": "A box goes outside the photo.",
+    "TooManyBoxes": "More than 500 boxes on a photo.",
     "Unknown": "The action failed. Please try again.",
     "NoClasses": "First choose at least one thing.",
     "NoPhotos": "Add at least one photo first.",
@@ -645,9 +646,9 @@
     "WrongStatus": "The dataset has changed meanwhile. Refresh the page.",
     "InvalidNote": "Write what to fix (up to 1000 characters).",
     "UnknownLabel": "The labels use a class the dataset does not have.",
-    "TooFewPhotos": "Add at least 3 different photos of the item from different sides. The same photo counts once",
-    "PersonalItemNeedsOneClass": "A personal item has exactly one kind, for example \"Keys\"",
-    "ConsentRequired": "agree to photo processing first",
+    "TooFewPhotos": "Add at least 3 different photos of the item from different sides. The same photo counts once.",
+    "PersonalItemNeedsOneClass": "A personal item has exactly one kind, for example \"Keys\".",
+    "ConsentRequired": "Agree to photo processing first.",
     "NoBoxes": "Draw a box around the thing or refuse the photo.",
     "StarterNotReady": "The catalogue is still being prepared. Try again in a few minutes.",
     "LibraryClass": "This thing is from the catalogue, its name cannot be changed.",
@@ -684,7 +685,7 @@
     "photoHint": {},
     "delete": "Delete dataset",
     "confirmDeleteTitle": "Delete the dataset?",
-    "confirmDelete": "Delete “{{name}}” with all its photos, trainings and models? Packages already built with these models keep working. This cannot be undone.",
+    "confirmDelete": "Delete “{{name}}” with all its photos, trainings and models? Devices that already have these models keep working with them. This cannot be undone.",
     "confirm": "Yes, delete",
     "description": "Description",
     "classes": "Classes",
@@ -696,17 +697,17 @@
     "confirmDeletePhoto": "Delete photo {{name}}?",
     "photoDeleted": "Photo deleted",
     "rejection": {
-      "Unreadable": "The image could not be read",
-      "TooSmall": "The image is too small (under 32 pixels)",
-      "NotProcessed": "The photo could not be processed within a day, so it was deleted. Upload it again",
-      "TooLarge": "The image is too large (over 50 megapixels)"
+      "Unreadable": "The image could not be read.",
+      "TooSmall": "The image is too small (under 32 pixels).",
+      "NotProcessed": "The photo could not be processed within a day, so it was deleted. Upload it again.",
+      "TooLarge": "The image is too large (over 50 megapixels)."
     }
   },
   "consent": {
     "title": "Consent to photo processing",
     "cleaning": "We remove the location and camera data from a photo, blur the faces we find and delete the original.",
     "whoSees": "The photos are seen by you and by annotators, who check whether the thing is on the photo. A model learns from these photos.",
-    "storage": "Photos are kept as long as the dataset exists. When you delete it, they disappear from the site. Of photos that have earned a discount a short number stays, so that they do not count twice. No picture can be made of it. Photos of personal items stay in the packages already built for your device.",
+    "storage": "Photos are kept as long as the dataset exists. When you delete it, they disappear from the site. Of photos that have earned a discount a short number stays, so that they do not count twice. No picture can be made of it. Photos of personal items stay on the device they were already loaded to.",
     "others": "Do not add photos of other people without their permission.",
     "saved": "Your consent is saved. You can add photos now.",
     "given": "You agreed to photo processing on {{date}}.",
@@ -1031,9 +1032,9 @@
     "InvalidThreshold": "Threshold must be between 20% and 95%.",
     "InvalidClasses": "Too many classes (up to 200).",
     "InvalidJoystick": "Every joystick action needs its own move.",
-    "PackageNotReady": "The package is still being built. Try again in a minute.",
+    "PackageNotReady": "The file for the device is still being made. Try again in a minute.",
     "Unknown": "Something went wrong. Please try again.",
-    "SubscriptionRequired": "The trial or subscription has ended. The device keeps its last package; to change settings, build or download a package, pay on the Subscription page.",
+    "SubscriptionRequired": "The trial or subscription has ended. The device works with what is already on it. To change configurations and settings, pay on the Subscription page.",
     "ConfigurationNameTaken": "There is already a configuration with this name. Choose another one.",
     "InvalidConfigurationName": "Write a name for the configuration, up to 60 letters.",
     "NothingInConfiguration": "Add at least one thing to the configuration.",
@@ -1108,7 +1109,9 @@
     "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card.",
     "payIntroDevice": "With a subscription you can load configurations onto the device and train the model on your own items. A month costs {{price}}.",
     "payIntroTraining": "The subscription lets you train models. A month costs {{price}}.",
-    "unfinishedOther": "There is one more payment that you started earlier and did not finish."
+    "unfinishedOther": "There is one more payment that you started earlier and did not finish.",
+    "endedNote": "The trial or subscription has ended, so changes cannot be saved. The device keeps working with what is already on it.",
+    "payNow": "Pay for the subscription"
   },
   "testPayment": {
     "title": "Test payment",
@@ -2175,7 +2178,8 @@
     "refusal": {
       "UnsupportedImageType": "This is not a photo. JPEG, PNG and WebP files fit.",
       "EmptyFile": "This file is empty. Choose another photo.",
-      "FileTooLarge": "The photo is too large. Photos up to 15 megabytes fit."
+      "FileTooLarge": "The photo is too large. Photos up to 15 megabytes fit.",
+      "Unreadable": "This photo is damaged and cannot be opened. Choose another one."
     },
     "readyLearning": "The ready model does not know this kind of things, so the device cannot look for this one yet. The model will learn it by itself, you do not have to do anything. Then we will say so on the site and by e-mail.",
     "openIn": "Open the configuration “{{name}}”",
@@ -2740,7 +2744,8 @@
         "chair": ["armchair"],
         "bottle": ["flask"],
         "keys": ["key ring"]
-      }
+      },
+      "and": ["and", "plus"]
     },
     "voice": {
       "ask": [
@@ -2760,7 +2765,8 @@
       "unfinished": "Your item. Photos are still missing.",
       "ready": "Your item. It has photos.",
       "collected": "The catalogue has it by now."
-    }
+    },
+    "nameIt": "Write the name of the thing."
   },
   "readyModels": {
     "starter": "Things at home",
@@ -2854,17 +2860,22 @@
     "savedLearning": "The configuration “{{name}}” has been saved. The model is learning to find: {{names}}. Ready at {{time}}. I will say so here and send you a letter.",
     "savedLearningDemo": "The configuration “{{name}}” has been saved. The model is learning to find: {{names}}. Ready at {{time}}; I will say so here and send you a letter. For now this is a demonstration: real training will come later.",
     "saveFirst": "Save the changes?",
-    "saveFirstText": "You have changed the configuration “{{name}}” and have not saved it yet."
+    "saveFirstText": "You have changed the configuration “{{name}}” and have not saved it yet.",
+    "modelFirst": "Choose a ready model first. You can add your things on the next page.",
+    "modelsKnow": "{{name}}: found by {{models}}.",
+    "noModelKnows": "“{{name}}”: no ready model knows it. Choose a model, then add this thing on the next page.",
+    "alreadyAll": "They are already in this configuration: {{names}}."
   },
   "catalogue": {
-    "intro": "Things in the catalogue: {{count}}. The device finds them without your photos.",
+    "intro": "Things in the catalogue: {{count}}. You can add them to a configuration without your photos.",
     "ask": "Which thing are you looking for",
     "find": "Check if it is here",
     "yes": "Yes, there is: {{names}}. You can add it in your configuration.",
     "no": "No, “{{name}}” is not in the catalogue. You can add your own item.",
     "addOwn": "Add my own item",
     "all": "Show the whole catalogue",
-    "hide": "Hide the list"
+    "hide": "Hide the list",
+    "notYet": "Ready models cannot find these yet: {{names}}. Add them to a configuration, and the model will start to learn."
   },
   "device": {
     "stage": { "ready": "Ready", "waiting": "Waits for the device", "working": "On the device" },

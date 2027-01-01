@@ -17,6 +17,7 @@ import { TrainingJob, isActive } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
+import { PageError } from '../../core/ui/page-error';
 
 /** How often a running job is fetched again. */
 export const TRAINING_POLL_MS = new InjectionToken<number>('TRAINING_POLL_MS', {
@@ -29,7 +30,7 @@ const CHART_HEIGHT = 200;
 /** One training run: progress, a live chart of loss and mAP, the result (`/training/jobs/:id`). */
 @Component({
   selector: 'app-job-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [PageError, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './job.page.html',
   styleUrl: './job.page.scss',
 })

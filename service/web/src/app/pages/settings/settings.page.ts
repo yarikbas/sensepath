@@ -35,9 +35,11 @@ import {
   SettingsPhrases,
   parseSettingsCommand,
 } from '../../core/devices/settings-voice';
+import { SubscriptionNote } from '../../core/billing/subscription-note';
 import { Dial } from '../../core/ui/dial';
 import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
+import { PageError } from '../../core/ui/page-error';
 
 interface Message {
   key: string;
@@ -50,7 +52,17 @@ interface Message {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [Dial, More, Part, Parts, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [
+    PageError,
+    Dial,
+    More,
+    Part,
+    Parts,
+    RouterLink,
+    MatButtonModule,
+    SubscriptionNote,
+    TranslocoPipe,
+  ],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
   host: { '(window:beforeunload)': 'onClosing($event)' },

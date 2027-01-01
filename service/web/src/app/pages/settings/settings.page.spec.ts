@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { SettingsPage } from './settings.page';
+import { BillingApi } from '../../core/billing/billing-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
 import { CONFIG, CONFIGURATION, PACKAGE, SETTINGS } from '../../../testing/devices';
@@ -41,6 +42,7 @@ describe('SettingsPage', () => {
       providers: [
         provideRouter([]),
         { provide: DevicesApi, useValue: api },
+        { provide: BillingApi, useValue: { account: async () => ({ status: 'active' }) } },
         { provide: VoiceControlService, useValue: voice },
       ],
     }).compileComponents();

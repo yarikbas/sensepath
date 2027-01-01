@@ -12,11 +12,13 @@ import { Part, Parts } from '../../core/screens/parts';
 import { MAX_NAME, Thing, ThingList, Things } from '../../core/things/things';
 import { Flash } from '../../core/ui/flash';
 import { Icon } from '../../core/ui/icon';
+import { PageError } from '../../core/ui/page-error';
 
 /** A new own thing: its name, and whether it is this very thing or any such one (`/items/new`). */
 @Component({
   selector: 'app-item-new-page',
   imports: [
+    PageError,
     Dictate,
     Icon,
     Part,
@@ -30,7 +32,7 @@ import { Icon } from '../../core/ui/icon';
   template: `
     <h1>{{ 'pages.itemNew' | transloco }}</h1>
     @if (error(); as e) {
-      <p role="alert" class="error">{{ e | transloco }}</p>
+      <app-page-error [error]="e" [loaded]="!!things()" />
     }
     @if (things()) {
       <form (submit)="next($event)" novalidate>

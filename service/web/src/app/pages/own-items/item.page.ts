@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -28,6 +28,7 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 import { Icon } from '../../core/ui/icon';
 import { IMAGE_POLL_MS, PHOTO_WAIT_MS } from '../../core/photos/poll';
 import { PhotoConsentPanel } from '../photo-consent/photo-consent';
+import { PageError } from '../../core/ui/page-error';
 
 /** A photo that is better taken again; the person decides. */
 interface Doubtful {
@@ -41,6 +42,7 @@ interface Doubtful {
 @Component({
   selector: 'app-item-page',
   imports: [
+    PageError,
     NgTemplateOutlet,
     Icon,
     MatButtonModule,
@@ -85,6 +87,7 @@ export class ItemPage implements OnInit {
   protected readonly busy = signal(false);
   /** What has just happened, said together with what to do next. */
   protected readonly news = signal<string>('');
+  private readonly broken = new WeakSet<File>();
   protected readonly doubtful = signal<Doubtful | null>(null);
 
   protected readonly isJustSaved = signal(false);
@@ -118,6 +121,13 @@ export class ItemPage implements OnInit {
     computed(() => this.configurations().filter((c) => !this.isPartOf(c))),
   );
 
+  private watching = false;
+  private isGone = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.isGone = true));
+  }
+
   async ngOnInit(): Promise<void> {
     try {
       const [item, images, consent] = await Promise.all([
@@ -128,6 +138,11 @@ export class ItemPage implements OnInit {
       this.consent.set(consent);
       this.images.set(images);
       this.item.set(item);
+      if (!this.isReady()) {
+        // What was wrong with a photo was perhaps said on a page that is closed by now.
+        this.news.set(this.problemsOf(images).join(' '));
+        void this.watch();
+      }
     } catch (e) {
       this.error.set(catalogErrorKey(e));
       return;
@@ -181,8 +196,13 @@ export class ItemPage implements OnInit {
       for (; fine < photos.length; fine++) {
         const photo = photos[fine];
         if (photo !== accepted && !this.refusalOf(photo)) {
-          flaw = await this.photoCheck.check(photo);
-          if (flaw) break;
+          const seen = await this.photoCheck.check(photo);
+          if (seen === 'Unreadable') {
+            this.broken.add(photo);
+          } else if (seen) {
+            flaw = seen;
+            break;
+          }
         }
       }
     } finally {
@@ -310,6 +330,7 @@ export class ItemPage implements OnInit {
         await this.complete();
       }
     });
+    void this.watch();
   }
 
   private whatWasAdded(sides: readonly Side[]): string {
@@ -355,24 +376,53 @@ export class ItemPage implements OnInit {
       now = await this.api.listImages(id);
     }
     this.images.set(now);
-    return now
-      .filter((i) => before.some((b) => b.id === i.id))
-      .flatMap((i) => {
-        const side = sideOf(i);
-        if (!side || (i.status !== 'Rejected' && !i.duplicateOf)) {
-          return [];
-        }
-        const first = now.find((other) => other.id === i.duplicateOf);
-        const same = first && sideOf(first);
-        return [
-          i.status === 'Rejected'
-            ? `${this.t('items.rejected', side)} ${this.i18n.translate(`dataset.rejection.${i.rejection ?? 'Unreadable'}`)}`
-            : this.i18n.translate('items.same', {
-                side: this.nameOf(side),
-                other: same ? this.nameOf(same) : '',
-              }),
-        ];
-      });
+    return this.problemsOf(now.filter((i) => before.some((b) => b.id === i.id)));
+  }
+
+  /** Says what is wrong with a photo as soon as the site knows, and not after all the others. */
+  private async watch(): Promise<void> {
+    if (this.watching) return;
+    this.watching = true;
+    try {
+      const until = Date.now() + this.waitMs;
+      const waiting = () => this.images().filter((i) => i.status === 'Uploaded');
+      while (waiting().length > 0 && Date.now() < until && !this.isGone) {
+        await new Promise((r) => setTimeout(r, this.pollMs));
+        // Sending and saving look at the photos themselves.
+        if (this.busy() || this.isGone) continue;
+        const before = waiting().map((i) => i.id);
+        const now = await this.api.listImages(this.id());
+        if (this.busy()) continue;
+        this.images.set(now);
+        const bad = this.problemsOf(now.filter((i) => before.includes(i.id)));
+        if (bad.length > 0) this.news.set(bad.join(' '));
+      }
+    } catch {
+      // The next photo or saving asks again.
+    } finally {
+      this.watching = false;
+    }
+  }
+
+  /** Side by side: what is wrong with the photos that do not count and have no better one yet. */
+  private problemsOf(images: readonly ImageItem[]): string[] {
+    const now = this.images();
+    return images.flatMap((i) => {
+      const side = sideOf(i);
+      if (!side || this.taken().has(side) || (i.status !== 'Rejected' && !i.duplicateOf)) {
+        return [];
+      }
+      const first = now.find((other) => other.id === i.duplicateOf);
+      const same = first && sideOf(first);
+      return [
+        i.status === 'Rejected'
+          ? `${this.t('items.rejected', side)} ${this.i18n.translate(`dataset.rejection.${i.rejection ?? 'Unreadable'}`)}`
+          : this.i18n.translate('items.same', {
+              side: this.nameOf(side),
+              other: same ? this.nameOf(same) : '',
+            }),
+      ];
+    });
   }
 
   private readonly nameOf = (side: Side): string => this.i18n.translate(`items.side.${side}.name`);
@@ -382,6 +432,9 @@ export class ItemPage implements OnInit {
   }
 
   private refusalOf(photo: File): string | null {
+    if (this.broken.has(photo)) {
+      return 'items.refusal.Unreadable';
+    }
     if (!IMAGE_TYPES.includes(photo.type)) {
       return 'items.refusal.UnsupportedImageType';
     }

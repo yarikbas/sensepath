@@ -159,5 +159,5 @@
   @if (!job()) {
     <h1>{{ 'pages.trainingJob' | transloco }}</h1>
   }
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!job()" />
 }

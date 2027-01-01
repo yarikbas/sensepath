@@ -2,9 +2,12 @@ import { CHECKED_SIDE, PhotoCheck, PhotoFlaw, flawOf } from './photo-check';
 
 /** Adapter: the browser itself measures the photo, so nothing is sent anywhere for that. */
 export class CanvasPhotoCheck implements PhotoCheck {
-  async check(photo: Blob): Promise<PhotoFlaw | null> {
+  async check(photo: Blob): Promise<PhotoFlaw | 'Unreadable' | null> {
+    const picture = await createImageBitmap(photo).catch(() => null);
+    if (!picture) {
+      return 'Unreadable';
+    }
     try {
-      const picture = await createImageBitmap(photo);
       const scale = Math.min(1, CHECKED_SIDE / Math.max(picture.width, picture.height));
       const width = Math.max(1, Math.round(picture.width * scale));
       const height = Math.max(1, Math.round(picture.height * scale));
@@ -22,7 +25,7 @@ export class CanvasPhotoCheck implements PhotoCheck {
       }
       return flawOf(grey, width, height);
     } catch {
-      // The server says what is wrong with a file that cannot be read.
+      // Without a canvas nothing can be measured; the server looks at the photo anyway.
       return null;
     }
   }

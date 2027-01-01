@@ -273,7 +273,7 @@
   }
 } @else if (error(); as e) {
   <h1>{{ 'pages.trainedModel' | transloco }}</h1>
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" />
 } @else {
   <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 }

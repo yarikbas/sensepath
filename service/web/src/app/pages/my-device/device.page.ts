@@ -33,6 +33,7 @@ import { Icon } from '../../core/ui/icon';
 import { IconName } from '../../core/ui/icons';
 import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
 import { DevicePicture } from './device-picture';
+import { PageError } from '../../core/ui/page-error';
 
 /** How often the page asks what has changed. */
 export const DEVICE_POLL_MS = new InjectionToken<number>('DEVICE_POLL_MS', { factory: () => 2500 });
@@ -63,6 +64,7 @@ const LOOKS: Record<LoadState, { colour: 'good' | 'wait' | 'bad' | ''; icon: Ico
 @Component({
   selector: 'app-device-page',
   imports: [
+    PageError,
     DevicePicture,
     Icon,
     MatButtonModule,

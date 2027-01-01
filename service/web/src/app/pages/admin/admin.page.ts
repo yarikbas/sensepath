@@ -14,6 +14,7 @@ import { periodOf, todayUtc } from '../../core/admin/report';
 import { formatMoney } from '../../core/billing/billing.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { commonErrorKey } from '../form-utils';
+import { PageError } from '../../core/ui/page-error';
 
 /** How many actions are shown before "show more". */
 const JOURNAL_STEP = 8;
@@ -55,7 +56,7 @@ const FAILED_EVENTS = {
 /** Where an admin starts (`/admin`): what waits for them, four numbers and what admins did lately. */
 @Component({
   selector: 'app-admin-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [PageError, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './admin.page.html',
   styleUrl: './admin.page.scss',
 })

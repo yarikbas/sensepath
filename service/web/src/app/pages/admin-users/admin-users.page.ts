@@ -12,6 +12,7 @@ import { TranslatedPaginatorIntl } from '../../core/i18n/translated-paginator-in
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { commonErrorKey } from '../form-utils';
+import { PageError } from '../../core/ui/page-error';
 
 /** Everybody, people who wait for an answer, or people with one role. */
 type Filter = 'all' | 'requests' | Role;
@@ -22,7 +23,7 @@ type Filter = 'all' | 'requests' | Role;
  */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [MatButtonModule, MatPaginatorModule, TranslocoPipe, LocalDatePipe],
+  imports: [PageError, MatButtonModule, MatPaginatorModule, TranslocoPipe, LocalDatePipe],
   providers: [{ provide: MatPaginatorIntl, useClass: TranslatedPaginatorIntl }],
   templateUrl: './admin-users.page.html',
   styleUrl: './admin-users.page.scss',

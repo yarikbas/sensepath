@@ -26,6 +26,7 @@ import { Icon } from '../../core/ui/icon';
 import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { TICKET_ICONS } from '../support/icons';
 import { KeepVoice, sendVoice } from '../support/keep-voice';
+import { PageError } from '../../core/ui/page-error';
 
 const COLOURS: Record<TicketStatus, string> = { open: 'wait', answered: 'good', closed: '' };
 
@@ -36,6 +37,7 @@ export const TICKET_POLL_MS = 30_000;
 @Component({
   selector: 'app-ticket-page',
   imports: [
+    PageError,
     Dictate,
     FlashPlace,
     Icon,

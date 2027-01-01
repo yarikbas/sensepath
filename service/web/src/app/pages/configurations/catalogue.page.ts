@@ -3,19 +3,21 @@ import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
+import { DevicesApi } from '../../core/devices/devices-api';
 import { ThingList, Things } from '../../core/things/things';
 import { ThingCommands } from '../../core/things/thing-commands';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 import { ThingSearch } from './thing-search';
+import { PageError } from '../../core/ui/page-error';
 
 /** "Чи є парасоля?" The catalogue answers yes or no; the whole list only when asked (`/configurations/catalogue`). */
 @Component({
   selector: 'app-catalogue-page',
-  imports: [RouterLink, MatButtonModule, ThingSearch, TranslocoPipe],
+  imports: [PageError, RouterLink, MatButtonModule, ThingSearch, TranslocoPipe],
   template: `
     <h1>{{ 'pages.catalogue' | transloco }}</h1>
     @if (error(); as e) {
-      <p role="alert" class="error">{{ e | transloco }}</p>
+      <app-page-error [error]="e" [loaded]="!!things()" />
     }
     @if (things(); as list) {
       <p>{{ 'catalogue.intro' | transloco: { count: list.catalogue.length } }}</p>
@@ -23,6 +25,7 @@ import { ThingSearch } from './thing-search';
         label="catalogue.ask"
         button="catalogue.find"
         (asked)="answer.set(find($event))"
+        (changed)="answer.set(null)"
       />
       <!-- Written anew each time: the same answer to the same question is said again. -->
       <p role="status" class="answer">
@@ -63,10 +66,13 @@ import { ThingSearch } from './thing-search';
 })
 export class CataloguePage implements OnInit {
   private readonly source = inject(Things);
+  private readonly devices = inject(DevicesApi);
   private readonly commands = inject(ThingCommands);
   private readonly i18n = inject(TranslocoService);
 
   protected readonly things = signal<ThingList | null>(null);
+  /** What ready models can find; null while nobody knows. */
+  private readonly learned = signal<ReadonlySet<string> | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly isWhole = signal(false);
   /** `missing`: the thing that is not in the catalogue, as the person called it. */
@@ -82,6 +88,11 @@ export class CataloguePage implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
+    // The catalogue is of use without it.
+    void this.devices.models().then(
+      (models) => this.learned.set(new Set(models.flatMap((m) => m.labels))),
+      () => undefined,
+    );
     try {
       this.things.set(await this.source.load());
     } catch (e) {
@@ -91,14 +102,23 @@ export class CataloguePage implements OnInit {
 
   protected find(name: string): { text: string; missing: string | null } {
     const found = this.things()!.inCatalogue(name);
-    return found.length > 0
-      ? {
-          text: this.i18n.translate('catalogue.yes', {
-            names: found.map((t) => t.name).join(', '),
-          }),
-          missing: null,
-        }
-      : { text: this.i18n.translate('catalogue.no', { name }), missing: name };
+    if (found.length === 0) {
+      return { text: this.i18n.translate('catalogue.no', { name }), missing: name };
+    }
+    const names = (things: typeof found) => things.map((t) => t.name).join(', ');
+    const learned = this.learned();
+    const strange = learned ? found.filter((t) => !learned.has(t.key)) : [];
+    return {
+      text: [
+        this.i18n.translate('catalogue.yes', { names: names(found) }),
+        strange.length > 0
+          ? this.i18n.translate('catalogue.notYet', { names: names(strange) })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      missing: null,
+    };
   }
 
   /** "Чи є парасоля?" said aloud; the answer on the screen is said by itself. */

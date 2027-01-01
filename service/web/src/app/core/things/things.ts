@@ -32,6 +32,8 @@ export interface ThingWords {
   mine: readonly string[];
   /** "ключі від дачі", "чохол для телефона": what comes after them is another thing. */
   of: readonly string[];
+  /** "чашку і ключі": they stand between two things. */
+  and: readonly string[];
   /** Class key → other names of the thing. */
   alike: Readonly<Record<string, readonly string[]>>;
 }
@@ -73,6 +75,26 @@ export class ThingList {
   /** What the person may have meant, the best first: "парасолю", "чи є у вас парасоля?". */
   find(said: string): Thing[] {
     return [...this.inOwn(said), ...this.inCatalogue(said)];
+  }
+
+  /** "чашку і ключі": each of them when every name fits one thing only; null when it is not such a list. */
+  several(said: string, fits: (thing: Thing) => boolean = () => true): Thing[] | null {
+    const names = said
+      .split(',')
+      .flatMap((part) => {
+        const groups: string[][] = [[]];
+        for (const word of this.split(part)) {
+          if (this.words.and.includes(word)) groups.push([]);
+          else groups.at(-1)!.push(word);
+        }
+        return groups.map((words) => words.join(' '));
+      })
+      .filter(Boolean);
+    if (names.length < 2 || this.find(said).some(fits)) {
+      return null;
+    }
+    const found = names.map((name) => this.find(name).filter(fits));
+    return found.every((things) => things.length === 1) ? found.map(([thing]) => thing) : null;
   }
 
   inCatalogue(said: string): Thing[] {

@@ -20,6 +20,7 @@ import { StaffTicket } from '../../core/support/support.models';
 import { Flash, FlashPlace } from '../../core/ui/flash';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { Conversation } from './conversation';
+import { PageError } from '../../core/ui/page-error';
 
 export const LIST_POLL_MS = 30_000;
 
@@ -36,6 +37,7 @@ export const BOX_PATHS: Record<Box, string> = {
 @Component({
   selector: 'app-support-desk-page',
   imports: [
+    PageError,
     Conversation,
     FlashPlace,
     RouterLink,

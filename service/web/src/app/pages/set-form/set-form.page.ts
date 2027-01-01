@@ -20,6 +20,7 @@ import { ObjectClass, StarterClass } from '../../core/catalog/catalog.models';
 import { injectClassKey } from '../../core/catalog/class-key';
 import { DatasetImportPanel } from './dataset-import-panel';
 import { focusFirstInvalid } from '../form-utils';
+import { PageError } from '../../core/ui/page-error';
 
 export const MAX_SET_NAME = 100;
 
@@ -38,6 +39,7 @@ const sameName = (a: string, b: string) =>
 @Component({
   selector: 'app-set-form-page',
   imports: [
+    PageError,
     DatasetImportPanel,
     ReactiveFormsModule,
     RouterLink,

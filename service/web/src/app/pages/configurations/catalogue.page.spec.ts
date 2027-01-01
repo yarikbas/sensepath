@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { translocoTesting } from '../../../testing/i18n';
 import { fakeCatalog } from '../../../testing/things';
+import { DevicesApi } from '../../core/devices/devices-api';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
 import { CataloguePage } from './catalogue.page';
@@ -15,6 +16,10 @@ describe('CataloguePage', () => {
       providers: [
         provideRouter([]),
         { provide: CatalogApi, useValue: fakeCatalog() },
+        {
+          provide: DevicesApi,
+          useValue: { models: async () => [{ labels: ['umbrella', 'phone', 'cup'] }] },
+        },
         {
           provide: VoiceControlService,
           useValue: {
@@ -49,6 +54,23 @@ describe('CataloguePage', () => {
     // The own things of the person are not the catalogue.
     expect(ask('віник')).toContain('«віник» в каталозі немає');
     expect(el.querySelector('.own')!.getAttribute('href')).toContain('/items/new?name=');
+  });
+
+  it('says which things no ready model can find yet', async () => {
+    const { ask } = await setup();
+    expect(ask('ключі')).toContain('ще не вміють знаходити: Ключі.');
+    expect(ask('чашка')).not.toContain('ще не вміють');
+  });
+
+  it('takes the answer away with the question, and asks for a name', async () => {
+    const { fixture, el, ask } = await setup();
+    ask('віник');
+    el.querySelector('#thing')!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.querySelector('.answer')!.textContent.trim()).toBe('');
+    expect(el.querySelector('.own')).toBeNull();
+    ask(' ');
+    expect(el.querySelector('[role="alert"]')!.textContent).toBe('Напишіть назву речі.');
   });
 
   it('shows the whole list only when asked', async () => {

@@ -29,6 +29,7 @@ import {
   isActive,
 } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
+import { PageError } from '../../core/ui/page-error';
 
 /** How often the page asks for what is not over yet. */
 export const TRAININGS_POLL_MS = new InjectionToken<number>('TRAININGS_POLL_MS', {
@@ -44,6 +45,7 @@ interface Message {
 @Component({
   selector: 'app-training-page',
   imports: [
+    PageError,
     RouterLink,
     FormsModule,
     MatButtonModule,

@@ -22,6 +22,7 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
 import { IMAGE_POLL_MS } from '../../core/photos/poll';
 import { PhotoConsentPanel } from '../photo-consent/photo-consent';
+import { PageError } from '../../core/ui/page-error';
 
 /** A model learns a thing from different sides and places; with fewer photos it often fails. */
 export const GOOD_PHOTO_COUNT = 20;
@@ -42,6 +43,7 @@ interface Thing {
 @Component({
   selector: 'app-set-page',
   imports: [
+    PageError,
     RouterLink,
     MatButtonModule,
     MatIconModule,

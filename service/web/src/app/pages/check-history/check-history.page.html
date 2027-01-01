@@ -6,7 +6,7 @@
 </header>
 
 @if (error(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!history()" />
 }
 
 @if (history(); as h) {

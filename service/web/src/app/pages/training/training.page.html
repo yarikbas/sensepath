@@ -153,7 +153,7 @@
     </section>
   }
 } @else if (error(); as e) {
-  <p role="alert" class="error">{{ e.key | transloco: e.params }}</p>
+  <app-page-error [error]="e.key" [params]="e.params" />
 } @else {
   <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 }

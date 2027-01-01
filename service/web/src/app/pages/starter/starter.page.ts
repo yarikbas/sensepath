@@ -6,11 +6,12 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { Starter, StarterPhoto } from '../../core/catalog/catalog.models';
+import { PageError } from '../../core/ui/page-error';
 
 /** Helpers: the things that have photos already, and who took them (`/datasets/starter`). */
 @Component({
   selector: 'app-starter-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [PageError, RouterLink, MatButtonModule, TranslocoPipe],
   templateUrl: './starter.page.html',
   styleUrl: './starter.page.scss',
 })

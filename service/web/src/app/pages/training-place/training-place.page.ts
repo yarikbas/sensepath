@@ -19,6 +19,7 @@ import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
 import { Computer, ConnectedComputer, TrainingPlace } from '../../core/training/training.models';
 import { Confirm } from '../../core/ui/confirm';
+import { PageError } from '../../core/ui/page-error';
 
 /** Address of this site, as the program on the computer will open it. */
 export const SITE_ORIGIN = new InjectionToken<string>('SITE_ORIGIN', {
@@ -33,7 +34,14 @@ export const COMPUTERS_POLL_MS = new InjectionToken<number>('COMPUTERS_POLL_MS',
 /** Choose where models are trained and connect the computers that do it (`/settings/training`). */
 @Component({
   selector: 'app-training-place-page',
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, TranslocoPipe, LocalDatePipe],
+  imports: [
+    PageError,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    TranslocoPipe,
+    LocalDatePipe,
+  ],
   templateUrl: './training-place.page.html',
   styleUrl: './training-place.page.scss',
 })

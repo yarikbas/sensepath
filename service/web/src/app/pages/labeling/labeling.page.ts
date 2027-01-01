@@ -5,6 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { CheckSummary } from '../../core/catalog/catalog.models';
+import { PageError } from '../../core/ui/page-error';
 
 /** How often to ask for new photos while there are none. */
 const ASK_AGAIN_MS = 30_000;
@@ -12,7 +13,7 @@ const ASK_AGAIN_MS = 30_000;
 /** Where an annotator starts (`/labeling`): check photos, or look at what is checked already. */
 @Component({
   selector: 'app-labeling-page',
-  imports: [RouterLink, MatIconModule, TranslocoPipe],
+  imports: [PageError, RouterLink, MatIconModule, TranslocoPipe],
   templateUrl: './labeling.page.html',
   styleUrl: './labeling.page.scss',
 })

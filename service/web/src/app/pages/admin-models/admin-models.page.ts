@@ -12,11 +12,12 @@ import {
   TrainedModel,
 } from '../../core/training/training.models';
 import { injectFocusAfterRender } from '../../core/ui/focus';
+import { PageError } from '../../core/ui/page-error';
 
 /** Released models (`/admin/models`): an admin takes a bad one away from everybody and says why. */
 @Component({
   selector: 'app-admin-models-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [PageError, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './admin-models.page.html',
   styleUrl: './admin-models.page.scss',
 })

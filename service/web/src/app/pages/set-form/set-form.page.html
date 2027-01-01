@@ -6,7 +6,7 @@
 </header>
 
 @if (loadError(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!loaded()" />
 } @else if (!loaded()) {
   <p data-unsaid data-loading>{{ 'common.loading' | transloco }}</p>
 } @else {

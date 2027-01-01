@@ -14,6 +14,7 @@ import { ChangePrices, Prices, formatMoney, parseMoney } from '../../core/billin
 import { Confirm } from '../../core/ui/confirm';
 import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { focusFirstInvalid, commonErrorKey } from '../form-utils';
+import { PageError } from '../../core/ui/page-error';
 
 /** The same limits as in the billing domain (`BillingSettings`). */
 const MAX_PRICE_CENTS = 1_000_000;
@@ -25,6 +26,7 @@ const toText = (cents: number): string => (cents / 100).toFixed(cents % 100 === 
 @Component({
   selector: 'app-prices-page',
   imports: [
+    PageError,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,

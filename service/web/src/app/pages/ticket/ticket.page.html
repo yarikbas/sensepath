@@ -2,7 +2,7 @@
   @if (!ticket()) {
     <h1>{{ 'pages.ticket' | transloco }}</h1>
   }
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!ticket()" />
 }
 
 @if (ticket(); as t) {

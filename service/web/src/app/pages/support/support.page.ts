@@ -34,11 +34,13 @@ import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { TICKET_ICONS } from './icons';
 import { KeepVoice, sendVoice } from './keep-voice';
 import { subjectOf } from './subject';
+import { PageError } from '../../core/ui/page-error';
 
 /** Frequent questions, a new question to support and my earlier ones (`/support`). */
 @Component({
   selector: 'app-support-page',
   imports: [
+    PageError,
     Dictate,
     Icon,
     KeepVoice,

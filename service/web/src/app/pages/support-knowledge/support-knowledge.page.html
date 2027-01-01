@@ -30,7 +30,7 @@
   }
 </p>
 @if (error(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!entries()" />
 }
 
 @if (editing(); as entry) {

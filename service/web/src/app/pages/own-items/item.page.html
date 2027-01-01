@@ -2,7 +2,7 @@
   @if (!item()) {
     <h1>{{ 'pages.item' | transloco }}</h1>
   }
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!item()" />
 }
 
 @if (item(); as t) {

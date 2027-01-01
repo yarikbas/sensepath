@@ -7,17 +7,18 @@ import { More, Paged } from '../../core/screens/more';
 import { Thing, Things } from '../../core/things/things';
 import { FlashPlace } from '../../core/ui/flash';
 import { Icon } from '../../core/ui/icon';
+import { PageError } from '../../core/ui/page-error';
 
 /** The things of the person, whatever configurations they are in (`/items`). */
 @Component({
   selector: 'app-own-items-page',
-  imports: [FlashPlace, Icon, More, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [PageError, FlashPlace, Icon, More, RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'pages.items' | transloco }}</h1>
     <p class="intro">{{ 'items.intro' | transloco }}</p>
     <app-flash />
     @if (error(); as e) {
-      <p role="alert" class="error">{{ e | transloco }}</p>
+      <app-page-error [error]="e" [loaded]="!!own()" />
     }
     @if (own(); as list) {
       @if (list.length === 0) {

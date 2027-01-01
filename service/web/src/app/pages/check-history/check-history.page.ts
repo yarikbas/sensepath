@@ -8,11 +8,19 @@ import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 import { CheckHistory } from '../../core/catalog/catalog.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TranslatedPaginatorIntl } from '../../core/i18n/translated-paginator-intl';
+import { PageError } from '../../core/ui/page-error';
 
 /** What an annotator has checked, the newest first (`/labeling/history`). */
 @Component({
   selector: 'app-check-history-page',
-  imports: [RouterLink, MatButtonModule, MatPaginatorModule, TranslocoPipe, LocalDatePipe],
+  imports: [
+    PageError,
+    RouterLink,
+    MatButtonModule,
+    MatPaginatorModule,
+    TranslocoPipe,
+    LocalDatePipe,
+  ],
   providers: [{ provide: MatPaginatorIntl, useClass: TranslatedPaginatorIntl }],
   templateUrl: './check-history.page.html',
   styleUrl: './check-history.page.scss',
