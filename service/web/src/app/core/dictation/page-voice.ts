@@ -279,6 +279,11 @@ export class PageVoice {
     if (choice?.element.matches(FINAL)) this.stoppedQuestion = choice;
   }
 
+  /** The person was away: a "yes" they say now may be for somebody else. A list with numbers stays. */
+  interrupt(): void {
+    if (this.choices.length === 1) this.stopQuestion();
+  }
+
   repeatQuestion(): string | null {
     const choice = this.stoppedQuestion;
     this.stoppedQuestion = null;
@@ -293,6 +298,7 @@ export class PageVoice {
    */
   answer(transcript: string): string | null {
     const choices = this.choices;
+    const stopped = this.stoppedQuestion;
     this.forget();
     const whole = normalizeTranscript(transcript);
     // "Натисни так" is a yes, unless the page has a button with this name.
@@ -311,6 +317,8 @@ export class PageVoice {
         : (this.i18n.translateObject('voice.yesPhrases') as string[]).includes(said)
           ? 1
           : null;
+    // A "yes" to a stopped question does nothing, and the question can still be repeated.
+    if (number !== null && choices.length === 0) this.stoppedQuestion = stopped;
     const choice = number === null ? undefined : choices[number - 1];
     // The page may have changed since the question.
     return choice?.element.isConnected ? choice.take() : null;

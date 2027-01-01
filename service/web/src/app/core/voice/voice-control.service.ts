@@ -150,6 +150,7 @@ export class VoiceControlService {
   constructor() {
     // Only a hidden page stops listening: the browser's own prompt or another window takes the focus too, and a
     // person who only speaks to the site could not turn the microphone back on.
+    const interrupt = () => this.pageVoice()?.interrupt();
     const visibility = () => {
       if (this.document.hidden) {
         this.turn++;
@@ -159,14 +160,18 @@ export class VoiceControlService {
         clearTimeout(this.cueTimer);
         this.subscription?.unsubscribe();
         this.subscription = null;
+        interrupt();
       } else if (this.isActive() && !this.subscription) {
         this.listen();
       }
     };
     this.document.addEventListener('visibilitychange', visibility);
-    this.destroyRef.onDestroy(() =>
-      this.document.removeEventListener('visibilitychange', visibility),
-    );
+    const window = this.document.defaultView;
+    window?.addEventListener('blur', interrupt);
+    this.destroyRef.onDestroy(() => {
+      this.document.removeEventListener('visibilitychange', visibility);
+      window?.removeEventListener('blur', interrupt);
+    });
     // What the microphone has heard while the site was speaking is the site itself.
     this.destroyRef.onDestroy(() => clearTimeout(this.cueTimer));
     this.narrator.ended.pipe(takeUntilDestroyed()).subscribe((ready) => {

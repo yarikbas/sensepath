@@ -52,6 +52,26 @@ describe('ConfigurationDraft', () => {
     expect(draft.changed()).toBe(true);
   });
 
+  it('saves what was changed during a save on top of that save', async () => {
+    const draft = setup();
+    draft.open(CONFIGURATION);
+    draft.add(phone);
+    const updatedAt = '2026-12-26T10:00:00Z';
+    let answer!: (saved: unknown) => void;
+    api.changeConfiguration.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const saving = draft.save();
+    draft.rename('Дача');
+    answer({ ...CONFIGURATION, updatedAt });
+    await saving;
+
+    await draft.save();
+
+    expect(api.changeConfiguration.mock.lastCall![1]).toMatchObject({
+      name: 'Дача',
+      changedFrom: updatedAt,
+    });
+  });
+
   it('starts a new one and saves it once it is complete', async () => {
     const draft = setup();
     expect([draft.now(), draft.changed()]).toEqual([null, false]);

@@ -96,6 +96,38 @@ describe('VoiceControlService', () => {
     expect(input.listening).toBe(1);
   });
 
+  it.each(['blur', 'hidden'])(
+    'does not take a yes said after %s for an answer until the question is asked again',
+    async (way) => {
+      const main = pageWith('');
+      main.innerHTML = '<button data-voice-confirm>Видалити</button>';
+      const pressed = vi.fn();
+      main.querySelector('button')!.onclick = pressed;
+      voice.start();
+      await vi.waitFor(() => {
+        input.heard.next('натисни видалити');
+        expect(output.said.at(-1)).toContain('«так»');
+      });
+
+      if (way === 'blur') {
+        window.dispatchEvent(new Event('blur'));
+      } else {
+        const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+        hidden.mockRestore();
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+      input.heard.next('так');
+      expect(pressed).not.toHaveBeenCalled();
+
+      input.heard.next('повтори');
+      expect(output.said.at(-1)).toContain('Видалити');
+      input.heard.next('так');
+      expect(pressed).toHaveBeenCalledOnce();
+      main.remove();
+    },
+  );
+
   it('checks the current configuration before offering general advice about keys', () => {
     auth.mode.set('user');
     vi.spyOn(TestBed.inject(OpenPage), 'id').mockReturnValue('configuration');
