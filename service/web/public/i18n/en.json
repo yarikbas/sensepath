@@ -1117,7 +1117,7 @@
     "required": "Write or say what has happened.",
     "replyRequired": "Write a message.",
     "mineTitle": "My tickets",
-    "empty": "No tickets yet. To write to us, choose “New ticket” on the previous page.",
+    "empty": "No tickets yet. You can write to us in “New ticket”.",
     "status": {
       "open": "Waiting for an answer",
       "answered": "Answered",

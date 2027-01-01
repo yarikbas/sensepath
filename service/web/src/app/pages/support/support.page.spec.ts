@@ -220,7 +220,7 @@ describe('SupportPage', () => {
     expect(row.querySelector('a')?.getAttribute('href')).toBe('/support/t1');
     TestBed.resetTestingModule();
     const empty = await setup({ mine: [] });
-    expect(empty.el.querySelector('#part-mine .empty')?.textContent).toContain('Звернень ще немає');
+    expect(empty.el.querySelector('#part-mine .empty')?.textContent).toContain('Звернень ще немає. Написати нам можна в розділі «Нове звернення».');
   });
 
   it('shows a helper everything at once and opens the conversation after sending', async () => {
