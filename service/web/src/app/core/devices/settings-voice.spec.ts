@@ -30,9 +30,11 @@ describe('parseSettingsCommand', () => {
       field: 'volume',
       settings: { ...SETTINGS, volume: 60 },
     });
-    expect(parse('Гучність 150')).toMatchObject({ settings: { volume: 100 } });
+    expect(parse('Гучність 150')).toMatchObject({ settings: { volume: 100 }, edge: 'most' });
+    expect(parse('гучність 100')).not.toHaveProperty('edge');
     // The device is never quieter: speech is the only way out of silence.
-    expect(parse('Гучність 0')).toMatchObject({ settings: { volume: 20 } });
+    expect(parse('Гучність 0')).toMatchObject({ settings: { volume: 20 }, edge: 'least' });
+    expect(parse('поріг 1')).toMatchObject({ edge: 'least' });
   });
 
   it('turns the volume up and down in steps of 10', () => {

@@ -377,6 +377,35 @@ describe('PageVoice', () => {
     expect($('input').value).toBe('Дуже довга назва мог');
   });
 
+  it('says what to do with a written address only once', () => {
+    show('<label>Пошта <input type="email"></label>');
+    voice.handle('ввести в форму');
+    voice.handle('олена равлик джимейл крапка ком');
+    const said = voice.handle('закінчити введення')!;
+    expect(said.match(/скажіть «далі»/g)).toHaveLength(1);
+  });
+
+  it('says that a number was more or less than is possible', () => {
+    show(
+      '<label>Швидкість: 1 <input type="range" min="0.5" max="2" step="0.25" value="1"></label>',
+    );
+    voice.handle('поле швидкість');
+    expect(voice.handle('120')).toBe('Записано: 2. Більше не можна.');
+    expect(voice.handle('0')).toBe('Записано: 0.5. Менше не можна.');
+    expect(voice.handle('2')).toBe('Записано: 2.');
+  });
+
+  it('tells the rules of a new password, and how to say it only the first time', () => {
+    show(`<label>Новий пароль <input type="password" autocomplete="new-password" aria-describedby="r"></label>
+      <p id="r">Щонайменше 8 символів</p>`);
+    const first = voice.handle('поле пароль');
+    expect(first).toContain('Щонайменше 8 символів.');
+    expect(first).toContain('частинами');
+    expect(voice.handle('ввести в форму')).toBe(
+      'Новий пароль. Говоріть. Щоб закінчити, скажіть «готово».',
+    );
+  });
+
   it('writes a dictated password and never says it unless asked to spell it', () => {
     show('<label>Пароль <input type="password"></label>');
 
@@ -419,7 +448,7 @@ describe('PageVoice', () => {
 
     voice.handle('далі');
     expect(voice.insist('двісті')).toBe('Не розчув числа.');
-    expect(voice.handle('150')).toBe('Записано: 100.');
+    expect(voice.handle('150')).toBe('Записано: 100. Більше не можна.');
 
     expect(voice.handle('далі')).toContain('Згода: ні.');
     expect(voice.handle('так')).toContain('Згода');

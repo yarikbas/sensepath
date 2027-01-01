@@ -70,6 +70,7 @@ export class PageVoice {
   /** The text of the field before every phrase, for "remove the last one". */
   private history: { before: string; after: string }[] = [];
   private readonly hinted = new Set<string>();
+  private readonly explained = new WeakSet<Element>();
   /** What a phrase may have meant; the person picks one by its number. */
   private choices: Choice[] = [];
   private stoppedQuestion: Button | null = null;
@@ -486,6 +487,18 @@ export class PageVoice {
     return `${this.prompt(field)} ${hint}`.trim();
   }
 
+  /** How to say a password is told once for each field, and the rules are for a new one only. */
+  private passwordPrompt({ name, elements: [input] }: Field): string {
+    if (this.explained.has(input)) return this.t('passwordAgain', { name });
+    this.explained.add(input);
+    const isNew = input.getAttribute('autocomplete') === 'new-password';
+    const rules = (isNew && input.getAttribute('aria-describedby')?.split(' ')) || [];
+    const text = rules.map((id) => this.document.getElementById(id)?.textContent?.trim());
+    return [this.t('password', { name }), ...text.map((rule) => rule && `${rule}.`)]
+      .filter(Boolean)
+      .join(' ');
+  }
+
   /** What is explained the first time only. */
   private once(key: string): string {
     if (this.hinted.has(key)) {
@@ -516,7 +529,7 @@ export class PageVoice {
       case 'password': {
         const typed = this.contentOf(field);
         const filled = typed ? this.t('passwordLength', { count: typed.length }) : '';
-        return `${this.t('password', { name })} ${filled}`.trim();
+        return `${this.passwordPrompt(field)} ${filled}`.trim();
       }
       case 'list':
       case 'choices':
@@ -712,7 +725,7 @@ export class PageVoice {
       return `${written} ${this.t(key, { button: nameOf(submit) })}`;
     }
     const check = field.kind === 'email' ? this.once('checkEmail') : '';
-    return [written, check, this.once('correct')].filter(Boolean).join(' ');
+    return [written, check || this.once('correct')].filter(Boolean).join(' ');
   }
 
   private searchResult(value: string): string {
@@ -893,10 +906,14 @@ export class PageVoice {
         const number = spokenNumber(transcript, this.map('numbers'));
         if (number === null) return this.t('noNumber');
         // A share is said in percent: "70" is 0.7.
-        const { max } = element as HTMLInputElement;
-        if (max === '' || Number(max) > 1) return this.write(field, `${number}`);
-        this.write(field, `${number < 1 ? number : number / 100}`);
-        return this.t('written', { value: `${Math.round(Number(this.valueOf(field)) * 100)}%` });
+        const { min, max } = element as HTMLInputElement;
+        const isShare = max !== '' && Number(max) <= 1;
+        const asked = isShare && number >= 1 ? number / 100 : number;
+        const written = this.write(field, `${asked}`);
+        const now = Number((element as HTMLInputElement).value);
+        const said = isShare ? this.t('written', { value: `${Math.round(now * 100)}%` }) : written;
+        if (max !== '' && asked > Number(max)) return `${said} ${this.t('most')}`;
+        return min !== '' && asked < Number(min) ? `${said} ${this.t('least')}` : said;
       }
       case 'email': {
         const part = spokenEmail(transcript, this.map('email'), this.i18n.translateObject('latin'));

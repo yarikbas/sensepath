@@ -228,7 +228,8 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
       case 'change': {
         this.patch(command.settings);
         const said = this.spoken(command.settings);
-        return `${t(`settingsVoice.changed.${command.field}`, said)} ${t('settingsVoice.sayToSave')}`;
+        const edge = command.edge ? `${t(`dictation.${command.edge}`)} ` : '';
+        return `${t(`settingsVoice.changed.${command.field}`, said)} ${edge}${t('settingsVoice.sayToSave')}`;
       }
     }
   }

@@ -128,6 +128,41 @@ describe('Screen', () => {
     await settled;
   }, 10_000);
 
+  it('tells an introduction once, and again only when it is asked for', () => {
+    show(
+      `<h1>Конфігурації</h1><p class="intro">Що шукає пристрій.</p><p>Речей: 5</p><button>Дім</button>`,
+    );
+    expect(screen.opening(true)).toContain('Що шукає пристрій.');
+    expect(screen.opening(true)).toEqual(['Конфігурації.', 'Речей: 5.', '1. Дім.']);
+    expect(screen.read(true)).toContain('Що шукає пристрій.');
+  });
+
+  it('names the part before its question, and only once', () => {
+    show(`<h1>Підписка</h1><h2>Оплатити</h2><label>Місяців <select><option>1</option><option>2</option></select></label>
+      <button class="mat-mdc-unelevated-button">Далі</button>`);
+    expect(screen.opening(true).slice(0, 2)).toEqual(['Підписка.', 'Оплатити.']);
+    show(`<h1>Голос</h1><h2>Гучність</h2><label>Гучність: 80% <input type="range" value="80" min="20" max="100" aria-valuetext="80%"></label>
+      <button class="mat-mdc-unelevated-button">Зберегти</button>`);
+    const said = screen.opening(true);
+    expect(said).toHaveLength(2);
+    expect(said[1]).toMatch(/^Гучність: 80%\. Від 20 до 100%\./);
+  });
+
+  it('says what can be chosen in a list and the limits of a share', () => {
+    show(
+      '<label>Мова <select><option>українська</option><option>англійська</option></select></label><button>Так</button>',
+    );
+    expect(screen.read(true)).toContain('Можна вибрати: українська, англійська.');
+    show(
+      `<label>Рух <select>${'<option>вгору</option>'.repeat(12)}</select></label><button>Так</button>`,
+    );
+    expect(screen.read(true)).toContain('Варіантів: 12.');
+    show(
+      '<label>Поріг: 50% <input type="range" min="0.2" max="0.95" step="0.05" value="0.5" aria-valuetext="50%"></label><button>Так</button>',
+    );
+    expect(screen.read(true)).toContain('Від 20 до 95%.');
+  });
+
   it('starts with a slider or a list and says how to change it and what Enter does', () => {
     show(`<h2>Гучність</h2><form><label>Гучність: 80% <input type="range" value="80" aria-valuetext="80%" id="r"></label>
       <label>Мова <select id="s"><option>українська</option></select></label>
@@ -135,7 +170,7 @@ describe('Screen', () => {
     expect(screen.beginning()!.id).toBe('r');
     expect(texts(screen.keyed())).toEqual(['b', 'r', 's']);
     expect(screen.read(true)).toBe(
-      'Гучність. Мова, українська: 3. Гучність: 80%. Щоб змінити значення, натискайте стрілку вліво або вправо. Зберегти: 1.',
+      'Гучність. Мова, українська: 3. Гучність: 80%. Щоб змінити значення, натискайте стрілку вліво або вправо. Зберегти: кнопка 1.',
     );
   });
 

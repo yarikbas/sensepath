@@ -3,7 +3,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { isShown, isUnavailable, nameOf, workingArea } from '../dictation/fields';
 import { Words, sentence, valueOf } from '../narrator/describe';
 import { TOUCH_ONLY } from '../ui/touch';
-import { Narrator } from '../narrator/narrator';
+import { Narrator, squeeze } from '../narrator/narrator';
 import { piecesOf, textOf } from '../narrator/reading-order';
 
 const CONTROLS = 'a[href], button, [role=button], input:not([type=hidden]), select, textarea';
@@ -25,6 +25,9 @@ const PATIENCE_MS = 2000;
 /** A slow server is waited for, so that the page is not read empty, but not for ever. */
 const LOADING_MS = 15_000;
 
+/** A longer list is not remembered by ear. */
+const MOST_OPTIONS = 6;
+
 /** The digits from one to nine. */
 export const MOST_KEYS = 9;
 
@@ -43,6 +46,8 @@ export class Screen {
 
   private readonly isTouch = inject(TOUCH_ONLY);
   private waiting = 0;
+  /** Introductions are told once in a visit: whoever comes back to a page knows them. */
+  private readonly introduced = new Set<string>();
 
   private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
 
@@ -99,6 +104,7 @@ export class Screen {
     const said: string[] = [];
     let actionsStarted = false;
     const isWriting = asked !== undefined && isTextField(asked);
+    const question = asked ? prompt(asked) : '';
     let last: Element | null = null;
     for (const { element, control } of piecesOf(area, this.words)) {
       if (
@@ -111,6 +117,14 @@ export class Screen {
         continue;
       }
       last = element;
+      if (opening && element.closest('.intro') && !this.introduce(textOf(element))) {
+        continue;
+      }
+      // The name of the part goes before its question, unless the question begins with it.
+      if (opening && asked && element.tagName === 'H2' && said.length === 0) {
+        if (!question.startsWith(textOf(element))) lead.push(this.text(element));
+        continue;
+      }
       if (opening && (element.tagName === 'H1' || element.matches('[role=alert]'))) {
         lead.push(this.text(element));
         continue;
@@ -157,11 +171,35 @@ export class Screen {
     if (rest > 0 && !this.isTouch) {
       said.push(this.i18n.translate('keys.rest', { count: rest }));
     }
-    if (area.querySelector('app-choices .intro')) {
-      said.push(this.i18n.translate('keys.choiceDetails'));
+    const details = this.i18n.translate('keys.choiceDetails');
+    if (area.querySelector('app-choices .intro') && (!opening || this.introduce(details))) {
+      said.push(details);
     }
-    const question = asked ? prompt(asked) : '';
     return opening ? [...lead, question, ...said] : [...said, question];
+  }
+
+  /** True when it has not been told yet. */
+  private introduce(text: string): boolean {
+    const isNew = !this.introduced.has(text);
+    this.introduced.add(text);
+    return isNew;
+  }
+
+  /** What can be chosen in a list, or how far a slider goes. */
+  private limits(dial: Control, value: string): string {
+    if (dial instanceof HTMLSelectElement) {
+      const names = [...dial.options].filter((o) => !o.disabled).map((o) => squeeze(o.text));
+      if (names.length < 2) return '';
+      // A long list is read when the person opens the field.
+      const key = names.length > MOST_OPTIONS ? 'keys.manyOptions' : 'keys.options';
+      return ` ${this.i18n.translate(key, { names: names.join(', '), count: names.length })}`;
+    }
+    const { min, max } = dial as HTMLInputElement;
+    if (!min || !max) return '';
+    const shown = (limit: string) =>
+      Number(max) > 1 ? limit : `${Math.round(Number(limit) * 100)}`;
+    const unit = value.endsWith('%') ? '%' : '';
+    return ` ${this.i18n.translate('keys.limits', { min: shown(min), max: shown(max) + unit })}`;
   }
 
   /** The name of the field and what to do with it. */
@@ -180,6 +218,7 @@ export class Screen {
         // "Гучність: 70%" is the volume.
         field: name.split(':')[0],
         main: nameOf(main),
+        limits: this.limits(field, value),
       });
     }
     const value = (field as HTMLInputElement).value;

@@ -12,7 +12,7 @@
 <app-parts [whole]="!usesDevice">
   @if (account(); as a) {
     <section appOverview aria-labelledby="state-heading">
-      <h2 id="state-heading" [class.cdk-visually-hidden]="usesDevice">
+      <h2 id="state-heading" data-on-request [class.cdk-visually-hidden]="usesDevice">
         {{ 'billing.stateTitle' | transloco }}
       </h2>
       <p

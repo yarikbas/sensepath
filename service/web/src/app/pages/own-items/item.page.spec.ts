@@ -278,7 +278,7 @@ describe('ItemPage', () => {
     ]);
     const { el } = await setup();
     expect(el.querySelector('h2:not([id])')).toBeNull();
-    expect(el.querySelector('#ready-text')!.textContent).toContain('Модель має навчитися');
+    expect(el.querySelector('#ready-text')!.textContent).toContain('Модель навчиться сама');
     const link = el.querySelector('.in a')!;
     expect(link.textContent!.trim()).toBe('Відкрити конфігурацію «Дім»');
     expect(link.getAttribute('href')).toBe('/configurations/c1');

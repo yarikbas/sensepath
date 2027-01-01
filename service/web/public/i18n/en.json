@@ -214,6 +214,7 @@
     "number": "{{name}}: {{value}}. Say a number.",
     "numberNamed": "{{name}}. Say a number.",
     "password": "{{name}}. Say the password in parts: letters, words or digits, and “capital” before a capital letter. People nearby can hear it. You can also type it. To finish, say “done”.",
+    "passwordAgain": "{{name}}. Speak. To finish, say “done”.",
     "passwordLength": "Characters in the password: {{count}}.",
     "answerNotAddress": "That is an answer, not a part of the address. To finish, say “done”.",
     "passwordEdit": "Single letters of a password cannot be changed. Say “delete the last” or “clear”.",
@@ -223,6 +224,8 @@
     "list": "{{name}}. Chosen: {{value}}. You can choose: {{options}}.",
     "check": "{{name}}: {{value}}. Say “yes” or “no”.",
     "hint": "To go to the next field, say “next”; to finish, say “done”.",
+    "most": "It cannot be more.",
+    "least": "It cannot be less.",
     "written": "Written: {{value}}.",
     "tooLong": "Only a part is written, because the field takes at most {{max}} characters: {{value}}.",
     "chosen": "Chosen: {{value}}.",
@@ -410,7 +413,7 @@
       }
     },
     "ask": "{{name}}. Say “fill in the form” and dictate, or type it on the keyboard.",
-    "askFilled": "{{name}}: {{value}}. To leave it so, say “next”. To add to it, say “fill in the form” and dictate.",
+    "askFilled": "{{name}}: {{value}}. If it is right, say “next”. To add to it, say “fill in the form”. To write something else, say “clear” first.",
     "searchPrompt": "{{name}}. Say “fill in the form” and dictate.",
     "sendForm": "Say “press {{button}}” or press Enter.",
     "sendFormTouch": "Say “press {{button}}” to continue.",
@@ -432,7 +435,7 @@
     "nothingToReplace": "I heard “{{said}}”. There is no such letter or word in the field.",
     "noWayBack": "This is the home page, there is nowhere to go back to.",
     "numberWords": ["press the button", "press number", "press", "number", "button", "digit"],
-    "checkEmail": "Say “spell” to check what is written."
+    "checkEmail": "If the address is right, say “next”. If not, say “clear” and dictate it again."
   },
   "latin": {
     "а": "a",
@@ -488,7 +491,7 @@
   },
   "unsaved": {
     "title": "Leave without saving?",
-    "text": "You have changed the settings but not saved them. If you leave, the changes are lost.",
+    "text": "You have changed the settings but not saved them. If you leave, the changes are lost. To save them, choose “Cancel” and press “Save” on the page.",
     "message": "You have written a message but not sent it. If you leave, the text will be lost.",
     "leave": "Leave without saving"
   },
@@ -587,7 +590,7 @@
     "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”.",
     "alreadyHere": "You are already here: {{page}}.",
     "alreadyIn": "You are already signed in.",
-    "helpMore": "There are also “what next”, “read page” and “assistant” with prepared answers.",
+    "helpMore": "There are also “hint”, “what is here”, “what next”, “read page” and “assistant” with prepared answers.",
     "emptySpeech": "I missed that. Please say it again.",
     "failedField": "There is no access to the microphone or to the internet. Check them and press the dictation button again."
   },
@@ -1114,7 +1117,7 @@
     "required": "Write or say what has happened.",
     "replyRequired": "Write a message.",
     "mineTitle": "My tickets",
-    "empty": "No tickets yet.",
+    "empty": "No tickets yet. To write to us, choose “New ticket” on the previous page.",
     "status": {
       "open": "Waiting for an answer",
       "answered": "Answered",
@@ -1486,6 +1489,7 @@
       "account": "Subscription, support, account"
     },
     "hints": {
+      "homeGuest": "To use the site you need an account. If you have one, choose “Yes, sign in”. If not, choose “No, sign up”.",
       "home": "From here you can go to every part of the site. Say “what next” to learn your next step.",
       "login": "Enter your email address and password and press “Send the spoken password”. A letter will come with three words that you will say here. Say “fill in the form” to fill it in by voice.",
       "register": "Enter your name, email address and password and confirm that SensePath is not a medical device. To fill it in by voice, say “fill in the form”, and “next” after every field. At the end say “press sign up”. Then a letter with three words will come.",
@@ -1502,6 +1506,8 @@
       "trainedModel": "First you see whether the model can be released, then its numbers. Detailed tables open on demand.",
       "settings": "Here you change how the device speaks and how the joystick works. Do not forget to save.",
       "trainingPlace": "Choose where to train models: on a remote server or on your computer. Your computer has to be connected first.",
+      "billing_pay": "Choose the number of months and press “Pay”. To pay for someone else, write their email.",
+      "billing_history": "Here are your payments with dates and sums.",
       "billing": "Here you see until what date you have access. You can pay for yourself or for someone else and use the discount.",
       "testPayment": "This is a test payment, no money is taken. Choose whether it should succeed.",
       "support": "Here are your requests and frequent questions. To write to us, open “New request”.",
@@ -1518,6 +1524,9 @@
       "labeling": "Press “Start checking” or open the history.",
       "confirm": "Confirm the sign-in: open the letter, remember the three words from its subject, come back here and say them. Say “send a new letter” if there is no letter.",
       "deleteAccount": "Here you can delete the account with all its data for good. Three words will come by email to confirm it.",
+      "device_connect": "Switch the device on and press its centre button. It says its name, and a button with this name appears here. Press it.",
+      "device_disconnect": "Here a device is disconnected from your account, for example to give it to someone else.",
+      "device_load": "Choose a configuration, and the device gets it over the internet. It replaces the present one, but both stay on the site.",
       "device": "Here you hear what is on the device now. You can connect a device, load a configuration onto it or change its voice.",
       "siteVoice": "Choose whether the site speaks itself or your screen reader reads it.",
       "adminModels": "These are the models everybody uses. A bad one can be taken down with a reason, which its author sees.",
@@ -2159,7 +2168,7 @@
       "EmptyFile": "This file is empty. Choose another photo.",
       "FileTooLarge": "The photo is too large. Photos up to 15 megabytes fit."
     },
-    "readyLearning": "The ready model does not know this kind of things, so the device cannot look for this one yet. The model has to learn it. When it has, we will say so on the site and by e-mail.",
+    "readyLearning": "The ready model does not know this kind of things, so the device cannot look for this one yet. The model will learn it by itself, you do not have to do anything. Then we will say so on the site and by e-mail.",
     "openIn": "Open the configuration “{{name}}”",
     "collectedText": "The catalogue of the site has photos of such things by now, so yours are not needed."
   },
@@ -2435,7 +2444,7 @@
     "ownReader": "I have my own screen reader",
     "thanks": "Thank you!",
     "welcomeBack": "Welcome back!",
-    "rules": "While I speak, only “stop” works by voice. After the tone, say the button number or press it on the keyboard. To fill in a field, say “fill in the form”. To hear the last prompt again, say “repeat”. To go back, press the key to the left of 1. In a text field, hold Control as well. Hold Space for one second to turn me off or on.",
+    "rules": "While I speak, only “stop” works by voice. After the tone, say the button number or press it on the keyboard. To fill in a field, say “fill in the form”. To hear the last prompt again, say “repeat”. To go back, say “back” or press the key to the left of 1. In a text field, hold Control as well. Hold Space for one second to turn me off or on.",
     "noMicrophone": "I have not found a microphone, so I can only speak.",
     "cannotListen": "This browser cannot recognise speech, so I can only speak. To talk to me, open the site in Chrome or Edge.",
     "rulesKeys": "How to work with me. I say what is on the screen and the number of every button. Press this number on the keyboard. To go back, press the key to the left of 1. In a text field, hold Control as well. The space bar repeats what was said, and Control stops me. Turn me off and on with the space bar: hold it for one second.",
@@ -2461,10 +2470,13 @@
     "type": "{{name}}. Type it and press Enter.",
     "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
     "say": "{{name}}. Say it or type it and press Enter.",
-    "changeVoice": "{{name}}: {{value}}. To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: 1.",
-    "changeNamedVoice": "{{name}}. To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: 1.",
-    "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: 1.",
-    "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: 1.",
+    "limits": "From {{min}} to {{max}}.",
+    "options": "You can choose: {{names}}.",
+    "manyOptions": "Choices: {{count}}.",
+    "changeVoice": "{{name}}: {{value}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: button 1.",
+    "changeNamedVoice": "{{name}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: button 1.",
+    "change": "{{name}}: {{value}}.{{limits}} The right and left arrows change it. {{main}}: button 1.",
+    "changeNamed": "{{name}}.{{limits}} The right and left arrows change it. {{main}}: button 1.",
     "below": "Down arrow: {{names}}."
   },
   "sets": {
@@ -2757,7 +2769,7 @@
   },
   "configuration": {
     "continue": "Continue to my device",
-    "voiceRules": "Say “list all things”, ask “are there keys” or just name a thing.",
+    "voiceRules": "Say “add” or “remove” and the name of a thing, ask “are there keys” or say “list all things”.",
     "listCommands": [
       "list all things",
       "list things",
@@ -2866,7 +2878,7 @@
     "file": "Save the file",
     "fileSaved": "The file is in your downloads.",
     "disconnect": "Disconnect the device",
-    "disconnectText": "A disconnected device goes on working but gets no new configurations.",
+    "disconnectText": "A disconnected device goes on working but gets no new configurations. You can connect it again at any time.",
     "disconnectNamed": "Disconnect {{device}}",
     "disconnectIt": "Disconnect",
     "confirmDisconnect": "Disconnect {{device}}?",
