@@ -79,6 +79,10 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
                 i.ThumbnailKey is { } thumb ? blobs.CreateDownloadUrl(thumb, DownloadLinkLifetime) : null))];
     }
 
+    /// <summary>A link to one small photo of each dataset that has any. Ask only for what the caller may see.</summary>
+    public async Task<IReadOnlyDictionary<Guid, Uri>> CoversAsync(IReadOnlyList<Dataset> datasets, CancellationToken ct) =>
+        (await store.CoverKeysAsync([.. datasets.Select(d => d.Id)], ct)).ToDictionary(c => c.Key, c => blobs.CreateDownloadUrl(c.Value, DownloadLinkLifetime));
+
     public async Task DeleteAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);

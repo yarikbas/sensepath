@@ -75,6 +75,20 @@ public sealed class PersonalItemsApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task The_list_shows_each_item_by_its_first_cleaned_photo()
+    {
+        var (owner, classId, _) = await OwnerWithClassAsync();
+        var item = (await (await owner.PostAsJsonAsync("/datasets", new SaveDatasetRequest("Мої ключі", null, [classId], "personal"), Ct)).Content.ReadFromJsonAsync<DatasetResponse>(Ct))!;
+        (await owner.GetFromJsonAsync<DatasetPage>("/datasets?kind=personal", Ct))!.Items.Single().Cover.ShouldBeNull();
+
+        await AddCleanPhotosAsync(item.Id, 2);
+
+        var photos = (await owner.GetFromJsonAsync<List<ImageResponse>>($"/datasets/{item.Id}/images", Ct))!;
+        var cover = (await owner.GetFromJsonAsync<DatasetPage>("/datasets?kind=personal", Ct))!.Items.Single().Cover;
+        cover.ShouldNotBeNull().AbsolutePath.ShouldBe(photos[0].ThumbnailUrl!.AbsolutePath);
+    }
+
+    [Fact]
     public async Task Marking_ready_announces_the_reference_photos()
     {
         var (owner, classId, classKey) = await OwnerWithClassAsync();
