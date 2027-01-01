@@ -41,7 +41,7 @@ refuses "no backups" --set backup.enabled=false
 ! grep -q "nodeSize string = 'Standard_B2ms'" service/deploy/azure/main.bicep || fail "the default server size is closed for new subscriptions"
 for script in up.sh up.ps1; do
   grep -qE 'parameters.*nodeSize=' "service/deploy/azure/$script" || fail "$script cannot choose the size of the server"
-  grep -q 'provider register' "service/deploy/azure/$script" || fail "$script does not switch on the services of a new subscription"
+  grep -qE "provider'?,? '?register" "service/deploy/azure/$script" || fail "$script does not switch on the services of a new subscription"
 done
 echo "ok: the size of the server can be chosen"
 
