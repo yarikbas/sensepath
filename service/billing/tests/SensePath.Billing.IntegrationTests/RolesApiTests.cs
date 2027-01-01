@@ -3,6 +3,7 @@ using System.Net;
 namespace SensePath.Billing.IntegrationTests;
 
 /// <summary>A subscription is for device users and helpers, the discount for helpers, the prices for admins.</summary>
+[Collection("books")]
 public sealed class RolesApiTests(BillingApiFactory factory)
 {
     [Theory]

@@ -18,6 +18,8 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.IntegrationTests;
 
+// One at a time: the books they count are of the whole database.
+[Collection("books")]
 public sealed class BillingApiTests(BillingApiFactory factory)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

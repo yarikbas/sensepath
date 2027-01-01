@@ -4,6 +4,7 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.IntegrationTests;
 
+[Collection("books")]
 public sealed class AdminStatsTests(BillingApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
