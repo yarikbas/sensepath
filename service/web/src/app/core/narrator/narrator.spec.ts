@@ -198,6 +198,19 @@ describe('Narrator', () => {
     expect(speech.said).toEqual(['один', 'два']);
   });
 
+  it('repeats the answer to the last command without what was said before it', async () => {
+    const narrator = create();
+    speech.instant = true;
+    await narrator.say('один');
+    narrator.noteCommand();
+    await narrator.say('два', { wait: true });
+    await narrator.say('три', { wait: true });
+    speech.said = [];
+    narrator.repeat();
+    await new Promise((r) => setTimeout(r));
+    expect(speech.said).toEqual(['два', 'три']);
+  });
+
   it('resumes at the interrupted item and skips the first-use hint', async () => {
     const narrator = create();
     void narrator.sayParts(['Речі.', 'Ключі.', 'Чашка.']);

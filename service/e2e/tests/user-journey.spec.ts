@@ -108,7 +108,8 @@ test.describe('a new user', () => {
     await expect(page.getByRole('navigation')).toHaveCount(0);
     await expect(choices).toHaveText(['Мої конфігурації', 'Мої предмети', 'Мій пристрій', 'Підтримка', 'Профіль']);
 
-    await expect(page.getByRole('link', { name: 'Створити конфігурацію' })).toHaveCount(0);
+    // The next step stands after the list, so it moves nothing in it.
+    await expect(page.getByRole('link', { name: 'Створити конфігурацію' })).toHaveAttribute('href', '/configurations/new');
     await choices.first().click();
     await expect(page).toHaveURL(/\/configurations$/);
     await page.getByRole('link', { name: 'Нова конфігурація' }).click();

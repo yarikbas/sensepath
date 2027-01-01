@@ -376,6 +376,22 @@ describe('VoiceControlService', () => {
     expect(router.navigateByUrl).toHaveBeenLastCalledWith('/profile/voice');
   });
 
+  it('presses the button for a new request when the person wants to ask a question', async () => {
+    auth.mode.set('user');
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/support');
+    const main = pageWith('');
+    main.innerHTML =
+      '<h1>Підтримка</h1><button>Часті питання</button><button>Нове звернення</button>';
+    const pressed = vi.fn();
+    main.querySelectorAll('button')[1].addEventListener('click', pressed);
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('поставити питання');
+      expect(pressed).toHaveBeenCalled();
+    });
+    main.remove();
+  });
+
   it('opens support for a person who wants to write a request', () => {
     auth.mode.set('user');
     voice.start();

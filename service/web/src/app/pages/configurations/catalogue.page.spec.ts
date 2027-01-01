@@ -52,7 +52,7 @@ describe('CataloguePage', () => {
     expect(ask('смартфон')).toContain('Так, є: Телефон.');
     expect(el.querySelector('.own')).toBeNull();
     // The own things of the person are not the catalogue.
-    expect(ask('віник')).toContain('«віник» в каталозі немає');
+    expect(ask('віник')).toContain('«віник» у каталозі немає');
     expect(el.querySelector('.own')!.getAttribute('href')).toContain('/items/new?name=');
   });
 

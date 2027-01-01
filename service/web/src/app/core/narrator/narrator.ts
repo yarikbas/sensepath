@@ -64,6 +64,8 @@ export class Narrator {
   private readonly voiceControl = signal(false);
   /** What was said last, with everything that was joined to it. */
   private lastWords: Omit<Phrase, 'done'>[] = [];
+  /** The person has said something, so what is said next answers that and is not a part of what was before. */
+  private isAsked = false;
   private error: { element: Element; text: string } | null = null;
 
   /** How many phrases have asked to be said at once. */
@@ -187,7 +189,10 @@ export class Narrator {
       }
       const phrase = { text, lang, key, firm, resumable, once };
       this.queue.push({ ...phrase, done });
-      if (!wait) this.lastWords = [];
+      if (!wait || (this.isAsked && !once)) {
+        this.lastWords = [];
+        this.isAsked = false;
+      }
       if (!once) this.lastWords.push(phrase);
       if (this.current === null) {
         this.next();
@@ -268,6 +273,7 @@ export class Narrator {
 
   /** A voice command is being carried out now. */
   noteCommand(): void {
+    this.isAsked = true;
     this.commandAt = Date.now();
   }
 

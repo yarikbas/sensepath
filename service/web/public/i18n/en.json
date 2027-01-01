@@ -303,7 +303,7 @@
       "previous": ["back", "previous", "previous field"],
       "erase": ["clear", "clear the field"],
       "undo": ["delete the last", "undo the last"],
-      "read": ["read", "read the field"],
+      "read": ["read", "read the field", "read what i wrote", "what did i write"],
       "spell": [
         "spell",
         "spell it",
@@ -515,7 +515,8 @@
     "whichOne": "I am not sure what you meant: {{names}}. Say the number or say it again.",
     "heard": {
       "whole": {
-        "feel in the form": "fill in the form"
+        "feel in the form": "fill in the form",
+        "ask a question": "new ticket"
       },
       "starts": {
         "pressed": "press",
