@@ -2599,6 +2599,10 @@
     "nameHint": "Correct it if it is wrong or slang.",
     "send": "Send",
     "drawFirst": "First outline the thing on the photo.",
+    "drawMain": "Outline “{{name}}”. If it is not on the photo, refuse the photo.",
+    "catalogueName": "This name is from the catalogue and cannot be changed. If this thing is not on the photo, refuse the photo.",
+    "other": "Is anything else on the photo?",
+    "chooseOther": "Add a thing from the catalogue",
     "addBox": "Add a box without a mouse",
     "refuse": "The photo is not good",
     "skip": "Show another photo",
@@ -2628,7 +2632,7 @@
       "never": "Photos you have checked will be here.",
       "how": "How to do it",
       "how1": "Outline the thing: press at one corner and drag to the opposite one.",
-      "how2": "Check the name. Correct it if it is wrong.",
+      "how2": "If a helper made up the name and it is wrong, correct it. If other things of the catalogue are on the photo, add them and outline them too.",
       "how3": "Press “Send”. If the photo is not good, refuse it and say why."
     },
     "history": {

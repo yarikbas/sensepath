@@ -116,6 +116,14 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
     private async Task<int[]> EarnedAsync(Guid dataset) =>
         [.. (await EventsAsync<PhotosChecked>(dataset)).Select(e => e.CheckedBy.ShouldHaveSingleItem().BoxCount)];
 
+    private async Task<JsonElement> ManifestAsync(Guid dataset)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        using var http = new HttpClient();
+        var url = scope.ServiceProvider.GetRequiredService<IBlobStorage>().CreateDownloadUrl($"exports/{dataset}/manifest.json", TimeSpan.FromMinutes(1));
+        return await http.GetFromJsonAsync<JsonElement>(url, Ct);
+    }
+
     private static async Task ReopenAsync(Setup s) => (await s.Owner.PostAsync($"/datasets/{s.Id}/reopen", null, Ct)).EnsureSuccessStatusCode();
 
     private static async Task<string> CodeOf(HttpResponseMessage response) =>
@@ -163,6 +171,40 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         var share = ready.CheckedBy.ShouldHaveSingleItem();
         (share.AnnotatorId, share.BoxCount, ready.ChecksAnnounced).ShouldBe((_annotatorId.ToString(), 2, true));
         ready.ManifestKey.ShouldBe($"exports/{s.Id}/manifest.json");
+    }
+
+    [Fact]
+    public async Task Other_things_of_the_catalogue_on_the_photo_get_boxes_too()
+    {
+        var cup = await CupOfTheCatalogueAsync();
+        var name = $"Ключі {Guid.NewGuid():N}";
+        var s = await SentAsync(name: name, publish: true);
+        (await Annotator.GetFromJsonAsync<ClassResponse[]>("/labeling/classes", Ct))!
+            .ShouldContain(c => c.Id == cup.Id && c.Library);
+        var cupBox = new BoxResponse(cup.Id, 0.5, 0.5, 0.2, 0.2);
+
+        (await CodeOf(await AcceptAsync(Annotator, s.Photos[0], cupBox))).ShouldBe("NoBoxes", "what the photo is for has to be on it");
+        (await AcceptAsync(Annotator, s.Photos[0], s.Box, cupBox)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var again = (await Annotator.GetFromJsonAsync<CheckPhotoResponse>($"/labeling/photos/{s.Photos[0]}", Ct))!;
+        again.Classes.ShouldHaveSingleItem().Id.ShouldBe(s.Thing.Id);
+        again.Others.ShouldHaveSingleItem().Id.ShouldBe(cup.Id);
+        again.Boxes.ShouldBe([s.Box, cupBox], ignoreOrder: true);
+
+        (await AcceptAsync(Annotator, s.Photos[1], s.Box)).EnsureSuccessStatusCode();
+        var ready = (await AnnouncedAsync(s.Id)).ShouldHaveSingleItem();
+        ready.AnnotationCount.ShouldBe(2, "the model of this dataset does not learn cups");
+        (await ManifestAsync(s.Id)).GetProperty("images").EnumerateArray().SelectMany(i => i.GetProperty("boxes").EnumerateArray())
+            .Select(b => b.GetProperty("label").GetString()).ShouldAllBe(l => l == s.Thing.Key);
+        (await DatasetAsync(s)).Classes.ShouldHaveSingleItem().Id.ShouldBe(s.Thing.Id);
+        (await CupOfTheCatalogueAsync()).Photos.ShouldBe(cup.Photos + 1, "the catalogue has one more photo of a cup");
+        (await s.Owner.GetFromJsonAsync<AnnotatedImageResponse[]>($"/datasets/{s.Id}/annotations", Ct))!
+            .SelectMany(i => i.Boxes).ShouldAllBe(b => b.ClassId == s.Thing.Id);
+
+        await ReopenAsync(s);
+        (await s.Owner.PutAsJsonAsync($"/datasets/{s.Id}", new SaveDatasetRequest("Нова назва", null, [s.Thing.Id]), Ct)).EnsureSuccessStatusCode();
+        (await CupOfTheCatalogueAsync()).Photos.ShouldBe(cup.Photos + 1, "a new name of the dataset changes no photo");
+        (await s.Owner.DeleteAsync($"/datasets/{s.Id}", Ct)).EnsureSuccessStatusCode();
     }
 
     [Fact]

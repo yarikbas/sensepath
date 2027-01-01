@@ -143,13 +143,13 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
     /// <summary>Owner or admin: the photos with their boxes.</summary>
     public async Task<IReadOnlyList<ReviewedImage>> AnnotatedImagesAsync(Caller caller, Guid datasetId, CancellationToken ct)
     {
-        await catalog.GetDatasetAsync(caller, datasetId, ct);
-        return await WithBoxesAsync(datasetId, [.. (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Check != PhotoCheck.Refused)], ct);
+        var dataset = await catalog.GetDatasetAsync(caller, datasetId, ct);
+        return await WithBoxesAsync(dataset, [.. (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Check != PhotoCheck.Refused)], ct);
     }
 
-    private async Task<IReadOnlyList<ReviewedImage>> WithBoxesAsync(Guid datasetId, IReadOnlyList<DatasetImage> images, CancellationToken ct)
+    private async Task<IReadOnlyList<ReviewedImage>> WithBoxesAsync(Dataset dataset, IReadOnlyList<DatasetImage> images, CancellationToken ct)
     {
-        var boxes = (await store.AnnotationsOfAsync(datasetId, ct)).ToLookup(a => a.ImageId);
+        var boxes = (await store.AnnotationsOfAsync(dataset.Id, ct)).Where(b => dataset.ClassIds.Contains(b.ClassId)).ToLookup(a => a.ImageId);
         return [.. images
             .Where(i => i.Status == ImageStatus.Processed)
             .Select(i => new ReviewedImage(
@@ -192,14 +192,15 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
         return count;
     }
 
-    internal async Task<IReadOnlyList<Annotation>> DrawAsync(Dataset dataset, DatasetImage image, IReadOnlyList<NewBox> boxes, CancellationToken ct)
+    /// <param name="others">Classes that are not in the dataset and may be marked all the same.</param>
+    internal async Task<IReadOnlyList<Annotation>> DrawAsync(Dataset dataset, DatasetImage image, IReadOnlyList<NewBox> boxes, CancellationToken ct, IReadOnlyCollection<Guid>? others = null)
     {
         if (boxes.Count > MaxBoxesPerPhoto)
         {
             throw new DomainException("TooManyBoxes", $"A photo can have at most {MaxBoxesPerPhoto} boxes.");
         }
 
-        if (boxes.Any(b => !dataset.ClassIds.Contains(b.ClassId)))
+        if (boxes.Any(b => !dataset.ClassIds.Contains(b.ClassId) && others?.Contains(b.ClassId) != true))
         {
             throw new DomainException("UnknownLabel", "A box has a class that is not in this dataset.");
         }

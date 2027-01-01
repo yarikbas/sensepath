@@ -24,7 +24,7 @@
         [src]="one.downloadUrl"
         [width]="one.width"
         [height]="one.height"
-        [classes]="one.classes"
+        [classes]="classes()"
         [classId]="classId()"
         [alt]="'check.photoAlt' | transloco: { name: main().name }"
         [(boxes)]="boxes"
@@ -102,6 +102,9 @@
                   @if (classes().length === 1) {
                     <strong>{{ c.name }}</strong>
                   }
+                  @if (c.id === main().id) {
+                    <p class="hint">{{ 'check.catalogueName' | transloco }}</p>
+                  }
                 } @else {
                   <label class="correct">
                     {{ 'check.name' | transloco }}
@@ -120,11 +123,22 @@
             </li>
           }
         </ul>
+        @if (more().length) {
+          <label class="other">
+            {{ 'check.other' | transloco }}
+            <select #other (change)="addThing(other)">
+              <option value="">{{ 'check.chooseOther' | transloco }}</option>
+              @for (c of more(); track c.id) {
+                <option [value]="c.id">{{ c.name }}</option>
+              }
+            </select>
+          </label>
+        }
         <button
           mat-flat-button
           type="button"
           class="send"
-          [disabled]="busy() || boxes().length === 0"
+          [disabled]="busy() || !outlined()"
           disabledInteractive
           (click)="send()"
         >
@@ -132,6 +146,8 @@
         </button>
         @if (boxes().length === 0) {
           <p class="hint first">{{ 'check.drawFirst' | transloco }}</p>
+        } @else if (!outlined()) {
+          <p class="hint first">{{ 'check.drawMain' | transloco: { name: main().name } }}</p>
         }
         <button mat-stroked-button type="button" class="refuse" (click)="startRefusing()">
           {{ 'check.refuse' | transloco }}

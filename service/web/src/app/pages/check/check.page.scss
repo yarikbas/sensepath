@@ -113,6 +113,7 @@ aside.panel {
 }
 
 .correct,
+.other,
 .note {
   display: grid;
   gap: 0.25rem;
@@ -122,6 +123,7 @@ aside.panel {
 }
 
 input[type='text'],
+select,
 textarea {
   box-sizing: border-box;
   width: 100%;
