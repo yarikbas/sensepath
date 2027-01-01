@@ -10,9 +10,7 @@ interface RecognitionEvent {
   readonly resultIndex: number;
   readonly results: ArrayLike<RecognitionResult>;
 }
-type PhraseCtor = new (phrase: string, boost: number) => object;
 interface Recognition {
-  phrases?: object[];
   lang: string;
   maxAlternatives?: number;
   continuous: boolean;
@@ -40,11 +38,12 @@ interface Microphone {
 /** Pauses after the first and the second failure in a row; the third one ends listening. */
 const RETRY_AFTER_MS = [1000, 2000];
 
-/** Adapter: browser Web Speech API recognition (Chrome, Edge, Safari). */
+/**
+ * Adapter: browser Web Speech API recognition (Chrome, Edge, Safari). Its `phrases` are left alone: Chrome
+ * takes them only for recognition on the device and ends a session in the cloud because of them.
+ */
 export class WebSpeechInput implements SpeechInput {
   private readonly ctor: RecognitionCtor | undefined;
-  private readonly phrase?: PhraseCtor;
-  private readonly unsupportedHints = new Set<string>();
   private readonly microphone: Microphone;
   private readonly unfinishedWords = new Subject<string>();
   /** Starts the recognition that works now anew, when a phrase has begun in it. */
@@ -56,11 +55,9 @@ export class WebSpeechInput implements SpeechInput {
   constructor(win: object) {
     const w = win as {
       navigator?: Microphone;
-      SpeechRecognitionPhrase?: PhraseCtor;
       SpeechRecognition?: RecognitionCtor;
       webkitSpeechRecognition?: RecognitionCtor;
     };
-    this.phrase = w.SpeechRecognitionPhrase;
     this.ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
     this.microphone = w.navigator ?? {};
   }
@@ -103,7 +100,6 @@ export class WebSpeechInput implements SpeechInput {
     lang: string,
     capture?: (open: boolean) => void,
     select?: (first: string, alternatives: string[]) => string,
-    hints?: Observable<readonly string[]>,
   ): Observable<string> {
     return new Observable<string>((subscriber) => {
       if (!this.ctor) {
@@ -119,22 +115,6 @@ export class WebSpeechInput implements SpeechInput {
       const rec = new this.ctor();
       rec.lang = lang;
       if (select) rec.maxAlternatives = 3;
-      const Phrase = this.phrase;
-      let biased = false;
-      let rejected = this.unsupportedHints.has(lang);
-      const context =
-        !rejected && Phrase && 'phrases' in rec
-          ? hints?.subscribe((words) => {
-              if (!active || rejected || (!biased && !words.length)) return;
-              try {
-                rec.phrases = words.map((text) => new Phrase(text, 2));
-                biased = words.length > 0;
-              } catch {
-                // Some engines expose the property but refuse updates.
-                rejected = true;
-              }
-            })
-          : undefined;
       rec.continuous = true;
       // Android calls every unfinished phrase a finished one.
       rec.interimResults = !/android/i.test(this.microphone.userAgent ?? '');
@@ -175,15 +155,6 @@ export class WebSpeechInput implements SpeechInput {
       };
       rec.onerror = (e) => {
         if (!active) return;
-        // Chrome can report the same rejection twice before a single end event.
-        if (e.error === 'phrases-not-supported' && (biased || rejected)) {
-          if (!biased) return;
-          this.unsupportedHints.add(lang);
-          biased = false;
-          rejected = true;
-          rec.phrases = [];
-          return;
-        }
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           active = false;
           subscriber.error(e.error);
@@ -218,7 +189,6 @@ export class WebSpeechInput implements SpeechInput {
       rec.start();
       return () => {
         active = false;
-        context?.unsubscribe();
         clearTimeout(retry);
         rec.stop();
       };
@@ -252,6 +222,8 @@ export class WebSpeechOutput implements SpeechOutput {
   private readonly synth: Synth | undefined;
   private readonly utterance: UtteranceCtor | undefined;
   private hasStarted = false;
+  /** Asked before every sentence, so the wait for a list that never comes must not be repeated. */
+  private hasWaited = false;
   /** Chrome may drop a phrase nobody points to, and then never says that it has ended. */
   private current: Utterance[] = [];
 
@@ -305,8 +277,10 @@ export class WebSpeechOutput implements SpeechOutput {
         // Android writes "uk_UA".
         return voices.some((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
       }
+      if (this.hasWaited) return false;
       await new Promise((r) => setTimeout(r, VOICES_WAIT_MS));
     }
+    this.hasWaited = true;
     return false;
   }
 

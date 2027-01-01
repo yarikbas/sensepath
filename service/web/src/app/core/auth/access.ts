@@ -11,7 +11,7 @@ export const ACCESS = {
   datasets: ['helper'],
   training: ['helper'],
   /** Admins connect the computer that trains for everybody. */
-  trainingPlace: ['helper', 'admin'],
+  trainingPlace: ['admin'],
   models: ['helper', 'admin'],
   billing: ['user', 'helper'],
   support: ['user', 'helper', 'annotator'],

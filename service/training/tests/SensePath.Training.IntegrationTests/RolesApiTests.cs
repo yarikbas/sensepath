@@ -9,8 +9,8 @@ public sealed class RolesApiTests(TrainingApiFactory factory)
     [InlineData("GET", "/datasets", "helper", "admin")]
     [InlineData("GET", "/jobs", "helper", "admin")]
     [InlineData("GET", "/models", "helper", "admin")]
-    [InlineData("GET", "/preferences", "helper", "admin")]
-    [InlineData("GET", "/computers", "helper", "admin")]
+    [InlineData("GET", "/preferences", "admin")]
+    [InlineData("GET", "/computers", "admin")]
     public async Task Only_the_people_a_page_is_for_get_an_answer(string method, string path, params string[] allowed)
     {
         foreach (var role in new[] { "user", "helper", "annotator", "support", "admin" })

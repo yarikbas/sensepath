@@ -214,8 +214,9 @@
     "textFilled": "{{name}}. Now it holds: {{value}}. Speak on or say “clear”.",
     "number": "{{name}}: {{value}}. Say a number.",
     "numberNamed": "{{name}}. Say a number.",
-    "password": "{{name}}. Say the password in parts: letters, words or digits, and “capital” before a capital letter. People nearby can hear it. You can also type it. To finish, say “done”.",
-    "passwordAgain": "{{name}}. Speak. To finish, say “done”.",
+    "password": "{{name}}. Speak in parts: letters, words or digits. Before a capital letter say “capital”.",
+    "askPassword": "{{name}}. It is best to type it, because people nearby can hear a spoken password. To dictate, say “fill in the form” and then speak.",
+    "passwordAgain": "{{name}}. Speak.",
     "passwordLength": "Characters in the password: {{count}}.",
     "answerNotAddress": "That is an answer, not a part of the address. To finish, say “done”.",
     "passwordEdit": "Single letters of a password cannot be changed. Say “delete the last” or “clear”.",
@@ -238,9 +239,10 @@
     "windowClosed": "The window is closed.",
     "cancelled": "Cancelled.",
     "erased": "The field is empty.",
+    "erasedAsk": "The field is empty. Say “fill in the form” and dictate.",
     "done": "Done.",
     "last": "That was the last field.",
-    "lastButton": "That was the last field. Next is the button “{{button}}”: say “press {{button}}” or press Enter.",
+    "lastButton": "There are no more fields. To finish, press Enter or say the name of the button: “{{button}}”.",
     "noAddress": "I did not catch the address. Say it in parts, for example “olena at gmail dot com”, or type it.",
     "noNumber": "I did not catch a number.",
     "noOption": "There is no option “{{said}}”. You can choose: {{options}}.",
@@ -260,7 +262,6 @@
     "here": "Page: {{page}}.",
     "fields": "Fields: {{names}}.",
     "buttons": "Buttons and links: {{names}}.",
-    "help": "To fill in a field, say “fill in the form” and dictate, then “finish writing”. Correct it with “clear”, “delete the last” or “replace the first letter i with y”, and check it with “spell”. “Next” leads to the next field. To press a button, say its number or “press” and its name. There are also: tick, untick, what is here, where am I, back.",
     "politeWords": [
       "please",
       "ok",
@@ -288,22 +289,30 @@
         "fill in the fields",
         "write in the form",
         "start writing",
-        "start dictation"
+        "start dictation",
+        "start dictating",
+        "write it down"
       ],
       "field": ["fill in the field", "field", "dictate into", "write in"],
       "press": ["press the button", "press", "click on", "click", "push"],
       "choose": ["tick", "check", "choose", "select"],
       "clear": ["untick", "uncheck", "deselect"],
-      "here": ["what is here", "what's here", "what can i do"],
+      "here": [
+        "what is here",
+        "what's here",
+        "what can i do",
+        "what buttons are there",
+        "which buttons are here"
+      ],
       "where": ["where am i"],
       "back": ["go back", "previous page", "back"]
     },
     "inField": {
-      "next": ["next", "next field"],
+      "next": ["next", "next field", "go on", "continue", "done next"],
       "previous": ["back", "previous", "previous field"],
-      "erase": ["clear", "clear the field"],
+      "erase": ["clear", "clear the field", "delete everything", "erase everything"],
       "undo": ["delete the last", "undo the last"],
-      "read": ["read", "read the field", "read what i wrote", "what did i write"],
+      "read": ["read", "read the field", "read what i wrote", "what did i write", "what did i say"],
       "spell": [
         "spell",
         "spell it",
@@ -311,9 +320,20 @@
         "what did you write",
         "read what you wrote"
       ],
-      "done": ["finish writing", "done", "finish", "stop", "finish dictation", "end of writing"],
+      "done": [
+        "finish writing",
+        "done",
+        "finish",
+        "stop",
+        "finish dictation",
+        "end of writing",
+        "i am done",
+        "i'm done",
+        "i have finished"
+      ],
       "yes": ["yes", "tick", "turn on"],
-      "no": ["no", "untick", "turn off"]
+      "no": ["no", "untick", "turn off"],
+      "help": ["help", "help me"]
     },
     "numbers": {
       "zero": 0,
@@ -414,9 +434,11 @@
         "pea": "p"
       }
     },
-    "ask": "{{name}}. Say “fill in the form” and dictate, or type it on the keyboard.",
-    "askFilled": "{{name}}: {{value}}. If it is right, say “next”. To add to it, say “fill in the form”. To write something else, say “clear” first.",
-    "searchPrompt": "{{name}}. Say “fill in the form” and dictate.",
+    "ask": "{{name}}. To dictate, say “fill in the form”, or type on the keyboard.",
+    "enterNext": "To go on, press Enter.",
+    "enterPresses": "Enter presses the button: “{{button}}”.",
+    "askFilled": "{{name}}: {{value}}. If it is right, say “next” or press Enter. To add to it, say “fill in the form”. To write something else, first say “clear”.",
+    "askFilledTouch": "{{name}}: {{value}}. If it is right, say “next”. To add to it, say “fill in the form”. To write something else, first say “clear”.",
     "sendForm": "Say “press {{button}}” or press Enter.",
     "sendFormTouch": "Say “press {{button}}” to continue.",
     "searchResult": "{{name}}, not checked. Say “tick {{name}}” to select it.",
@@ -424,7 +446,7 @@
     "searchEmpty": "“{{value}}” is not in the catalogue. Say “field Name of thing” to add your own.",
     "hintText": "When you say “finish writing”, I will read what I have written.",
     "howToWrite": "To write this down, first say “fill in the form” and then dictate.",
-    "correct": "To correct it, say “clear” or “replace the first letter i with y”. To go on, say “next”.",
+    "correct": "If it is right, say “next”. If not, say “clear” and dictate it again.",
     "nothingWritten": "The field is empty.",
     "position": "position {{position}}",
     "whichLetter": "This letter occurs more than once. Which one should I replace? {{names}}. Say the option number.",
@@ -436,11 +458,45 @@
     "nothingToUndo": "Nothing to undo.",
     "nothingToReplace": "I heard “{{said}}”. There is no such letter or word in the field.",
     "noWayBack": "This is the home page, there is nowhere to go back to.",
-    "numberWords": ["press the button", "press number", "press", "number", "button", "digit"],
+    "numberWords": [
+      "press the button",
+      "press number",
+      "press",
+      "number",
+      "button",
+      "digit",
+      "option",
+      "option number",
+      "choose",
+      "take",
+      "button number",
+      "the"
+    ],
+    "numberEnds": ["button", "option", "one"],
+    "buttonNumber": [
+      "number",
+      "press",
+      "press number",
+      "press the button",
+      "button",
+      "button number"
+    ],
     "checkEmail": "If the address is right, say “next”. If not, say “clear” and dictate it again.",
     "hintEmail": "Say “at” for the @ sign and “dot” for a full stop.",
     "cancelWords": ["cancel", "close", "never mind", "close the window"],
-    "nothingToCancel": "There is nothing to cancel here. To leave, say “back”."
+    "nothingToCancel": "There is nothing to cancel here. To leave, say “back”.",
+    "guide": {
+      "start": "To dictate, say “fill in the form”, or type on the keyboard.",
+      "email": "For the @ sign say “at”, and for a full stop say “dot”.",
+      "finish": "At the end say “finish writing”, and I will read what is written.",
+      "check": "To check every letter, say “spell it”.",
+      "fix": "To correct, say “delete the last” or “clear”.",
+      "replace": "To change one letter, say “replace the first letter o with a”.",
+      "next": "To go on, say “next” or press Enter.",
+      "nextTouch": "To go on, say “next”.",
+      "again": "Say “help” to hear this again.",
+      "buttons": "When you say “what is here”, I will name the buttons and fields."
+    }
   },
   "latin": {
     "а": "a",
@@ -761,7 +817,7 @@
     "jobs": "My trainings",
     "pass": "Pass {{epoch}} of {{epochs}}",
     "worker": "Running on: {{worker}}",
-    "waitingWorker": "In the queue: waiting for a server to connect. The model is not being trained yet.",
+    "waitingWorker": "In the queue. The training starts as soon as the server is free.",
     "waitingOwnComputer": "Waiting for your computer. Start the training program on it.",
     "progress": "Training progress",
     "chartTitle": "How the model learned",
@@ -783,7 +839,7 @@
     "intro": "A model learns to recognise things from the photos of a ready dataset.",
     "new": "New model",
     "dataset": "Dataset to learn from",
-    "where": "Where to train",
+    "cloud": "The training runs in the cloud. You can turn your computer off: the training waits in a queue and starts as soon as the server is free.",
     "places": {
       "OwnComputer": "Locally, on my computer",
       "RemoteServer": "In the cloud"
@@ -792,9 +848,6 @@
       "OwnComputer": "The computer has to stay on until the end. An NVIDIA graphics card is the fastest.",
       "RemoteServer": "You can switch your computer off. The training waits in a queue and starts as soon as the server is free."
     },
-    "noOwn": "Your computer is not connected yet.",
-    "ownOffline": "Your computer is offline now. The training starts when you run the program on it.",
-    "computers": "My computers",
     "notYet": "The dataset you came from is still being prepared for training. It will appear here in a minute. You can wait or choose another one.",
     "chooseDataset": "Choose a dataset to train on.",
     "noneTitle": "No ready datasets",
@@ -903,13 +956,13 @@
   "jobFailures": {
     "TooFewPhotos": "The training did not start: too few photos are left in the dataset. At least two are needed, one to train on and one to check on. Add photos and try again.",
     "InvalidResult": "The training ended, but the measured result is broken, so there is no model. Start the training again.",
-    "NoSignOfLife": "Training stopped: the computer has been silent for more than a day. Check that it is on and its program is running, then start the training again.",
-    "NobodyTookIt": "Training stopped: no computer took it for a week. Check that the program on the computer is running, then start the training again.",
-    "ComputerDisconnected": "Training stopped because the computer was disconnected. Connect it again or choose another place to train.",
+    "NoSignOfLife": "The training was interrupted: the server has been silent for more than a day. Start the training again.",
+    "NobodyTookIt": "The queue has not reached this training for a week. Start the training again. If it happens once more, write to support.",
+    "ComputerDisconnected": "The training was interrupted because the server was disconnected. Start the training again.",
     "PhotosMissing": "The training has stopped: no photo of one of the things could be loaded, so the model would not know it. Check the photos of the dataset and start the training again."
   },
   "trainingErrors": {
-    "NoServer": "There is no server that could train the model now. Try later or connect your own computer in the settings.",
+    "NoServer": "The training server is not available now. Try later.",
     "NotShared": "The author has not given this model to other people, so it cannot be shown to everyone.",
     "NoComputer": "You chose to train on your own computer, but none is connected yet. Connect it in the settings.",
     "TooManyComputers": "Up to 10 computers can be connected. Disconnect the ones you do not use.",
@@ -1805,7 +1858,7 @@
       },
       "trainingTime": {
         "title": "How long does training a model take?",
-        "answer": "From a few minutes to a few hours. It depends on the number of photos and epochs and on the computer. You can close the page, the training goes on. If it is queued, it waits for a free computer.",
+        "answer": "From a few minutes to a few hours. It depends on the number of photos and epochs. You can close the page, the training goes on. If it is queued, it waits for a free server.",
         "ask": [
           "when will the training end",
           "why is the training in the queue so long",
@@ -1813,13 +1866,9 @@
         ]
       },
       "trainingPlace": {
-        "title": "How do I train a model on my computer?",
-        "answer": "On the page “Training” choose “Locally, on my computer”, open “My computers” and connect it. The site gives a command to run in a terminal. Without an NVIDIA graphics card the training works too, but slower.",
-        "ask": [
-          "which computer trains the models",
-          "connect a computer for training",
-          "training on a laptop"
-        ]
+        "title": "Which computer trains the models?",
+        "answer": "In the cloud. You can turn your computer off, the training goes on without it. If the server is busy, the training waits in a queue.",
+        "ask": ["training in the cloud"]
       },
       "epochs": {
         "title": "What is an epoch?",
@@ -2391,7 +2440,7 @@
     "label": "Three words from the email",
     "sayNow": "I am listening. Say the three words from the email.",
     "notHeard": "I did not catch that. Just say the three words from the email one after another.",
-    "sayWords": "{{name}}. Say the three words from the email now, or type them separated by spaces and press Enter.",
+    "sayWords": "{{name}}. Say them one after another, or type them with spaces and press Enter.",
     "sayWordsTouch": "{{name}}. Say them. If the letter is missing, say “send a new letter”.",
     "typeWords": "{{name}}. Type them with spaces between them and press Enter.",
     "typeWordsTouch": "{{name}}. Type them with spaces between them and tap “Sign in”.",
@@ -2530,16 +2579,19 @@
     "actions": "On this page:",
     "choiceDetails": "For a description, say “more about” followed by the section name.",
     "rest": "There are more buttons: {{count}}. The down arrow leads to them.",
+    "button": "Button {{key}}: “{{name}}”",
+    "withAlt": "Press the other buttons together with Alt.",
+    "withAltOne": "Press one more button together with Alt.",
     "type": "{{name}}. Type it and press Enter.",
     "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
     "say": "{{name}}. Say it or type it and press Enter.",
     "limits": "From {{min}} to {{max}}.",
     "options": "You can choose: {{names}}.",
     "manyOptions": "Choices: {{count}}.",
-    "changeVoice": "{{name}}: {{value}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: button 1.",
-    "changeNamedVoice": "{{name}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: button 1.",
-    "change": "{{name}}: {{value}}.{{limits}} The right and left arrows change it. {{main}}: button 1.",
-    "changeNamed": "{{name}}.{{limits}} The right and left arrows change it. {{main}}: button 1.",
+    "changeVoice": "{{name}}: {{value}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. Button 1: “{{main}}”.",
+    "changeNamedVoice": "{{name}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. Button 1: “{{main}}”.",
+    "change": "{{name}}: {{value}}.{{limits}} The right and left arrows change it. Button 1: “{{main}}”.",
+    "changeNamed": "{{name}}.{{limits}} The right and left arrows change it. Button 1: “{{main}}”.",
     "below": "Down arrow: {{names}}."
   },
   "sets": {
@@ -2830,7 +2882,7 @@
   "configurations": {
     "intro": "A configuration tells the device which things to look for. You can have several, for example for home and for the country house. One works on the device.",
     "empty": "There are no configurations yet. Create the first one: it is a name and a few presses.",
-    "count": "Things: {{count}}.",
+    "count": "Things in it: {{count}}.",
     "neverSaved": "Not saved yet.",
     "unsaved": "There are unsaved changes.",
     "onDevice": "Works on the device {{device}}.",
@@ -2842,7 +2894,7 @@
   },
   "configuration": {
     "continue": "Continue to my device",
-    "voiceRules": "Say “add” or “remove” and the name of a thing, ask “are there keys” or say “list all things”.",
+    "voiceRules": "To hear the whole list, say “list all things”. To add or remove a thing, say “add” or “remove” and its name.",
     "listCommands": [
       "list all things",
       "list things",
@@ -2869,18 +2921,13 @@
     "nameIt": "What to call the configuration",
     "nameHint": "You can keep this name.",
     "usualName": "My configuration",
-    "model": "Which ready model to start from",
-    "modelHint": "The model can already find things. Then you can add your own or remove some.",
+    "model": "Choose a ready model",
+    "modelHint": "It decides which things the device will find at once. On the next page you can add your own things or remove some.",
     "noModels": "There are no ready models yet. Write to support.",
     "noModel": "a model that is no longer there",
-    "selectedModel": "You chose the model “{{model}}”.",
-    "recognizes": {
-      "one": "It recognizes {{count}} type of object.",
-      "few": "It recognizes {{count}} types of objects.",
-      "many": "It recognizes {{count}} types of objects.",
-      "other": "It recognizes {{count}} types of objects."
-    },
-    "examples": "Examples include {{names}}.",
+    "selectedModel": "This is a new configuration, and it is not saved yet. It is based on the model: “{{model}}”.",
+    "recognizes": "Types of things it knows: {{count}}.",
+    "examples": "For example: {{names}}.",
     "completeList": "Full list: {{names}}.",
     "madeOf": "Ready model: {{model}}. Things: {{count}}.",
     "add": "Add a thing",

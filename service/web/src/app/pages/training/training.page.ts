@@ -17,7 +17,6 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
 import {
-  Computer,
   DEFAULT_EPOCHS,
   MAX_EPOCHS,
   MAX_MODEL_NAME,
@@ -25,7 +24,6 @@ import {
   PURPOSES,
   TrainableDataset,
   TrainingJob,
-  TrainingPlace,
   isActive,
 } from '../../core/training/training.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
@@ -41,7 +39,7 @@ interface Message {
   params?: Record<string, unknown>;
 }
 
-/** Make a model of a ready dataset, here or in the cloud, and the trainings so far (`/training`). */
+/** Make a model of a ready dataset in the cloud, and the trainings so far (`/training`). */
 @Component({
   selector: 'app-training-page',
   imports: [
@@ -70,11 +68,9 @@ export class TrainingPage implements OnInit {
   protected readonly maxEpochs = MAX_EPOCHS;
   protected readonly maxName = MAX_MODEL_NAME;
   protected readonly purposes = PURPOSES;
-  protected readonly places: readonly TrainingPlace[] = ['OwnComputer', 'RemoteServer'];
 
   protected readonly datasets = signal<TrainableDataset[] | null>(null);
   protected readonly jobs = signal<TrainingJob[]>([]);
-  private readonly computers = signal<Computer[]>([]);
   protected readonly error = signal<Message | null>(null);
   protected readonly busy = signal(false);
 
@@ -86,21 +82,9 @@ export class TrainingPage implements OnInit {
   protected readonly isNotYet = computed(
     () => !!this.dataset() && !this.datasetId() && this.datasets() !== null,
   );
-  private savedPlace: TrainingPlace | null = null;
-  protected readonly place = signal<TrainingPlace>('RemoteServer');
   protected name = '';
   protected purpose: ModelPurpose = 'General';
   protected epochs = DEFAULT_EPOCHS;
-
-  private readonly own = computed(() => this.computers().filter((c) => c.place === 'OwnComputer'));
-  /** What has to be done before the own computer can train; `null` when it is ready. */
-  protected readonly ownProblem = computed(() =>
-    this.own().length === 0
-      ? 'training.noOwn'
-      : this.own().some((c) => c.online)
-        ? null
-        : 'training.ownOffline',
-  );
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -111,16 +95,7 @@ export class TrainingPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     try {
-      const [datasets, jobs, place, computers] = await Promise.all([
-        this.api.datasets(),
-        this.api.jobs(),
-        // The page works without these two: the cloud is offered and nothing is said about computers.
-        this.api.place().catch(() => null),
-        this.api.computers().catch(() => []),
-      ]);
-      this.savedPlace = place;
-      this.place.set(place ?? 'RemoteServer');
-      this.computers.set(computers);
+      const [datasets, jobs] = await Promise.all([this.api.datasets(), this.api.jobs()]);
       this.jobs.set(jobs);
       this.datasets.set(datasets);
       // Taking another one silently would train a model of the wrong things.
@@ -195,10 +170,6 @@ export class TrainingPage implements OnInit {
     this.error.set(null);
     this.busy.set(true);
     try {
-      if (this.place() !== this.savedPlace) {
-        await this.api.choosePlace(this.place());
-        this.savedPlace = this.place();
-      }
       const job = await this.api.start(this.datasetId(), {
         name: this.name.trim(),
         purpose: this.purpose,

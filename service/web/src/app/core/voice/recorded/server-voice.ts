@@ -8,6 +8,8 @@ const URL = '/api/speech/say';
 /** Silence in the middle of a phrase is worse than a name left out. */
 const PATIENCE_MS = 5_000;
 const REST_MS = 60_000;
+/** The voice is being loaded: that takes seconds. */
+const LOADING_REST_MS = 10_000;
 
 /** These words cannot be said, or the voice is busy; the next words may be fine. */
 const ONLY_NOW = [400, 429];
@@ -35,7 +37,8 @@ export class ServerVoice implements LiveVoice {
         (error instanceof HttpErrorResponse && ONLY_NOW.includes(error.status)) ||
         (error instanceof TimeoutError && ++this.slow < 2);
       if (!passing) {
-        this.restsUntil = Date.now() + REST_MS;
+        const isLoading = error instanceof HttpErrorResponse && error.status === 503;
+        this.restsUntil = Date.now() + (isLoading ? LOADING_REST_MS : REST_MS);
       }
       return null;
     }

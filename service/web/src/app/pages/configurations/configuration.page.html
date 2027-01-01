@@ -31,13 +31,13 @@
           @if (note(); as n) {
             {{ n }}
           }
-          @if (draft.changed() && d.id) {
-            {{ 'configurations.unsaved' | transloco }}
+          @if (draft.changed() && !startingModel()) {
+            {{ (d.id ? 'configurations.unsaved' : 'configurations.neverSaved') | transloco }}
           }
         </p>
         @if (startingModel(); as selection) {
           <p class="intro">
-            {{ modelSummary(selection.count) | transloco: selection }}
+            {{ 'configuration.recognizes' | transloco: selection }}
             {{
               (selection.count > 3 ? 'configuration.examples' : 'configuration.completeList')
                 | transloco: selection
@@ -45,7 +45,7 @@
           </p>
         }
         @if (voice.listening()) {
-          <p>{{ 'configuration.voiceRules' | transloco }}</p>
+          <p class="intro">{{ 'configuration.voiceRules' | transloco }}</p>
         }
         @if (draft.changed()) {
           <button
@@ -184,7 +184,7 @@
         } @else {
           <p>{{ 'configuration.howToRemove' | transloco }}</p>
           @if (voice.listening()) {
-            <p>{{ 'configuration.voiceRules' | transloco }}</p>
+            <p class="intro">{{ 'configuration.voiceRules' | transloco }}</p>
           }
         }
         <ul class="choices inside">

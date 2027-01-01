@@ -193,6 +193,48 @@ describe('the recordings of the site', () => {
     expect(played.at(-1)).toEqual(stepsOf(hint, recorded)[0]);
   });
 
+  it('hold every sentence of the site whole, also those whose key ends with "Words"', () => {
+    // What people say to the site is never read aloud.
+    const heard =
+      /^(voice\.(commands|examples|foreignWords|heard)|dictation\.(commands|email|numbers|marks|capital)|latin|language)\b|English$/;
+    const textsOf = (node: unknown, path = ''): string[] => {
+      if (heard.test(path)) return [];
+      if (typeof node === 'string') return [node];
+      if (typeof node !== 'object' || node === null || Array.isArray(node)) return [];
+      return Object.entries(node).flatMap(([key, child]) =>
+        textsOf(child, path ? `${path}.${key}` : key),
+      );
+    };
+    const pieces = textsOf(uk)
+      .flatMap((text) => text.split(/\{\{.*?\}\}/))
+      .flatMap((text) => text.match(/.+?(?:[.!?…]+»?(?=\s|$)|$)/gs) ?? [])
+      .filter((piece) => /\p{L}{2}/u.test(piece));
+    expect(pieces.length).toBeGreaterThan(1000);
+    expect(pieces.filter((piece) => stepsOf(piece, recorded).some((s) => 'text' in s))).toEqual([]);
+    const cut = pieces.filter(
+      (piece) => stepsOf(piece, recorded).filter((s) => 'clip' in s).length > 1,
+    );
+    expect(cut).toEqual([]);
+  });
+
+  it('name a button with its digit in one piece, and a live name after it', () => {
+    for (let digit = 1; digit < 10; digit++) {
+      expect(stepsOf(`Кнопка ${digit}`, recorded)).toHaveLength(1);
+    }
+    expect(liveStepsOf('Кнопка 3: «Аня».', recorded)).toMatchObject([
+      { clip: recorded.get('кнопка 3') },
+      { pause: 120 },
+      { text: 'Аня' },
+    ]);
+  });
+
+  it('leave a name of single words on a button to the live voice', () => {
+    for (const name of ['Весь дім', 'Тестова конфігурація 1', 'Ключі Ані']) {
+      const [, , said] = liveStepsOf(`Кнопка 2: «${name}».`, recorded);
+      expect(said).toMatchObject({ text: `«${name}».`, otherwise: expect.any(Array) });
+    }
+  });
+
   it('make up what the site says', () => {
     const said =
       'Крок 3: «Мої пристрої», посилання, поточна сторінка. 24 груд. 2026 р., 13:17. 5,50 USD.';
@@ -221,6 +263,26 @@ describe('liveStepsOf', () => {
     ]);
     const whole = steps.at(-1) as { otherwise: readonly Step[] };
     expect(written(whole.otherwise)).toEqual(['натисніть', 'кнопку', 'і', 'тримайте', 'її']);
+  });
+
+  it('makes a longer pause before the next button than inside it', () => {
+    const buttons = clips('кнопка 1', 'кнопка 2', 'профіль', 'мої речі', 'увага');
+    const steps = liveStepsOf('Увага. Мої речі. Кнопка 1: «Профіль». Кнопка 2: «Аня».', buttons);
+    expect(
+      steps.map((s) => ('pause' in s ? s.pause : 'clip' in s ? s.clip : 'text' in s && s.text)),
+    ).toEqual([
+      'увага',
+      280,
+      'мої речі',
+      450,
+      'кнопка 1',
+      120,
+      'профіль',
+      450,
+      'кнопка 2',
+      120,
+      'Аня',
+    ]);
   });
 
   it('leaves out the zeros that nobody says in a price and in a time', () => {

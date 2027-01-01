@@ -252,9 +252,9 @@ describe('ConfigurationPage', () => {
 
   it('explains what the selected model finds, with the names in catalogue language', async () => {
     await setup('draft', (draft) => draft.begin('Дача', 'm1', MODEL.labels));
-    expect(el.querySelector('.overview')!.textContent).toContain('Ви вибрали модель «Речі вдома».');
+    expect(el.querySelector('.overview')!.textContent).toContain('В основі модель: «Речі вдома».');
     expect(el.querySelector('.overview')!.textContent).toContain(
-      'Вона розпізнає 3 види предметів. Повний список: ключі, чашка, телефон.',
+      'Видів речей, які вона знає: 3. Повний список: ключі, чашка, телефон.',
     );
   });
 
@@ -263,7 +263,7 @@ describe('ConfigurationPage', () => {
     api.models.mockResolvedValueOnce([{ ...MODEL, labels }]);
     await setup('draft', (draft) => draft.begin('Дача', 'm1', labels));
     const intro = el.querySelector('.overview .intro')!.textContent;
-    expect(intro).toContain('Вона розпізнає 13 видів предметів.');
+    expect(intro).toContain('Видів речей, які вона знає: 13.');
     expect(intro).toContain('ключі, чашка, телефон.');
     expect(intro).not.toContain('other-');
   });

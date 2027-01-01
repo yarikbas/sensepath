@@ -229,6 +229,18 @@ describe('ConfirmPage', () => {
     expect(el.querySelector('a[href="/login"]')).not.toBeNull();
   });
 
+  it('goes on with the words by «далі» and never takes it for one of them', async () => {
+    const { el, say, settle } = await setup();
+    expect(say('далі')).toContain('Скажіть три слова');
+    expect(el.querySelector('input')!.value).toBe('');
+    const field = el.querySelector('input')!;
+    field.value = 'яблуко море літак';
+    field.dispatchEvent(new Event('input'));
+    expect(say('далі')).toContain('Перевіряю');
+    await settle();
+    expect(auth.confirmCode).toHaveBeenCalledWith('яблуко море літак');
+  });
+
   it('leaves the name of a button to the button, though it has three words too', async () => {
     const { el, say } = await setup();
     expect(el.textContent).toContain('Ввести іншу пошту');

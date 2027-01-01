@@ -1,7 +1,7 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { isShown, isUnavailable, nameOf, workingArea } from '../dictation/fields';
-import { Words, sentence, valueOf } from '../narrator/describe';
+import { Words, labelled, sentence, valueOf, withoutDoubleMarks } from '../narrator/describe';
 import { TOUCH_ONLY } from '../ui/touch';
 import { Narrator, squeeze } from '../narrator/narrator';
 import { piecesOf, textOf } from '../narrator/reading-order';
@@ -146,7 +146,12 @@ export class Screen {
     const keyed = this.keyed();
     const asked = this.asked();
     const lead: string[] = [];
-    const said: string[] = [];
+    // Every button with the words that follow it; the words before the first one have no button.
+    const groups: { key: number; said: string[] }[] = [{ key: -1, said: [] }];
+    let said = groups[0].said;
+    let actions = '';
+    let name: Element | null = null;
+    let isTitle = false;
     let actionsStarted = false;
     const isWriting = asked !== undefined && isTextField(asked);
     const question = asked ? prompt(asked) : '';
@@ -164,12 +169,14 @@ export class Screen {
         continue;
       }
       last = element;
+      const isValue = name !== null && name === element.previousElementSibling;
+      name = element.tagName === 'DT' ? element : null;
       if (opening && element.closest('.intro') && !this.introduce(textOf(element))) {
         continue;
       }
       // The name of the part goes before its question, unless the question begins with it.
       if (opening && asked && element.tagName === 'H2' && said.length === 0) {
-        if (!question.startsWith(textOf(element))) lead.push(this.text(element));
+        if (!isInside(textOf(element), question)) lead.push(this.text(element));
         continue;
       }
       if (opening && (element.tagName === 'H1' || element.matches('[role=alert]'))) {
@@ -193,27 +200,47 @@ export class Screen {
         element.closest('app-parts, app-choices, app-configurations-page')
       ) {
         actionsStarted = true;
-        said.push('\n\n' + this.i18n.translate('keys.actions'));
+        actions = '\n\n' + this.i18n.translate('keys.actions');
+      }
+      if (control) {
+        said = [];
+        groups.push({ key, said });
       }
       if (!control) {
-        said.push(this.text(element));
+        // What stands above the field is told before the person is asked to fill it in.
+        const isAbove =
+          opening &&
+          asked &&
+          element.compareDocumentPosition(asked) & Node.DOCUMENT_POSITION_FOLLOWING &&
+          groups.length === 1;
+        const place = isAbove ? lead : said;
+        if (isValue && place.length > 0) {
+          place.push(labelled(place.pop()!, this.text(element)));
+        } else {
+          place.push(this.text(element));
+        }
+        if (groups.length === 1) isTitle = !isAbove && element.matches('h2, h3');
       } else if (this.isTouch && !isTextField(element)) {
         said.push(this.nameWithState(element));
-      } else if (key >= 0 && asked && takesDigits(asked)) {
-        // A digit goes into the field, so Alt with a digit activates a button.
-        said.push(
-          opening
-            ? `Alt+${keyName(key)}. ${this.nameWithState(element)}`
-            : `${this.nameWithState(element)}: Alt+${keyName(key)}`,
-        );
-      } else if (opening && key >= 0) {
-        said.push(`${keyName(key)}. ${this.nameWithState(element)}`);
       } else if (key >= 0) {
-        said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
+        said.push(this.keyWithName(element, key));
       } else if (isTextField(element)) {
-        said.push(`${nameOf(element)}: ${valueOf(element, this.words)}`);
+        said.push(labelled(nameOf(element), valueOf(element, this.words)));
       }
     }
+    const [intro, ...buttons] = groups;
+    // A digit goes into the field, so Alt with a digit presses a button.
+    const withAlt = asked && takesDigits(asked) && !this.isTouch;
+    const others = buttons.filter(({ key, said }) => key > 0 && said.length > 0).length;
+    if (actions) intro.said.push(actions);
+    if (withAlt && others > 0) {
+      const words = this.i18n.translate(others > 1 ? 'keys.withAlt' : 'keys.withAltOne');
+      // The title of a list stays next to its buttons.
+      intro.said.splice(isTitle ? -1 : intro.said.length, 0, words);
+    }
+    // The main button may be the last one on the page, but its digit is the first.
+    const main = buttons.filter(({ key }) => key === 0);
+    said = [intro, ...main, ...buttons.filter(({ key }) => key !== 0)].flatMap((g) => g.said);
     const rest = this.numbered().length - keyed.length;
     if (rest > 0 && !this.isTouch) {
       said.push(this.i18n.translate('keys.rest', { count: rest }));
@@ -224,6 +251,13 @@ export class Screen {
     }
     const guide = this.guideWords();
     return opening ? [...lead, question, ...said, guide] : [...said, question, guide];
+  }
+
+  /** "Кнопка 2: «Ключі», позначено". */
+  private keyWithName(element: Element, key: number): string {
+    const name = nameOf(element);
+    const button = this.i18n.translate('keys.button', { key: keyName(key), name });
+    return [button, ...this.states(element, name)].join(', ');
   }
 
   /** True when it has not been told yet. */
@@ -255,26 +289,30 @@ export class Screen {
     if (isDial(field)) {
       const name = nameOf(field);
       const value = valueOf(field, this.words);
+      const keyed = this.keyed();
       if (this.isTouch) {
-        return name.includes(value) ? name : `${name}: ${value}`;
+        return name.includes(value) ? name : labelled(name, value);
       }
-      const [main] = this.keyed();
-      const key = name.includes(value) ? 'keys.changeNamed' : 'keys.change';
-      return this.i18n.translate(this.narrator.isListening ? `${key}Voice` : key, {
-        name,
+      const [main] = keyed;
+      // One of several has a digit as the others do, or the digits would seem to skip one.
+      const isOneOfMany = keyed.filter(isDial).length > 1 && keyed.includes(field);
+      const key = isOneOfMany || name.includes(value) ? 'keys.changeNamed' : 'keys.change';
+      const text = this.i18n.translate(this.narrator.isListening ? `${key}Voice` : key, {
+        name: isOneOfMany ? this.keyWithName(field, keyed.indexOf(field)) : name,
         value,
         // "Гучність: 70%" is the volume.
         field: name.split(':')[0],
         main: nameOf(main),
         limits: this.limits(field, value),
       });
+      return withoutDoubleMarks(text);
     }
     const value = (field as HTMLInputElement).value;
     if (this.isTouch) {
-      return `${nameOf(field)}: ${valueOf(field, this.words)}`;
+      return labelled(nameOf(field), valueOf(field, this.words));
     }
     return value && (field as HTMLInputElement).type !== 'password'
-      ? this.i18n.translate('keys.filled', { name: nameOf(field), value })
+      ? withoutDoubleMarks(this.i18n.translate('keys.filled', { name: nameOf(field), value }))
       : this.i18n.translate('keys.type', { name: nameOf(field) });
   }
 
@@ -337,20 +375,30 @@ export class Screen {
   }
 
   private nameWithState(element: Element): string {
-    const state = valueOf(element, this.words);
     const label = nameOf(element);
     const name =
       element.matches('app-parts a, app-parts button, app-configurations-page a') && label
         ? this.words('namedButton', { name: label })
         : label;
+    return [name, ...this.states(element, name)].join(', ');
+  }
+
+  private states(element: Element, name: string): string[] {
+    const state = valueOf(element, this.words);
     const parts = [
-      name,
       name.includes(state) ? '' : state,
       element.getAttribute('aria-pressed') === 'true' ? this.words('pressed') : '',
       element.getAttribute('aria-current') ? this.words('currentPage') : '',
     ];
-    return parts.filter(Boolean).join(', ');
+    return parts.filter(Boolean);
   }
+}
+
+/** "Додати річ" has no word that "Яку річ додати" does not have. */
+function isInside(title: string, question: string): boolean {
+  const words = (text: string) => text.toLocaleLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
+  const asked = new Set(words(question));
+  return words(title).every((word) => asked.has(word));
 }
 
 export function isTextField(el: Element): boolean {

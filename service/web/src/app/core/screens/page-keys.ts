@@ -128,7 +128,10 @@ export class PageKeys {
   private tellMain(): void {
     const [main] = this.screen.keyed();
     if (main && this.document.activeElement?.matches(MESSAGES)) {
-      void this.narrator.say(`${nameOf(main)}: ${keyName(0)}.`, { wait: true });
+      void this.narrator.say(
+        `${this.i18n.translate('keys.button', { key: keyName(0), name: nameOf(main) })}.`,
+        { wait: true },
+      );
     }
   }
 

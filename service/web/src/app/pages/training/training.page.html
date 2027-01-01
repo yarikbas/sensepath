@@ -58,34 +58,7 @@
         </mat-form-field>
       </div>
 
-      <fieldset>
-        <legend>{{ 'training.where' | transloco }}</legend>
-        <div class="places">
-          @for (p of places; track p) {
-            <label class="place">
-              <input
-                type="radio"
-                name="place"
-                [value]="p"
-                [checked]="place() === p"
-                (change)="place.set(p)"
-              />
-              <span>
-                <strong>{{ 'training.places.' + p | transloco }}</strong>
-                <span class="hint">{{ 'training.placeHints.' + p | transloco }}</span>
-              </span>
-            </label>
-          }
-        </div>
-        @if (place() === 'OwnComputer') {
-          <p class="own">
-            @if (ownProblem(); as problem) {
-              {{ problem | transloco }}
-            }
-            <a routerLink="/settings/training">{{ 'training.computers' | transloco }}</a>
-          </p>
-        }
-      </fieldset>
+      <p class="cloud">{{ 'training.cloud' | transloco }}</p>
 
       <details>
         <summary>{{ 'training.epochsNow' | transloco: { count: epochs } }}</summary>

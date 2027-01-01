@@ -91,7 +91,7 @@ const LISTS: Record<string, readonly PageId[]> = {
   configuration: ['configurations'],
   item: ['items'],
   trainingJob: ['training'],
-  trainingPlace: ['training', 'adminModels'],
+  trainingPlace: ['adminModels'],
   trainedModel: ['models', 'adminModels'],
   labelingPhoto: ['labeling'],
   labelingFix: ['labelingHistory'],

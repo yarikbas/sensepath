@@ -54,7 +54,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     /// <summary>A job the user started with "this computer" chosen, already taken by their laptop.</summary>
     private async Task<(HttpClient Owner, HttpClient Program, ConnectedComputerResponse Computer, Guid Dataset, ComputerJobResponse Job)> RunningOnLaptopAsync()
     {
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var (program, computer) = await ConnectAsync(owner);
         await ChooseAsync(owner, "OwnComputer");
         await Scenario.StartAsync(owner, dataset, epochs: 2);
@@ -65,7 +65,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     public async Task A_blocked_owners_computer_is_refused_until_the_block_is_lifted()
     {
         var ownerId = Guid.NewGuid();
-        var (program, _) = await ConnectAsync(_api.CreateClientFor(ownerId));
+        var (program, _) = await ConnectAsync(_api.CreateClientFor(ownerId, "admin"));
         var blockedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
         var staleUnblock = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(-5));
         var freshUnblock = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddMinutes(5));
@@ -86,21 +86,42 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     [Fact]
     public async Task Training_runs_on_the_remote_server_until_the_user_chooses_otherwise()
     {
-        var user = _api.CreateClientFor();
+        var user = _api.CreateClientFor(roles: "admin");
 
         (await user.GetFromJsonAsync<PreferencesResponse>("/preferences", Ct))!.Place.ShouldBe("RemoteServer");
         await ChooseAsync(user, "OwnComputer");
 
         (await user.GetFromJsonAsync<PreferencesResponse>("/preferences", Ct))!.Place.ShouldBe("OwnComputer");
-        (await _api.CreateClientFor().GetFromJsonAsync<PreferencesResponse>("/preferences", Ct))!.Place.ShouldBe("RemoteServer");
+        (await _api.CreateClientFor(roles: "admin").GetFromJsonAsync<PreferencesResponse>("/preferences", Ct))!.Place.ShouldBe("RemoteServer");
         (await user.PutAsJsonAsync("/preferences", new PreferencesRequest("Moon"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await user.PutAsJsonAsync("/preferences", new PreferencesRequest("7"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
+    public async Task People_without_the_admin_role_never_see_which_computer_trains_their_model()
+    {
+        var admin = _api.CreateClientFor(roles: "admin");
+        var (server, computer) = await ConnectAsync(admin, "RemoteServer");
+        try
+        {
+            var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+            var started = await Scenario.StartAsync(owner, dataset);
+            (await NextAsync(server))!.Id.ShouldBe(started.Id);
+
+            var seen = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{started.Id}", Ct))!;
+            (seen.Status, seen.Worker, seen.Place).ShouldBe(("Running", null, "RemoteServer"));
+            (await admin.GetFromJsonAsync<JobResponse>($"/jobs/{started.Id}", Ct))!.Worker.ShouldBe("Ноутбук");
+        }
+        finally
+        {
+            (await admin.DeleteAsync($"/computers/{computer.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+    }
+
+    [Fact]
     public async Task Own_computer_must_be_connected_before_training_on_it()
     {
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         await ChooseAsync(owner, "OwnComputer");
 
         var response = await owner.PostAsJsonAsync("/jobs", new StartJobRequest(dataset, 10), Ct);
@@ -112,9 +133,9 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     [Fact]
     public async Task Own_computer_takes_only_its_owners_jobs()
     {
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var (program, _) = await ConnectAsync(owner);
-        var (strangersProgram, _) = await ConnectAsync(_api.CreateClientFor());
+        var (strangersProgram, _) = await ConnectAsync(_api.CreateClientFor(roles: "admin"));
         await ChooseAsync(owner, "OwnComputer");
         var started = await Scenario.StartAsync(owner, dataset, epochs: 5);
         started.Place.ShouldBe("OwnComputer");
@@ -217,7 +238,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         var listed = (await owner.GetFromJsonAsync<ComputerResponse[]>("/computers", Ct))!.ShouldHaveSingleItem();
         (listed.Id, listed.Name, listed.Online).ShouldBe((computer.Id, "Ноутбук", true));
 
-        (await _api.CreateClientFor().DeleteAsync($"/computers/{computer.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await _api.CreateClientFor(roles: "admin").DeleteAsync($"/computers/{computer.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await owner.DeleteAsync($"/computers/{computer.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await program.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
@@ -228,7 +249,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     [Fact]
     public async Task Admin_training_someone_elses_dataset_never_brings_the_photos_to_their_own_computer()
     {
-        var (_, dataset) = await _scenario.ReadyDatasetAsync();
+        var (_, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var admin = _api.CreateClientFor(null, "admin");
         var (adminsLaptop, _) = await ConnectAsync(admin);
         await ChooseAsync(admin, "OwnComputer");
@@ -241,7 +262,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     [Fact]
     public async Task Up_to_ten_computers_with_a_name_can_be_connected()
     {
-        var user = _api.CreateClientFor();
+        var user = _api.CreateClientFor(roles: "admin");
         (await CodeOf(await user.PostAsJsonAsync("/computers", new ConnectComputerRequest(null, "OwnComputer"), Ct))).ShouldBe("InvalidComputerName");
         for (var i = 0; i < 10; i++)
         {
@@ -302,7 +323,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     [Fact]
     public async Task Jobs_that_waited_for_the_last_own_computer_end_when_it_is_disconnected()
     {
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var (_, computer) = await ConnectAsync(owner);
         await ChooseAsync(owner, "OwnComputer");
         var job = await Scenario.StartAsync(owner, dataset);
@@ -316,7 +337,7 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
     [Fact]
     public async Task A_block_does_not_end_the_owners_own_training_and_the_computer_is_not_shown_as_working()
     {
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var (program, computer) = await ConnectAsync(owner);
         await ChooseAsync(owner, "OwnComputer");
         var job = await Scenario.StartAsync(owner, dataset, epochs: 2);

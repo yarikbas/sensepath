@@ -21,7 +21,7 @@ export interface ClipPlayer {
   /** Will be needed soon. */
   load(clip: string, live?: LiveSound): void;
   /** Resolves when all these recordings can be played at once, or with false when one cannot be had. */
-  ready(clips: readonly string[]): Promise<boolean>;
+  ready(clips: readonly string[], live?: LiveSound): Promise<boolean>;
   /** Resolves when the recording has ended or been stopped. */
   play(clip: string, live?: LiveSound): Promise<Played>;
   cue?(kind: VoiceCue): void;
@@ -39,6 +39,16 @@ const LIVE = '=';
 const AHEAD = 2;
 /** After so long the recordings of a sentence with a number are given up. */
 const PATIENCE_MS = 5_000;
+/** A name has nothing to take its place, so it is waited for as long as the server may take. */
+const NAME_PATIENCE_MS = 6_000;
+/** A sentence can be put together from recordings, and that is better than a long silence. */
+const SENTENCE_PATIENCE_MS = 2_000;
+/** Between two phrases that follow each other. */
+const BETWEEN_PHRASES_MS = 400;
+/** What begins sooner after the end of a phrase goes on from it. */
+const FOLLOWS_MS = 50;
+/** Until then the microphone may still hand over our own last words. */
+const WAITING_AFTER_MS = 700;
 
 /**
  * Reads Ukrainian from recordings made ahead (tools/voice), so that every browser speaks it with the
@@ -54,6 +64,11 @@ export class RecordedSpeech implements SpeechOutput {
   private end: (() => void) | null = null;
   /** Once in a phrase is enough. */
   private hasApologised = false;
+  private endedAt = -Infinity;
+  /** Something of this phrase was heard. */
+  private hasSounded = false;
+  /** Since when a phrase has been waiting for its next sound. */
+  private silentSince: number | null = null;
 
   constructor(
     private readonly browser: SpeechOutput,
@@ -74,6 +89,19 @@ export class RecordedSpeech implements SpeechOutput {
 
   isSpeaking(): boolean {
     return this.end !== null || this.browser.isSpeaking();
+  }
+
+  isWaiting(): boolean {
+    return this.silentSince !== null && Date.now() - this.silentSince >= WAITING_AFTER_MS;
+  }
+
+  async prepare(text: string, lang: string): Promise<void> {
+    const clips = this.player.supported ? await this.recordings(lang) : null;
+    if (clips) {
+      const steps = liveStepsOf(text, clips);
+      this.load(steps);
+      this.prepareWords(steps);
+    }
   }
 
   async hasVoice(lang: string): Promise<boolean> {
@@ -99,12 +127,19 @@ export class RecordedSpeech implements SpeechOutput {
       const end = () => {
         if (this.end === end) {
           this.end = null;
+          this.silentSince = null;
           this.player.stop();
           resolve();
         }
       };
+      const finish = () => {
+        if (this.end === end && this.hasSounded) this.endedAt = Date.now();
+        end();
+      };
+      const follows = Date.now() - this.endedAt < FOLLOWS_MS;
       this.end = end;
-      void this.read(text, lang, () => this.end === end).then(end, end);
+      this.hasSounded = false;
+      void this.read(text, lang, () => this.end === end, follows).then(finish, finish);
     });
   }
 
@@ -113,7 +148,12 @@ export class RecordedSpeech implements SpeechOutput {
     else this.player.stop();
   }
 
-  private async read(text: string, lang: string, goesOn: () => boolean): Promise<void> {
+  private async read(
+    text: string,
+    lang: string,
+    goesOn: () => boolean,
+    follows: boolean,
+  ): Promise<void> {
     const clips = await this.recordings(lang);
     if (!goesOn()) {
       return;
@@ -124,7 +164,14 @@ export class RecordedSpeech implements SpeechOutput {
     this.hasApologised = false;
     // Without the network it is too late to ask for it.
     this.load(this.apology(clips));
-    await this.readSteps(liveStepsOf(text, clips), lang, goesOn);
+    const steps = liveStepsOf(text, clips);
+    if (follows) {
+      this.load(steps);
+      this.prepareWords(steps);
+      await pause(BETWEEN_PHRASES_MS);
+      if (!goesOn()) return;
+    }
+    await this.readSteps(steps, lang, goesOn);
   }
 
   private apology(clips: Clips): Step[] {
@@ -145,7 +192,7 @@ export class RecordedSpeech implements SpeechOutput {
     for (const [i, step] of steps.entries()) {
       this.prepareWords(steps.slice(i));
       if ('pause' in step) {
-        await new Promise((r) => setTimeout(r, step.pause));
+        await pause(step.pause);
       } else {
         const result =
           'clip' in step
@@ -154,6 +201,7 @@ export class RecordedSpeech implements SpeechOutput {
               ? await this.readWhole(step, lang, goesOn)
               : await this.readWords(step, lang, goesOn);
         this.hasPlayed ||= result === 'played';
+        this.hasSounded ||= result === 'played';
         if (result === 'blocked') {
           return result;
         }
@@ -184,7 +232,8 @@ export class RecordedSpeech implements SpeechOutput {
     const useEnglish = voice === LATIN_VOICE && (await this.browser.hasVoice(voice));
     if (!goesOn()) return 'missing';
     if (!useEnglish) {
-      const result = await this.player.play(LIVE + text, this.soundOf(text));
+      const patience = otherwise ? SENTENCE_PATIENCE_MS : NAME_PATIENCE_MS;
+      const result = await this.playLive(text, patience, goesOn);
       if (result !== 'missing' || !goesOn()) {
         return result;
       }
@@ -209,15 +258,14 @@ export class RecordedSpeech implements SpeechOutput {
     lang: string,
     goesOn: () => boolean,
   ): Promise<Played> {
-    const late = new Promise<false>((r) => setTimeout(() => r(false), PATIENCE_MS));
-    const isReady = await Promise.race([this.player.ready(clipsOf(steps)), late]);
+    const isReady = await this.within(PATIENCE_MS, this.player.ready(clipsOf(steps)));
     if (!goesOn()) {
       return 'missing';
     }
     if (isReady) {
       return this.readSteps(steps, lang, goesOn);
     }
-    const result = await this.player.play(LIVE + whole, this.soundOf(whole));
+    const result = await this.playLive(whole, NAME_PATIENCE_MS, goesOn);
     if (result !== 'missing' || !goesOn()) {
       return result;
     }
@@ -233,6 +281,26 @@ export class RecordedSpeech implements SpeechOutput {
     }
     this.hasApologised = true;
     return this.readSteps(this.apology(clips), lang, goesOn);
+  }
+
+  private async playLive(text: string, patience: number, goesOn: () => boolean): Promise<Played> {
+    const sound = this.soundOf(text);
+    const isReady = await this.within(patience, this.player.ready([LIVE + text], sound));
+    return isReady && goesOn() ? this.player.play(LIVE + text, sound) : 'missing';
+  }
+
+  /** False when it takes too long. Meanwhile nothing sounds, though the phrase goes on. */
+  private async within(ms: number, ready: Promise<boolean>): Promise<boolean> {
+    const since = (this.silentSince = Date.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((r) => (timer = setTimeout(() => r(false), ms)));
+    try {
+      return await Promise.race([ready, late]);
+    } finally {
+      clearTimeout(timer);
+      // Another phrase may be waiting already.
+      if (this.silentSince === since) this.silentSince = null;
+    }
   }
 
   private soundOf(text: string): LiveSound {
@@ -257,6 +325,10 @@ export class RecordedSpeech implements SpeechOutput {
       return null;
     }
   }
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 function clipsOf(steps: readonly Step[]): string[] {

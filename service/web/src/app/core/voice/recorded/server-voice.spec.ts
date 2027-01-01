@@ -44,10 +44,21 @@ describe('ServerVoice', () => {
 
   it('lets a server that is ill rest for a minute, so that every phrase does not wait for it', async () => {
     const first = voice.say('Ключі');
-    open().fail(503);
+    open().fail(502);
     expect(await first).toBeNull();
+    vi.advanceTimersByTime(50_000);
     expect(await voice.say('Чашка')).toBeNull();
-    vi.advanceTimersByTime(61_000);
+    vi.advanceTimersByTime(11_000);
+    const later = voice.say('Чашка');
+    open().flush(new ArrayBuffer(1));
+    expect(await later).not.toBeNull();
+  });
+
+  it('asks a voice that is only being loaded again soon', async () => {
+    const first = voice.say('Ключі');
+    open().fail(503);
+    await first;
+    vi.advanceTimersByTime(11_000);
     const later = voice.say('Чашка');
     open().flush(new ArrayBuffer(1));
     expect(await later).not.toBeNull();

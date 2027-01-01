@@ -217,7 +217,7 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
     public async Task Computer_downloads_the_shared_photos_of_a_copy()
     {
         await AnnounceStarterAsync();
-        var (owner, copy) = await _scenario.ReadyDatasetAsync();
+        var (owner, copy) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var connected = await owner.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", "OwnComputer"), Ct);
         var program = _api.CreateClientForComputer((await connected.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!.Key);
         await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct);

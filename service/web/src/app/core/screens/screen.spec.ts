@@ -54,11 +54,11 @@ describe('Screen', () => {
     expect(screen.beginning()!.id).toBe('c');
     expect(screen.opening(true)).toEqual([
       'Вітаємо.',
-      '1. Речі.',
-      '2. Профіль.',
+      'Кнопка 1: «Речі».',
+      'Кнопка 2: «Профіль».',
       'Наступний крок: Під’єднати пристрій. Натисніть Enter, і я одразу проведу вас через нього.',
     ]);
-    expect(screen.read(true)).toMatch(/Профіль: 2\. Наступний крок: .*нього\.$/);
+    expect(screen.read(true)).toMatch(/Кнопка 2: «Профіль»\. Наступний крок: .*нього\.$/);
   });
 
   it('gives no digit to what is not told', () => {
@@ -86,7 +86,7 @@ describe('Screen', () => {
       <label><input type="checkbox" checked id="k"> Ключі</label>
       <ul><li><a href="/x">Додати предмети</a></li></ul>`);
     const all =
-      'Мої предмети. Тут усе, що знає пристрій. Предметів: 2. Ключі, позначено: 1. Додати предмети: 2.';
+      'Мої предмети. Тут усе, що знає пристрій. Предметів: 2. Кнопка 1: «Ключі», позначено. Кнопка 2: «Додати предмети».';
     expect(screen.read(true)).toBe(all);
     expect(screen.read(false)).toBe(all.replace('Тут усе, що знає пристрій. ', ''));
   });
@@ -98,7 +98,8 @@ describe('Screen', () => {
     expect(screen.opening(true)).toEqual([
       'Вхід.',
       'Пошта. Заповніть поле й натисніть Enter.',
-      'Alt+2. Інший спосіб.',
+      'Ще одну кнопку натискайте разом з Alt.',
+      'Кнопка 2: «Інший спосіб».',
     ]);
     expect(screen.read(true)).toContain('Про лист.');
   });
@@ -114,7 +115,7 @@ describe('Screen', () => {
 
   it('names only what has a key and counts the rest', () => {
     show(Array.from({ length: 12 }, (_, i) => `<button>Б${i}</button>`).join(''));
-    expect(screen.read(true)).toMatch(/Б8: 9\. .*3/);
+    expect(screen.read(true)).toMatch(/Кнопка 9: «Б8»\. .*3/);
     expect(screen.read(true)).not.toContain('Б9');
   });
 
@@ -128,7 +129,7 @@ describe('Screen', () => {
     );
     expect(texts(screen.keyed())).toEqual(['no', 'yes']);
     expect(screen.read(true)).toBe(
-      'Видалити фото? Цю дію не можна скасувати. Скасувати: 1. Видалити: 2.',
+      'Видалити фото? Цю дію не можна скасувати. Кнопка 1: «Скасувати». Кнопка 2: «Видалити».',
     );
   });
 
@@ -159,7 +160,7 @@ describe('Screen', () => {
       `<h1>Конфігурації</h1><p class="intro">Що шукає пристрій.</p><p>Речей: 5</p><button>Дім</button>`,
     );
     expect(screen.opening(true)).toContain('Що шукає пристрій.');
-    expect(screen.opening(true)).toEqual(['Конфігурації.', 'Речей: 5.', '1. Дім.']);
+    expect(screen.opening(true)).toEqual(['Конфігурації.', 'Речей: 5.', 'Кнопка 1: «Дім».']);
     expect(screen.read(true)).toContain('Що шукає пристрій.');
   });
 
@@ -196,7 +197,7 @@ describe('Screen', () => {
     expect(screen.beginning()!.id).toBe('r');
     expect(texts(screen.keyed())).toEqual(['b', 'r', 's']);
     expect(screen.read(true)).toBe(
-      'Гучність. Мова, українська: 3. Гучність: 80%. Щоб змінити значення, натискайте стрілку вліво або вправо. Зберегти: кнопка 1.',
+      'Гучність. Кнопка 3: «Мова», українська. Кнопка 2: «Гучність: 80%». Щоб змінити значення, натискайте стрілку вліво або вправо. Кнопка 1: «Зберегти».',
     );
   });
 
@@ -220,9 +221,9 @@ describe('Screen', () => {
 
   it('does not say the name of the page after the button with the same name', () => {
     show('<h1>Профіль</h1><button>Вийти</button>');
-    expect(screen.read(true)).toBe('Профіль. Вийти: 1.');
+    expect(screen.read(true)).toBe('Профіль. Кнопка 1: «Вийти».');
     void TestBed.inject(Narrator).say('Профіль');
-    expect(screen.read(true)).toBe('Вийти: 1.');
+    expect(screen.read(true)).toBe('Кнопка 1: «Вийти».');
   });
 
   it('leaves out what is only for the eye', () => {
@@ -234,7 +235,7 @@ describe('Screen', () => {
     show(`<form><label>Пошта <input></label><button class="mat-mdc-unelevated-button">Далі</button>
       <button>Скасувати</button></form><a href="/x">Реєстрація</a>`);
     expect(screen.read(true)).toBe(
-      'Скасувати: Alt+2. Реєстрація: Alt+3. Пошта. Заповніть поле й натисніть Enter.',
+      'Інші кнопки натискайте разом з Alt. Кнопка 2: «Скасувати». Кнопка 3: «Реєстрація». Пошта. Заповніть поле й натисніть Enter.',
     );
   });
 
@@ -255,5 +256,56 @@ describe('Screen', () => {
       `<label>Мова <select><option>українська</option></select></label><button>Зберегти</button>`,
     );
     expect(screen.read(true)).toBe('Зберегти. Мова: українська.');
+  });
+
+  it('tells the buttons in the order of their digits, also when the main one is the last on the page', () => {
+    show(`<h1>Речі</h1><p>Натисніть на річ.</p><button>Ніж</button><p>Ваш предмет.</p>
+      <button>Чашка</button><button class="mat-mdc-unelevated-button">Зберегти</button>`);
+    expect(screen.opening(true)).toEqual([
+      'Речі.',
+      'Натисніть на річ.',
+      'Кнопка 1: «Зберегти».',
+      'Кнопка 2: «Ніж».',
+      'Ваш предмет.',
+      'Кнопка 3: «Чашка».',
+    ]);
+  });
+
+  it('tells the words above a field before the field', () => {
+    show(`<h1>Відновити пароль</h1><p class="intro">Ми надішлемо три слова.</p>
+      <form><label>Пошта <input></label><p>Ми не пишемо зайвого.</p>
+      <button class="mat-mdc-unelevated-button">Далі</button></form>`);
+    expect(screen.opening(true)).toEqual([
+      'Відновити пароль.',
+      'Ми надішлемо три слова.',
+      'Пошта. Заповніть поле й натисніть Enter.',
+      'Ми не пишемо зайвого.',
+    ]);
+  });
+
+  it('does not say the title of a part whose words are in its question', () => {
+    show(`<h1>Дім</h1><h2>Додати річ</h2><form><label>Яку річ додати <input></label>
+      <button class="mat-mdc-unelevated-button">Додати</button></form>`);
+    expect(screen.opening(true)).toEqual([
+      'Дім.',
+      'Яку річ додати. Заповніть поле й натисніть Enter.',
+    ]);
+  });
+
+  it('joins a name and its value, and puts no colon after a question', () => {
+    show('<h1>Профіль</h1><dl><dt>Мова</dt><dd>українська</dd></dl><button>Вийти</button>');
+    expect(screen.opening(true)).toEqual(['Профіль.', 'Мова: українська.', 'Кнопка 1: «Вийти».']);
+    show('<form><label>Що сталося? <input value="мовчить"></label><button>Далі</button></form>');
+    expect(screen.read(true)).toMatch(/^Що сталося\? мовчить\./);
+  });
+
+  it('keeps the title of a list next to its buttons', () => {
+    show(`<form><label>Річ <input></label><button class="mat-mdc-unelevated-button">Додати</button></form>
+      <h3>Мої предмети</h3><button>Ніж</button>`);
+    expect(screen.opening(true).slice(1)).toEqual([
+      'Ще одну кнопку натискайте разом з Alt.',
+      'Мої предмети.',
+      'Кнопка 2: «Ніж».',
+    ]);
   });
 });

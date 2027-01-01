@@ -13,7 +13,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AuthService } from '../../core/auth/auth.service';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
@@ -31,7 +30,7 @@ export const COMPUTERS_POLL_MS = new InjectionToken<number>('COMPUTERS_POLL_MS',
   factory: () => 5000,
 });
 
-/** Choose where models are trained and connect the computers that do it (`/settings/training`). */
+/** An admin chooses where models are trained and connects the computers that do it (`/settings/training`). */
 @Component({
   selector: 'app-training-place-page',
   imports: [
@@ -54,7 +53,6 @@ export class TrainingPlacePage implements OnInit {
   private destroyed = false;
 
   protected readonly origin = inject(SITE_ORIGIN);
-  protected readonly isAdmin = inject(AuthService).hasAnyRole(['admin']);
   protected readonly places: TrainingPlace[] = ['RemoteServer', 'OwnComputer'];
   protected readonly place = signal<TrainingPlace | null>(null);
   protected readonly computers = signal<Computer[]>([]);
@@ -62,7 +60,7 @@ export class TrainingPlacePage implements OnInit {
   /** Which of the shown commands is in the clipboard. */
   protected readonly copied = signal<string | null>(null);
   protected readonly name = signal('');
-  protected readonly server = signal(false);
+  protected readonly server = signal(true);
   protected readonly status = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly nameError = signal(false);

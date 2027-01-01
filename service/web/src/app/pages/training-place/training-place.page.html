@@ -107,17 +107,15 @@
           {{ 'trainingErrors.InvalidComputerName' | transloco }}
         </p>
       }
-      @if (isAdmin) {
-        <label class="server">
-          <input
-            type="checkbox"
-            name="server"
-            [checked]="server()"
-            (change)="server.set($any($event.target).checked)"
-          />
-          {{ 'trainingPlace.server' | transloco }}
-        </label>
-      }
+      <label class="server">
+        <input
+          type="checkbox"
+          name="server"
+          [checked]="server()"
+          (change)="server.set($any($event.target).checked)"
+        />
+        {{ 'trainingPlace.server' | transloco }}
+      </label>
       <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
         {{ 'trainingPlace.connect' | transloco }}
       </button>

@@ -44,8 +44,8 @@ export class WebAudioPlayer implements ClipPlayer {
     this.sound(clip, live).catch(() => undefined);
   }
 
-  ready(clips: readonly string[]): Promise<boolean> {
-    return Promise.all(clips.map((clip) => this.sound(clip))).then(
+  ready(clips: readonly string[], live?: LiveSound): Promise<boolean> {
+    return Promise.all(clips.map((clip) => this.sound(clip, live))).then(
       () => true,
       () => false,
     );

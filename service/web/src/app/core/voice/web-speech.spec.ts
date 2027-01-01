@@ -1,4 +1,3 @@
-import { BehaviorSubject } from 'rxjs';
 import { WebSpeechInput, WebSpeechOutput } from './web-speech';
 
 class FakeRecognition {
@@ -54,41 +53,16 @@ describe('WebSpeechInput', () => {
     expect(capture.mock.calls).toEqual([[true], [false]]);
   });
 
-  it('retries without hints when the recognition backend rejects them', () => {
+  it('never sets phrases: the recogniser in the cloud ends the whole session because of them', () => {
     class Recognizer extends FakeRecognition {
-      phrases: object[] = [];
-    }
-    class Phrase {
-      constructor(
-        readonly text: string,
-        readonly boost: number,
-      ) {}
+      phrases: object[] | null = null;
     }
     const input = new WebSpeechInput({
       SpeechRecognition: Recognizer,
-      SpeechRecognitionPhrase: Phrase,
+      SpeechRecognitionPhrase: class {},
     });
-    const hints = new BehaviorSubject(['fill in the form']);
-    const sub = input.listen('en-US', undefined, undefined, hints).subscribe();
-    const rec = FakeRecognition.instances[0] as Recognizer;
-    expect(rec.phrases).toEqual([new Phrase('fill in the form', 2)]);
-    hints.next(['spell it']);
-    expect(rec.started).toBe(1);
-    expect(rec.phrases).toEqual([new Phrase('spell it', 2)]);
-    rec.onerror?.({ error: 'phrases-not-supported' });
-    rec.onerror?.({ error: 'phrases-not-supported' });
-    rec.onend?.();
-    hints.next(['read the field']);
-    expect(rec.phrases).toEqual([]);
-    expect(rec.started).toBe(2);
-    sub.unsubscribe();
-    expect(hints.observed).toBe(false);
-    const next = input.listen('en-US', undefined, undefined, hints).subscribe();
-    expect((FakeRecognition.instances[1] as Recognizer).phrases).toEqual([]);
-    next.unsubscribe();
-    const other = input.listen('uk-UA', undefined, undefined, hints).subscribe();
-    expect((FakeRecognition.instances[2] as Recognizer).phrases).toHaveLength(1);
-    other.unsubscribe();
+    input.listen('uk-UA').subscribe();
+    expect((FakeRecognition.instances[0] as Recognizer).phrases).toBeNull();
   });
 
   it('offers at most three hypotheses and emits a single final result', () => {
@@ -380,6 +354,22 @@ describe('WebSpeechOutput', () => {
     spoken.at(-1)!.onend?.();
     await Promise.resolve();
     expect(ended).toBe(true);
+  });
+
+  it('waits for the list of voices only once where there is none', async () => {
+    vi.useFakeTimers();
+    try {
+      const getVoices = vi.fn(() => []);
+      const output = new WebSpeechOutput({ speechSynthesis: { getVoices } });
+      const first = output.hasVoice('uk-UA');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await first).toBe(false);
+      getVoices.mockClear();
+      expect(await output.hasVoice('uk-UA')).toBe(false);
+      expect(getVoices).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is a silent no-op without speechSynthesis', async () => {

@@ -206,7 +206,7 @@ describe('PageKeys', () => {
     page.querySelector('#c')!.classList.add('mat-mdc-unelevated-button');
     page.querySelector('main')!.append('.');
     await new Promise((r) => setTimeout(r, 200));
-    expect(narrator.say.mock.calls).toEqual([['В: 1.', { wait: true }]]);
+    expect(narrator.say.mock.calls).toEqual([['Кнопка 1: «В».', { wait: true }]]);
   });
 
   it('goes on with Enter also from a long text; a new line is Shift and Enter', async () => {

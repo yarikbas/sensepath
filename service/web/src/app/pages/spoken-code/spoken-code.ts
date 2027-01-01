@@ -87,6 +87,11 @@ type CodeCommand = 'again' | 'clear';
     </p>
   `,
   styles: `
+    /* The button of the form follows at once, as far as buttons stand from each other. */
+    :host {
+      display: block;
+      margin-bottom: 0.625rem;
+    }
     mat-form-field {
       width: 100%;
     }
@@ -171,6 +176,14 @@ export class SpokenCode {
     if (phrases.clear.includes(said)) {
       this.empty();
       return this.i18n.translate('code.cleared');
+    }
+    // «Далі» is no word of a letter: it goes on with the words that are there or asks for them.
+    const next = this.i18n.translateObject('dictation.inField.next') as string[];
+    if (next.includes(said)) {
+      if (!this.control().value.trim()) return this.i18n.translate('code.sayNow');
+      if (this.fillOnly()) return null;
+      this.complete.emit();
+      return this.i18n.translate('code.checking');
     }
     const form = this.i18n.translateObject('dictation.commands.form') as string[];
     if (form.includes(said)) {

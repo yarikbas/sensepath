@@ -197,9 +197,9 @@ staff_email="team-$(date +%s)-$RANDOM@example.com"
 staff_code_id=$(post /auth/register "{\"email\":\"$staff_email\",\"displayName\":\"Team\",\"password\":\"$PASSWORD\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
 staff_has_words() { [[ $(letters "$staff_email" | jq '.messages | length') == 1 ]]; }
 retry 60 staff_has_words
-# Only an admin gives this role, and a new site has no admin yet.
+# Only an admin gives these roles, and a new site has no admin yet.
 kubectl -n "$NAMESPACE" exec postgres-0 -- psql -U postgres -d identity -qc "INSERT INTO identity.\"AspNetUserRoles\" (\"UserId\", \"RoleId\")
-  SELECT u.\"Id\", r.\"Id\" FROM identity.\"AspNetUsers\" u, identity.\"AspNetRoles\" r WHERE u.\"Email\" = '$staff_email' AND r.\"Name\" = 'support'"
+  SELECT u.\"Id\", r.\"Id\" FROM identity.\"AspNetUsers\" u, identity.\"AspNetRoles\" r WHERE u.\"Email\" = '$staff_email' AND r.\"Name\" IN ('support', 'admin')"
 staff_access=$(post /auth/code/confirm "$(jq -n --arg i "$staff_code_id" --arg c "$(letters "$staff_email" | jq -r '.messages[0].Subject' | sed 's/.*: *//')" '{codeId:$i, code:$c}')" | jq -r .accessToken)
 curl -sf -o /dev/null -X POST "$WEB/api/support/tickets/$ticket_id/messages" -H "Authorization: Bearer $staff_access" -H 'Content-Type: application/json' \
   -d '{"text":"Somebody is here."}' || { echo "the team could not answer" >&2; exit 1; }
@@ -222,7 +222,7 @@ echo "10h. admin statistics are for admins only"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/admin/stats" -H "Authorization: Bearer $access") == 403 ]] \
   || { echo "a regular user could read admin statistics" >&2; exit 1; }
 
-echo "10i. A dataset of the catalogue's photos is ready at once and is trained on this computer"
+echo "10i. A dataset of the catalogue's photos is ready at once and is trained on the server an admin has connected"
 starter() { curl -sf "$WEB/api/catalog/starter" -H "Authorization: Bearer $access"; }
 starter_ready() { starter | jq -e .ready >/dev/null; }
 retry 300 starter_ready
@@ -235,8 +235,11 @@ training_knows_copy() {
   curl -sf "$WEB/api/training/datasets" -H "Authorization: Bearer $access" | jq -e --arg id "$copy_id" 'any(.[]; .id == $id)' >/dev/null
 }
 retry 60 training_knows_copy
-computer_key=$(curl -sf -X POST "$WEB/api/training/computers" "${auth[@]}" -d '{"name":"smoke-computer","place":"OwnComputer"}' | jq -r .key)
-curl -sf -X PUT "$WEB/api/training/preferences" "${auth[@]}" -d '{"place":"OwnComputer"}' -o /dev/null
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/training/computers" -H "Authorization: Bearer $access") == 403 ]] \
+  || { echo "a regular user could read which computers train models" >&2; exit 1; }
+computer=$(curl -sf -X POST "$WEB/api/training/computers" -H "Authorization: Bearer $staff_access" -H 'Content-Type: application/json' \
+  -d '{"name":"smoke-computer","place":"RemoteServer"}')
+computer_key=$(jq -r .key <<<"$computer")
 job_id=$(curl -sf -X POST "$WEB/api/training/jobs" "${auth[@]}" \
   -d "$(jq -n --arg d "$copy_id" '{datasetId:$d, epochs:2, name:"Де мої ключі", purpose:"Home"}')" | jq -r .id)
 # The same program as connect.sh starts, without the hours of real training: it downloads every photo and uploads a model.
@@ -247,8 +250,9 @@ pids+=($!)
 job() { curl -sf "$WEB/api/training/jobs/$job_id" -H "Authorization: Bearer $access"; }
 job_over() { job | jq -e '.status == "Succeeded" or .status == "Failed"' >/dev/null; }
 retry 180 job_over || { cat /tmp/smoke-worker.log >&2; exit 1; }
-[[ $(job | jq -r '"\(.status) \(.place)"') == "Succeeded OwnComputer" ]] || { job >&2; cat /tmp/smoke-worker.log >&2; exit 1; }
+[[ $(job | jq -r '"\(.status) \(.place)"') == "Succeeded RemoteServer" ]] || { job >&2; cat /tmp/smoke-worker.log >&2; exit 1; }
 kill "${pids[-1]}" 2>/dev/null || true
+curl -sf -X DELETE "$WEB/api/training/computers/$(jq -r .id <<<"$computer")" -H "Authorization: Bearer $staff_access"
 model_url="$WEB/api/training/models/$(job | jq -r .modelId)"
 curl -sf "$model_url" -H "Authorization: Bearer $access" \
   | jq -e '.model.name == "Де мої ключі" and .model.purpose == "Home" and (.evaluation.classes | length == 1)' >/dev/null \

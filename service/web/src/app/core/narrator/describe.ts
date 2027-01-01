@@ -115,6 +115,16 @@ export function describeGroup(group: Element): string {
   return sentence(name, group.matches(DIALOGS) ? squeeze(computeAccessibleDescription(group)) : '');
 }
 
+/** "Мова: українська", but "Що сталося? Мовчить": a question already has its mark. */
+export function labelled(name: string, value: string): string {
+  return withoutDoubleMarks(`${name}: ${value}`);
+}
+
+/** The name in a translated "{{name}}: {{value}}" may end with a mark of its own. */
+export function withoutDoubleMarks(text: string): string {
+  return text.replace(/([.!?…]):(?=\s)/g, '$1');
+}
+
 /** Joins phrases into sentences, so that the voice makes a pause between them. */
 export function sentence(...phrases: string[]): string {
   return phrases

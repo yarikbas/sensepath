@@ -150,7 +150,7 @@ describe('PageNarrator', () => {
         page.insertAdjacentHTML('beforeend', dialog);
         $('[role=alertdialog] button').focus();
       }),
-    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати: 1.']);
+    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Кнопка 1: «Скасувати».']);
   });
 
   it('drops a pending announcement when typing an email or returning from a screenshot', async () => {
@@ -227,7 +227,7 @@ describe('PageNarrator', () => {
 
   it('reads the screen anew when a pressed button has changed it and leads to its title', async () => {
     await show('<h2 tabindex="-1">Фото</h2><p>Готово.</p><button>Оновити</button>');
-    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Оновити: 1.']);
+    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Кнопка 1: «Оновити».']);
   });
 
   it('does not repeat what stands before the title it was led to', async () => {

@@ -142,11 +142,6 @@ export class ConfigurationPage implements OnInit {
     };
   });
 
-  private readonly plurals = { uk: new Intl.PluralRules('uk'), en: new Intl.PluralRules('en') };
-  protected modelSummary(count: number): string {
-    const form = this.plurals[this.i18n.getActiveLang() === 'uk' ? 'uk' : 'en'].select(count);
-    return 'configuration.recognizes.' + form;
-  }
   protected readonly note = computed(() => {
     const [list, saved, draft] = [this.list(), this.saved(), this.draft.now()];
     if (!list || !saved || !draft) {

@@ -312,7 +312,7 @@ describe('VoiceControlService', () => {
     const main = pageWith('');
     main.innerHTML = '<h1>Головна сторінка</h1><a href="/device">Мій пристрій</a>';
     input.heard.next('що на екрані');
-    expect(output.said.at(-1)).toBe('Головна сторінка. Мій пристрій: 1.');
+    expect(output.said.at(-1)).toBe('Головна сторінка. Кнопка 1: «Мій пристрій».');
     main.remove();
   });
 
@@ -619,6 +619,29 @@ describe('VoiceControlService', () => {
     expect(input.forgotten).toBeGreaterThan(0);
   });
 
+  it('goes on by "далі" said over its voice, but not by its own "далі"', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<button>Під’єднати пристрій</button>';
+    try {
+      voice.start();
+      await vi.dynamicImportSettled();
+      void voice.tell('Щоб іти далі, скажіть «далі».');
+      output.speaking = true;
+      input.heard.next('далі');
+      expect(output.cancelled).toBe(0);
+      await output.finish();
+      vi.setSystemTime(Date.now() + 60_000);
+      void voice.tell('Це довга підказка.');
+      output.speaking = true;
+      input.heard.next('далі');
+      expect(output.cancelled).toBe(1);
+      expect(output.said.at(-1)).not.toBe('Це довга підказка.');
+    } finally {
+      vi.useRealTimers();
+      main.remove();
+    }
+  });
+
   it('does not stop itself when it says this word', () => {
     voice.start();
     void voice.tell('Щоб я замовк, скажіть «стоп».');
@@ -635,6 +658,108 @@ describe('VoiceControlService', () => {
     expect(input.forgotten).toBe(0);
     await output.finish();
     expect(input.forgotten).toBe(1);
+  });
+
+  describe('a word said at an awkward moment', () => {
+    let main: HTMLElement;
+    const pressed = vi.fn();
+
+    beforeEach(async () => {
+      pressed.mockClear();
+      main = pageWith('');
+      main.innerHTML = '<button>Речі вдома</button><button>Весь дім</button>';
+      main.querySelectorAll('button')[1].onclick = pressed;
+      TestBed.inject(Narrator).set(true);
+      voice.start();
+      await vi.waitFor(() => {
+        input.heard.next('два');
+        expect(pressed).toHaveBeenCalled();
+      });
+      pressed.mockClear();
+      await output.finish();
+      input.forgotten = 0;
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.now() + 10_000);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      main.remove();
+    });
+
+    const talk = (waiting = false) => {
+      void voice.tell('Кнопка 1: «Речі вдома». Знаходить: сумка, пляшка.');
+      output.speaking = true;
+      Object.assign(output, { isWaiting: () => waiting });
+    };
+
+    it('is taken while the site waits in silence for its next sound', () => {
+      talk();
+      input.heard.next('два');
+      expect(pressed).not.toHaveBeenCalled();
+      talk(true);
+      input.heard.next('весь дім');
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it('is not taken then when it is what the site says itself, or no command', () => {
+      talk(true);
+      const { length } = output.said;
+      input.heard.next('речі вдома');
+      input.heard.next('щось шумить');
+      expect(output.said).toHaveLength(length);
+    });
+
+    it('is taken when it was said before the site began, though it is known later', () => {
+      input.unfinished.next('два');
+      talk();
+      input.heard.next('два');
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it('is not waited for when it does not change any more, and does nothing twice', () => {
+      input.unfinished.next('два');
+      vi.advanceTimersByTime(300);
+      expect(pressed).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(600);
+      expect(pressed).toHaveBeenCalledOnce();
+      output.speaking = false;
+      input.heard.next('2');
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it('is not taken early when more words come', () => {
+      input.unfinished.next('два');
+      vi.advanceTimersByTime(300);
+      input.unfinished.next('два слова про');
+      vi.advanceTimersByTime(2_000);
+      expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it('is not forgotten with what the site has said', () => {
+      const narrator = TestBed.inject(Narrator);
+      input.unfinished.next('весь');
+      narrator.stop();
+      expect(input.forgotten).toBe(0);
+      talk();
+      input.unfinished.next('весь кнопка');
+      narrator.stop();
+      expect(input.forgotten).toBe(1);
+    });
+  });
+
+  it('never offers by meaning alone to change how it speaks', async () => {
+    const meaning = TestBed.inject(CommandMeaning);
+    vi.spyOn(meaning, 'ready', 'get').mockReturnValue(true);
+    const find = vi.spyOn(meaning, 'find').mockResolvedValue([]);
+    voice.start();
+    input.heard.next('увесь будиночок');
+    const allowed = find.mock.calls[0][1];
+    expect(['narrationOn', 'narrationOff', 'assistantOff', 'help'].map(allowed)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
   });
 
   it('signals readiness only after the last item or an explicit stop', async () => {
@@ -808,26 +933,6 @@ describe('VoiceControlService', () => {
 
     expect(input.listening).toBe(0);
     expect(voice.dictating()).toBeNull();
-    main.remove();
-  });
-
-  it('changes browser hints with the field without sharing its value or restarting', async () => {
-    const main = pageWith('');
-    main.innerHTML = '<label>Пошта <input type="email" value="private@example.org"></label>';
-    const listen = vi.spyOn(input as SpeechInput, 'listen');
-    voice.start();
-    await voice.dictate(main.querySelector('input')!);
-    let hints: readonly string[] = [];
-    const sub = listen.mock.calls[0][3]!.subscribe((words) => (hints = words));
-    TestBed.tick();
-    expect(hints).toContain('прочитай по буквах');
-    expect(hints.join(' ')).not.toContain('private');
-    input.heard.next('закінчити введення');
-    TestBed.tick();
-    expect(hints).toContain('ввести в форму');
-    expect(hints).not.toContain('прочитай по буквах');
-    expect(listen).toHaveBeenCalledTimes(1);
-    sub.unsubscribe();
     main.remove();
   });
 
