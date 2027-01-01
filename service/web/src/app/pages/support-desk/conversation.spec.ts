@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -40,7 +41,7 @@ describe('Conversation', () => {
   };
   const support = { get: vi.fn(), reply: vi.fn(), close: vi.fn() };
 
-  async function setup(ticket: SupportTicket = STAFF_TICKET, box: Box = 'answer') {
+  async function setup(ticket: SupportTicket = STAFF_TICKET, box: Box = 'answer', me = 's1') {
     [...Object.values(staff), ...Object.values(support)].forEach((f) =>
       f.mockReset().mockResolvedValue(MINE),
     );
@@ -66,7 +67,10 @@ describe('Conversation', () => {
         provideRouter([]),
         { provide: StaffSupportApi, useValue: staff },
         { provide: SupportApi, useValue: support },
-        { provide: AuthService, useValue: fakeAuth('support') },
+        {
+          provide: AuthService,
+          useValue: { ...fakeAuth('support'), user: signal({ id: me, displayName: 'Марія' }) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(Conversation);
@@ -108,6 +112,15 @@ describe('Conversation', () => {
   it('starts at the subject, not at the button under the conversation', async () => {
     const { el } = await setup();
     expect(document.activeElement).toBe(el.querySelector('.talk h2'));
+  });
+
+  it('does not let a person of the team answer their own ticket', async () => {
+    const { el } = await setup(STAFF_TICKET, 'answer', STAFF_TICKET.ownerId);
+
+    expect(el.querySelector('.notice')!.textContent).toContain('Це ваше звернення');
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('.urgent')).toBeNull();
+    expect(staff.take).not.toHaveBeenCalled();
   });
 
   it('only shows a ticket that somebody else answers', async () => {

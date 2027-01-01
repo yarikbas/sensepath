@@ -2303,6 +2303,7 @@
     "choose": "Choose a ticket in the list.",
     "internal": "Only the team sees this",
     "listen": "Listen",
+    "own": "This is your own ticket. Somebody else of the team has to answer it.",
     "takenBy": "Somebody else is answering: {{name}}. You can read the conversation.",
     "closedHint": "The ticket is closed. If the person writes again, it opens again.",
     "reply": "Your reply",
@@ -2386,7 +2387,7 @@
     "changeNamed": "Change: {{name}}"
   },
   "code": {
-    "label": "Spoken password, three words from the letter",
+    "label": "Three words from the email",
     "sayNow": "I am listening. Say the three words from the email.",
     "notHeard": "I did not catch that. Just say the three words from the email one after another.",
     "sayWords": "{{name}}. Say the three words from the email now, or type them separated by spaces and press Enter.",

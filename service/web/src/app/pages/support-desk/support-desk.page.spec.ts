@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { fakeAuth } from '../../../testing/auth';
@@ -49,7 +49,10 @@ describe('SupportDeskPage', () => {
         provideRouter([{ path: '**', component: Anywhere }]),
         { provide: StaffSupportApi, useValue: staff },
         { provide: SupportApi, useValue: support },
-        { provide: AuthService, useValue: fakeAuth('support') },
+        {
+          provide: AuthService,
+          useValue: { ...fakeAuth('support'), user: signal({ id: 's1', displayName: 'Марія' }) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(SupportDeskPage);

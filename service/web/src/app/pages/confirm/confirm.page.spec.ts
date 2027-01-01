@@ -229,6 +229,13 @@ describe('ConfirmPage', () => {
     expect(el.querySelector('a[href="/login"]')).not.toBeNull();
   });
 
+  it('leaves the name of a button to the button, though it has three words too', async () => {
+    const { el, say } = await setup();
+    expect(el.textContent).toContain('Ввести іншу пошту');
+    expect(say('ввести іншу пошту')).toBeNull();
+    expect(el.querySelector('input')!.value).toBe('');
+  });
+
   it('does not take an ordinary phrase for the words of the letter', async () => {
     const { say, settle } = await setup();
     for (const phrase of ['я не знаю', 'що це таке', 'ще раз будь ласка не треба']) {

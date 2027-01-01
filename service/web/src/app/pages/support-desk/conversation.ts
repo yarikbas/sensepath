@@ -12,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { AuthService } from '../../core/auth/auth.service';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { StaffSupportApi } from '../../core/support/staff-support-api';
 import { SupportApi } from '../../core/support/support-api';
@@ -45,6 +46,7 @@ export const TICKET_POLL_MS = 30_000;
   styleUrl: './conversation.scss',
 })
 export class Conversation {
+  private readonly auth = inject(AuthService);
   private readonly api = inject(StaffSupportApi);
   private readonly tickets = inject(SupportApi);
   private readonly i18n = inject(TranslocoService);
@@ -79,13 +81,19 @@ export class Conversation {
   protected readonly isSaving = signal(false);
 
   protected readonly admin = computed(() => this.box() === 'admin');
+  /** Nobody of the team answers themselves: the server refuses it. */
+  protected readonly own = computed(() => {
+    const ticket = this.ticket();
+    return !!ticket && ticket.ownerId === this.auth.user()?.id;
+  });
   /** Somebody else holds it. An admin only helps, so it does not matter to them. */
   protected readonly taken = computed(() => {
     const staff = this.ticket()?.staff;
     return !this.admin() && !!staff?.assigneeId && !staff.mine;
   });
   protected readonly canReply = computed(
-    () => this.ticket() !== null && this.ticket()!.status !== 'closed' && !this.taken(),
+    () =>
+      this.ticket() !== null && this.ticket()!.status !== 'closed' && !this.taken() && !this.own(),
   );
   /** What the person was told last: a frequent question can be made of it. */
   protected readonly lastAnswer = computed(
@@ -301,7 +309,12 @@ export class Conversation {
       () => this.id() === id && this.person.set('unknown'),
     );
     // Who opens a ticket that nobody has answers it; the others see that at once.
-    if (this.box() === 'answer' && ticket.status === 'open' && !ticket.staff?.assigneeId) {
+    if (
+      this.box() === 'answer' &&
+      ticket.status === 'open' &&
+      !ticket.staff?.assigneeId &&
+      !this.own()
+    ) {
       await this.run(ticket, () => this.api.take(id));
     }
   }

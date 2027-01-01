@@ -92,9 +92,21 @@ body {
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-large);
 
+  // A very long word, such as a name or an address, must not make the page wider than the screen.
+  overflow-wrap: break-word;
+
   // Reset the user agent margin.
   margin: 0;
   height: 100%;
+}
+
+// Beside something else a text shrinks as well, and a button beside it keeps its words whole.
+:where(h1, h2, h3, p, li, label) {
+  overflow-wrap: anywhere;
+}
+
+:where(button) {
+  overflow-wrap: break-word;
 }
 
 app-root {

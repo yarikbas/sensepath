@@ -1,5 +1,6 @@
 import {
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   booleanAttribute,
@@ -19,7 +20,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
 import { Dictate } from '../../core/dictation/dictate';
 import { VoiceCommandMatcher, normalizeTranscript } from '../../core/voice/voice-command-matcher';
-import { nameOf } from '../../core/dictation/fields';
+import { buttonsOf, nameOf } from '../../core/dictation/fields';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 
 const WORDS = 3;
@@ -95,6 +96,7 @@ type CodeCommand = 'again' | 'clear';
   `,
 })
 export class SpokenCode {
+  private readonly document = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
   private readonly voice = inject(VoiceControlService);
@@ -161,6 +163,10 @@ export class SpokenCode {
     if (phrases.again.includes(said)) {
       void this.sendAgain();
       return '';
+    }
+    // «Ввести іншу пошту» is three words as well, and it is what a button of this page says.
+    if (buttonsOf(this.document, 'area').some((b) => normalizeTranscript(b.name) === said)) {
+      return null;
     }
     if (phrases.clear.includes(said)) {
       this.empty();
