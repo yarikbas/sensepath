@@ -1,0 +1,44 @@
+// The palette of the site, in the light and in the dark theme: deep green for what is pressed and
+// chosen, warm paper behind it, yellows for what comes next. tools/colours.test.mjs reads this file
+// and checks that every two colours that meet can be told apart.
+
+@use 'sass:map';
+
+// Behind everything, and what lies on it.
+$page: (light: #faf5ec, dark: #161311);
+$card: (light: #fffdf9, dark: #231e1a);
+// Lines inside a card, and the edge of what can be pressed.
+$line: (light: #e2d6c7, dark: #43392f);
+$edge: (light: #857566, dark: #94847a);
+// The empty part of a bar.
+$track: (light: #efe6da, dark: #43392f);
+
+$ink: (light: #2a211c, dark: #f7f0e6);
+$quiet: (light: #63554b, dark: #cdbfb1);
+
+// The main button, the chosen thing, the logo and its line.
+$main: (light: #2e5339, dark: #b7d4ae);
+$on-main: (light: #ffffff, dark: #15301c);
+$chosen: (light: #e4ebda, dark: #2f4a35);
+$on-chosen: (light: #284a32, dark: #dcecd3);
+
+// The block with the next step, the square behind a drawing, the line and its dot "you are here".
+$next: (light: #f8e6a6, dark: #40371a);
+$picture: (light: #fbf0c9, dark: #352e18);
+$gold: (light: #dcb54e, dark: #7f6a2a);
+$dot: (light: #f4bf2a, dark: #f4bf2a);
+// The device itself on the drawing.
+$device: (light: #1f3b29, dark: #1f3b29);
+
+$ok: (light: #1f6a45, dark: #8fd6a8);
+$ok-soft: (light: #dff0e0, dark: #1c3a28);
+$warn: (light: #745200, dark: #f2d06b);
+$warn-soft: (light: #fbefbf, dark: #3a300f);
+$bad: (light: #9a2438, dark: #ffa3ac);
+$bad-soft: (light: #fbe6e6, dark: #43181f);
+$on-bad: (light: #ffffff, dark: #3f0a14);
+
+/// A colour that follows the theme of the person.
+@function of($colour) {
+  @return light-dark(map.get($colour, light), map.get($colour, dark));
+}
