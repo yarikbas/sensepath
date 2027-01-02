@@ -10,6 +10,20 @@ Internet ──HTTPS──> Traefik (<name>.<region>.cloudapp.azure.com, certifi
 every night: databases and files ──> a storage account outside the cluster
 ```
 
+## In the browser
+
+Nothing to install: open [Cloud Shell](https://portal.azure.com/#cloudshell/) (Bash) in the Azure portal and paste
+
+```bash
+rm -rf sensepath; git clone --depth 1 -b main https://github.com/yarikbas/sensepath && bash sensepath/service/deploy/azure/cloud.sh
+```
+
+`cloud.sh` finds an allowed region and server size, asks for your email, the GitHub token and the mailbox (points 2 and 3
+below), and runs `up.sh`. The same line updates the site later and asks nothing. If Cloud Shell closes in the middle,
+paste it again. Stop and start the server with the buttons on the page of the cluster.
+
+Use either this or the scripts below for one site, not both: they choose its public name differently (`NAME` sets it).
+
 ## What you need once
 
 1. **Azure for Students** activated, then `az login` (Azure CLI with Bicep: `az bicep install`),
@@ -40,6 +54,11 @@ Running it again is safe and renews the key for the backups, which is valid for 
 - **The first admin:** register on the site with `ADMIN_EMAIL` (defaults to `ACME_EMAIL`); that account gets the
   `admin` role and can hand out roles on `/admin/users`.
 - **Another mailbox:** run the script with `SMTP_USER` (and `SMTP_PASSWORD`, or type it when asked).
+- **Another region or server size:** set `LOCATION` and `NODE_SIZE` before the first run. Azure for Students allows only a
+  few regions (Azure portal → Policy → Assignments → "Allowed resource deployment regions") and not every size in them.
+  Look for a size with 2 vCPU and 8 GB that is not Arm (no `p` after the number):
+  `az vm list-skus --location <region> --resource-type virtualMachines --output table`. Not B-series:
+  [AKS does not support it](https://learn.microsoft.com/azure/aks/quotas-skus-regions#system-node-pools) for a cluster's first pool.
 - **Back to an older version:** `TAG=<commit on main>`. The database keeps its newer tables, so go back only over
   commits without migrations.
 
@@ -101,7 +120,7 @@ Settings → "Where to train models", connect the GPU PC as a server and run the
 
 ## Cost and memory (student credit)
 
-One `Standard_B2ms` node (2 vCPU, 8 GB, about 7 GB of it for pods) runs the whole stack; the AKS control plane is
+One `Standard_D2as_v5` node (2 vCPU, 8 GB, about 7 GB of it for pods) runs the whole stack; the AKS control plane is
 the free tier. Stop the cluster when you do not need it, and start it before the demo:
 
 ```bash

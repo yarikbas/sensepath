@@ -31,6 +31,15 @@ export class GuideFocus {
     this.document.addEventListener('click', (event) => this.onPress(event.target as Element), true);
   }
 
+  /**
+   * Chooses the next step once nothing moves any more. NVDA keeps a place of its own in the page: it follows
+   * the focus, but what is drawn after that may take it back to the beginning, and Enter then presses nothing.
+   */
+  async arrive(): Promise<void> {
+    await this.screen.settled();
+    this.offer();
+  }
+
   /** Chooses the next step of the home page; false when there is none or the person is busy. */
   offer(): boolean {
     return this.choose(this.screen.guide());

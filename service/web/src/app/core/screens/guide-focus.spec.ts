@@ -34,6 +34,16 @@ describe('GuideFocus', () => {
     expect(focused()).toBe('next');
   });
 
+  it('waits on arrival until the page is still, or a screen reader loses its place', async () => {
+    show(HOME);
+    const arrived = focus.arrive();
+    page.querySelector('h1')!.append(', Олена');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(document.activeElement).toBe(document.body);
+    await arrived;
+    expect(focused()).toBe('next');
+  });
+
   it('takes the focus from nothing the person is using', () => {
     show(HOME);
     document.getElementById('a')!.focus();
