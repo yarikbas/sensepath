@@ -31,6 +31,10 @@ public static class DependencyInjection
         services.AddScoped<StarterImport>();
         services.Configure<StarterOptions>(configuration.GetSection(StarterOptions.SectionName));
         services.AddSingleton<IStarterContent, StarterFiles>();
+        services.AddScoped<CataloguePackImport>();
+        services.Configure<CataloguePackOptions>(configuration.GetSection(CataloguePackOptions.SectionName));
+        services.AddHttpClient(HttpCataloguePacks.HttpClientName).RemoveAllLoggers(); // four lines for every photo
+        services.AddSingleton<ICataloguePacks, HttpCataloguePacks>();
         services.AddScoped<ICatalogEvents, CatalogEvents>();
         services.AddEventOutbox<CatalogDb>(configuration);
         services.AddEventInbox<CatalogDb>(configuration)

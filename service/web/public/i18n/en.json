@@ -1473,8 +1473,9 @@
     "preparing": "The catalogue is still being prepared: the service is processing its photos. Look again in a few minutes.",
     "none": "There is no catalogue on this server.",
     "creditsTitle": "Photo authors",
-    "creditsIntro": "The photos come from the open collection Open Images. The authors allow using them as long as they are named.",
+    "creditsIntro": "The photos come from the open collections Open Images and COCO. The authors allow using them as long as they are named.",
     "showCredits": "Show all photos and authors",
+    "moreCredits": "Show more",
     "authorOnPage": "The author is named on the photo page"
   },
   "assistant": {

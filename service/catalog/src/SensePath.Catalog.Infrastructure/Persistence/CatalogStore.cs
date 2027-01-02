@@ -186,6 +186,14 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             await db.Set<Annotation>().Where(a => published.Any(i => i.Id == a.ImageId)).ToListAsync(cancellationToken));
     }
 
+    public async Task<IReadOnlyList<Dataset>> ReadyMadeDatasetsAsync(CancellationToken cancellationToken) =>
+        await db.Datasets.Where(d => d.OwnerId == StarterLibrary.OwnerId).OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).ToListAsync(cancellationToken);
+
+    public async Task<(IReadOnlyList<DatasetImage> Images, IReadOnlyList<Annotation> Boxes)> CleanedAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken) => (
+        await db.Set<DatasetImage>().AsNoTracking().Where(i => datasetIds.Contains(i.DatasetId) && i.Status == ImageStatus.Processed)
+            .OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).ToListAsync(cancellationToken),
+        await db.Set<Annotation>().AsNoTracking().Where(a => datasetIds.Contains(a.DatasetId)).ToListAsync(cancellationToken));
+
     public async Task RemoveCopiesAsync(IReadOnlyCollection<DatasetImage> originals, CancellationToken cancellationToken)
     {
         var keys = originals.Where(i => !i.SharesFiles).Select(i => i.ObjectKey).ToList();

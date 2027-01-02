@@ -85,11 +85,12 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     }
 
     /// <summary>What media does with the photos of the ready-made dataset.</summary>
-    public async Task CleanStarterPhotosAsync()
+    public async Task CleanStarterPhotosAsync(Guid? datasetId = null)
     {
+        var id = datasetId ?? Starter.DatasetId;
         await using var scope = Services.CreateAsyncScope();
         var waiting = await scope.ServiceProvider.GetRequiredService<CatalogDb>().Set<DatasetImage>()
-            .Where(i => i.DatasetId == Starter.DatasetId && i.Status == ImageStatus.Uploaded).ToListAsync();
+            .Where(i => i.DatasetId == id && i.Status == ImageStatus.Uploaded).ToListAsync();
         foreach (var image in waiting)
         {
             await CleanStarterPhotoAsync(image);

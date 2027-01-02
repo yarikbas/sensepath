@@ -63,9 +63,9 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
     [Fact]
     public async Task Every_photo_names_its_author_and_licence()
     {
-        var photos = (await _api.CreateClientFor().GetFromJsonAsync<StarterPhotoResponse[]>("/starter/photos", Ct))!;
+        var photos = (await _api.CreateClientFor().GetFromJsonAsync<StarterPhotoPage>("/starter/photos", Ct))!.Items;
 
-        photos.Length.ShouldBeGreaterThanOrEqualTo(3);
+        photos.Count.ShouldBeGreaterThanOrEqualTo(3);
         photos.ShouldAllBe(p => p.Author == "Автор" && p.License == "CC BY 2.0" && p.Page.Host == "example.org" && p.ThumbnailUrl != null);
     }
 
@@ -155,7 +155,7 @@ public sealed class StarterApiTests(StarterFixture fixture) : IClassFixture<Star
         (await user.DeleteAsync($"/datasets/{copy.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await _api.CleanLeftoversAsync();
 
-        foreach (var photo in (await user.GetFromJsonAsync<StarterPhotoResponse[]>("/starter/photos", Ct))!)
+        foreach (var photo in (await user.GetFromJsonAsync<StarterPhotoPage>("/starter/photos", Ct))!.Items)
         {
             (await DownloadsAsync(photo.ThumbnailUrl)).ShouldBeTrue();
         }

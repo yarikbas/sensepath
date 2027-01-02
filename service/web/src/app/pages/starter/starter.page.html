@@ -48,10 +48,11 @@
             </li>
           }
         </ul>
-      } @else {
-        @if (error(); as e) {
-          <p role="alert" class="error">{{ e | transloco }}</p>
-        }
+      }
+      @if (error(); as e) {
+        <p role="alert" class="error">{{ e | transloco }}</p>
+      }
+      @if (!credits() || more()) {
         <button
           mat-stroked-button
           type="button"
@@ -60,7 +61,7 @@
           disabledInteractive
           (click)="showCredits()"
         >
-          {{ 'starter.showCredits' | transloco }}
+          {{ (credits() ? 'starter.moreCredits' : 'starter.showCredits') | transloco }}
         </button>
       }
     </section>

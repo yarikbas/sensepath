@@ -39,7 +39,7 @@ describe('StarterPage', () => {
     } else {
       api.starter.mockResolvedValue(answer);
     }
-    api.starterPhotos.mockResolvedValue([photo]);
+    api.starterPhotos.mockResolvedValue({ items: [photo], total: 1 });
     await TestBed.configureTestingModule({
       imports: [StarterPage, translocoTesting()],
       providers: [provideRouter([]), { provide: CatalogApi, useValue: api }],
@@ -74,6 +74,29 @@ describe('StarterPage', () => {
       'https://www.flickr.com/photos/1',
       'https://creativecommons.org/licenses/by/2.0/',
     ]);
+  });
+
+  it('shows the credits page by page and keeps the button after a failure', async () => {
+    const { fixture, el } = await setup();
+    const press = async () => {
+      el.querySelector<HTMLButtonElement>('button.show-credits')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    api.starterPhotos.mockResolvedValueOnce({ items: [photo], total: 2 });
+    await press();
+    expect(el.querySelector('button.show-credits')?.textContent).toContain('Показати ще');
+
+    api.starterPhotos.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    await press();
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    expect(el.querySelectorAll('.credits li')).toHaveLength(1);
+
+    api.starterPhotos.mockResolvedValueOnce({ items: [{ ...photo, id: 'p2' }], total: 2 });
+    await press();
+    expect(el.querySelectorAll('.credits li')).toHaveLength(2);
+    expect(el.querySelector('button.show-credits')).toBeNull();
+    expect(api.starterPhotos.mock.calls).toEqual([[1], [2], [2]]);
   });
 
   it('says when the photos are still being prepared', async () => {

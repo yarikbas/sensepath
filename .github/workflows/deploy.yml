@@ -91,6 +91,7 @@ jobs:
         with: { version: "0.11.32" }
       - name: Build images and install the chart
         run: service/deploy/up.sh
+        env: { SENSEPATH_HELM_ARGS: "--set catalog.env.CataloguePacks__Url=" }
       - name: Smoke test
         run: service/deploy/smoke-test.sh
       - uses: actions/setup-node@v4

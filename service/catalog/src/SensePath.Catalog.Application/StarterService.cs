@@ -8,23 +8,26 @@ public sealed record StarterClassSummary(ObjectClass Class, int Photos, Uri? Pre
 
 public sealed record StarterSummary(Dataset Dataset, int Photos, IReadOnlyList<StarterClassSummary> Classes);
 
-public sealed record CreditedPhoto(StarterPhoto Photo, Uri? ThumbnailUrl, IReadOnlyList<Guid> ClassIds);
+public sealed record CreditedPhoto(Guid Id, PhotoCredit Credit, Uri? ThumbnailUrl, IReadOnlyList<Guid> ClassIds);
 
 /// <summary>
-/// The catalogue: the ready-made dataset and the checked photos people published. Everybody looks at it and takes its
+/// The catalogue: the ready-made dataset, the packs and the checked photos people published. Everybody looks at it and takes its
 /// photos into their own datasets.
 /// </summary>
 public sealed class StarterService(IStarterContent source, ICatalogStore store, IBlobStorage blobs, CatalogService catalog, TimeProvider clock)
 {
+    public const int CreditsPageSize = 60;
+
     public async Task<StarterSummary> SummaryAsync(CancellationToken ct)
     {
         var (dataset, images, boxes) = await LoadAsync(ct);
         var byId = images.ToDictionary(i => i.Id);
         var perPhoto = boxes.ToLookup(b => b.ImageId);
+        var perClass = boxes.ToLookup(b => b.ClassId);
         var shown = await store.FindClassesAsync([.. boxes.Select(b => b.ClassId).Concat(dataset.ClassIds).Distinct()], ct);
         var classes = shown.Where(c => c.IsLibrary).OrderBy(c => c.Name, StringComparer.CurrentCulture).Select(c =>
         {
-            var mine = boxes.Where(b => b.ClassId == c.Id).ToList();
+            var mine = perClass[c.Id].ToList();
             // The clearest preview: nothing blurred or marked besides it, and the object is big but not cut off.
             var best = mine
                 .OrderByDescending(b => byId[b.ImageId].FacesBlurred is null or 0)
@@ -37,14 +40,15 @@ public sealed class StarterService(IStarterContent source, ICatalogStore store, 
         return new StarterSummary(dataset, images.Count, [.. classes]);
     }
 
-    public async Task<IReadOnlyList<CreditedPhoto>> PhotosAsync(CancellationToken ct)
+    /// <summary>Who took the photos that came ready-made.</summary>
+    public async Task<Page<CreditedPhoto>> PhotosAsync(int page, CancellationToken ct)
     {
         var (_, images, boxes) = await LoadAsync(ct);
-        var byId = images.ToDictionary(i => i.Id);
+        var credited = images.Where(i => i.Credit is not null).ToList();
         var classes = boxes.ToLookup(b => b.ImageId, b => b.ClassId);
-        return [.. source.Content!.Photos
-            .Where(p => byId.ContainsKey(p.Id))
-            .Select(p => new CreditedPhoto(p, Thumbnail(byId[p.Id]), [.. classes[p.Id].Distinct()]))];
+        return new(
+            [.. credited.Skip((page - 1) * CreditsPageSize).Take(CreditsPageSize).Select(i => new CreditedPhoto(i.Id, i.Credit!, Thumbnail(i), [.. classes[i.Id].Distinct()]))],
+            credited.Count);
     }
 
     /// <summary>
@@ -60,7 +64,8 @@ public sealed class StarterService(IStarterContent source, ICatalogStore store, 
         }
 
         var (starter, images, boxes) = await LoadAsync(ct);
-        if (starter.Status != DatasetStatus.Ready)
+        var preparing = (await store.ReadyMadeDatasetsAsync(ct)).Where(d => d.Status != DatasetStatus.Ready);
+        if (starter.Status != DatasetStatus.Ready || preparing.Any(d => d.ClassIds.Intersect(dataset.ClassIds).Any()))
         {
             throw new DomainException("StarterNotReady", "The catalogue is still being prepared.");
         }
@@ -81,15 +86,16 @@ public sealed class StarterService(IStarterContent source, ICatalogStore store, 
 
     private async Task<(Dataset Dataset, IReadOnlyList<DatasetImage> Images, IReadOnlyList<Annotation> Boxes)> LoadAsync(CancellationToken ct)
     {
-        var dataset = source.Content is { } content ? await store.FindDatasetAsync(content.Id, ct) : null;
-        if (dataset is null)
+        var all = await store.ReadyMadeDatasetsAsync(ct);
+        if (all.FirstOrDefault(d => d.Id == source.Content?.Id) is not { } dataset)
         {
             throw new NotFoundException("There is no ready-made dataset here.");
         }
 
-        var images = (await store.ImagesOfAsync(dataset.Id, ct)).Where(i => i.Status == ImageStatus.Processed);
+        // A pack joins when all of it is in place.
+        var (images, boxes) = await store.CleanedAsync([.. all.Where(d => d == dataset || d.Status == DatasetStatus.Ready).Select(d => d.Id)], ct);
         var (published, marks) = await store.PublishedAsync(ct);
-        return (dataset, [.. images, .. published], [.. await store.AnnotationsOfAsync(dataset.Id, ct), .. marks]);
+        return (dataset, [.. images, .. published], [.. boxes, .. marks]);
     }
 
     private Uri? Thumbnail(DatasetImage image) =>

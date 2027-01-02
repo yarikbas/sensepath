@@ -10,7 +10,7 @@ Object classes ("keys", "500 UAH") and datasets (a user's collection of photos f
 | `DELETE /classes/{id}` | Only if no dataset uses it (`409 ClassInUse`) |
 | `GET /datasets?kind=&search=&status=&sort=&page=&pageSize=` | Caller's datasets. `kind`: `training` (a helper's), `personal` (photos of one own thing) or `wanted` (any thing of a kind; its photos are collected for the person, who adds none); `returned` marks one an annotator sent back; `classes` are the names, `photos` and `checked` count the own photos. `sort`: `name`, `-name`, `updatedAt`, `-updatedAt` (default), `createdAt`, `-createdAt` |
 | `GET/PUT/DELETE /datasets/{id}`, `POST /datasets` `{name, description?, classIds, kind?}` | Only a `Draft` can be changed (`409 DatasetLocked`) |
-| `GET /starter`, `GET /starter/photos` | The ready-made dataset: classes with photo counts and previews; every photo with its author and licence |
+| `GET /starter`, `GET /starter/photos?page=` | The catalogue: classes with photo counts and previews; the ready-made photos with their authors and licences, 60 on a page |
 | `POST /datasets/{id}/images` `{contentType, fileName?, classId?}` | Starts a photo upload of one class (a dataset with one class needs no `classId`): returns a signed `uploadUrl` (15 min) |
 | `POST /datasets/{id}/images/{imageId}/complete` | Checks the file in storage, marks it uploaded, publishes `ImageUploaded` (`409 UploadMissing` if not uploaded) |
 | `GET /datasets/{id}/images`, `DELETE /datasets/{id}/images/{imageId}` | Photos with signed `downloadUrl` and `thumbnailUrl` (10 min), size, blurred faces, `duplicateOf`, `rejection`; delete removes every copy |
@@ -75,6 +75,10 @@ person ──dataset with a class of the catalogue, send──► its photos poi
 - The dataset belongs to an id no account has (`StarterLibrary.OwnerId`): everyone reads it, nobody changes it.
 - A dataset with photos of the catalogue shares the files: deleting it leaves them alone. Neither the ready-made
   dataset nor its photos in other datasets earn contributor credit.
+- More things come in packs (`CataloguePacks:Url`, [starter/README.md](starter/README.md)). After the ready-made dataset
+  `CataloguePackImport` brings them one by one; a pack is shown when media has cleaned all its photos. Packs are not
+  announced to training: nobody trains on a whole pack. While a pack is being prepared, only its own things answer
+  `StarterNotReady`. Without the internet the import tries again every minute and the rest works as usual.
 - Where the photos come from and how to add some: [starter/README.md](starter/README.md).
 
 ## Export and import

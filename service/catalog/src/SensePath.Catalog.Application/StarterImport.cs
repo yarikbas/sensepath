@@ -12,17 +12,17 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
     private const int PhotosPerSave = 25;
 
     /// <returns><c>true</c> when the dataset is ready or this installation has none.</returns>
-    public async Task<bool> RunAsync(CancellationToken ct)
-    {
-        if (source.Content is not { } content)
-        {
-            return true;
-        }
+    public async Task<bool> RunAsync(CancellationToken ct) =>
+        source.Content is not { } content || await BringAsync(content, source.ReadPhotoAsync, announce: true, ct);
 
+    /// <param name="announce">Training learns about the dataset as a whole. Nobody trains on a whole pack.</param>
+    /// <returns><c>true</c> when everything is in place, <c>false</c> while media has work to do.</returns>
+    internal async Task<bool> BringAsync(StarterContent content, Func<StarterPhoto, CancellationToken, Task<byte[]>> read, bool announce, CancellationToken ct)
+    {
         var classes = await ClassesAsync(content, ct);
         var dataset = await DatasetAsync(content, classes, ct);
         await AddMissingCreditsAsync(content, ct);
-        if (await SyncPhotosAsync(content, classes, dataset, ct))
+        if (await SyncPhotosAsync(content, classes, dataset, read, ct))
         {
             return false; // media has work to do
         }
@@ -33,7 +33,7 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
             return false;
         }
 
-        return await FinishAsync(content, classes, dataset, [.. images.Where(i => i.Status == ImageStatus.Processed)], ct);
+        return await FinishAsync(content, classes, dataset, [.. images.Where(i => i.Status == ImageStatus.Processed)], announce, ct);
     }
 
     private async Task<Dictionary<string, ObjectClass>> ClassesAsync(StarterContent content, CancellationToken ct)
@@ -79,7 +79,7 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
     }
 
     /// <returns><c>true</c> when photos were added or taken away.</returns>
-    private async Task<bool> SyncPhotosAsync(StarterContent content, Dictionary<string, ObjectClass> classes, Dataset dataset, CancellationToken ct)
+    private async Task<bool> SyncPhotosAsync(StarterContent content, Dictionary<string, ObjectClass> classes, Dataset dataset, Func<StarterPhoto, CancellationToken, Task<byte[]>> read, CancellationToken ct)
     {
         var images = await store.ImagesOfAsync(dataset.Id, ct);
         var wanted = content.Photos.Select(p => p.Id).ToHashSet();
@@ -104,7 +104,7 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
         {
             foreach (var photo in batch)
             {
-                var bytes = await source.ReadPhotoAsync(photo, ct);
+                var bytes = await read(photo, ct);
                 var image = DatasetImage.ForStarter(dataset, photo.Id, photo.File, bytes.Length, photo.Credit, clock.GetUtcNow());
                 await blobs.PutAsync(image.ObjectKey, bytes, image.ContentType, ct);
                 store.Add(image);
@@ -117,12 +117,14 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
         return true;
     }
 
-    private async Task<bool> FinishAsync(StarterContent content, Dictionary<string, ObjectClass> classes, Dataset dataset, IReadOnlyList<DatasetImage> images, CancellationToken ct)
+    private async Task<bool> FinishAsync(StarterContent content, Dictionary<string, ObjectClass> classes, Dataset dataset, IReadOnlyList<DatasetImage> images, bool announce, CancellationToken ct)
     {
+        // A photo may also show things of a pack that is not here yet: their boxes come when the pack does.
+        var things = (await store.LibraryClassesAsync(ct)).ToDictionary(c => c.Key, StringComparer.Ordinal);
         var usable = images.Select(i => i.Id).ToHashSet();
         var boxes = content.Photos
             .Where(p => usable.Contains(p.Id))
-            .SelectMany(p => p.Boxes.Select(b => Annotation.Create(dataset.Id, p.Id, classes[b.Label].Id, b.X, b.Y, b.Width, b.Height)))
+            .SelectMany(p => p.Boxes.Where(b => things.ContainsKey(b.Label)).Select(b => Annotation.Create(dataset.Id, p.Id, things[b.Label].Id, b.X, b.Y, b.Width, b.Height)))
             .ToList();
         var stored = await store.AnnotationsOfAsync(dataset.Id, ct);
         if (dataset.Status == DatasetStatus.Ready && stored.Select(Place).ToHashSet().SetEquals(boxes.Select(Place)))
@@ -134,7 +136,11 @@ public sealed class StarterImport(IStarterContent source, ICatalogStore store, I
         dataset.ReopenStarter(content.Name, content.Description, classes.Values, now);
         dataset.MarkStarterReady(now);
         await store.ReplaceAnnotationsAsync(dataset.Id, boxes, ct);
-        await ready.AnnounceAsync(dataset, images, boxes, newPhotos: 0, checkedBy: new Dictionary<Guid, int>(), now, ct);
+        if (announce)
+        {
+            await ready.AnnounceAsync(dataset, images, boxes, newPhotos: 0, checkedBy: new Dictionary<Guid, int>(), now, ct);
+        }
+
         await store.SaveChangesAsync(ct);
         return true;
     }

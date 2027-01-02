@@ -48,6 +48,7 @@ jobs:
         with: { version: "0.11.32" }
       - name: Build images and install the chart
         run: service/deploy/up.sh
+        env: { SENSEPATH_HELM_ARGS: "--set catalog.env.CataloguePacks__Url=" }
       - name: Let everybody sign up from one address; nobody notices the restart
         # The gateway allows ten a minute from one address, which is what stops guessing of passwords.
         # The change restarts it, as an update of the site does: meanwhile every request has to be answered.

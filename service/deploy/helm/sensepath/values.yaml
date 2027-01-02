@@ -28,6 +28,8 @@ catalog:
   env:
     # Signed photo links point at the web origin; its nginx forwards /catalog-images/ to SeaweedFS.
     Storage__PublicUrl: http://localhost:8080
+    # More things for the catalogue: about 0.3 GB of photos, fetched once after the first start. Empty: none.
+    CataloguePacks__Url: https://huggingface.co/datasets/schedriy/sensepath-catalogue/resolve/d898adc9d4e26b3b7313f2bf9a89711255669081
 
 training:
   image:
