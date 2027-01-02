@@ -11,7 +11,9 @@ sku() { printf '{"name":"%s","family":"%s","capabilities":[{"name":"vCPUs","valu
 case "$*" in
   "account show"*) echo "00000000-0000-0000-0000-000000000001" ;;
   "policy assignment list"*) echo '[{"parameters":null},{"parameters":{"effect":{"value":"Deny"}}},{"parameters":{"listOfAllowedLocations":{"value":["italynorth","polandcentral","austriaeast"]}}}]' ;;
-  "vm list-usage"*) echo '[{"name":{"value":"cores"},"limit":"6","currentValue":"0"},{"name":{"value":"bsv2"},"limit":"4","currentValue":"0"},{"name":{"value":"dsv6"},"limit":"4","currentValue":"0"},{"name":{"value":"full"},"limit":"0","currentValue":"0"}]' ;;
+  # A new subscription shows no quota before the service is switched on.
+  "vm list-usage"*) grep -q "^az provider register .*Microsoft.Compute.*--wait" "$LOG" || { echo '[]'; exit 0; }
+      echo '[{"name":{"value":"cores"},"limit":"6","currentValue":"0"},{"name":{"value":"bsv2"},"limit":"4","currentValue":"0"},{"name":{"value":"dsv6"},"limit":"4","currentValue":"0"},{"name":{"value":"full"},"limit":"0","currentValue":"0"}]' ;;
   "vm list-skus"*) case "$*" in
       *italynorth*) echo "[$(sku Standard_B2pls_v2 bsv2 Arm64),$(sku Standard_B2s_v2 full x64),$(sku Standard_D2s_v6 dsv6 x64)]" ;;
       *) case "${SIZES:-all}" in none) echo '[]' ;; burst) echo "[$(sku Standard_B2s_v2 bsv2 x64)]" ;; *) echo "[$(sku Standard_B2s_v2 bsv2 x64),$(sku Standard_D2s_v6 dsv6 x64),$(sku Standard_D2as_v5 dsv6 x64)]" ;; esac ;;

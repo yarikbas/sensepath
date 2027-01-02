@@ -38,6 +38,9 @@ if site=$(az aks show --resource-group "$group" --name "$cluster" \
     GHCR_TOKEN=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["auths"]["ghcr.io"]["password"])' <<<"$saved")
   fi
 elif [[ -z ${LOCATION:-} || -z ${NODE_SIZE:-} ]]; then
+  # A new subscription has servers switched off and then shows no quota for them in any region.
+  echo "Switching on servers in this subscription (a few minutes the first time)..."
+  az provider register --namespace Microsoft.Compute --wait
   # A group left by a failed first run keeps its region.
   if ! regions=${LOCATION:-$(az group show --name "$group" --query location --output tsv 2>/dev/null)}; then
     regions=$(az policy assignment list --disable-scope-strict-match --output json | python3 -c '
