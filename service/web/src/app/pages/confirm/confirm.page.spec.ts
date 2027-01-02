@@ -7,6 +7,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Letter, SentLetter } from '../../core/auth/letter';
 import { PageVoiceHandler, VoiceControlService } from '../../core/voice/voice-control.service';
 import { translocoTesting } from '../../../testing/i18n';
+import { ErrorStateMatcher } from '@angular/material/core';
+import { WrongAnswer } from '../../core/ui/wrong-answer';
 import { ConfirmPage } from './confirm.page';
 
 describe('ConfirmPage', () => {
@@ -29,6 +31,7 @@ describe('ConfirmPage', () => {
       imports: [ConfirmPage, translocoTesting()],
       providers: [
         provideRouter([]),
+        { provide: ErrorStateMatcher, useExisting: WrongAnswer },
         { provide: AuthService, useValue: auth },
         { provide: AssistantSwitch, useValue: assistant },
         { provide: Letter, useValue: { sent: signal(letter), expired: signal(false) } },
@@ -38,6 +41,7 @@ describe('ConfirmPage', () => {
             supported: true,
             tell,
             dictating: signal(null),
+            hears: () => false,
             setPageHandler: (handler: PageVoiceHandler) => {
               say = handler;
               return () => undefined;
@@ -69,7 +73,7 @@ describe('ConfirmPage', () => {
       el.querySelector('form')!.dispatchEvent(new Event('submit'));
       await settle();
     };
-    return { el, router, settle, type, say: (text: string) => say(text) };
+    return { el, fixture, router, settle, type, say: (text: string) => say(text) };
   }
 
   it('takes the typed words and goes to the page the person wanted', async () => {
@@ -160,6 +164,26 @@ describe('ConfirmPage', () => {
     await settle();
     expect(auth.confirmCode).toHaveBeenLastCalledWith('яблуко море літак');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+  });
+
+  it('shows that spoken words were wrong although nobody has touched the page', async () => {
+    const { el, fixture, say } = await setup();
+    el.querySelector('input')!.focus();
+    await fixture.whenStable();
+    auth.confirmCode.mockRejectedValueOnce(new HttpErrorResponse({ status: 400 }));
+    say('яблуко море потяг');
+    await fixture.whenStable();
+    expect(el.querySelector('mat-error')?.textContent).toContain('не збіглися');
+  });
+
+  it('empties the field by any word for it', async () => {
+    const { el, say, settle } = await setup();
+    for (const word of ['очистити', 'стерти', 'зітри']) {
+      say('яблуко');
+      expect(say(word)).toContain('стерто');
+      await settle();
+      expect(el.querySelector('input')!.value).toBe('');
+    }
   });
 
   it('does not blame the words when the service is down', async () => {

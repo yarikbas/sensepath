@@ -12,6 +12,20 @@ public static class SpokenCode
 
     private const int TellingLetters = 4;
 
+    /// <summary>One letter in three may be heard wrong.</summary>
+    private const int LettersPerMistake = 3;
+
+    private const int Mistake = 2;
+
+    /// <summary>A letter heard as one that sounds much like it is half a mistake.</summary>
+    private const int SmallMistake = 1;
+
+    /// <summary>Letters that are taken for one another. Russian ones are there because recognition writes them too.</summary>
+    private static readonly string[] Alike = ["аеєиіїоуюяыэё", "зс", "дт", "бп", "гкх", "жшщч"];
+
+    /// <summary>A longer text is not three words, and comparing it would only cost time.</summary>
+    private const int MostWords = 12;
+
     private static readonly string[] Ukrainian =
         """
         абрикос автобус акула альбом ананас апельсин аптека банан барабан берег бібліотека блискавка борщ булка буряк вагон валіза ведмідь
@@ -45,7 +59,9 @@ public static class SpokenCode
         umbrella valley vanilla velvet village violin volcano walnut water whale window winter wizard yellow yoghurt zebra
         """.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
-    private static readonly HashSet<string> Known = [.. Ukrainian.Concat(English).Select(Stem)];
+    private static readonly string[] All = [.. Ukrainian, .. English];
+
+    private static readonly HashSet<string> Known = [.. All.Select(Stem)];
 
     public static IReadOnlyList<string> WordsOf(string language) =>
         string.Equals(language, "en", StringComparison.OrdinalIgnoreCase) ? English : Ukrainian;
@@ -58,13 +74,59 @@ public static class SpokenCode
         return words[..Words];
     }
 
-    /// <summary>What was said or typed in a comparable form. Words that are in no code ("мій пароль") are left out.</summary>
+    /// <summary>
+    /// What was said or typed in a comparable form. A word heard not quite right ("снег", "попуга") counts as the one
+    /// word of the list it is closest to. That makes guessing no easier: every try still names one code. Words that are
+    /// in no code ("мій пароль") are left out.
+    /// </summary>
     public static string Normalize(string? said)
     {
-        var words = new string([.. (said ?? string.Empty).ToLowerInvariant().Where(c => c is not ('\'' or '’' or 'ʼ')).Select(c => char.IsLetter(c) ? c : ' ')])
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return string.Join(' ', words.Select(Stem).Where(Known.Contains));
+        var words = new string([.. (said ?? string.Empty).ToLowerInvariant().Where(c => c is not ('\'' or '’' or 'ʼ')).Select(c => c is 'ґ' ? 'г' : char.IsLetter(c) ? c : ' ')])
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(MostWords)
+            .ToArray();
+        var exact = words.Select(Stem).Where(Known.Contains).ToList();
+        // With all the words in place nothing has to be guessed: "слова" in "мої слова" is not "слива".
+        return string.Join(' ', exact.Count >= Words ? exact : words.Select(Closest).OfType<string>());
     }
 
-    private static string Stem(string word) => word.Replace('ґ', 'г')[..Math.Min(word.Length, TellingLetters)];
+    private static string Stem(string word) => word[..Math.Min(word.Length, TellingLetters)];
+
+    private static string? Closest(string word)
+    {
+        if (Known.Contains(Stem(word)))
+        {
+            return Stem(word);
+        }
+        var nearest = All.Select(known => (Word: known, Distance: Distance(word, known))).OrderBy(k => k.Distance).Take(2).ToArray();
+        var isClose = nearest[0].Distance * LettersPerMistake <= word.Length * Mistake;
+        return isClose && nearest[1].Distance > nearest[0].Distance ? Stem(nearest[0].Word) : null;
+    }
+
+    /// <summary>How many letters have to be changed, added or left out to turn one word into the other.</summary>
+    private static int Distance(string from, string to)
+    {
+        var row = new int[to.Length + 1];
+        for (var j = 1; j <= to.Length; j++)
+        {
+            row[j] = row[j - 1] + Missed(to[j - 1]);
+        }
+        foreach (var letter in from)
+        {
+            var diagonal = row[0];
+            row[0] += Missed(letter);
+            for (var j = 1; j <= to.Length; j++)
+            {
+                var replaced = diagonal + Changed(letter, to[j - 1]);
+                diagonal = row[j];
+                row[j] = Math.Min(replaced, Math.Min(row[j] + Missed(letter), row[j - 1] + Missed(to[j - 1])));
+            }
+        }
+        return row[to.Length];
+    }
+
+    private static int Missed(char letter) => letter is 'ь' ? SmallMistake : Mistake;
+
+    private static int Changed(char from, char to) =>
+        from == to ? 0 : Alike.Any(letters => letters.Contains(from) && letters.Contains(to)) ? SmallMistake : Mistake;
 }

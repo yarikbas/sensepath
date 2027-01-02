@@ -227,6 +227,12 @@ describe('liveStepsOf', () => {
     expect(live('Натисніть і тримайте.')).toEqual(['<Натисніть і тримайте.>']);
   });
 
+  it('does not put a name of two single words into a recorded sentence', () => {
+    expect(live('Відповідь підтримки «кнопку тримайте».')).toEqual([
+      '<Відповідь підтримки «кнопку тримайте».>',
+    ]);
+  });
+
   it('cuts a long sentence at its signs, so that the first words come soon', () => {
     const part = 'натисніть кнопку і тримайте її десять секунд';
     expect(live(`${part}, ${part}: ${part}, ${part}.`)).toEqual([

@@ -41,6 +41,12 @@ def _texts(node: object, path: str = "") -> list[str]:
     return []
 
 
+def _commands(language: dict) -> list[str]:
+    """What the site asks about when it has not heard a command well."""
+    page = language["dictation"]["commands"]
+    return [p for phrases in [*language["voice"]["commands"].values(), page["form"], page["where"]] for p in phrases]
+
+
 def _pieces(text: str) -> list[str]:
     """Sentences, cut where the site puts in a name or a number."""
     return [
@@ -73,6 +79,9 @@ def recordings() -> dict[str, str]:
             key = key_of(piece)
             if key:
                 said.setdefault(key, stressed(ALONE.get(key, piece)))
+    # "Ви мали на увазі «що тут є»?": the command is named in the middle of a sentence.
+    for phrase in _commands(language):
+        said.setdefault(key_of(phrase), stressed(phrase))
     # Single words, so that a changed or a new text is still read, only less smoothly.
     words = {w for t in texts for w in re.findall(r"[^\W\d_]+(?:[-'’ʼ][^\W\d_]+)*", t)}
     for word in sorted(words) + sorted(STRESS):
@@ -82,7 +91,7 @@ def recordings() -> dict[str, str]:
     for value in [*range(100), *range(100, 1000, 100), *range(1000, 10000, 1000)]:
         said[str(value)] = number(value)
     for hour in range(24):
-        said[f"о {hour}"] = stressed(f"о {hour}:00")
+        said[f"о {hour}"] = said[f"о {hour:02}"] = stressed(f"о {hour}:00")
     for said_as in _dates():
         said[key_of(said_as)] = stressed(said_as)
     for line in (HERE / "extra.txt").read_text(encoding="utf-8").splitlines():

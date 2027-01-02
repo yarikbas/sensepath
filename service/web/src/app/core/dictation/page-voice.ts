@@ -12,6 +12,7 @@ import { EditWords, replaceSaid } from './edit-text';
 import {
   Button,
   Field,
+  OWN_VOICE,
   TextField,
   buttonsOf,
   fieldsOf,
@@ -181,6 +182,7 @@ export class PageVoice {
     return (
       this.pressNumber(said) ??
       this.answerWindow(said) ??
+      this.startGuide(said) ??
       this.command(this.withoutPoliteness(said)) ??
       this.pressBare(said) ??
       this.eraseOnly(said) ??
@@ -192,7 +194,8 @@ export class PageVoice {
   private eraseOnly(said: string): string | null {
     const [field, ...others] = this.fields();
     const { erase } = this.map<string[]>('inField');
-    if (!field || others.length > 0 || !isWritten(field) || !erase.includes(said)) {
+    const isOurs = field && isWritten(field) && !hasOwnVoice(field);
+    if (!isOurs || others.length > 0 || !erase.includes(said)) {
       return null;
     }
     this.write(field, '');
@@ -212,14 +215,31 @@ export class PageVoice {
     return button && this.press({ element: button, name: nameOf(button) });
   }
 
+  /** "Далі" starts the next step that the page offers, as Enter does. */
+  private startGuide(said: string): string | null {
+    const words = this.i18n.translateObject('dictation.guideWords') as string[];
+    const element = this.narrator.on() && words.includes(said) ? this.screen.guide() : null;
+    return element && this.press({ element, name: nameOf(element) });
+  }
+
   /** "Так" said to "1. Так. 2. Ні." needs no "натисни". Another program may say such names itself. */
   private pressBare(said: string): string | null {
     if (!this.narrator.on()) {
       return null;
     }
-    const [button, ...others] = buttonsOf(this.document, 'area').filter(
-      (b) => normalizeTranscript(b.name) === said,
-    );
+    const named = buttonsOf(this.document, 'area').map((button) => ({
+      button,
+      name: normalizeTranscript(button.name),
+    }));
+    const exact = named.filter(({ name }) => name === said);
+    // "Так" is enough for "Так, увійти": the page has asked, and this is the answer.
+    const yes = this.i18n.translateObject('voice.yesPhrases') as string[];
+    const isAnswer = said === this.t('no') || yes.includes(said);
+    const found =
+      exact.length > 0 || !isAnswer
+        ? exact
+        : named.filter(({ name }) => name.startsWith(`${said} `));
+    const [button, ...others] = found.map((f) => f.button);
     if (!button || others.length > 0) {
       return null;
     }
@@ -228,12 +248,7 @@ export class PageVoice {
 
   /** "Два" or "номер два" presses the button with this number, as the key does. */
   private pressNumber(said: string): string | null {
-    const start = (this.i18n.translateObject('dictation.numberWords') as string[]).find((word) =>
-      said.startsWith(`${word} `),
-    );
-    // The browser may write "номер три" as "No 3".
-    const word = (start ? said.slice(start.length + 1) : said).replace(/^no ?(?=\d$)/, '');
-    const number = /^\d$/.test(word) ? Number(word) : this.map<number>('numbers')[word];
+    const number = this.numberIn(said);
     // The numbers are told only where the site reads itself.
     const element = this.narrator.on() && number ? this.screen.keyed()[number - 1] : undefined;
     if (!element) {
@@ -241,6 +256,20 @@ export class PageVoice {
     }
     const button = { element, name: nameOf(element) };
     return element.matches(FINAL) ? this.makeSure(button) : this.press(button);
+  }
+
+  /** Nothing but a number, which picks a button or one of the choices. */
+  isNumber(said: string): boolean {
+    return this.numberIn(said) !== undefined;
+  }
+
+  private numberIn(said: string): number | undefined {
+    const start = (this.i18n.translateObject('dictation.numberWords') as string[]).find((word) =>
+      said.startsWith(`${word} `),
+    );
+    // The browser may write "номер три" as "No 3".
+    const word = (start ? said.slice(start.length + 1) : said).replace(/^no ?(?=\d$)/, '');
+    return /^\d$/.test(word) ? Number(word) : this.map<number>('numbers')[word];
   }
 
   /** "Номер вісім" where there are five. */
@@ -482,7 +511,7 @@ export class PageVoice {
   }
 
   private open(field: Field, write: boolean): string {
-    if (field.elements[0].matches('[data-own-voice]')) {
+    if (hasOwnVoice(field)) {
       this.end();
       this.focus(field.elements[0]);
       return this.i18n.translate('code.sayNow');
@@ -833,7 +862,7 @@ export class PageVoice {
         return 'done';
       if (
         phrases.spell.includes('прочитай по буквах') &&
-        /^прочитай по ?бук[авхіу]{0,4}(?: в[а-яіїє]{2,10})?$/u.test(request)
+        /^пр[а-яіїє]{1,5}ай по ?бук[а-яії]{0,4}(?: в[а-яіїє]{2,10})?$/u.test(request)
       )
         return 'spell';
     }
@@ -1172,7 +1201,10 @@ export class PageVoice {
     }
     const focused = this.document.activeElement;
     const moved = this.fields().find((f) => f.elements.some((e) => e === focused));
-    if (moved && moved.elements[0] !== field.elements[0]) {
+    if (moved && hasOwnVoice(moved)) {
+      // The page itself takes the words for this one, without a command first.
+      this.end();
+    } else if (moved && moved.elements[0] !== field.elements[0]) {
       this.current.set(moved);
       this.history = [];
     } else if (!field.elements[0].isConnected) {
@@ -1271,4 +1303,9 @@ function isWhole(said: string, name: string): boolean {
   const [first] = name.split(/[,:] | \(/);
   const isFirst = first.includes(' ') && normalizeTranscript(first) === normalizeTranscript(said);
   return isFirst || findNames(name, [said]).length > 0;
+}
+
+/** What is said there is understood by the page, not written down as it is. */
+function hasOwnVoice(field: Field): boolean {
+  return field.elements[0].matches(OWN_VOICE);
 }

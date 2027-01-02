@@ -35,4 +35,11 @@ describe('mendHeard', () => {
     expect(heard('Мої ключі, від дачі.')).toBe('Мої ключі, від дачі.');
     expect(mendHeard('Press save', en.voice.heard)).toBe('Press save');
   });
+
+  it('knows what was heard instead of the recorded commands', () => {
+    expect(heard('Подивіться далі.')).toBe('куди йти далі');
+    expect(heard('Заповнайте форму.')).toBe('заповни форму');
+    expect(heard('Трі.')).toBe('три');
+    expect(heard('Далее.')).toBe('далі');
+  });
 });

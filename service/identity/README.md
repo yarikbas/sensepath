@@ -35,7 +35,7 @@ Accounts, roles and tokens for SensePath (ASP.NET Core Identity, .NET 10). See [
 2. The browser that asked keeps the `codeId`. The person goes back to it and says (or types) the words; `/auth/code/confirm` takes both. The words alone are worth nothing on another device, so this confirms the device as well as the address.
 3. The email is now confirmed and the device stays signed in for 30 days.
 
-The words are valid for 15 minutes (`Auth:CodeLifetime`), once, for 5 attempts; only their hash is stored (`sign_in_codes`). Every word is known by its first 4 letters, so an ending that speech recognition heard wrong does not matter (`SpokenCode`).
+The words are valid for 15 minutes (`Auth:CodeLifetime`), once, for 5 attempts; only their hash is stored (`sign_in_codes`). Every word is known by its first 4 letters, so an ending that speech recognition heard wrong does not matter; any other word counts as the closest one of the list, if it is close enough (`SpokenCode`).
 
 Every letter says what its words are for (sign in, finish a registration, set a new password, delete the account) and they work for nothing else. An account gets at most 5 letters an hour for each of: signing in, deleting, and everything a stranger can ask for (registration and a new password). Setting a new password lifts the refusal after wrong passwords and cancels pending codes.
 

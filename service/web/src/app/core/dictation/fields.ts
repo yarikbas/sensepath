@@ -11,6 +11,9 @@ export interface Field {
   elements: (TextField | HTMLSelectElement)[];
 }
 
+/** A field whose page listens for it, so nobody has to ask to write first. */
+export const OWN_VOICE = '[data-own-voice]';
+
 const NOT_FIELDS = '[type=hidden], [type=file], [type=button], [type=submit], [type=reset]';
 const DIALOGS = 'dialog[open], [role=dialog], [role=alertdialog]';
 const BUTTONS = 'button, a[href], [role=button], input[type=button], input[type=submit]';

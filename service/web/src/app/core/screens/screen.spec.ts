@@ -42,6 +42,25 @@ describe('Screen', () => {
     expect(screen.beginning()!.id).toBe('b');
   });
 
+  it('tells the next step last and gives it no digit, so that the others keep theirs', () => {
+    const menu = '<h1>Вітаємо</h1><a href="/a" id="a">Речі</a><a href="/b" id="b">Профіль</a>';
+    show(menu);
+    expect(texts(screen.keyed())).toEqual(['a', 'b']);
+    show(
+      `${menu}<section data-guide><h2>Наступний крок</h2>
+        <a class="mat-mdc-unelevated-button" href="/c" id="c">Під’єднати пристрій</a></section>`,
+    );
+    expect(texts(screen.keyed())).toEqual(['a', 'b']);
+    expect(screen.beginning()!.id).toBe('c');
+    expect(screen.opening(true)).toEqual([
+      'Вітаємо.',
+      '1. Речі.',
+      '2. Профіль.',
+      'Наступний крок: Під’єднати пристрій. Натисніть Enter, і я одразу проведу вас через нього.',
+    ]);
+    expect(screen.read(true)).toMatch(/Профіль: 2\. Наступний крок: .*нього\.$/);
+  });
+
   it('starts with the field that is asked about', () => {
     show(`<form><label for="f">Код</label><input id="f">
       <app-dictate><button id="m">Диктувати</button></app-dictate>

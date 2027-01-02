@@ -18,7 +18,7 @@ import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import { TOUCH_ONLY } from '../ui/touch';
 import { News } from '../news/news.service';
-import type { TextField } from '../dictation/fields';
+import { OWN_VOICE, type TextField, workingArea } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
@@ -112,6 +112,8 @@ export class VoiceControlService {
   private readonly pageVoice = signal<PageVoice | null>(null);
   /** The microphone was turned on for one field and goes off with it. */
   private readonly forField = signal(false);
+  /** That field, when its page understands the words itself. */
+  private readonly ownField = signal<TextField | null>(null);
   /** The field waits for the agreement to use the microphone. */
   private wanted: TextField | null = null;
   private readonly isNotice = signal(false);
@@ -147,10 +149,23 @@ export class VoiceControlService {
     computed(() => (this.isActive() ? (this.pageVoice()?.recognitionHints() ?? []) : [])),
   );
 
+  /** What is said now goes into this field, so its microphone is shown as working. */
+  hears(field: TextField): boolean {
+    if (this.dictating() === field) return true;
+    return field.matches(OWN_VOICE) && (this.listening() || this.ownField() === field);
+  }
+
+  /** The person is in another window: a bare number may be for that one. */
+  private isAway = false;
+
   constructor() {
     // Only a hidden page stops listening: the browser's own prompt or another window takes the focus too, and a
     // person who only speaks to the site could not turn the microphone back on.
-    const interrupt = () => this.pageVoice()?.interrupt();
+    const interrupt = () => {
+      this.isAway = true;
+      this.pageVoice()?.interrupt();
+    };
+    const comeBack = () => (this.isAway = false);
     const visibility = () => {
       if (this.document.hidden) {
         this.turn++;
@@ -168,9 +183,11 @@ export class VoiceControlService {
     this.document.addEventListener('visibilitychange', visibility);
     const window = this.document.defaultView;
     window?.addEventListener('blur', interrupt);
+    window?.addEventListener('focus', comeBack);
     this.destroyRef.onDestroy(() => {
       this.document.removeEventListener('visibilitychange', visibility);
       window?.removeEventListener('blur', interrupt);
+      window?.removeEventListener('focus', comeBack);
     });
     // What the microphone has heard while the site was speaking is the site itself.
     this.destroyRef.onDestroy(() => clearTimeout(this.cueTimer));
@@ -257,8 +274,14 @@ export class VoiceControlService {
       this.finishField();
       return;
     }
+    if (this.ownField() === field) {
+      this.stop();
+      this.tell(this.t('dictation.done'));
+      return;
+    }
     if (!this.isActive()) {
       this.forField.set(true);
+      this.ownField.set(field.matches(OWN_VOICE) ? field : null);
       this.listen();
     }
     this.tell(page.begin(field, true));
@@ -282,6 +305,7 @@ export class VoiceControlService {
     this.wanted = null;
     this.isReading.set(false);
     this.narrator.stop(true);
+    this.ownField.set(null);
     this.finishField();
   }
 
@@ -373,12 +397,15 @@ export class VoiceControlService {
     this.subscription?.unsubscribe();
     this.subscription = null;
     this.forField.set(false);
+    this.ownField.set(null);
     this.pageVoice()?.end();
     this.isActive.set(false);
     this.narrator.followVoiceControl(false);
   }
 
   private finishField(): void {
+    // Until the page has its words, the next ones are said without another press.
+    if (this.ownField()?.isConnected && !this.ownField()?.value) return;
     if (this.forField() && !this.dictating() && !this.pageVoice()?.waiting) {
       this.stop();
     }
@@ -424,8 +451,15 @@ export class VoiceControlService {
       return;
     }
     const repeat = phrases.repeat.includes(said);
+    // "Повтори" is for the site, so the person is with it again, whatever window has the focus.
+    if (repeat) this.isAway = false;
     if (repeat && !this.dictating()) {
       this.repeat();
+      return;
+    }
+    if (this.isAway && (!this.dictating() || page?.waiting) && page?.isNumber(said)) {
+      // "Повтори" must tell the choices again, not this advice.
+      this.tell(this.t('voice.away'), { aside: true });
       return;
     }
     const chosen = page?.answer(transcript) ?? null;
@@ -476,6 +510,8 @@ export class VoiceControlService {
     if (answer !== null) {
       if (answer) {
         this.tell(answer);
+      } else if (this.ownField()) {
+        return;
       }
       this.finishField();
       return;
@@ -793,6 +829,9 @@ export class VoiceControlService {
     ) {
       return this.t('voice.tryLogin');
     }
+    if (!wrongLanguage && workingArea(this.document).querySelector(OWN_VOICE)) {
+      return this.t('code.notHeard');
+    }
     const more = wrongLanguage
       ? this.t('voice.listensIn')
       : similar || (missed > 1 ? this.t('voice.retry') : '');
@@ -911,15 +950,15 @@ export class VoiceControlService {
   }
 
   /** Says it in both ways: aloud and, for a screen reader, in the live region. */
-  tell(text: string, { firm = false } = {}): Promise<void> {
-    this.lastAnnouncement = text;
+  tell(text: string, { firm = false, aside = false } = {}): Promise<void> {
+    if (!aside) this.lastAnnouncement = text;
     this.narrator.willBeAnnounced(text);
     void this.announcer.announce(text);
-    return this.speak(text, false, firm);
+    return this.speak(text, false, firm, aside);
   }
 
   /** A screen reader reads the announcement, so the site itself keeps silent next to it. */
-  private speak(text: string, byItem = false, firm = false): Promise<void> {
+  private speak(text: string, byItem = false, firm = false, aside = false): Promise<void> {
     if (this.narrator.ownReader()) {
       return Promise.resolve();
     }
@@ -928,7 +967,7 @@ export class VoiceControlService {
     const reading =
       byItem && text.length > LONG_TEXT
         ? this.narrator.sayParts(text.split(/(?<=[.!?…])\s+(?=[^\p{Ll}])/u))
-        : this.narrator.say(text, { firm });
+        : this.narrator.say(text, { firm, aside });
     return reading.then(() => {
       if (phrase === this.phrase) {
         this.isReading.set(false);

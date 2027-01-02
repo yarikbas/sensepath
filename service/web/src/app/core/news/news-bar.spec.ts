@@ -19,12 +19,14 @@ const ANSWER: NewsItem = {
 
 describe('NewsBar', () => {
   const all = signal<readonly NewsItem[]>([]);
+  const listed = signal<readonly string[] | null>(null);
   const mode = signal<NarrationMode>('off');
   const dictating = signal<unknown>(null);
 
   beforeEach(() => {
     sessionStorage.clear();
     all.set([]);
+    listed.set(null);
     mode.set('off');
     dictating.set(null);
   });
@@ -35,7 +37,7 @@ describe('NewsBar', () => {
       imports: [NewsBar, translocoTesting()],
       providers: [
         provideRouter([{ path: '**', component: Empty }]),
-        { provide: News, useValue: { all, shown: signal(null) } },
+        { provide: News, useValue: { all, listed, shown: signal(null) } },
         { provide: Narrator, useValue: { mode } },
         { provide: VoiceControlService, useValue: { dictating } },
         { provide: NEWS_PAUSE_MS, useValue: 1 },
@@ -123,9 +125,20 @@ describe('NewsBar', () => {
     all.set([ANSWER]);
     const { el, settle } = await setup('/');
     expect(el.querySelector('a')).toBeNull();
+    listed.set([ANSWER.id]);
+    await settle();
+    expect(el.querySelector('a')).toBeNull();
     all.set([ANSWER, { ...ANSWER, id: 't2 1', path: '/support/t2' }]);
     await settle();
     expect(el.querySelector('a')!.getAttribute('href')).toBe('/support/t2');
+  });
+
+  it('tells what the home page could not wait for', async () => {
+    const { el, settle } = await setup('/');
+    listed.set([]);
+    all.set([ANSWER]);
+    await settle();
+    expect(el.querySelector('a')!.getAttribute('href')).toBe('/support/t1');
   });
 
   it('is silent where the news is open already', async () => {

@@ -86,6 +86,56 @@ describe('VoiceControlService', () => {
     expect(input.listening).toBe(1);
   });
 
+  describe('a field whose page takes the words itself', () => {
+    let field: HTMLInputElement;
+    const take = vi.fn<(text: string) => string | null>();
+
+    beforeEach(() => {
+      const main = pageWith('');
+      main.innerHTML = '<label>Три слова <input data-own-voice></label>';
+      field = main.querySelector('input')!;
+      take.mockReset().mockReturnValue(null);
+      voice.setPageHandler(take);
+    });
+    afterEach(() => field.closest('main')!.remove());
+
+    it('is shown as listening as long as the assistant listens', () => {
+      expect(voice.hears(field)).toBe(false);
+      voice.start();
+      expect(voice.hears(field)).toBe(true);
+      expect(voice.hears(document.createElement('input'))).toBe(false);
+      voice.stop();
+      expect(voice.hears(field)).toBe(false);
+    });
+
+    it('does not send a person whose words did not fit to «ввести в форму»', () => {
+      voice.start();
+      input.heard.next('кіт річка ліс');
+      expect(output.said.at(-1)).toBe('Не розчув. Просто скажіть три слова з листа одне за одним.');
+    });
+
+    it('keeps its own microphone on until all the words are there', async () => {
+      await voice.dictate(field);
+      expect(voice.hears(field)).toBe(true);
+      take.mockImplementation((text) => {
+        field.value = `${field.value} ${text}`.trim();
+        return field.value.split(' ').length < 3 ? '' : 'Перевіряю.';
+      });
+      input.heard.next('яблуко');
+      expect(voice.hears(field)).toBe(true);
+      input.heard.next('річка вікно');
+      expect(output.said.at(-1)).toBe('Перевіряю.');
+      expect(voice.active()).toBe(false);
+      expect(voice.hears(field)).toBe(false);
+    });
+
+    it('turns its own microphone off with the second press', async () => {
+      await voice.dictate(field);
+      await voice.dictate(field);
+      expect(voice.active()).toBe(false);
+    });
+  });
+
   it('pauses in hidden tabs', async () => {
     voice.start();
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
@@ -123,6 +173,36 @@ describe('VoiceControlService', () => {
       input.heard.next('повтори');
       expect(output.said.at(-1)).toContain('Видалити');
       input.heard.next('так');
+      expect(pressed).toHaveBeenCalledOnce();
+      main.remove();
+    },
+  );
+
+  it.each(['повтори', 'focus'])(
+    'presses nothing by a number said in another window until %s',
+    async (way) => {
+      const main = pageWith('');
+      main.innerHTML = '<button>Відкрити профіль</button><button>Відкрити довідку</button>';
+      const pressed = vi.fn();
+      main.querySelectorAll('button')[1].onclick = pressed;
+      voice.start();
+      await vi.waitFor(() => {
+        input.heard.next('натисни відкрити');
+        expect(output.said.at(-1)).toContain('2');
+      });
+
+      window.dispatchEvent(new Event('blur'));
+      input.heard.next('два');
+      expect(pressed).not.toHaveBeenCalled();
+      expect(output.said.at(-1)).toContain('Ви в іншому вікні');
+
+      if (way === 'focus') {
+        window.dispatchEvent(new Event('focus'));
+      } else {
+        input.heard.next(way);
+        expect(output.said.at(-1)).toContain('1: Відкрити профіль');
+      }
+      input.heard.next('два');
       expect(pressed).toHaveBeenCalledOnce();
       main.remove();
     },

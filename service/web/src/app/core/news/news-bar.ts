@@ -65,13 +65,12 @@ export class NewsBar {
   protected readonly key = NEWS_KEY;
   protected readonly shown = this.news.shown;
   protected readonly hasKeys = computed(() => this.narrator.mode() === 'all' && !this.isTouch);
-  /** What the home page has listed when it opened. */
-  private listed: readonly string[] | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
     effect(() => {
       this.news.all();
+      this.news.listed();
       this.plan();
     });
     this.router.events
@@ -81,7 +80,6 @@ export class NewsBar {
       )
       .subscribe(() => {
         this.shown.set(null);
-        this.listed = null;
         this.plan();
       });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
@@ -96,7 +94,8 @@ export class NewsBar {
     const here = this.router.url.split(/[?#]/)[0];
     const told = loadTold();
     // The home page tells its own list; only what comes later is told here.
-    const listed = here === '/' ? (this.listed ??= this.news.all().map((n) => n.id)) : [];
+    const listed = here === '/' ? this.news.listed() : [];
+    if (!listed) return;
     const next = this.news.all().find((n) => ![...told, ...listed].includes(n.id));
     if (!next || this.shown() || here === next.path || this.isBusy()) {
       return;

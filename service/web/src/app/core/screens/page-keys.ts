@@ -79,6 +79,11 @@ export class PageKeys {
     const here = this.document.activeElement ?? this.document.body;
     // While the person writes, a digit is only a digit.
     this.show(keyed, isTextField(here) ? 'Enter' : '1', takesDigits(here));
+    const guide = this.screen.guide();
+    if (guide) {
+      this.offerGuide(guide, here);
+      return;
+    }
     // Another button has become the main one: Enter must press the one that is told and marked.
     const [main] = keyed;
     if (here === this.onMain && here !== main && keyed.includes(here as Control)) {
@@ -90,6 +95,18 @@ export class PageKeys {
     this.main = main;
   }
 
+  /** The next step may become known while the page is being read: it waits for the end and cuts nothing. */
+  private offerGuide(guide: Control, here: Element): void {
+    this.main = guide;
+    if (here === this.onMain && here !== guide) {
+      this.narrator.handle(guide);
+      guide.focus();
+    }
+    // Until the page has been read, its reading tells the step as well.
+    const words = this.screen.isOpened ? this.screen.guideWords(true) : '';
+    if (words) void this.narrator.sayParts([words], true);
+  }
+
   /** The person is at the message about what has been done; the next step goes after it. */
   private tellMain(): void {
     const [main] = this.screen.keyed();
@@ -99,20 +116,30 @@ export class PageKeys {
   }
 
   private onFocus(target: Element): void {
-    this.onMain = target === this.screen.keyed()[0] ? target : null;
+    this.onMain = target === this.enterTarget() ? target : null;
     this.mark();
   }
 
+  /** What Enter presses. */
+  private enterTarget(): Control | undefined {
+    return this.screen.guide() ?? this.screen.keyed()[0];
+  }
+
   private show(controls: Control[], first = '1', withAlt = false): void {
+    const guide = controls.length > 0 ? this.screen.guide() : null;
     const faces = controls.map((el) => el.closest(FACE) ?? el);
-    this.marked.filter((el) => !faces.includes(el)).forEach((el) => el.removeAttribute('data-key'));
+    this.marked
+      .filter((el) => el !== guide && !faces.includes(el))
+      .forEach((el) => el.removeAttribute('data-key'));
     faces.forEach((el, i) => {
       const key = i === 0 ? first : withAlt ? `Alt+${keyName(i)}` : keyName(i);
       if (el.getAttribute('data-key') !== key) {
         el.setAttribute('data-key', key);
       }
     });
-    this.marked = faces;
+    if (guide && guide.getAttribute('data-key') !== 'Enter')
+      guide.setAttribute('data-key', 'Enter');
+    this.marked = guide ? [...faces, guide] : faces;
   }
 
   private onKey(event: KeyboardEvent): void {
@@ -209,7 +236,7 @@ export class PageKeys {
     if (hasOwnEnter && !isDial(focused) && !(focused instanceof HTMLTextAreaElement)) {
       return false;
     }
-    const [main] = this.screen.keyed();
+    const main = this.enterTarget();
     if (main) {
       this.press(main);
     }

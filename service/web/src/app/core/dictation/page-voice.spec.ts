@@ -49,6 +49,33 @@ describe('PageVoice', () => {
     expect(voice.handle('натисни Головна')).toBe('Ви вже тут: Головна.');
   });
 
+  it('leaves the three words of a letter to their page, also after another field was open', () => {
+    show('<label>Пароль <input type="password"></label>');
+    voice.begin($('input'));
+    show('<label>Слова <input data-own-voice></label>');
+    $('input').focus();
+    expect(voice.takes('яблуко річка кіт')).toBe(false);
+    expect(voice.insist('яблуко річка кіт')).toBeNull();
+    expect(voice.handle('очистити')).toBeNull();
+
+    show('<label>Пароль <input type="password"></label>');
+    voice.begin($('input'), true);
+    show('<label>Слова <input data-own-voice></label>');
+    $('input').focus();
+    expect(voice.takes('яблуко річка вікно')).toBe(false);
+    expect($('input').value).toBe('');
+  });
+
+  it('starts the next step of the page with «далі»', () => {
+    show('<a href="/x">Профіль</a><section data-guide><button>Під’єднати</button></section>');
+    const pressed = vi.fn();
+    $('button').onclick = pressed;
+    expect(voice.handle('далі')).toBeNull();
+    TestBed.inject(Narrator).set(true);
+    voice.handle('далі');
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
   it('takes «тихо» and «повтори» as commands while the person dictates, not as words', () => {
     show('<label>Назва <input></label>');
     voice.handle('ввести в форму');
@@ -746,6 +773,24 @@ describe('PageVoice', () => {
     expect(input.value).toBe('Кімната і чим, потім.');
     voice.handle('видали друге слово');
     expect(input.value).toBe('Кімната чим, потім.');
+  });
+
+  it('takes a bare yes or no for the answer with which a button begins', () => {
+    show('<button id="yes">Так, увійти</button><button id="no">Ні, зареєструватися</button>');
+    TestBed.inject(Narrator).set(true);
+    const pressed: string[] = [];
+    document.addEventListener('click', (e) => pressed.push((e.target as Element).id));
+    voice.handle('так');
+    voice.handle('ні');
+    expect(pressed).toEqual(['yes', 'no']);
+  });
+
+  it('spells the address when the command was heard not quite right', () => {
+    show('<label>Пошта <input type="email"></label>');
+    voice.begin($('input'), true);
+    voice.handle('іван равлик приклад крапка тест');
+    expect(voice.handle('Прощай по буклах.')).toContain('равлик');
+    expect($('input').value).toBe('ivan@pryklad.test');
   });
 
   it('asks about a button whose name was heard not quite right', () => {
