@@ -136,7 +136,7 @@ export class HomePage {
     const injector = inject(Injector);
     effect(() => {
       if (this.step() !== undefined && !this.loading()) {
-        afterNextRender(() => guide.offer(), { injector });
+        afterNextRender(() => void guide.arrive(), { injector });
       }
     });
     effect(() => {
