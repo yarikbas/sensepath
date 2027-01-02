@@ -11,9 +11,6 @@ service/deploy/azure/check.sh).
 {{- if index .Values "ml-worker" "enabled" }}
 {{- fail "Public site: ml-worker in the cluster is a pretend trainer and makes placeholder models. Set ml-worker.enabled=false and connect a computer." }}
 {{- end }}
-{{- if .Values.labelStudio.nodePort }}
-{{- fail "Public site: Label Studio shows the photos of all users. Set labelStudio.nodePort=null and open it with kubectl port-forward." }}
-{{- end }}
 {{- if not (.Values.global).imageTag }}
 {{- fail "Public site: set global.imageTag to one commit, so all services come from the same version." }}
 {{- end }}

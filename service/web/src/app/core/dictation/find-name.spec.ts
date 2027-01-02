@@ -18,4 +18,10 @@ describe('findNames', () => {
     expect(findNames('погода', names)).toEqual([]);
     expect(findNames(' ', names)).toEqual([]);
   });
+
+  it('does not mind where one word ends and the other begins, nor the case of both', () => {
+    const models = ['Речі вдома', 'Речі надворі'];
+    expect(findNames('речі в дома', models)).toEqual([0]);
+    expect(findNames('речей вдома', models)).toEqual([0]);
+  });
 });

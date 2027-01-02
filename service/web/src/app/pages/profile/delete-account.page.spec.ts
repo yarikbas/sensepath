@@ -4,23 +4,33 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { DeleteAccountPage } from './delete-account.page';
 import { AuthService } from '../../core/auth/auth.service';
+import { Letter, SentLetter } from '../../core/auth/letter';
 import { translocoTesting } from '../../../testing/i18n';
 
 describe('DeleteAccountPage', () => {
   const auth = {
+    mode: () => null,
     deleteAccount: vi.fn(),
-    askForCode: vi.fn(),
+    askForDeletionCode: vi.fn(),
     roles: vi.fn(),
     user: signal({ email: 'olena@example.com' }),
   };
+  const sent = signal<SentLetter | null>(null);
+  const expired = signal(false);
 
   async function setup(admin = false) {
     auth.deleteAccount.mockReset().mockResolvedValue(undefined);
-    auth.askForCode.mockReset().mockResolvedValue(undefined);
+    auth.askForDeletionCode.mockReset().mockResolvedValue(undefined);
     auth.roles.mockReturnValue(admin ? ['user', 'admin'] : ['user']);
+    sent.set(null);
+    expired.set(false);
     TestBed.configureTestingModule({
       imports: [DeleteAccountPage, translocoTesting()],
-      providers: [provideRouter([]), { provide: AuthService, useValue: auth }],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: auth },
+        { provide: Letter, useValue: { sent, expired } },
+      ],
     });
     const fixture = TestBed.createComponent(DeleteAccountPage);
     const el = fixture.nativeElement as HTMLElement;
@@ -43,7 +53,7 @@ describe('DeleteAccountPage', () => {
       await settle();
     };
     await settle();
-    return { el, click, submit };
+    return { el, click, submit, settle };
   }
 
   afterEach(() => document.querySelectorAll('app-delete-account-page').forEach((e) => e.remove()));
@@ -54,8 +64,12 @@ describe('DeleteAccountPage', () => {
     expect(el.querySelector('form')).toBeNull();
 
     await click('button.open');
-    expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
-    expect(el.querySelector('.letter-sent')?.textContent).toContain('olena@example.com');
+    expect(auth.askForDeletionCode).toHaveBeenCalledWith();
+    expect(el.querySelector('#letter-sent')?.textContent).toContain('olena@example.com');
+    // The words can be typed at once, and the field is read together with where the letter went.
+    const field = el.querySelector('app-spoken-code input')!;
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('aria-describedby')).toContain('letter-sent');
     await submit('');
     expect(el.querySelector('mat-error')?.textContent).toContain("Обов'язкове поле");
     expect(auth.deleteAccount).not.toHaveBeenCalled();
@@ -92,7 +106,7 @@ describe('DeleteAccountPage', () => {
 
   it('asks for no words when the letter could not be sent', async () => {
     const { el, click } = await setup();
-    auth.askForCode.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    auth.askForDeletionCode.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
     await click('button.open');
     expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('[role="alert"]')).not.toBeNull();
@@ -110,5 +124,30 @@ describe('DeleteAccountPage', () => {
     expect(ids.map((id) => el.querySelector(`#${id}`)?.textContent?.trim()).every(Boolean)).toBe(
       true,
     );
+  });
+
+  it('closes the field for the words once they ran out, and says so', async () => {
+    const { el, click, settle } = await setup();
+    await click('button.open');
+
+    expired.set(true);
+    await settle();
+
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('button.open')).not.toBeNull();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('15 хвилин');
+  });
+
+  it('takes the words of the last letter when no new one may be sent', async () => {
+    const { el, click } = await setup();
+    sent.set({ codeId: 'd1', email: 'olena@example.com', sentAt: 0, purpose: 'deletion' });
+    auth.askForDeletionCode.mockRejectedValue(
+      new HttpErrorResponse({ status: 429, error: { code: 'LetterLimit' } }),
+    );
+
+    await click('button.open');
+
+    expect(el.querySelector('form')).not.toBeNull();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('останнього листа');
   });
 });

@@ -1,48 +1,51 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { SupportQueuePage } from './support-queue.page';
-import { SupportApi } from '../../core/support/support-api';
-import { SUMMARY } from '../../../testing/support';
+import { StaffSupportApi } from '../../core/support/staff-support-api';
 import { translocoTesting } from '../../../testing/i18n';
+import { SupportQueuePage } from './support-queue.page';
+
+const STATS = {
+  open: 4,
+  answered: 2,
+  closed: 9,
+  total: 15,
+  urgent: 1,
+  waitingForAdmin: 0,
+  helped: 5,
+  notHelped: 1,
+};
 
 describe('SupportQueuePage', () => {
-  const api = { queue: vi.fn(), stats: vi.fn() };
-
-  async function setup() {
-    Object.values(api).forEach((f) => f.mockReset());
-    api.queue.mockResolvedValue([{ ...SUMMARY, status: 'open', lastFromStaff: false }]);
-    api.stats.mockResolvedValue({ open: 4, answered: 2, closed: 9, total: 15 });
-    await TestBed.configureTestingModule({
+  async function setup(stats: () => Promise<unknown>) {
+    TestBed.configureTestingModule({
       imports: [SupportQueuePage, translocoTesting()],
-      providers: [provideRouter([]), { provide: SupportApi, useValue: api }],
-    }).compileComponents();
+      providers: [provideRouter([]), { provide: StaffSupportApi, useValue: { stats } }],
+    });
     const fixture = TestBed.createComponent(SupportQueuePage);
     await fixture.whenStable();
     fixture.detectChanges();
-    return { fixture, el: fixture.nativeElement as HTMLElement };
+    return fixture.nativeElement as HTMLElement;
   }
 
-  it('starts with tickets waiting for support and shows the counts', async () => {
-    const { el } = await setup();
-    expect(api.queue).toHaveBeenCalledWith('open');
-    expect(el.querySelector('.stats')?.textContent).toContain('4');
-    expect(el.querySelector('.stats')?.textContent).toContain('15');
-    const row = el.querySelector('table tbody tr')!;
-    expect(row.textContent).toContain('Олена');
-    expect(row.querySelector('a')?.getAttribute('href')).toBe('/support/t1');
+  it('offers two things: to answer and to look at the history', async () => {
+    const ways = [...(await setup(async () => STATS)).querySelectorAll('a')];
+    expect(ways.map((a) => a.getAttribute('href'))).toEqual([
+      '/support-queue/answer',
+      '/support-queue/history',
+    ]);
+    expect(ways[0].textContent).toContain('Чекають на відповідь: 4.');
+    expect(ways[0].textContent).toContain('Термінових: 1.');
+    expect(ways[1].textContent).toContain('Відповідь допомогла: 5 із 6.');
   });
 
-  it('filters by state, or shows all', async () => {
-    const { fixture, el } = await setup();
-    const select = el.querySelector<HTMLSelectElement>('select#status')!;
-    select.value = 'closed';
-    select.dispatchEvent(new Event('change'));
-    await fixture.whenStable();
-    expect(api.queue).toHaveBeenLastCalledWith('closed');
+  it('says that nobody waits', async () => {
+    const el = await setup(async () => ({ ...STATS, open: 0, urgent: 0 }));
+    expect(el.querySelector('.begin')!.textContent).toContain('ніхто не чекає');
+  });
 
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    await fixture.whenStable();
-    expect(api.queue).toHaveBeenLastCalledWith(null);
+  it('works without the numbers', async () => {
+    const el = await setup(() => Promise.reject(new Error('down')));
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    expect(el.querySelectorAll('.ways a')).toHaveLength(2);
   });
 });

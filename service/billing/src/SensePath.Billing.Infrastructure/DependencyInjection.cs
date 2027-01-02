@@ -42,10 +42,12 @@ public static class DependencyInjection
 
         services.AddScoped<IBillingStore, BillingStore>();
         services.AddScoped<BillingService>();
+        services.AddPeriodicJob<BillingService>(TimeSpan.FromHours(1), (billing, ct) => billing.CloseAbandonedAsync(payerId: null, ct));
         services.AddEventInbox<BillingDb>(configuration)
             .Handle<UserRegistered, UserEventsHandler>()
             .Handle<UserDeleted, UserEventsHandler>()
-            .Handle<DatasetReady, CatalogEventsHandler>();
+            .Handle<DatasetReady, CatalogEventsHandler>()
+            .Handle<PhotosChecked, CatalogEventsHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

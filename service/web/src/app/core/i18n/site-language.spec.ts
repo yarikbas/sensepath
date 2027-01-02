@@ -14,14 +14,25 @@ describe('SiteLanguage', () => {
     return TestBed.inject(SiteLanguage);
   }
 
+  const browser = (...languages: string[]) =>
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
+
   beforeEach(() => {
     localStorage.clear();
     document.location.reload.mockReset();
+    browser('uk-UA', 'en');
   });
+  afterEach(() => vi.restoreAllMocks());
 
-  it('is Ukrainian until another one is chosen', () => {
+  it('is the one of the browser until another one is chosen', () => {
     expect(chosenLanguage()).toBe('uk');
+    browser('en-US', 'en', 'uk');
+    expect(chosenLanguage()).toBe('uk');
+    browser('de-DE', 'en');
+    expect(chosenLanguage()).toBe('en');
     localStorage.setItem('sensepath.language', 'xx');
+    expect(chosenLanguage()).toBe('en');
+    localStorage.setItem('sensepath.language', 'uk');
     expect(chosenLanguage()).toBe('uk');
   });
 
@@ -37,6 +48,14 @@ describe('SiteLanguage', () => {
     expect(chosenLanguage()).toBe('uk');
   });
 
+  it('can be named', () => {
+    const language = setup('uk');
+    expect(language.current()).toBe('uk');
+    language.choose('en');
+    expect(chosenLanguage()).toBe('en');
+    expect(document.location.reload).toHaveBeenCalledTimes(1);
+  });
+
   it('tells screen readers which voice to take', () => {
     setup('en').announce();
     expect(document.documentElement.lang).toBe('en');
@@ -46,7 +65,7 @@ describe('SiteLanguage', () => {
     const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    setup('uk').change();
+    setup('uk').choose('en');
     expect(document.location.reload).not.toHaveBeenCalled();
     blocked.mockRestore();
   });

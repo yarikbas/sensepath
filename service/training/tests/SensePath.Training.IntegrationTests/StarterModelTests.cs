@@ -196,6 +196,12 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
                 OnnxKey = $"jobs/{job.Id}/model.onnx",
                 BlobKey = $"jobs/{job.Id}/model.blob",
                 Metrics = new ModelMetrics { Map50 = 0.9, Map5095 = 0.6, Precision = 0.9, Recall = 0.8 },
+                Evaluation = new Contracts.Training.V1.ModelEvaluation
+                {
+                    Threshold = 0.5,
+                    Photos = 8,
+                    Classes = { new ClassQuality { Label = "cup", Objects = 5, Found = 4, Named = 4 }, new ClassQuality { Label = "keys", Objects = 5, Found = 4, Named = 4 } },
+                },
                 FinishedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
             },
             job.Id.ToString());
@@ -211,13 +217,15 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
     public async Task Computer_downloads_the_shared_photos_of_a_copy()
     {
         await AnnounceStarterAsync();
-        var (owner, copy) = await _scenario.ReadyDatasetAsync();
+        var (owner, copy) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var connected = await owner.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", "OwnComputer"), Ct);
         var program = _api.CreateClientForComputer((await connected.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!.Key);
         await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct);
         await Scenario.StartAsync(owner, copy);
         var job = (await (await program.PostAsync("/computer/jobs/next", null, Ct)).Content.ReadFromJsonAsync<ComputerJobResponse>(Ct))!;
         _api.Files.Images[$"catalog-images/datasets/{DatasetId}/cup.clean"] = [1, 2];
+        _api.Files.Images[$"catalog-images/exports/{copy}/manifest.json"] = System.Text.Encoding.UTF8.GetBytes(
+            $$"""{"images":[{"key":"datasets/{{DatasetId}}/cup.clean"},{"key":"datasets/{{copy}}/own.clean"}]}""");
         _api.Files.Images[$"catalog-images/datasets/{copy}/own.clean"] = [3];
         _api.Files.Images[$"catalog-images/datasets/{DatasetId}/../{copy}/own.clean"] = [4];
 

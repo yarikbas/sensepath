@@ -66,11 +66,11 @@ internal sealed partial class StripeProvider : IPaymentProvider
                 AllowedPaymentMethodTypes = ["card"], // answers at once; bank transfers take days
                 AdaptivePricing = new() { Enabled = false }, // the sum must come back in our currency
                 SuccessUrl = _options.ResultUrl + "?session_id={CHECKOUT_SESSION_ID}",
-                CancelUrl = _options.ResultUrl + "?paid=cancelled",
+                CancelUrl = _options.ResultUrl + $"?paid=cancelled&payment={id}",
             },
             new RequestOptions { IdempotencyKey = id },
             cancellationToken));
-        return new CheckoutForm(session.Url, new Dictionary<string, string>());
+        return new CheckoutForm(session.Url, new Dictionary<string, string>(), session.Id);
     }
 
     public async Task<PaymentNotice?> FindAsync(string reference, CancellationToken cancellationToken)
@@ -87,6 +87,23 @@ internal sealed partial class StripeProvider : IPaymentProvider
         catch (PaymentProviderException e) when (e.InnerException is StripeException { StripeError.Code: "resource_missing" })
         {
             return null;
+        }
+    }
+
+    public async Task<PaymentNotice?> CloseAsync(string reference, CancellationToken cancellationToken)
+    {
+        if (!TestSession().IsMatch(reference))
+        {
+            return null;
+        }
+
+        try
+        {
+            return About(await AskAsync(sessions => sessions.ExpireAsync(reference, cancellationToken: cancellationToken)));
+        }
+        catch (PaymentProviderException e) when (e.InnerException is StripeException { StripeError.Type: "invalid_request_error" })
+        {
+            return await FindAsync(reference, cancellationToken); // it is closed already: paid or expired
         }
     }
 
@@ -111,6 +128,8 @@ internal sealed partial class StripeProvider : IPaymentProvider
                 Session session => About(session),
                 Stripe.Charge { Refunded: true } charge when Guid.TryParse(charge.Metadata?.GetValueOrDefault(PaymentIdKey), out var id) =>
                     new PaymentNotice(id, PaymentResult.Refunded, null, null),
+                Stripe.Charge { AmountRefunded: > 0 } charge when Guid.TryParse(charge.Metadata?.GetValueOrDefault(PaymentIdKey), out var id) =>
+                    new PaymentNotice(id, PaymentResult.PartlyRefunded, null, new Application.Charge(charge.AmountRefunded, charge.Currency.ToUpperInvariant())),
                 _ => NothingToDo,
             };
         }
@@ -130,7 +149,7 @@ internal sealed partial class StripeProvider : IPaymentProvider
         return session switch
         {
             { PaymentStatus: "paid" } => new PaymentNotice(id, PaymentResult.Succeeded, null, new Application.Charge(session.AmountTotal ?? 0, session.Currency.ToUpperInvariant())),
-            { Status: "expired" } => new PaymentNotice(id, PaymentResult.Failed, "nobody paid on the Stripe page", null),
+            { Status: "expired" } => new PaymentNotice(id, PaymentResult.Failed, PaymentFailure.NotPaid, null),
             _ => new PaymentNotice(id, PaymentResult.Processing, null, null),
         };
     }

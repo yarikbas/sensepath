@@ -18,13 +18,13 @@ describe('QuestionMatcher', () => {
     ['забув пароль від сайту', 'password'],
     ['як додати фотографії', 'photos'],
     ['скільки коштує підписка', 'price'],
-    ['Як зібрати пакет', 'buildPackage'],
+    ['Як оновити свій пристрій', 'loadConfiguration'],
     ['хто побачить мої фото', 'photoPrivacy'],
     ['чи працює без інтернету', 'offline'],
     ['як навчити свою модель', 'train'],
     ['як змінити гучність', 'settings'],
     ['як видалити свій акаунт', 'deleteAccount'],
-    ['що таке пакет', 'package'],
+    ['що таке конфігурація', 'configuration'],
     ['чи впізнає він гроші', 'notYet'],
   ])('understands "%s"', (text, id) => {
     expect(matcher.find(text).answer).toBe(id);
@@ -38,11 +38,11 @@ describe('QuestionMatcher', () => {
   );
 
   it('offers at most three close questions when none fits well', () => {
-    const { answer, similar } = matcher.find('фото для пакета');
+    const { answer, similar } = matcher.find('фото для конфігурації');
     expect(answer).toBeNull();
     expect(similar.length).toBeGreaterThan(0);
     expect(similar.length).toBeLessThanOrEqual(3);
-    expect(similar).toContain('package');
+    expect(similar).toContain('configuration');
     expect(matcher.find('яка погода').similar).toEqual([]);
   });
 

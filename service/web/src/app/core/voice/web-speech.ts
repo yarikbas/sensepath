@@ -1,4 +1,4 @@
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { MicrophoneAccess, SpeechInput, SpeechOutput } from './speech';
 
 // Minimal shapes of the Web Speech API (not every TypeScript DOM lib ships them).
@@ -12,17 +12,23 @@ interface RecognitionEvent {
 }
 interface Recognition {
   lang: string;
+  maxAlternatives?: number;
   continuous: boolean;
   interimResults: boolean;
+  onspeechstart?: () => void;
+  onaudiostart?: () => void;
+  onaudioend?: () => void;
   onresult: ((e: RecognitionEvent) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   start(): void;
   stop(): void;
+  abort(): void;
 }
 type RecognitionCtor = new () => Recognition;
 
 interface Microphone {
+  userAgent?: string;
   mediaDevices?: {
     getUserMedia(what: { audio: true }): Promise<{ getTracks(): { stop(): void }[] }>;
   };
@@ -32,10 +38,19 @@ interface Microphone {
 /** Pauses after the first and the second failure in a row; the third one ends listening. */
 const RETRY_AFTER_MS = [1000, 2000];
 
-/** Adapter: browser Web Speech API recognition (Chrome, Edge, Safari). */
+/**
+ * Adapter: browser Web Speech API recognition (Chrome, Edge, Safari). Its `phrases` are left alone: Chrome
+ * takes them only for recognition on the device and ends a session in the cloud because of them.
+ */
 export class WebSpeechInput implements SpeechInput {
   private readonly ctor: RecognitionCtor | undefined;
   private readonly microphone: Microphone;
+  private readonly unfinishedWords = new Subject<string>();
+  /** Starts the recognition that works now anew, when a phrase has begun in it. */
+  private restart: () => void = () => undefined;
+
+  readonly unrecognized = new Subject<void>();
+  readonly unfinished = this.unfinishedWords.asObservable();
 
   constructor(win: object) {
     const w = win as {
@@ -77,34 +92,73 @@ export class WebSpeechInput implements SpeechInput {
     }
   }
 
-  listen(lang: string): Observable<string> {
+  forget(): void {
+    this.restart();
+  }
+
+  listen(
+    lang: string,
+    capture?: (open: boolean) => void,
+    select?: (first: string, alternatives: string[]) => string,
+  ): Observable<string> {
     return new Observable<string>((subscriber) => {
       if (!this.ctor) {
         subscriber.error('unsupported');
         return;
       }
       let active = true;
+      let hasBegun = false;
+      let isRestarting = false;
       let failure: string | null = null;
       let failures = 0;
       let retry: ReturnType<typeof setTimeout> | undefined;
       const rec = new this.ctor();
       rec.lang = lang;
+      if (select) rec.maxAlternatives = 3;
       rec.continuous = true;
-      rec.interimResults = false;
+      // Android calls every unfinished phrase a finished one.
+      rec.interimResults = !/android/i.test(this.microphone.userAgent ?? '');
+      let speechDetected = false;
+      rec.onspeechstart = () => {
+        speechDetected = active && !isRestarting;
+      };
+      rec.onaudiostart = () => {
+        if (active) capture?.(true);
+      };
+      rec.onaudioend = () => {
+        if (active) capture?.(false);
+      };
       rec.onresult = (e) => {
+        if (!active || isRestarting) return;
         failures = 0;
-        for (let i = e.resultIndex; i < e.results.length; i++) {
+        for (let i = e.resultIndex; active && !isRestarting && i < e.results.length; i++) {
           const result = e.results[i];
-          if (result.isFinal) {
-            subscriber.next(result[0].transcript);
+          hasBegun = !result.isFinal;
+          const text = result[0]?.transcript.trim();
+          const emptySpeech = speechDetected && result.isFinal && !text;
+          if (result.isFinal) speechDetected = false;
+          if (emptySpeech && i === e.results.length - 1) this.unrecognized.next();
+          if (!text) continue;
+          if (!result.isFinal) this.unfinishedWords.next(text);
+          else {
+            const other = [result[1], result[2]].map((a) => a?.transcript.trim()).filter(Boolean);
+            subscriber.next(select && other.length ? select(text, other) : text);
           }
         }
       };
+      this.restart = () => {
+        if (hasBegun) {
+          hasBegun = false;
+          isRestarting = true;
+          rec.abort();
+        }
+      };
       rec.onerror = (e) => {
+        if (!active) return;
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           active = false;
           subscriber.error(e.error);
-        } else if (e.error !== 'no-speech') {
+        } else if (e.error !== 'no-speech' && !(isRestarting && e.error === 'aborted')) {
           failure = e.error;
         }
       };
@@ -113,6 +167,10 @@ export class WebSpeechInput implements SpeechInput {
         if (!active) {
           return;
         }
+        capture?.(false);
+        speechDetected = false;
+        hasBegun = false;
+        isRestarting = false;
         if (failure === null) {
           failures = 0;
           rec.start();
@@ -149,7 +207,7 @@ interface Utterance {
   rate: number;
   onstart: (() => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e?: { error?: string }) => void) | null;
 }
 /** Browsers load the list of voices in the background and may give an empty one at first. */
 const VOICES_WAIT_MS = 100;
@@ -164,6 +222,8 @@ export class WebSpeechOutput implements SpeechOutput {
   private readonly synth: Synth | undefined;
   private readonly utterance: UtteranceCtor | undefined;
   private hasStarted = false;
+  /** Asked before every sentence, so the wait for a list that never comes must not be repeated. */
+  private hasWaited = false;
   /** Chrome may drop a phrase nobody points to, and then never says that it has ended. */
   private current: Utterance[] = [];
 
@@ -188,11 +248,16 @@ export class WebSpeechOutput implements SpeechOutput {
     }
     synth.cancel();
     return new Promise((resolve) => {
-      this.current = inPieces(text).map((piece) => {
+      const pieces = inPieces(text);
+      this.current = pieces.map((piece, i) => {
         const u = new utterance(piece);
         u.lang = lang;
         u.onstart = () => (this.hasStarted = true);
-        u.onerror = () => resolve();
+        // After a piece that has failed the browser goes on with the next one, unless all was stopped.
+        u.onerror = (e) => {
+          const stopped = e?.error === 'canceled' || e?.error === 'interrupted';
+          if (stopped || i === pieces.length - 1) resolve();
+        };
         return u;
       });
       this.current.at(-1)!.onend = () => resolve();
@@ -212,8 +277,10 @@ export class WebSpeechOutput implements SpeechOutput {
         // Android writes "uk_UA".
         return voices.some((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base);
       }
+      if (this.hasWaited) return false;
       await new Promise((r) => setTimeout(r, VOICES_WAIT_MS));
     }
+    this.hasWaited = true;
     return false;
   }
 

@@ -34,10 +34,6 @@ export class BillingApi {
     return firstValueFrom(this.http.post<CheckoutResult>(`${BILLING_API}/subscription`, body));
   }
 
-  buyDevice(): Promise<CheckoutResult> {
-    return firstValueFrom(this.http.post<CheckoutResult>(`${BILLING_API}/device`, {}));
-  }
-
   payments(): Promise<Payment[]> {
     return firstValueFrom(this.http.get<Payment[]>(`${BILLING_API}/payments`));
   }
@@ -46,6 +42,13 @@ export class BillingApi {
   confirmPayment(reference: string): Promise<Payment> {
     return firstValueFrom(
       this.http.post<Payment>(`${BILLING_API}/payments/confirm`, { reference }),
+    );
+  }
+
+  /** The payer does not want to pay after all: the discount is free again. The answer tells if the money came anyway. */
+  cancelPayment(id: string): Promise<Payment> {
+    return firstValueFrom(
+      this.http.post<Payment>(`${BILLING_API}/payments/${encodeURIComponent(id)}/cancel`, null),
     );
   }
 

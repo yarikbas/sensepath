@@ -5,7 +5,6 @@ export const BILLING_API = '/api/billing';
 export type SubscriptionStatus = 'trial' | 'active' | 'expired';
 
 export interface Prices {
-  deviceCents: number;
   monthlyCents: number;
   trialDays: number;
   currency: string;
@@ -15,7 +14,7 @@ export interface Prices {
   provider: 'Fake' | 'Stripe' | 'LiqPay';
 }
 
-export type ChangePrices = Pick<Prices, 'deviceCents' | 'monthlyCents' | 'trialDays'>;
+export type ChangePrices = Pick<Prices, 'monthlyCents' | 'trialDays'>;
 
 export interface BillingAccount {
   status: SubscriptionStatus;
@@ -23,7 +22,6 @@ export interface BillingAccount {
   paidUntil: string | null;
   activeUntil: string;
   creditCents: number;
-  ownsDevice: boolean;
   prices: Prices;
 }
 
@@ -32,12 +30,24 @@ export interface Subscribe {
   useCredits: boolean;
   /** Pay for someone else; null pays for yourself. */
   beneficiaryEmail: string | null;
+  /** Of the words on the payment page. */
+  language: string;
 }
 
 export type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'refunded';
 
+/** Why a payment did not go through. The service may learn new words before the site does. */
+export const PAYMENT_FAILURES = [
+  'declined',
+  'wrongSum',
+  'pageFailed',
+  'notPaid',
+  'cancelled',
+] as const;
+
 export interface Payment {
   id: string;
+  /** The device was sold on the site before 2027. */
   kind: 'device' | 'subscription';
   months: number;
   priceCents: number;
@@ -47,7 +57,10 @@ export interface Payment {
   status: PaymentStatus;
   sponsored: boolean;
   paidByMe: boolean;
+  /** One of `PAYMENT_FAILURES`. */
   failureReason: string | null;
+  /** What the payer got back so far. */
+  refundedCents: number;
   createdAt: string;
   completedAt: string | null;
 }

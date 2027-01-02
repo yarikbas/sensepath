@@ -26,12 +26,12 @@ describe('AdminApi', () => {
   });
 
   it('lists users with a search and a page, and replaces roles', async () => {
-    const page = api.users('ole', 2);
-    http.expectOne('/api/identity/admin/users?search=ole&page=2&pageSize=20').flush(USERS);
+    const page = api.users({ search: ' ole ', page: 2 });
+    http.expectOne('/api/identity/admin/users?page=2&pageSize=20&search=ole').flush(USERS);
     expect((await page).total).toBe(2);
 
-    const all = api.users('', 1);
-    http.expectOne('/api/identity/admin/users?page=1&pageSize=20').flush(USERS);
+    const all = api.users({ role: 'admin' });
+    http.expectOne('/api/identity/admin/users?page=1&pageSize=20&role=admin').flush(USERS);
     await all;
 
     const saved = api.setRoles('u1', ['user', 'support']);
@@ -40,6 +40,66 @@ describe('AdminApi', () => {
     expect(req.request.body).toEqual({ roles: ['user', 'support'] });
     req.flush(null, { status: 204, statusText: 'No Content' });
     await saved;
+  });
+
+  it('asks how people are called', async () => {
+    const names = api.names(['u1', 'u2']);
+    http.expectOne('/api/identity/admin/users/names?ids=u1&ids=u2').flush({ u1: 'Олена' });
+    expect(await names).toEqual({ u1: 'Олена' });
+  });
+
+  it('finds those who ask to become annotators, and declines', async () => {
+    const asking = api.users({ annotatorRequests: true });
+    http
+      .expectOne('/api/identity/admin/users?page=1&pageSize=20&annotatorRequests=true')
+      .flush(USERS);
+    await asking;
+
+    const declined = api.declineAnnotator('u1');
+    const del = http.expectOne('/api/identity/admin/users/u1/annotator-request');
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null);
+    await declined;
+  });
+
+  it('puts the journals of the services together, without the one that does not answer', async () => {
+    const action = (at: string) => ({ at, adminId: 'u2', kind: 'blocked', subject: 'x' });
+    const journal = api.journal();
+    http.expectOne('/api/identity/admin/journal').flush([action('2026-12-01T10:00:00Z')]);
+    http.expectOne('/api/training/admin/journal').flush([action('2026-12-02T10:00:00Z')]);
+    http
+      .expectOne('/api/billing/admin/journal')
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    const { actions, next } = await journal;
+    expect(actions.map((a) => a.at)).toEqual(['2026-12-02T10:00:00Z', '2026-12-01T10:00:00Z']);
+    expect(next).toBeNull();
+  });
+
+  it('tells the journal in parts and skips nothing between them', async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute)).toISOString();
+    const action = (minute: number) => ({
+      at: at(minute),
+      adminId: 'u2',
+      kind: 'blocked',
+      subject: 'x',
+    });
+    const first = api.journal();
+    // A full answer reaches back to the minute 100; whatever is older there is not known yet.
+    http
+      .expectOne('/api/identity/admin/journal')
+      .flush(Array.from({ length: 100 }, (_, i) => action(199 - i)));
+    http.expectOne('/api/training/admin/journal').flush([action(150), action(50)]);
+    http.expectOne('/api/billing/admin/journal').flush([]);
+    const { actions, next } = await first;
+    expect(actions.length).toBe(101);
+    expect(next).toBe(at(100));
+
+    const second = api.journal(next!);
+    const before = encodeURIComponent(at(100)).replaceAll('%3A', ':');
+    http.expectOne(`/api/identity/admin/journal?before=${before}`).flush([action(99)]);
+    http.expectOne(`/api/training/admin/journal?before=${before}`).flush([action(50)]);
+    http.expectOne(`/api/billing/admin/journal?before=${before}`).flush([]);
+    expect(await second).toEqual({ actions: [action(99), action(50)], next: null });
   });
 
   it('blocks a person and takes the block back', async () => {

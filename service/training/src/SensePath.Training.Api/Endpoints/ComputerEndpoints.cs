@@ -33,7 +33,8 @@ internal static class ComputerEndpoints
 {
     public static void MapComputerEndpoints(this IEndpointRouteBuilder app)
     {
-        MapPeople(app.MapGroup("/").RequireAnyRole(SiteRoles.Helper, SiteRoles.Admin).WithTags("Computers"));
+        // Where models are trained is a matter of the site: everyone else only sees that a training goes on.
+        MapPeople(app.MapGroup("/").RequireAnyRole(SiteRoles.Admin).WithTags("Computers"));
 
         // The program on the computer has a key, not a user account, so it has its own check instead of the JWT.
         MapProgram(app.MapGroup("/computer").AllowAnonymous().AddEndpointFilter<ComputerAuthFilter>().WithTags("Computer program"));

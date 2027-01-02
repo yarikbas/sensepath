@@ -5,6 +5,7 @@ using SensePath.Billing.Infrastructure.Persistence;
 
 namespace SensePath.Billing.IntegrationTests;
 
+[Collection("books")]
 public sealed class BillingStoreTests(BillingApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

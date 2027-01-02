@@ -2,6 +2,8 @@ import { Component, afterNextRender, computed, inject, input, signal } from '@an
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { assistantIn } from '../auth/access';
+import { AuthService } from '../auth/auth.service';
 import { squeeze } from '../narrator/narrator';
 import { VoiceControlService } from '../voice/voice-control.service';
 import type { TextField } from './fields';
@@ -11,14 +13,13 @@ import type { TextField } from './fields';
   selector: 'app-dictate',
   imports: [MatButtonModule, MatIconModule, TranslocoPipe],
   template: `
-    @if (voice.supported) {
+    @if (offered()) {
       <button
         mat-icon-button
         type="button"
         [class.on]="on()"
         [attr.aria-pressed]="on()"
         [attr.aria-label]="'dictation.button' | transloco: { name: name() }"
-        aria-keyshortcuts="Alt+G"
         (click)="voice.dictate(for())"
       >
         <mat-icon aria-hidden="true">
@@ -33,17 +34,25 @@ import type { TextField } from './fields';
   `,
   styles: `
     .on {
-      color: var(--mat-sys-error);
-      outline: 2px solid currentColor;
+      --mat-icon-button-icon-color: var(--mat-sys-on-error);
+
+      background: var(--mat-sys-error);
+      color: var(--mat-sys-on-error);
+      outline: 2px solid var(--mat-sys-error);
+      outline-offset: -2px;
     }
   `,
 })
 export class Dictate {
   protected readonly voice = inject(VoiceControlService);
+  private readonly auth = inject(AuthService);
+  protected readonly offered = computed(
+    () => this.voice.supported && assistantIn(this.auth.mode()),
+  );
 
   readonly for = input.required<TextField>();
   protected readonly name = signal('');
-  protected readonly on = computed(() => this.voice.dictating() === this.for());
+  protected readonly on = computed(() => this.voice.hears(this.for()));
 
   constructor() {
     // The label may be drawn after this button.

@@ -7,5 +7,14 @@ public static class FailureCodes
     public const string NobodyTookIt = nameof(NobodyTookIt);
     public const string ComputerDisconnected = nameof(ComputerDisconnected);
 
-    public static bool Contains(string? error) => error is NoSignOfLife or NobodyTookIt or ComputerDisconnected;
+    /// <summary>What was measured on the model cannot be true.</summary>
+    public const string InvalidResult = nameof(InvalidResult);
+
+    /// <summary>Reported by a worker: fewer than two photos are left, so there is nothing to check the model on.</summary>
+    public const string TooFewPhotos = nameof(TooFewPhotos);
+
+    /// <summary>Reported by a worker: no photo of one of the things could be loaded.</summary>
+    public const string PhotosMissing = nameof(PhotosMissing);
+
+    public static bool Contains(string? error) => error is NoSignOfLife or NobodyTookIt or ComputerDisconnected or InvalidResult or TooFewPhotos or PhotosMissing;
 }

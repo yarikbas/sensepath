@@ -28,6 +28,8 @@ class PreparedDataset:
     labels: tuple[str, ...]
     train_count: int
     val_count: int
+    #: Classes that had boxes in the manifest and have no photo left: a model would promise what it has never seen.
+    lost_labels: tuple[str, ...] = ()
 
     @property
     def train_annotations(self) -> Path:
@@ -52,14 +54,30 @@ def validation_ids(ids: Iterable[str]) -> set[str]:
 
 
 def prepare_coco(manifest: Manifest, fetch: Callable[[str], bytes], root: Path) -> PreparedDataset:
-    """Downloads every photo through ``fetch(key)`` and writes the COCO files under ``root``."""
+    """Downloads every photo through ``fetch(key)`` and writes the COCO files under ``root``.
+
+    The manifest may be older than the photos: a person can take a photo out of the dataset while
+    the training waits. Such a photo (``FileNotFoundError``) is left out, and so are its boxes.
+    """
     index = {label: i for i, label in enumerate(manifest.labels)}
     for image in manifest.images:
         for box in image.boxes:
             if box.label not in index:
                 raise ValueError(f"Photo {image.id} has a box labelled '{box.label}', which is not a class of the dataset")
 
-    val = validation_ids(img.id for img in manifest.images)
+    downloads = root / "downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    sizes: dict[str, tuple[int, int]] = {}
+    for image in manifest.images:
+        try:
+            data = fetch(image.key)
+        except FileNotFoundError:
+            continue
+        sizes[image.id] = _save_jpeg(data, downloads / f"{image.id}.jpg")
+    if not sizes:
+        raise ValueError("None of the photos of the dataset exists any more")
+
+    val = validation_ids(sizes)
     categories = [{"id": i, "name": label, "supercategory": "object"} for i, label in enumerate(manifest.labels)]
     splits = {name: {"images": [], "annotations": [], "categories": categories} for name in ("train", "val")}
     (root / "annotations").mkdir(parents=True, exist_ok=True)
@@ -67,10 +85,12 @@ def prepare_coco(manifest: Manifest, fetch: Callable[[str], bytes], root: Path) 
         (root / folder).mkdir(parents=True, exist_ok=True)
 
     annotation_id = 0
-    for number, image in enumerate(manifest.images, start=1):
+    present = (image for image in manifest.images if image.id in sizes)
+    for number, image in enumerate(present, start=1):
         split = "val" if image.id in val else "train"
         file_name = f"{image.id}.jpg"
-        width, height = _save_jpeg(fetch(image.key), root / f"{split}2017" / file_name)
+        (downloads / file_name).replace(root / f"{split}2017" / file_name)
+        width, height = sizes[image.id]
         width, height = image.width or width, image.height or height
         coco = splits[split]
         coco["images"].append({"id": number, "file_name": file_name, "width": width, "height": height})
@@ -88,13 +108,17 @@ def prepare_coco(manifest: Manifest, fetch: Callable[[str], bytes], root: Path) 
                 }
             )
 
+    downloads.rmdir()
     for name, coco in splits.items():
         (root / "annotations" / f"{name}.json").write_text(json.dumps(coco))
+    wanted = {box.label for image in manifest.images for box in image.boxes}
+    left = {box.label for image in manifest.images if image.id in sizes for box in image.boxes}
     return PreparedDataset(
         root=root,
         labels=manifest.labels,
         train_count=len(splits["train"]["images"]),
         val_count=len(splits["val"]["images"]),
+        lost_labels=tuple(label for label in manifest.labels if label in wanted - left),
     )
 
 

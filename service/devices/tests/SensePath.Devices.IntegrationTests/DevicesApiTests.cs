@@ -28,6 +28,8 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
+    private static int _homes;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private async Task<InboxResult> DeliverAsync(IMessage payload, string aggregateId)
@@ -88,24 +90,21 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
     private async Task<(HttpClient Device, Guid DeviceId)> PairAsync(HttpClient owner, string name = "Окуляри")
     {
-        var code = await ReadAsync<PairingCodeResponse>(await owner.PostAsync("/pairing-codes", null, Ct));
-        var paired = await factory.CreateClient().PostAsJsonAsync("/device/pair", new PairRequest(code.Code, name), Ct);
-        paired.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var result = await ReadAsync<PairResponse>(paired);
+        // Each pair is in a home of its own.
+        var home = $"198.18.0.{Interlocked.Increment(ref _homes)}";
+        async Task<T> FromHomeAsync<T>(HttpClient client, HttpMethod method, string path, HttpContent? content = null)
+        {
+            using var request = new HttpRequestMessage(method, path) { Content = content };
+            request.Headers.Add("X-Forwarded-For", home);
+            return await ReadAsync<T>((await client.SendAsync(request, Ct)).EnsureSuccessStatusCode());
+        }
+
         var device = factory.CreateClient();
-        device.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Device", result.Token);
-        return (device, result.DeviceId);
-    }
-
-    [Fact]
-    public async Task A_device_learns_whose_it_is_when_it_is_paired()
-    {
-        var ownerId = Guid.NewGuid();
-        var code = await ReadAsync<PairingCodeResponse>(await factory.CreateClientFor(ownerId).PostAsync("/pairing-codes", null, Ct));
-
-        var paired = await ReadAsync<PairResponse>(await factory.CreateClient().PostAsJsonAsync("/device/pair", new PairRequest(code.Code, "Окуляри"), Ct));
-
-        paired.OwnerId.ShouldBe(ownerId);
+        var shown = await FromHomeAsync<ShowResponse>(device, HttpMethod.Post, "/device/visible", JsonContent.Create(new ShowRequest(name)));
+        var visible = (await FromHomeAsync<List<VisibleDeviceResponse>>(owner, HttpMethod.Get, "/visible-devices")).Single();
+        var paired = await FromHomeAsync<DeviceResponse>(owner, HttpMethod.Post, $"/visible-devices/{visible.Id}/pair");
+        device.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Device", shown.Token);
+        return (device, paired.Id);
     }
 
     [Fact]
@@ -197,6 +196,32 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task Settings_changed_in_another_window_are_not_overwritten()
+    {
+        var owner = factory.CreateClientFor();
+        var initial = await ReadAsync<ConfigResponse>(await owner.GetAsync("/config", Ct));
+        initial.Version.ShouldBe(0);
+
+        (await owner.PutAsJsonAsync("/config?replaces=0", initial.Settings with { Volume = 40 }, Json, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var late = await owner.PutAsJsonAsync("/config?replaces=0", initial.Settings with { SpeechRate = 1.5 }, Json, Ct);
+        late.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await late.Content.ReadAsStringAsync(Ct)).ShouldContain("ConfigChanged");
+        (await ReadAsync<ConfigResponse>(await owner.PutAsJsonAsync("/config?replaces=1", initial.Settings with { SpeechRate = 1.5 }, Json, Ct))).Version.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("uk", "robot")]
+    [InlineData("en", "uk_UA-ukrainian_tts-medium")]
+    public async Task A_voice_the_device_does_not_have_is_refused(string language, string voice)
+    {
+        var response = await factory.CreateClientFor().PutAsJsonAsync("/config", DeviceSettings.Default with { Language = language, Voice = voice }, Json, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidVoice");
+    }
+
+    [Fact]
     public async Task Wrong_settings_are_refused_with_a_code()
     {
         var owner = factory.CreateClientFor();
@@ -225,37 +250,31 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
-    public async Task Wrong_or_reused_codes_and_bad_tokens_are_refused()
+    public async Task Support_sees_the_devices_and_the_name_of_the_configuration_only()
     {
-        var owner = factory.CreateClientFor();
-        var code = await ReadAsync<PairingCodeResponse>(await owner.PostAsync("/pairing-codes", null, Ct));
-        code.Code.Length.ShouldBe(6);
-        var anonymous = factory.CreateClient();
+        var ownerId = Guid.NewGuid();
+        var owner = factory.CreateClientFor(ownerId);
+        var (device, _) = await PairAsync(owner);
+        await device.GetAsync("/device/package", Ct);
+        var support = factory.CreateClientFor(null, "support");
 
-        (await anonymous.PostAsJsonAsync("/device/pair", new PairRequest(code.Code, "Один"), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        var reused = await anonymous.PostAsJsonAsync("/device/pair", new PairRequest(code.Code, "Другий"), Ct);
-        reused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await reused.Content.ReadAsStringAsync(Ct)).ShouldContain("PairingCodeInvalid");
+        var person = await ReadAsync<PersonForSupportResponse>(await support.GetAsync($"/support/people/{ownerId}", Ct));
+        person.Devices.ShouldHaveSingleItem().Name.ShouldBe("Окуляри");
+        (person.Devices[0].LastSeenAt is null, person.Devices[0].Newest, person.Configuration).ShouldBe((false, false, null));
 
-        anonymous.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Device", "not-a-token");
-        (await anonymous.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await owner.PostAsJsonAsync("/packages", new RequestPackage(await PublishModelAsync("keys")), Ct);
+        person = await ReadAsync<PersonForSupportResponse>(await support.GetAsync($"/support/people/{ownerId}", Ct));
+        person.Configuration.ShouldNotBeNull().Status.ShouldBe("Requested");
+        person.Configuration.Name.ShouldNotBeEmpty();
     }
 
     [Fact]
-    public async Task One_code_pairs_one_device_even_when_two_enter_it_at_the_same_moment()
+    public async Task A_bad_token_is_refused()
     {
-        var ownerId = Guid.NewGuid();
-        var code = await ReadAsync<PairingCodeResponse>(await factory.CreateClientFor(ownerId).PostAsync("/pairing-codes", null, Ct));
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<DevicesDb>();
-        var read = await db.PairingCodes.SingleAsync(c => c.Code == code.Code, Ct);
-        (await factory.CreateClient().PostAsJsonAsync("/device/pair", new PairRequest(code.Code, "Перший"), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var anonymous = factory.CreateClient();
+        anonymous.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Device", "not-a-token");
 
-        read.Use(DateTimeOffset.UtcNow);
-        db.Devices.Add(Device.Pair(ownerId, "Другий", "hash", DateTimeOffset.UtcNow));
-
-        await Should.ThrowAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync(Ct));
-        (await db.Devices.AsNoTracking().Where(d => d.OwnerId == ownerId).Select(d => d.Name).ToListAsync(Ct)).ShouldBe(["Перший"]);
+        (await anonymous.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -281,20 +300,20 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
-    public async Task Pairing_attempts_are_counted_for_each_real_address_the_gateway_reports()
+    public async Task Devices_that_become_visible_are_counted_for_each_real_address_the_gateway_reports()
     {
         await using var strict = factory.WithWebHostBuilder(b => b.UseSetting("Pairing:AttemptsPerMinute", "2"));
-        async Task<HttpStatusCode> GuessFrom(string address)
+        async Task<HttpStatusCode> ShowFrom(string address)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/device/pair") { Content = JsonContent.Create(new PairRequest("000000", "x")) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/device/visible") { Content = JsonContent.Create(new ShowRequest("x")) };
             request.Headers.Add("X-Forwarded-For", address);
             return (await strict.CreateClient().SendAsync(request, Ct)).StatusCode;
         }
 
-        (await GuessFrom("203.0.113.10")).ShouldBe(HttpStatusCode.BadRequest);
-        (await GuessFrom("203.0.113.10")).ShouldBe(HttpStatusCode.BadRequest);
-        (await GuessFrom("203.0.113.10")).ShouldBe(HttpStatusCode.TooManyRequests);
-        (await GuessFrom("198.51.100.20")).ShouldBe(HttpStatusCode.BadRequest);
+        (await ShowFrom("192.0.2.1")).ShouldBe(HttpStatusCode.Created);
+        (await ShowFrom("192.0.2.1")).ShouldBe(HttpStatusCode.Created);
+        (await ShowFrom("192.0.2.1")).ShouldBe(HttpStatusCode.TooManyRequests);
+        (await ShowFrom("192.0.2.2")).ShouldBe(HttpStatusCode.Created);
     }
 
     [Fact]
@@ -372,8 +391,8 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Theory]
-    [InlineData("/device/pair", "{}")]
-    [InlineData("/device/pair", """{"code":null,"name":null}""")]
+    [InlineData("/device/visible", "{}")]
+    [InlineData("/device/visible", """{"name":null}""")]
     [InlineData("/packages", "{}")]
     [InlineData("/packages", "null")]
     public async Task A_request_with_missing_fields_is_refused(string path, string body)
@@ -507,6 +526,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         var (device, _) = await PairAsync(owner);
         var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
         await DeliverAsync(new PackageBuilt { PackageId = package.Id.ToString(), Bucket = "device-packages", Key = $"packages/{package.Id}.zip", SizeBytes = 3, Sha256 = "abc", KeyId = "k1" }, package.Id.ToString());
+        (await device.PostAsJsonAsync($"/device/packages/{package.Id}/report", new ReportRequest(DeliveryKind.Installed), Json, Ct)).EnsureSuccessStatusCode();
         factory.Entitlements.Expire(ownerId);
 
         var save = await owner.PutAsJsonAsync("/config", DeviceSettings.Default with { Volume = 30 }, Json, Ct);
@@ -515,13 +535,16 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         (await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
 
         (await owner.GetAsync("/config", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK, "it has this package already");
     }
 
     /// <summary>What catalog announces when an admin approves the labels of a dataset.</summary>
-    private Task<InboxResult> ApproveDatasetAsync(Guid datasetId, Guid ownerId, params (string Key, string Name)[] classes)
+    private Task<InboxResult> ApproveDatasetAsync(Guid datasetId, Guid ownerId, params (string Key, string Name)[] classes) =>
+        ApproveDatasetAsync(datasetId, ownerId, DateTimeOffset.UtcNow, classes);
+
+    private Task<InboxResult> ApproveDatasetAsync(Guid datasetId, Guid ownerId, DateTimeOffset at, params (string Key, string Name)[] classes)
     {
-        var ready = new DatasetReady { DatasetId = datasetId.ToString(), OwnerId = ownerId.ToString(), ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        var ready = new DatasetReady { DatasetId = datasetId.ToString(), OwnerId = ownerId.ToString(), ApprovedAt = Timestamp.FromDateTimeOffset(at) };
         ready.Classes.AddRange(classes.Select(c => new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = c.Key, Name = c.Name }));
         return DeliverAsync(ready, datasetId.ToString());
     }
@@ -532,6 +555,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         var (datasetId, ownerId) = (Guid.NewGuid(), Guid.NewGuid());
         await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Чашка"), ("keys", "Ключі"));
         (await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Моя чашка"), ("keys", "Ключі"))).ShouldBe(InboxResult.Handled);
+        await ApproveDatasetAsync(datasetId, ownerId, DateTimeOffset.UtcNow.AddHours(-1), ("my-cup", "Стара назва"));
         var model = await PublishModelAsync(Guid.NewGuid(), datasetId, ownerId, shared: true, ["my-cup", "keys"]);
 
         var package = await ReadAsync<PackageResponse>(await factory.CreateClientFor().PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
@@ -628,7 +652,21 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         (await owner.GetAsync($"/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
         (await device.GetAsync($"/device/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
-        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent, "the device would try to download it again and again");
+    }
+
+    [Fact]
+    public async Task A_package_whose_file_the_storage_has_lost_is_no_package()
+    {
+        var owner = factory.CreateClientFor(Guid.NewGuid());
+        var package = await BuiltPackageAsync(owner, await PublishModelAsync());
+        var (device, _) = await PairAsync(owner);
+        factory.Files.Lose("device-packages", $"packages/{package.Id}.zip");
+
+        (await device.GetAsync($"/device/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).ShouldHaveSingleItem().Status.ShouldBe("Removed");
     }
 
     private async Task<PackageResponse> BuiltPackageAsync(HttpClient owner, Guid modelId)
@@ -731,7 +769,6 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         var (device, _) = await PairAsync(user);
         (await device.GetAsync($"/device/packages/{packages[0]}/file", Ct)).EnsureSuccessStatusCode();
-        await user.PostAsync("/pairing-codes", null, Ct);
         var beingBuilt = await ReadAsync<PackageResponse>(await user.PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
 
         (await DeliverAsync(new UserDeleted { UserId = userId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId.ToString())).ShouldBe(InboxResult.Handled);
@@ -745,7 +782,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         (await db.Deliveries.CountAsync(d => d.PackageId == packages[0], Ct)).ShouldBe(0);
         (await db.Devices.CountAsync(d => d.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Configs.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
-        (await db.PairingCodes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.VisibleDevices.CountAsync(v => v.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.PersonalItems.CountAsync(i => i.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Models.CountAsync(m => m.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.ClassNames.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);

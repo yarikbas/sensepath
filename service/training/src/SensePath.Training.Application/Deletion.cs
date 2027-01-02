@@ -6,7 +6,7 @@ namespace SensePath.Training.Application;
 /// Deletes what training made of a dataset or keeps about a person. Runs while an event is handled (the caller saves):
 /// files go first, so while storage is down nothing changes and the event is tried again.
 /// </summary>
-public sealed class Deletion(ITrainingStore store, ITrainingFiles files, IComputeProvider compute, ITrainingEvents events, TimeProvider clock)
+public sealed class Deletion(ITrainingStore store, ITrainingFiles files, IComputeProvider compute, ITrainingEvents events, WaitingJobs waiting, TimeProvider clock)
 {
     public async Task DatasetAsync(Guid datasetId, CancellationToken ct)
     {
@@ -55,8 +55,10 @@ public sealed class Deletion(ITrainingStore store, ITrainingFiles files, IComput
             }
         }
 
+        await store.SaveChangesAsync(ct); // so that the jobs of this person are not looked at below
         await store.DeleteComputersAndPreferenceAsync(userId, ct);
+        await waiting.ServerGoneAsync(ct);
         // Drop the block row too, so the deleted account leaves nothing behind.
-        await store.MarkOwnerDeletedAsync(userId, ct);
+        await store.MarkOwnerDeletedAsync(userId, now, ct);
     }
 }

@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { FakeSpeech } from '../../../testing/speech';
 import { translocoTesting } from '../../../testing/i18n';
 import { SPEECH_OUTPUT } from '../voice/speech';
+import { Screen } from '../screens/screen';
 import { Narrator } from './narrator';
 import { PageNarrator } from './page-narrator';
 
@@ -68,7 +69,7 @@ describe('PageNarrator', () => {
       <label><input type="checkbox" checked> Ключі</label>
       <label>Пошта <input type="email" value="a@b.co" required aria-invalid="true"></label>
       <label>Мова <select><option>українська</option><option>англійська</option></select></label>`);
-    expect(await said(() => $('button').focus())).toEqual(['Додати фото, кнопка. До 15 МБ.']);
+    expect(await said(() => $('button').focus())).toEqual(['Кнопка «Додати фото». До 15 МБ.']);
     expect(await said(() => $('[type=checkbox]').focus())).toEqual([
       'Ключі, прапорець, позначено.',
     ]);
@@ -91,6 +92,46 @@ describe('PageNarrator', () => {
     ).toEqual(['Прибрано.']);
   });
 
+  it('says a second message after the first one, not over it', async () => {
+    await show('<p role="alert"></p><p role="alert"></p>');
+    const [first, second] = page.querySelectorAll('p');
+    speech.instant = false;
+
+    expect(await said(() => (first.textContent = 'Файл завеликий.'))).toEqual(['Файл завеликий.']);
+    expect(await said(() => (second.textContent = 'Немає мережі.'))).toEqual([]);
+
+    speech.done();
+    await settled();
+    expect(speech.said).toEqual(['Немає мережі.']);
+  });
+
+  it('says whether a question or a section is open, and again when it changes', async () => {
+    await show(`<button aria-expanded="false">Як додати річ</button>
+      <details><summary>Перейменувати</summary>Текст</details>`);
+    expect(await said(() => $('button').focus())).toEqual(['Кнопка «Як додати річ», згорнуто.']);
+    expect(await said(() => $('button').setAttribute('aria-expanded', 'true'))).toEqual([
+      'розгорнуто.',
+    ]);
+    expect((await said(() => $('summary').focus())).join(' ')).toContain('згорнуто');
+    expect(await said(() => $<HTMLDetailsElement>('details').setAttribute('open', ''))).toEqual([
+      'розгорнуто.',
+    ]);
+  });
+
+  it('says that a letter of an address has been erased', async () => {
+    await show('<input type="email" aria-label="Пошта" value="ab">');
+    $('input').focus();
+    await settled();
+
+    expect(
+      await said(() =>
+        $('input').dispatchEvent(
+          new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true }),
+        ),
+      ),
+    ).toEqual(['видалено']);
+  });
+
   it('names a group once, on the way in', async () => {
     await show(`<fieldset><legend>Напрямок</legend>
       <label><input type="radio" name="d" checked> сторони</label>
@@ -109,29 +150,79 @@ describe('PageNarrator', () => {
         page.insertAdjacentHTML('beforeend', dialog);
         $('[role=alertdialog] button').focus();
       }),
-    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати, кнопка.']);
+    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Кнопка 1: «Скасувати».']);
   });
 
-  it('says typed characters, but never those of a password', async () => {
+  it('drops a pending announcement when typing an email or returning from a screenshot', async () => {
+    await show('<input type="email" aria-label="Пошта"><button>Далі</button>');
+    const email = $('input');
+    expect(
+      await said(() => {
+        email.focus();
+        email.dispatchEvent(new InputEvent('input', { data: 'a', bubbles: true }));
+      }),
+    ).toEqual([]);
+    expect(
+      await said(() => {
+        $('button').focus();
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+        $('button').dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      }),
+    ).toEqual([]);
+  });
+
+  it('is silent while the person types and never says a password', async () => {
     await show(
       '<input aria-label="Назва"><input type="password" aria-label="Пароль" value="Secret1">',
     );
     const type = (el: HTMLElement, data: string | null, inputType = 'insertText') =>
       el.dispatchEvent(new InputEvent('input', { data, inputType, bubbles: true }));
     const [name, password] = page.querySelectorAll<HTMLInputElement>('input');
-    expect(await said(() => type(name, 'к'))).toEqual(['к']);
-    expect(await said(() => type(name, '@'))).toEqual(['равлик']);
-    expect(await said(() => type(name, '.'))).toEqual(['крапка']);
+    expect(await said(() => type(name, 'к'))).toEqual([]);
+    expect(await said(() => type(password, 'S'))).toEqual([]);
     expect(await said(() => type(name, null, 'deleteContentBackward'))).toEqual(['видалено']);
-    expect(await said(() => type(password, 'S'))).toEqual(['символ']);
     expect(await said(() => type(password, null, 'insertFromPaste'))).toEqual([
       'введено символів: 7',
     ]);
     expect((await said(() => password.focus())).join()).not.toContain('Secret1');
   });
 
+  it('says no letter of a password that is shown on the screen', async () => {
+    await show('<input type="text" autocomplete="new-password" aria-label="Пароль" value="ab">');
+    const password = page.querySelector('input')!;
+    password.setSelectionRange(0, 0);
+    expect(
+      await said(() =>
+        password.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true })),
+      ),
+    ).toEqual([]);
+  });
+
+  it('names the letter to which the arrows lead, so that a text can be checked', async () => {
+    await show(
+      '<input aria-label="Назва" value="к.@"><input type="password" value="ab"><input type="email" value="a@b">',
+    );
+    const [name, password, email] = page.querySelectorAll<HTMLInputElement>('input');
+    const lead = (el: HTMLInputElement, key: string, place: number) =>
+      said(() => {
+        if (el !== email) {
+          el.setSelectionRange(place, place);
+        }
+        el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+      });
+    expect(await lead(name, 'Home', 0)).toEqual(['к']);
+    expect(await lead(name, 'ArrowRight', 1)).toEqual(['крапка']);
+    expect(await lead(name, 'ArrowRight', 3)).toEqual([]);
+    expect(await lead(name, 'а', 0)).toEqual([]);
+    expect(await lead(password, 'ArrowLeft', 0)).toEqual([]);
+    expect(await lead(email, 'ArrowLeft', 0)).toEqual([]);
+  });
+
   it('says the new value of a control', async () => {
-    await show('<input type="range" value="80" aria-label="Гучність"><input type="checkbox">');
+    await show(
+      '<input type="range" value="80" aria-label="Гучність"><input type="checkbox" aria-label="Ключі">',
+    );
     const [range, box] = page.querySelectorAll<HTMLInputElement>('input');
     const change = (el: HTMLElement) => el.dispatchEvent(new Event('input', { bubbles: true }));
     expect(
@@ -140,10 +231,48 @@ describe('PageNarrator', () => {
         change(range);
       }),
     ).toEqual(['90%']);
-    expect(await said(() => box.click())).toContain('не позначено'.replace('не ', ''));
+    expect(await said(() => box.click())).toEqual(['Ключі, прапорець, позначено.']);
+    await said(() => box.focus());
+    expect(await said(() => box.click())).toEqual(['не позначено']);
   });
 
-  it('says messages after the new focus, errors first, and codes by digits', async () => {
+  it('reads the screen anew when a pressed button has changed it and leads to its title', async () => {
+    await show('<h2 tabindex="-1">Фото</h2><p>Готово.</p><button>Оновити</button>');
+    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Кнопка 1: «Оновити».']);
+  });
+
+  it('does not repeat what stands before the title it was led to', async () => {
+    await show(`<h1>Режими</h1><p>Довгий опис.</p><button>Помічник</button>
+      <h2 tabindex="-1">Прохання надіслано</h2><p>Чекайте.</p>`);
+    expect(await said(() => $('h2').focus())).toEqual(['Прохання надіслано. Чекайте.']);
+  });
+
+  it('leaves messages of a page that is being drawn to the one who tells the page', async () => {
+    await show('<div class="s"></div>');
+    const add = () => $('.s').insertAdjacentHTML('beforeend', '<p role="status">Збираємо</p>');
+    const settled = TestBed.inject(Screen).settled();
+    expect(await said(add)).toEqual([]);
+    await settled;
+    expect(await said(add)).toEqual(['Збираємо']);
+  });
+
+  it('does not read a page twice when the focus goes to a title while it is being drawn', async () => {
+    await show('<h2 tabindex="-1">Звернення</h2><p>Не працює.</p>');
+    const settled = TestBed.inject(Screen).settled();
+    expect(await said(() => $('h2').focus())).toEqual([]);
+    await settled;
+  });
+
+  it('reads the list that a button has opened', async () => {
+    await show(`<button aria-expanded="false" aria-controls="names">Весь каталог</button>
+      <ul id="names"><li>Ключі</li><li>Чашка</li></ul>`);
+    await said(() => $('button').focus());
+    expect(await said(() => $('button').setAttribute('aria-expanded', 'true'))).toEqual([
+      'розгорнуто. Ключі, Чашка.',
+    ]);
+  });
+
+  it('says the error before the new focus and the status after it', async () => {
     await show('<p role="status" class="s"></p><button>Увійти</button>');
     expect(
       await said(() => {
@@ -151,7 +280,7 @@ describe('PageNarrator', () => {
         $('main').insertAdjacentHTML('beforeend', '<p role="alert">Неправильний пароль</p>');
         $('button').focus();
       }),
-    ).toEqual(['Увійти, кнопка.', 'Неправильний пароль', 'Код 4 8 2']);
+    ).toEqual(['Неправильний пароль', 'Кнопка «Увійти».', 'Код 4 8 2']);
   });
 
   it('does not cut an answer that came right after the focus', async () => {
@@ -163,7 +292,67 @@ describe('PageNarrator', () => {
     });
     expect(heard).toEqual(['Слухаю']);
     await speech.finish();
-    expect(heard).toEqual(['Слухаю', 'Голосове керування, кнопка.']);
+    expect(heard).toEqual(['Слухаю', 'Кнопка «Голосове керування».']);
+  });
+
+  it('keeps an unresolved error on repeat without returning to the old focus', async () => {
+    await show('<input data-thing-search aria-label="Знайти річ"><button>Далі</button>');
+    const error = document.createElement('p');
+    error.setAttribute('role', 'alert');
+    error.textContent = 'Виберіть річ.';
+    expect(
+      await said(() => {
+        $('main').append(error);
+        $('input').focus();
+      }),
+    ).toEqual([
+      'Виберіть річ.',
+      'Знайти річ. Введіть назву й натисніть стрілку вниз, щоб перейти до першого результату.',
+    ]);
+    await said(() => $('button').focus());
+    const narrator = TestBed.inject(Narrator);
+    expect(await said(() => narrator.repeat())).toEqual(['Виберіть річ.', 'Кнопка «Далі».']);
+    error.remove();
+    await said(() => $('input').focus());
+    expect(await said(() => narrator.repeat())).toEqual([
+      'Знайти річ. Введіть назву й натисніть стрілку вниз, щоб перейти до першого результату.',
+    ]);
+  });
+
+  it('reads the same validation error only once on each failed submission', async () => {
+    await show(`<form><mat-form-field><input type="email" aria-label="Пошта">
+      <div aria-live="polite"></div></mat-form-field></form>`);
+    const input = $('input');
+    const error = 'Введіть коректну адресу пошти';
+    await said(() => input.focus());
+    const submit = () => $('form').dispatchEvent(new Event('submit', { bubbles: true }));
+    expect(
+      await said(() => {
+        $('[aria-live]').innerHTML =
+          `<mat-error role="alert" data-field-action>${error}</mat-error>`;
+        submit();
+      }),
+    ).toEqual([error]);
+    expect(await said(submit)).toEqual([error]);
+  });
+
+  it('repeats the whole warning after stopping a confirmation dialog', async () => {
+    await show('');
+    speech.instant = false;
+    const heard = await said(() => {
+      page.insertAdjacentHTML(
+        'beforeend',
+        `<div role="alertdialog">
+        <h2>Видалити «Кухня»?</h2><p>Цю дію не можна скасувати.</p>
+        <button cdkFocusInitial>Скасувати</button><button>Видалити</button></div>`,
+      );
+      $('[role=alertdialog] button').focus();
+    });
+    const narrator = TestBed.inject(Narrator);
+    narrator.stop(true);
+    expect(heard[0]).toContain('Видалити «Кухня»? Цю дію не можна скасувати.');
+    expect(await said(() => narrator.repeat())).toEqual([heard[0]]);
+    expect(document.activeElement?.textContent).toBe('Скасувати');
   });
 
   it('says a value once when the label has it too', async () => {
@@ -195,11 +384,11 @@ describe('PageNarrator', () => {
     expect(heard).toEqual([
       'Пакети, заголовок.',
       'Див.',
-      'підписку, посилання.',
+      'Кнопка «підписку».',
       'тут.',
       'Стан.',
       'Стан: Готовий.',
-      'Зібрати, кнопка, зараз недоступно.',
+      'Кнопка «Зібрати», зараз недоступно.',
       'Кінець сторінки.',
       'Кінець сторінки.',
     ]);
@@ -235,7 +424,7 @@ describe('PageNarrator', () => {
 
     $('nav a').focus();
     narrator.noteCommand();
-    expect(await said(() => $('button').focus())).toEqual(['Далі, кнопка.']);
+    expect(await said(() => $('button').focus())).toEqual(['Кнопка «Далі».']);
     narrator.followVoiceControl(false);
     TestBed.tick();
     expect(await said(() => ($('[role=status]').textContent = 'Ще раз'))).toEqual([]);

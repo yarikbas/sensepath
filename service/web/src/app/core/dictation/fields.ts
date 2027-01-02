@@ -1,4 +1,5 @@
-import { computeAccessibleName } from 'dom-accessibility-api';
+import { isPassword } from '../narrator/describe';
+import { spokenName } from '../narrator/name';
 import { squeeze } from '../narrator/narrator';
 
 export type FieldKind = 'text' | 'email' | 'number' | 'password' | 'list' | 'choices' | 'check';
@@ -11,6 +12,9 @@ export interface Field {
   elements: (TextField | HTMLSelectElement)[];
 }
 
+/** A field whose page listens for it, so nobody has to ask to write first. */
+export const OWN_VOICE = '[data-own-voice]';
+
 const NOT_FIELDS = '[type=hidden], [type=file], [type=button], [type=submit], [type=reset]';
 const DIALOGS = 'dialog[open], [role=dialog], [role=alertdialog]';
 const BUTTONS = 'button, a[href], [role=button], input[type=button], input[type=submit]';
@@ -19,6 +23,7 @@ const BUTTONS = 'button, a[href], [role=button], input[type=button], input[type=
 export function workingArea(document: Document): Element {
   return (
     [...document.querySelectorAll(DIALOGS)].at(-1) ??
+    document.querySelector('.welcome') ??
     document.getElementById('main-content') ??
     document.body
   );
@@ -69,7 +74,7 @@ export function buttonsOf(document: Document, where: 'area' | 'rest'): Button[] 
 }
 
 export function nameOf(el: Element): string {
-  return squeeze(computeAccessibleName(el));
+  return squeeze(spokenName(el));
 }
 
 export function isUnavailable(el: Element): boolean {
@@ -80,9 +85,11 @@ function kindOf(el: TextField | HTMLSelectElement): FieldKind {
   if (el instanceof HTMLSelectElement) {
     return 'list';
   }
+  if (isPassword(el)) {
+    return 'password';
+  }
   switch (el.type) {
     case 'email':
-    case 'password':
     case 'number':
       return el.type;
     case 'range':
@@ -108,6 +115,6 @@ function groupOf(el: Element, root: Element): { key: Element | string; element: 
   return el.type === 'radio' ? { key: `radio ${el.name}`, element: el } : null;
 }
 
-function isShown(el: Element): boolean {
+export function isShown(el: Element): boolean {
   return !el.closest('[hidden], [inert], [aria-hidden=true]') && (el.checkVisibility?.() ?? true);
 }

@@ -8,7 +8,7 @@ namespace SensePath.Training.Application;
 public sealed record ConnectedComputer(TrainingComputer Computer, string Key);
 
 /// <summary>What people do with their computers: choose where to train, connect and disconnect.</summary>
-public sealed class ComputersService(ITrainingStore store, TimeProvider clock)
+public sealed class ComputersService(ITrainingStore store, WaitingJobs waiting, TimeProvider clock)
 {
     public const int MaxComputers = 10;
 
@@ -53,7 +53,7 @@ public sealed class ComputersService(ITrainingStore store, TimeProvider clock)
         return new ConnectedComputer(computer, key);
     }
 
-    /// <summary>The key stops working at once; a job the computer was running fails, because nobody will finish it.</summary>
+    /// <summary>The key stops working at once; a job the computer was running fails, because nobody will finish it. Jobs that waited for the last computer do not wait for nothing.</summary>
     public async Task DisconnectAsync(Caller caller, Guid id, CancellationToken ct)
     {
         var computer = await store.FindComputerAsync(id, ct);
@@ -67,6 +67,16 @@ public sealed class ComputersService(ITrainingStore store, TimeProvider clock)
         foreach (var job in await store.RunningJobsOnAsync(id, ct))
         {
             job.Fail(FailureCodes.ComputerDisconnected, now);
+        }
+
+        await store.SaveChangesAsync(ct); // so that the questions below see the computer as gone
+        if (computer.Place == TrainingPlace.RemoteServer)
+        {
+            await waiting.ServerGoneAsync(ct);
+        }
+        else
+        {
+            await waiting.OwnComputerGoneAsync(caller.UserId, ct);
         }
 
         await store.SaveChangesAsync(ct);

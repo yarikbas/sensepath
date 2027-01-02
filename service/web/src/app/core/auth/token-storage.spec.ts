@@ -57,3 +57,21 @@ describe('LocalTokenStorage', () => {
     expect(localStorage.getItem(ACCOUNT_KEY)).toBeNull();
   });
 });
+
+describe('LocalTokenStorage in two tabs', () => {
+  it('hears that another tab has signed out, and nothing else', () => {
+    const heard = vi.fn();
+    const stop = new LocalTokenStorage().onCleared(heard);
+    const change = (key: string | null, newValue: string | null) =>
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    change('sensepath.refreshToken', 'next');
+    change('sensepath.letter', null);
+    expect(heard).not.toHaveBeenCalled();
+    change('sensepath.refreshToken', null);
+    change(null, null);
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
+    change('sensepath.refreshToken', null);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+});

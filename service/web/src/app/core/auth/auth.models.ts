@@ -21,9 +21,14 @@ export interface UserProfile {
   displayName: string;
   preferredLanguage: string;
   roles: Role[];
+  /** The person asked an admin to become an annotator. */
+  annotatorRequest?: AnnotatorRequest | null;
 }
 
+export type AnnotatorRequest = 'Waiting' | 'Declined';
+
 export interface RegisterRequest {
+  password: string;
   email: string;
   displayName: string;
   preferredLanguage: string;

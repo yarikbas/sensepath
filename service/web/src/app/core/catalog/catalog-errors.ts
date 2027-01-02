@@ -25,7 +25,33 @@ const KNOWN = new Set([
   'ConsentRequired',
   'NoBoxes',
   'StarterNotReady',
+  'LibraryClass',
+  'InvalidName',
+  'SameClassTwice',
+  'InvalidRefusal',
+  'PhotoTaken',
+  'PhotoTakenBack',
 ]);
+
+interface Message {
+  key: string;
+  params?: Record<string, unknown>;
+}
+
+/** Why a dataset cannot go on: names the things that have no photos. */
+export function checkProblem(error: unknown): Message {
+  const body = error instanceof HttpErrorResponse ? error.error : null;
+  if (body?.code === 'ClassWithoutPhotos') {
+    return { key: 'check.classWithoutPhotos', params: { classes: body.classes.join(', ') } };
+  }
+  return { key: catalogErrorKey(error) };
+}
+
+/** The photo waits for this annotator no longer: another one has decided about it, or its owner took it back. */
+export function lostPhoto(error: unknown): 'taken' | 'takenBack' | null {
+  const code = error instanceof HttpErrorResponse ? error.error?.code : null;
+  return code === 'PhotoTaken' ? 'taken' : code === 'PhotoTakenBack' ? 'takenBack' : null;
+}
 
 /** i18n key of the message to show for a failed catalog call. */
 export function catalogErrorKey(error: unknown): string {

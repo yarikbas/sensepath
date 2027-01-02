@@ -2,8 +2,8 @@ using SensePath.Catalog.Domain;
 
 namespace SensePath.Catalog.Application;
 
-/// <summary>Deletes what deleted photos and datasets left in storage and in the labeling tool.</summary>
-public sealed class Leftovers(ICatalogStore store, IBlobStorage blobs, ILabelingTool labeling, TimeProvider clock)
+/// <summary>Deletes what deleted photos and datasets left in storage.</summary>
+public sealed class Leftovers(ICatalogStore store, IBlobStorage blobs, TimeProvider clock)
 {
     private const int BatchSize = 100;
 
@@ -20,7 +20,7 @@ public sealed class Leftovers(ICatalogStore store, IBlobStorage blobs, ILabeling
             {
                 try
                 {
-                    await DeleteAsync(leftover, ct);
+                    await blobs.DeleteAsync(leftover.Key, ct);
                     await store.SetNextTryAsync(leftover, leftover.AfterDeletion(clock.GetUtcNow()), ct);
                 }
 #pragma warning disable CA1031 // One file must not hold up the others, whatever is wrong with it.
@@ -42,8 +42,4 @@ public sealed class Leftovers(ICatalogStore store, IBlobStorage blobs, ILabeling
             throw new AggregateException("Some leftovers could not be deleted.", failures);
         }
     }
-
-    private Task DeleteAsync(Leftover leftover, CancellationToken ct) => leftover.Kind == LeftoverKind.File
-        ? blobs.DeleteAsync(leftover.Target, ct)
-        : labeling.DeleteProjectAsync(leftover.Target, ct);
 }

@@ -16,6 +16,8 @@ identity:
     Email__SmtpHost: mailpit
     Email__SmtpPort: "1025"
     Email__Security: None
+    # Where the links in letters lead.
+    Site__Url: http://localhost:8080
     Kafka__BootstrapServers: kafka:9092
     Kafka__ClientId: identity
 
@@ -26,14 +28,16 @@ catalog:
   env:
     # Signed photo links point at the web origin; its nginx forwards /catalog-images/ to SeaweedFS.
     Storage__PublicUrl: http://localhost:8080
-    LabelStudio__Url: http://label-studio:8080
-    LabelStudio__PublicUrl: http://localhost:8090
-    LabelStudio__StorageUrl: http://seaweedfs:8333
+    # More things for the catalogue: about 0.3 GB of photos, fetched once after the first start. Empty: none.
+    CataloguePacks__Url: https://huggingface.co/datasets/schedriy/sensepath-catalogue/resolve/d898adc9d4e26b3b7313f2bf9a89711255669081
 
 training:
   image:
     repository: sensepath-training
     tag: dev
+  env:
+    # A training "in the cloud" waits for a real computer; the pretend trainer below must not pass off a made-up model.
+    Compute__ClusterWorkers: "false"
 
 media:
   enabled: true
@@ -66,6 +70,11 @@ ml-worker:
 packager:
   image:
     repository: sensepath-packager
+    tag: dev
+
+speech:
+  image:
+    repository: sensepath-speech
     tag: dev
 
 gateway:
@@ -115,7 +124,6 @@ postgres:
     - devices
     - billing
     - support
-    - labelstudio
 
 kafka:
   enabled: true
@@ -132,14 +140,6 @@ mailpit:
   image: axllent/mailpit:v1.34
   # Web UI with all letters: http://localhost:8025
   nodePort: 30025
-
-labelStudio:
-  enabled: true
-  image: heartexlabs/label-studio:1.23.2 # same version as catalog's adapter tests (LabelStudioTool.Image)
-  # Labeling UI: http://localhost:8090
-  nodePort: 30090
-  publicUrl: http://localhost:8090
-  adminEmail: admin@sensepath.local
 
 observability:
   enabled: true

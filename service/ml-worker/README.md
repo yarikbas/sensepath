@@ -20,6 +20,9 @@ Outside the cluster the same worker talks only to the site ("Connected computer"
    with mAP, precision, recall and the counts behind them for every class. Any error becomes
    `TrainingFailed` with the reason.
 
+Of the epochs the last one is kept, not the one that did best on the validation photos: the numbers on the site would then be too good.
+A dataset with fewer than two photos left is refused (`TooFewPhotos`), and so is one where a whole class has lost its photos (`PhotosMissing`).
+
 A cancel stops the job after the current epoch; nothing is uploaded. A job that was cancelled while no worker
 ran is dropped without starting. The training service cancels a job itself when the worker is silent for a day.
 
@@ -111,7 +114,7 @@ Trains real models on this machine: a PC with an NVIDIA card (Pascal, i.e. GTX 1
    The first run downloads PyTorch (a few GB for a GPU). Later run the script without parameters.
 
 Keep the window open. Ctrl+C stops the program; an unfinished training starts over at the next run. Lost connections
-are retried. With too little GPU memory the batch is halved until the training fits.
+are retried, and while the owner's account is blocked a running training waits for the unblocking. With too little GPU memory the batch is halved until the training fits.
 
 How long it takes: 6-7 seconds per epoch for 48 photos on 4 CPU cores, so 100 epochs are about 11 minutes.
 
@@ -126,7 +129,8 @@ computers can open; use it for `-Site`. A site on Azure already has HTTPS and ne
 ## Cluster
 
 The cluster image (`Dockerfile`) has no PyTorch and runs with `Worker__Trainer=fake`, so the whole
-path (approve → train → model in the list) can be checked without a GPU.
+path (approve → train → model in the list) can be checked without a GPU. The numbers of its placeholders are too low for
+the site to publish them. Stopping the pod stops a job after its epoch; the next worker starts it over.
 
 ## Model format
 

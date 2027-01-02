@@ -1,0 +1,20 @@
+// Corners around a photo, as the device frames a thing it has found.
+@mixin corners($length: 14px, $thick: 3px, $out: -5px) {
+  content: '';
+  position: absolute;
+  inset: $out;
+  pointer-events: none;
+
+  --c: linear-gradient(var(--mat-sys-primary) 0 0);
+
+  background:
+    var(--c) 0 0 / #{$length} #{$thick},
+    var(--c) 0 0 / #{$thick} #{$length},
+    var(--c) 100% 0 / #{$length} #{$thick},
+    var(--c) 100% 0 / #{$thick} #{$length},
+    var(--c) 0 100% / #{$length} #{$thick},
+    var(--c) 0 100% / #{$thick} #{$length},
+    var(--c) 100% 100% / #{$length} #{$thick},
+    var(--c) 100% 100% / #{$thick} #{$length};
+  background-repeat: no-repeat;
+}

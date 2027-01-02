@@ -24,7 +24,7 @@ server {
   # Only our own scripts, fonts and pictures. Angular adds component styles as <style> elements.
   # 'wasm-unsafe-eval' lets the browser compile the model that understands voice commands.
   # The billing page sends the browser to LiqPay with a form.
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://www.liqpay.ua; frame-ancestors 'none'" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://www.liqpay.ua; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options "nosniff" always;
   # The link from the letter holds a one-time code; no other site may see it.
   add_header Referrer-Policy "same-origin" always;

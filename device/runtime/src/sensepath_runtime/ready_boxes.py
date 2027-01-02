@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
-from .yolox import LOWEST_THRESHOLD, Box
+from .yolox import LOWEST_THRESHOLD, Box, one_box_each
 
 
 class UnknownDetectorError(ValueError):
@@ -61,8 +61,10 @@ class ReadyBoxes:
         rows = output.reshape(-1, 4 + len(labels))
         classes, scores = rows[:, 4:].argmax(axis=1), rows[:, 4:].max(axis=1, initial=0)
         pixels = rows[:, :4].clip(0, 1) * (*size, *size)
+        order = np.argsort(-scores)
+        order = order[scores[order] >= LOWEST_THRESHOLD]
+        kinds = np.zeros_like(classes) if places else classes
         return [
             ("" if places else labels[classes[i]], float(scores[i]), tuple(float(v) for v in pixels[i]))
-            for i in np.argsort(-scores)
-            if scores[i] >= LOWEST_THRESHOLD
+            for i in one_box_each(order, kinds, pixels)
         ]

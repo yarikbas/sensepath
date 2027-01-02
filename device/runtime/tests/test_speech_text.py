@@ -1,6 +1,8 @@
+from string import Formatter
+
 from sensepath_runtime.package import Settings
 from sensepath_runtime.ports import Detection
-from sensepath_runtime.speech_text import Phrases
+from sensepath_runtime.speech_text import TEXTS, Phrases
 
 UK = Phrases("uk")
 
@@ -78,3 +80,13 @@ def test_find_one_class():
 def test_english():
     en = Phrases("en")
     assert en.describe([Detection("keys", 0.7, 0.9, 2.0)], settings(language="en")) == "Probably keys on the right, 2.0 meters."
+
+
+def test_both_languages_say_the_same_things_with_the_same_values():
+    def values(text: str) -> set[str]:
+        return {field for _, field, _, _ in Formatter().parse(text) if field}
+
+    assert TEXTS["uk"].keys() == TEXTS["en"].keys()
+    assert {key: values(text) for key, text in TEXTS["uk"].items() if key != "percent"} == {
+        key: values(text) for key, text in TEXTS["en"].items() if key != "percent"
+    }

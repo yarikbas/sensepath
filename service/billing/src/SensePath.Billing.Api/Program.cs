@@ -4,6 +4,7 @@ using SensePath.Billing.Api.Endpoints;
 using SensePath.Billing.Api.Grpc;
 using SensePath.Billing.Application;
 using SensePath.Billing.Infrastructure;
+using SensePath.Billing.Infrastructure.Persistence;
 using SensePath.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,12 +31,14 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.UseDeletedPeople<BillingDb>();
 app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapOpenApi();
 app.MapBillingEndpoints();
 app.MapGrpcService<EntitlementsGrpcService>();
+app.MapAdminJournal<BillingDb>();
 app.MapAdminStats<IBillingStore>(async (store, since, ct) =>
 {
     var stats = await store.StatsAsync(since, ct);

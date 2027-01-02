@@ -11,6 +11,7 @@ import json
 import logging
 import threading
 import time
+from copy import copy
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -43,7 +44,9 @@ class OwnerBlocked(SiteError):
 class SiteClient:
     """HTTP with the computer's key. Waits out short outages: a lost connection must not cost hours of training."""
 
-    def __init__(self, url: str, key: str, attempts: int = 8, retry_wait: float = 1.0) -> None:
+    _waits_for_unblock = False
+
+    def __init__(self, url: str, key: str, attempts: int = 8, retry_wait: float = 1.0, block_wait: float = 60.0) -> None:
         parts = urlsplit(url)
         if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in THIS_COMPUTER):
             raise ValueError(f"Site__Url must start with https:// (http:// only for this very computer), not '{url}'")
@@ -51,13 +54,42 @@ class SiteClient:
         self._headers = {"Authorization": f"Computer {key}"}
         self._attempts = attempts
         self._retry_wait = retry_wait
+        self._block_wait = block_wait
         self._http = urllib3.PoolManager(timeout=urllib3.Timeout(connect=10, read=120), retries=False)
+
+    def through_a_block(self) -> SiteClient:
+        """The same client for what must not be lost: it waits until a blocked account is unblocked."""
+        patient = copy(self)
+        patient._waits_for_unblock = True
+        return patient
 
     def get(self, path: str) -> bytes:
         return self._send("GET", path).data
 
-    def get_json(self, path: str) -> Any:
-        return json.loads(self.get(path))
+    def is_active(self, job_id: str) -> bool:
+        path = f"/jobs/{job_id}"
+        try:
+            return bool(json.loads(self.get(path))["active"])
+        except (ValueError, KeyError, TypeError) as error:
+            raise SiteError(f"GET {path}: an answer that makes no sense ({error!r})") from error
+
+    def next_job(self) -> Job | None:
+        answer = self.post("/jobs/next")
+        if not answer:
+            return None
+        try:
+            data = json.loads(answer)
+            return Job(
+                job_id=str(data["id"]),
+                dataset_id=str(data["datasetId"]),
+                bucket="",
+                manifest_key=MANIFEST,
+                labels=tuple(str(label) for label in data["labels"]),
+                epochs=int(data["epochs"]),
+                artifact_prefix="",
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            raise SiteError(f"POST /jobs/next: an answer that makes no sense ({error!r})") from error
 
     def post(self, path: str, body: dict[str, Any] | None = None) -> bytes:
         """The answer's body; empty when the site had nothing to say."""
@@ -71,9 +103,11 @@ class SiteClient:
     def _send(self, method: str, path: str, body: bytes | None = None, content_type: str | None = None) -> Any:
         headers = {**self._headers, **({"Content-Type": content_type} if content_type else {})}
         problem = ""
-        for attempt in range(self._attempts):
+        attempt = 0
+        while attempt < self._attempts:
             if attempt:
                 time.sleep(min(self._retry_wait * 2 ** (attempt - 1), 60))
+            attempt += 1
             try:
                 answer = self._http.request(method, self._base + path, body=body, headers=headers)
             except urllib3.exceptions.HTTPError as error:
@@ -84,7 +118,12 @@ class SiteClient:
             if answer.status == 401:
                 raise KeyRefused("The site does not accept this computer's key. Connect the computer again in the settings.")
             if answer.status == 403:
-                raise OwnerBlocked("This account is blocked on the site; waiting until it is unblocked.")
+                if not self._waits_for_unblock:
+                    raise OwnerBlocked("This account is blocked on the site; waiting until it is unblocked.")
+                log.warning("This account is blocked on the site; the training waits until it is unblocked")
+                time.sleep(self._block_wait)
+                attempt = 0
+                continue
             if answer.status == 404:
                 raise FileNotFoundError(path)
             problem = f"HTTP {answer.status} {answer.data[:300].decode(errors='replace')}"
@@ -152,29 +191,20 @@ class SiteWorker:
 
     def run_once(self) -> Outcome | None:
         """Takes at most one job. Returns its outcome, or None when the site had none."""
-        answer = self._client.post("/jobs/next")
-        if not answer:
+        job = self._client.next_job()
+        if job is None:
             return None
-        data = json.loads(answer)
-        job = Job(
-            job_id=data["id"],
-            dataset_id=data["datasetId"],
-            bucket="",
-            manifest_key=MANIFEST,
-            labels=tuple(data["labels"]),
-            epochs=data["epochs"],
-            artifact_prefix="",
-        )
         log.info("Training started: job %s, %d epochs", job.job_id, job.epochs)
         cancelled, done = threading.Event(), threading.Event()
         watcher = threading.Thread(target=self._watch, args=(job.job_id, cancelled, done), name="job-state", daemon=True)
         watcher.start()
+        client = self._client.through_a_block()
         try:
             runner = JobRunner(
-                _SiteStorage(self._client, job.job_id),
+                _SiteStorage(client, job.job_id),
                 self._trainer,
                 self._compiler,
-                _SiteReporter(self._client),
+                _SiteReporter(client),
                 artifact_bucket="",
                 worker_name="",
                 work_root=self._work_root,
@@ -212,7 +242,7 @@ class SiteWorker:
         """Shows the site that the computer is alive and notices a cancel, also in the middle of a long epoch."""
         while not done.wait(self._state_every):
             try:
-                if not self._client.get_json(f"/jobs/{job_id}")["active"]:
+                if not self._client.is_active(job_id):
                     cancelled.set()
                     return
             except (KeyRefused, FileNotFoundError):

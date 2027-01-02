@@ -8,7 +8,7 @@ from sensepath_runtime.package import load_current
 from sensepath_runtime.runtime import Runtime
 
 READY = "Готово. Режим: пошук речей."
-NO_MICROPHONE = "Працюю, але мікрофон не чує, тому голосових команд не буде. Режим: пошук речей."
+NO_MICROPHONE = "Мікрофон не працює, тому голосові команди недоступні. Режим: пошук речей."
 BROKEN_CAMERA = "Не готово. Камера не працює. Перевірте кабель і перезапустіть пристрій."
 
 
@@ -61,7 +61,7 @@ def test_works_without_a_microphone_and_says_so(device):
     assert said(device) == [NO_MICROPHONE]
 
     device.gesture("hold-center")
-    assert said(device)[-1] == "Мікрофон не чує. Перевірте, чи він під’єднаний."
+    assert said(device)[-1] == "Немає звуку з мікрофона. Перевірте, чи його під’єднано."
 
 
 def test_is_checked_again_when_asked(device):

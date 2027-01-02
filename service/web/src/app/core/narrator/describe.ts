@@ -3,6 +3,7 @@ import {
   computeAccessibleName,
   getRole,
 } from 'dom-accessibility-api';
+import { spokenName } from './name';
 import { squeeze } from './narrator';
 
 /** Translates a key under `narrator.` of the language file. */
@@ -26,22 +27,32 @@ const NAMED_ROLES = [
 const GROUPS = 'dialog, [role=dialog], [role=alertdialog], fieldset, [role=group], nav';
 const DIALOGS = 'dialog, [role=dialog], [role=alertdialog]';
 
+/** A password is one also while the person looks at it, and nobody else may hear it. */
+export function isPassword(el: Element): el is HTMLInputElement {
+  return el.matches('input:is([type=password], [autocomplete$=password])');
+}
+
 /** What a screen reader would say about a control: name, kind, value, state and hint. */
 export function describe(el: Element, words: Words): string {
-  const isPassword = el instanceof HTMLInputElement && el.type === 'password';
-  const role = isPassword ? 'password' : (getRole(el) ?? '');
+  const isSecret = isPassword(el);
+  const role = isSecret ? 'password' : el.matches('a[href]') ? 'button' : (getRole(el) ?? '');
   // A paragraph has no name, so its text is said. A status is read as a message anyway.
   const name = squeeze(
-    computeAccessibleName(el) || (el.matches('p:not([role])') ? (el.textContent ?? '') : ''),
+    spokenName(el) || (el.matches('p:not([role])') ? (el.textContent ?? '') : ''),
   );
   const value = valueOf(el, words);
   const parts = [
-    name,
-    isPassword || NAMED_ROLES.includes(role) ? words(`role.${role}`) : '',
+    role === 'button' && name ? words('namedButton', { name }) : name,
+    role === 'button' && name
+      ? ''
+      : isSecret || NAMED_ROLES.includes(role)
+        ? words(`role.${role}`)
+        : '',
     // The label of a slider often shows its value already.
     el.matches('[type=range]') && name.includes(value) ? '' : value,
     el.getAttribute('aria-current') === 'page' ? words('currentPage') : '',
     el.getAttribute('aria-pressed') === 'true' ? words('pressed') : '',
+    openState(el, words),
     (el as HTMLInputElement).required || el.getAttribute('aria-required') === 'true'
       ? words('required')
       : '',
@@ -53,8 +64,19 @@ export function describe(el: Element, words: Words): string {
   return sentence(parts.filter(Boolean).join(', '), squeeze(computeAccessibleDescription(el)));
 }
 
+/** Whether a question, a list or a section is open; empty for a control that holds none. */
+export function openState(el: Element, words: Words): string {
+  const state = el.matches('summary')
+    ? String((el.parentElement as HTMLDetailsElement).open)
+    : el.getAttribute('aria-expanded');
+  return state === null ? '' : words(state === 'true' ? 'expanded' : 'collapsed');
+}
+
 /** The part that changes while the person works with the control. */
 export function valueOf(el: Element, words: Words): string {
+  if (isPassword(el)) {
+    return el.value ? words('hiddenValue', { count: el.value.length }) : words('empty');
+  }
   if (el instanceof HTMLInputElement) {
     switch (el.type) {
       case 'checkbox':
@@ -67,9 +89,6 @@ export function valueOf(el: Element, words: Words): string {
       case 'submit':
       case 'file':
         return '';
-      case 'password':
-        // Never the password itself: other people may hear it.
-        return el.value ? words('hiddenValue', { count: el.value.length }) : words('empty');
       default:
         return el.value || words('empty');
     }
@@ -99,6 +118,16 @@ export function groupsOf(el: Element): Element[] {
 export function describeGroup(group: Element): string {
   const name = squeeze(computeAccessibleName(group));
   return sentence(name, group.matches(DIALOGS) ? squeeze(computeAccessibleDescription(group)) : '');
+}
+
+/** "Мова: українська", but "Що сталося? Мовчить": a question already has its mark. */
+export function labelled(name: string, value: string): string {
+  return withoutDoubleMarks(`${name}: ${value}`);
+}
+
+/** The name in a translated "{{name}}: {{value}}" may end with a mark of its own. */
+export function withoutDoubleMarks(text: string): string {
+  return text.replace(/([.!?…]):(?=\s)/g, '$1');
 }
 
 /** Joins phrases into sentences, so that the voice makes a pause between them. */

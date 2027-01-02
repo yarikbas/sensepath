@@ -7,6 +7,7 @@
 #
 # The first run asks for the Gmail address that sends the letters and its app password.
 # Optional: RESOURCE_GROUP (sensepath), LOCATION (westeurope), CLUSTER (sensepath),
+# NODE_SIZE (Standard_D2as_v5; any x64 size with 2 vCPU and 8 GB that your subscription may use),
 # NAME (public name prefix, sensepath-<random>), TAG (commit on main, the newest one),
 # ADMIN_EMAIL (registers as the first admin, defaults to ACME_EMAIL),
 # SMTP_USER and SMTP_PASSWORD (replace the saved mailbox).
@@ -18,6 +19,7 @@ set -euo pipefail
 RESOURCE_GROUP=${RESOURCE_GROUP:-sensepath}
 LOCATION=${LOCATION:-westeurope}
 CLUSTER=${CLUSTER:-sensepath}
+NODE_SIZE=${NODE_SIZE:-Standard_D2as_v5}
 ADMIN_EMAIL=${ADMIN_EMAIL:-$ACME_EMAIL}
 NAMESPACE=sensepath
 STATE=service/deploy/azure/.name
@@ -33,9 +35,12 @@ if [[ -z ${TAG:-} ]]; then
 fi
 echo "Version $TAG (its \"images\" workflow on GitHub must be green)"
 
+# A new subscription has these services switched off; for a used one this changes nothing.
+for provider in ContainerService Compute Network Storage; do az provider register --namespace "Microsoft.$provider" --wait; done
+
 az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
 ACCOUNT=$(az deployment group create --resource-group "$RESOURCE_GROUP" \
-  --template-file service/deploy/azure/main.bicep --parameters clusterName="$CLUSTER" \
+  --template-file service/deploy/azure/main.bicep --parameters clusterName="$CLUSTER" nodeSize="$NODE_SIZE" \
   --query properties.outputs.backupAccount.value --output tsv)
 az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$CLUSTER" --overwrite-existing
 kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
@@ -108,6 +113,7 @@ helm upgrade --install sensepath service/deploy/helm/sensepath --namespace "$NAM
   --set-string global.imageTag="$TAG" \
   --set ingress.host="$HOST" \
   --set-string identity.env.Auth__AdminEmails__0="$ADMIN_EMAIL" \
+  --set identity.env.Site__Url="https://$HOST" \
   --set catalog.env.Storage__PublicUrl="https://$HOST" \
   --set billing.env.Payments__ResultUrl="https://$HOST/billing" \
   --set billing.env.Payments__CallbackUrl="https://$HOST/api/billing/payments/callback" \
@@ -118,6 +124,5 @@ helm upgrade --install sensepath service/deploy/helm/sensepath --namespace "$NAM
 
 echo
 echo "SensePath:     https://$HOST  (the certificate can take a few minutes)"
-echo "Label Studio:  kubectl -n $NAMESPACE port-forward svc/label-studio 8090:8080   -> http://localhost:8090"
 echo "Backup now:    kubectl -n $NAMESPACE create job backup-now --from=cronjob/backup"
 echo "Save money:    az aks stop -g $RESOURCE_GROUP -n $CLUSTER   (az aks start ... to continue)"

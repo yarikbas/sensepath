@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SensePath.Devices.Domain;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Devices.Infrastructure.Persistence;
 
@@ -12,7 +13,9 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
     public DbSet<ConfigVersion> Configs => Set<ConfigVersion>();
 
-    public DbSet<PairingCode> PairingCodes => Set<PairingCode>();
+    public DbSet<Configuration> Configurations => Set<Configuration>();
+
+    public DbSet<VisibleDevice> VisibleDevices => Set<VisibleDevice>();
 
     public DbSet<Device> Devices => Set<Device>();
 
@@ -44,13 +47,38 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             c.HasIndex(x => new { x.OwnerId, x.Version }).IsUnique();
         });
 
-        modelBuilder.Entity<PairingCode>(p =>
+        modelBuilder.Entity<Configuration>(c =>
         {
-            p.ToTable("pairing_codes");
-            p.HasKey(x => x.Code);
-            p.Property(x => x.Code).HasMaxLength(6);
-            // Two devices may enter the same code at the same moment: only one of them is paired.
-            p.Property(x => x.UsedAt).IsConcurrencyToken();
+            c.ToTable("configurations");
+            c.HasKey(x => x.Id);
+            c.Property(x => x.Name).HasMaxLength(Configuration.MaxNameLength);
+            c.PrimitiveCollection(x => x.Things);
+            c.PrimitiveCollection(x => x.Learned);
+            // Always read and written whole (immutable values).
+            c.Property(x => x.Items).HasColumnType("jsonb").HasConversion(
+                i => JsonSerializer.Serialize(i, Json),
+                i => JsonSerializer.Deserialize<List<ConfigurationItem>>(i, Json)!,
+                new ValueComparer<IReadOnlyList<ConfigurationItem>>((a, b) => ReferenceEquals(a, b), i => i.GetHashCode(), i => i));
+            c.Property(x => x.Training).HasColumnType("jsonb").HasConversion(
+                t => JsonSerializer.Serialize(t, Json),
+                t => JsonSerializer.Deserialize<ConfigurationTraining>(t, Json));
+            // Every copy of the service looks for finished trainings: only one of them announces it.
+            c.Property(x => x.TrainingDueAt).IsConcurrencyToken();
+            c.HasIndex(x => x.OwnerId);
+            c.HasIndex(x => x.TrainingDueAt);
+        });
+
+        modelBuilder.Entity<VisibleDevice>(v =>
+        {
+            v.ToTable("visible_devices");
+            v.HasKey(x => x.Id);
+            v.Property(x => x.Name).HasMaxLength(Device.MaxNameLength);
+            v.Property(x => x.Network).HasMaxLength(64);
+            v.Property(x => x.TokenHash).HasMaxLength(64);
+            v.HasIndex(x => x.TokenHash).IsUnique();
+            v.HasIndex(x => new { x.Network, x.VisibleUntil });
+            // Two people in one network may take it at the same moment: only one of them gets it.
+            v.Property(x => x.DeviceId).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<Device>(d =>
@@ -122,6 +150,7 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
             p.ToTable("packages");
             p.HasKey(x => x.Id);
             p.Property(x => x.ModelName).HasMaxLength(200);
+            p.Property(x => x.ConfigurationName).HasMaxLength(Configuration.MaxNameLength);
             // A package may be built, given up and removed at the same moment: whoever comes second looks again.
             p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             p.Property(x => x.Bucket).HasMaxLength(100);
@@ -144,5 +173,6 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
         modelBuilder.AddOutbox();
         modelBuilder.AddInbox();
+        modelBuilder.AddDeletedPeople();
     }
 }

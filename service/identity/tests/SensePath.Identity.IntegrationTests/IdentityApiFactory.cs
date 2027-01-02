@@ -82,14 +82,15 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:IdentityDb", _postgres.GetConnectionString());
         builder.UseSetting("Outbox:Enabled", "false"); // tests read the outbox table; nothing is sent to Kafka
+        builder.UseSetting("Inbox:Enabled", "false"); // tests feed events through InboxProcessor directly
         builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Mailbox));
     }
 
     /// <summary>Registers an account; nobody is signed in until the words of the letter are said.</summary>
-    public async Task<HttpResponseMessage> RegisterOnlyAsync(HttpClient client, string email, string displayName = "Test User") =>
+    public async Task<HttpResponseMessage> RegisterOnlyAsync(HttpClient client, string email, string displayName = "Test User", string password = "Password123") =>
         await client.PostAsJsonAsync(
             "/auth/register",
-            new RegisterRequest(email, displayName, "uk"),
+            new RegisterRequest(email, displayName, password, "uk"),
             TestContext.Current.CancellationToken);
 
     /// <summary>The id a browser keeps from the answer to a registration or to a request for a code.</summary>
@@ -103,17 +104,26 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
     public async Task<(Guid Id, string Words)> AskForCodeAsync(HttpClient client, string email) =>
         (await CodeIdAsync(await client.PostAsJsonAsync("/auth/code", new SendCodeRequest(email), TestContext.Current.CancellationToken)), Mailbox.LastCode(email));
 
-    /// <summary>Registers, sets a password with the words of the letter and returns the issued tokens.</summary>
+    /// <summary>The client is signed in: only the owner can ask for this letter.</summary>
+    public async Task<(Guid Id, string Words)> AskForDeletionAsync(HttpClient client, string email) =>
+        (await CodeIdAsync(await client.PostAsync("/users/me/delete/code", null, TestContext.Current.CancellationToken)), Mailbox.LastCode(email));
+
+    public async Task<(Guid Id, string Words)> StartLoginAsync(HttpClient client, string email, string password = "Password123") =>
+        (await CodeIdAsync(await client.PostAsJsonAsync("/auth/login", new LoginRequest(email, password), TestContext.Current.CancellationToken)), Mailbox.LastCode(email));
+
     public async Task<TokenResponse> RegisterAsync(HttpClient client, string? email = null, string password = "Password123")
     {
         email ??= $"user-{Guid.NewGuid():N}@example.com";
-        var codeId = await CodeIdAsync(await RegisterOnlyAsync(client, email));
-        var confirmed = await client.PostAsJsonAsync(
-            "/auth/set-password",
-            new SetPasswordRequest(codeId, Mailbox.LastCode(email), password),
-            TestContext.Current.CancellationToken);
+        var codeId = await CodeIdAsync(await RegisterOnlyAsync(client, email, password: password));
+        return await ConfirmAsync(client, codeId, Mailbox.LastCode(email));
+    }
+
+    private static async Task<TokenResponse> ConfirmAsync(HttpClient client, Guid id, string words)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var confirmed = await client.PostAsJsonAsync("/auth/code/confirm", new ConfirmCodeRequest(id, words), ct);
         confirmed.EnsureSuccessStatusCode();
-        return (await confirmed.Content.ReadFromJsonAsync<TokenResponse>(TestContext.Current.CancellationToken))!;
+        return (await confirmed.Content.ReadFromJsonAsync<TokenResponse>(ct))!;
     }
 
     public async Task<HttpClient> CreateClientWithRoleAsync(string role)
@@ -129,11 +139,8 @@ public sealed class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncL
             await users.AddToRoleAsync(user, role);
         }
 
-        var login = await client.PostAsJsonAsync(
-            "/auth/login",
-            new LoginRequest(email, "Password123"),
-            TestContext.Current.CancellationToken);
-        var tokens = (await login.Content.ReadFromJsonAsync<TokenResponse>(TestContext.Current.CancellationToken))!;
+        var (id, words) = await StartLoginAsync(client, email);
+        var tokens = await ConfirmAsync(client, id, words);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
         return client;
     }

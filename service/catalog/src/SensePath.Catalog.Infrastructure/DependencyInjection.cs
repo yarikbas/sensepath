@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SensePath.Catalog.Application;
 using SensePath.Catalog.Infrastructure.Events;
-using SensePath.Catalog.Infrastructure.Labeling;
 using SensePath.Catalog.Infrastructure.Persistence;
 using SensePath.Catalog.Infrastructure.Starter;
 using SensePath.Catalog.Infrastructure.Storage;
@@ -25,14 +24,17 @@ public static class DependencyInjection
         services.AddScoped<ICatalogStore, CatalogStore>();
         services.AddScoped<CatalogService>();
         services.AddScoped<ImageService>();
-        services.AddScoped<LabelingService>();
+        services.AddScoped<CheckingService>();
+        services.AddScoped<AnnotatorService>();
         services.AddScoped<ReadyDatasets>();
         services.AddScoped<StarterService>();
         services.AddScoped<StarterImport>();
         services.Configure<StarterOptions>(configuration.GetSection(StarterOptions.SectionName));
         services.AddSingleton<IStarterContent, StarterFiles>();
-        services.Configure<LabelStudioOptions>(configuration.GetSection(LabelStudioOptions.SectionName));
-        services.AddHttpClient<ILabelingTool, LabelStudioTool>();
+        services.AddScoped<CataloguePackImport>();
+        services.Configure<CataloguePackOptions>(configuration.GetSection(CataloguePackOptions.SectionName));
+        services.AddHttpClient(HttpCataloguePacks.HttpClientName).RemoveAllLoggers(); // four lines for every photo
+        services.AddSingleton<ICataloguePacks, HttpCataloguePacks>();
         services.AddScoped<ICatalogEvents, CatalogEvents>();
         services.AddEventOutbox<CatalogDb>(configuration);
         services.AddEventInbox<CatalogDb>(configuration)
@@ -41,6 +43,7 @@ public static class DependencyInjection
             .Handle<UserDeleted, UserDeletedHandler>();
 
         services.AddPeriodicJob<Leftovers>(TimeSpan.FromMinutes(1), (leftovers, ct) => leftovers.CleanAsync(ct));
+        services.AddPeriodicJob<CatalogService>(TimeSpan.FromMinutes(10), (catalog, ct) => catalog.CollectWantedAsync(ct));
         services.AddPeriodicJob<StaleUploads>(TimeSpan.FromHours(1), (uploads, ct) => uploads.CleanAsync(ct));
 
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));

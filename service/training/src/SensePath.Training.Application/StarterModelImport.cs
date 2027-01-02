@@ -42,7 +42,7 @@ public sealed class StarterModelImport(IStarterModelFile file, ITrainingStore st
         }
 
         var model = job.Succeed(shipped.Metrics, key, blobKey, await store.NextVersionAsync(dataset.DatasetId, ct), now, dataset.Name, shipped.Evaluation)!;
-        model.Publish(now);
+        model.PublishShipped(now);
         store.Add(job);
         store.Add(model);
         events.ModelPublished(model);

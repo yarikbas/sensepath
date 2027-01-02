@@ -10,14 +10,26 @@ later still cannot make packages this device accepts; after a change of the key 
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .api import ServiceApi, ServiceError
+from .api import ServiceApi, ServiceError, never
 from .package import InvalidPackageError
-from .store import AgentStore
+from .store import AgentStore, Pairing
+
+#: How often the device asks whether somebody on the website has taken it.
+SHOWN_EVERY_SECONDS = 2
+#: The website shows a device for three minutes. After this the answer will not come any more.
+GIVE_UP_SECONDS = 240
+#: A damaged download is tried again at the next checks; after so many of them the fault is not in the connection.
+QUICK_TRIES = 3
+#: From then on the pause doubles, from five minutes to six hours: every try costs the whole package.
+FIRST_PAUSE_SECONDS, LONGEST_PAUSE_SECONDS = 5 * 60, 6 * 60 * 60
 
 log = logging.getLogger(__name__)
 
@@ -51,17 +63,52 @@ class Agent:
         self._api = api
         # A package this device will never accept: no need to download it at every check.
         self._refused: str | None = None
+        #: The package that came damaged, how many times in a row, and when to try again.
+        self._damaged: tuple[str, int, float] = ("", 0, 0.0)
 
-    def pair(self, code: str, name: str) -> str:
-        pairing = self._api.pair(code.strip(), name)
+    def connect(self, name: str, shown_as: Callable[[str], None], wait: Callable[[float], bool]) -> bool:
+        """Lets people in the same network see the device on the website until one of them takes it.
+
+        ``shown_as`` gets the name they see, ``wait`` returns True when nobody needs this any more.
+        False: nobody has taken it. Until somebody does, a paired device stays with its owner."""
+        old = self.store.pairing()
+        shown = (self._api.with_token(old.token) if old else self._api).show(name)
+        api = self._api.with_token(shown.token)
+        shown_as(shown.name)
+        until = time.monotonic() + GIVE_UP_SECONDS
+        try:
+            while time.monotonic() < until:
+                enough = wait(SHOWN_EVERY_SECONDS)
+                try:
+                    showing = api.hide() if enough else api.showing()
+                except ServiceError as error:
+                    log.info("cannot ask whether the device is taken: %s", error)
+                    if enough:
+                        return False
+                    continue
+                if showing.pairing:
+                    self._accept(showing.pairing)
+                    return True
+                if showing.over or enough:
+                    return False
+        except KeyboardInterrupt:
+            with contextlib.suppress(ServiceError):
+                api.hide()
+            raise
+        return False
+
+    def _accept(self, pairing: Pairing) -> None:
         self.store.save_keys({})
         self.store.save_pairing(pairing.device_id, pairing.owner_id, pairing.token)
-        self._refused = None
-        self.store.save_keys(self._api.with_token(pairing.token).signing_keys())
+        self._refused, self._damaged = None, ("", 0, 0.0)
         log.info("paired as device %s", pairing.device_id)
-        return pairing.device_id
+        try:
+            self.store.save_keys(self._api.with_token(pairing.token).signing_keys())
+        except ServiceError as error:  # the next check asks again
+            log.info("no signing keys yet: %s", error)
 
-    def sync(self) -> SyncResult:
+    def sync(self, give_up: Callable[[], bool] = never) -> SyncResult:
+        """``give_up``: whether something came up that must not wait for the end of a download."""
         pairing = self.store.pairing()
         if pairing is None:
             return NotPaired()
@@ -80,11 +127,19 @@ class Agent:
             elif not remote.already_installed:  # an earlier report was lost, or the package came from a USB stick
                 self._report(api, remote.package_id, "installed")
             return NothingNew()
-        if remote.package_id == self._refused:
+        if current is not None and self.store.is_held(remote.package_id):
+            if not self.store.return_told() and self._report(api, current.package_id, "installed"):
+                self.store.save_return_told()
+            return NothingNew()
+        damaged, times, try_at = self._damaged
+        if remote.package_id == self._refused or (remote.package_id == damaged and time.monotonic() < try_at):
             return NothingNew()
 
-        data = api.download(remote.package_id)
+        data = api.download(remote.package_id, give_up)
         if remote.sha256 and hashlib.sha256(data).hexdigest() != remote.sha256:
+            times = times + 1 if remote.package_id == damaged else 1
+            pause = min(FIRST_PAUSE_SECONDS * 2 ** (times - QUICK_TRIES), LONGEST_PAUSE_SECONDS) if times >= QUICK_TRIES else 0
+            self._damaged = remote.package_id, times, time.monotonic() + pause
             return self._fail(api, remote.package_id, "download checksum does not match")
         self._report(api, remote.package_id, "downloaded")
         try:

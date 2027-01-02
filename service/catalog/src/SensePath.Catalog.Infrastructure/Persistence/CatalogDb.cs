@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SensePath.Catalog.Domain;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Catalog.Infrastructure.Persistence;
 
@@ -38,14 +39,13 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             d.HasKey(x => x.Id);
             d.Property(x => x.Name).HasMaxLength(Dataset.MaxNameLength).UseCollation(UkrainianCollation);
             d.Property(x => x.Description).HasMaxLength(Dataset.MaxDescriptionLength);
-            // Of two simultaneous steps (start labeling twice, approve and reject) only the first is saved.
+            // Of two simultaneous steps (send twice, finish and return) only the first is saved.
             d.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             d.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DatasetKind.Training);
             d.Ignore(x => x.ClassIds);
             d.Ignore(x => x.IsStarter);
             d.HasMany(x => x.Classes).WithOne().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             d.Navigation(x => x.Classes).HasField("_classes").UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
-            d.Property(x => x.LabelingProjectId).HasMaxLength(50);
             d.Property(x => x.ReviewNote).HasMaxLength(Dataset.MaxReviewNoteLength);
             d.HasIndex(x => new { x.OwnerId, x.UpdatedAt });
             d.HasIndex(x => new { x.Status, x.UpdatedAt });
@@ -60,6 +60,11 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             i.Property(x => x.FileName).HasMaxLength(DatasetImage.MaxFileNameLength);
             // Finished twice at once, or cleaned and given up at once: only the first is saved.
             i.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            i.Property(x => x.Check).HasConversion<string>().HasMaxLength(20).HasDefaultValue(PhotoCheck.Waiting);
+            i.Property(x => x.Refusal).HasConversion<string>().HasMaxLength(20);
+            i.Property(x => x.RefusalNote).HasMaxLength(DatasetImage.MaxRefusalNoteLength);
+            i.Ignore(x => x.IsUsable);
+            i.Ignore(x => x.IsInCatalogue);
             i.Property(x => x.CleanKey).HasMaxLength(220);
             i.Property(x => x.ThumbnailKey).HasMaxLength(220);
             i.Property(x => x.Rejection).HasConversion<string>().HasMaxLength(20);
@@ -70,6 +75,8 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
                 json => JsonSerializer.Deserialize<PhotoCredit>(json, JsonSerializerOptions.Web)!);
             i.HasOne<Dataset>().WithMany().HasForeignKey(x => x.DatasetId).OnDelete(DeleteBehavior.Cascade);
             i.HasIndex(x => new { x.DatasetId, x.CreatedAt });
+            i.HasIndex(x => new { x.CheckedById, x.CheckedAt });
+            i.HasIndex(x => x.PublishedAt).HasFilter("\"PublishedAt\" IS NOT NULL");
         });
 
         modelBuilder.Entity<PhotoConsent>(c =>
@@ -91,13 +98,13 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
         {
             l.ToTable("leftovers");
             l.HasKey(x => x.Id);
-            l.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
-            l.Property(x => x.Target).HasMaxLength(Leftover.MaxTargetLength);
+            l.Property(x => x.Key).HasMaxLength(Leftover.MaxKeyLength);
             l.HasIndex(x => x.NextTryAt);
         });
 
         modelBuilder.AddOutbox();
         modelBuilder.AddInbox();
+        modelBuilder.AddDeletedPeople();
 
         modelBuilder.Entity<Annotation>(a =>
         {

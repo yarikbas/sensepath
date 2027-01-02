@@ -36,7 +36,7 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 
 ## M4 — Packages, config, voice, device (21.12 – 27.12)
 
-- `devices`: versioned config profiles (language, voice, speed, volume, joystick mapping, active classes, personal items), device registry, 6-digit pairing, package requests, delivery log.
+- `devices`: versioned config profiles (language, voice, speed, volume, joystick mapping, active classes, personal items), device registry, pairing by the same network (ADR-0012), package requests, delivery log.
 - `packager`: build package (manifest, detector `.blob` + ONNX, labels, embeddings, config incl. uncertainty format, direction format, joystick mapping), Ed25519 signature.
 - `web`: full voice control for blind users across all their pages, spoken feedback, configuration pages, device pairing, package download (`.zip`).
 - `device/agent` + `device/runtime` (Python, laptop + OAK-D S2): pair, download/import package, verify signature, run detector + personal-item matching, speak results (Piper), offline voice commands (Vosk uk), joystick layout (decisions-log §11.8) emulated by keyboard, first-start disclaimer.
@@ -45,7 +45,7 @@ Rule to avoid rework: **contracts and foundations first**. Each milestone ends w
 
 ## M5 — Admin, cloud, report (28.12 – 03.01)
 
-- `billing`: plans, one-time device purchase, monthly subscription with free trial, sponsored subscriptions, contributor discounts (1 cent per labelled upload / verified annotation), LiqPay and Stripe in test mode, payment history, entitlements via gRPC.
+- `billing`: plans, monthly subscription with free trial, sponsored subscriptions, contributor discounts (1 cent per labelled upload / verified annotation), LiqPay and Stripe in test mode, payment history, entitlements via gRPC.
 - `support`: tickets.
 - Admin dashboard: users/roles, statistics with charts (users, datasets, labels, trainings, devices, revenue, contributions), reports for a chosen period with a CSV file.
 - Playwright end-to-end tests for the main flows; load sanity check.

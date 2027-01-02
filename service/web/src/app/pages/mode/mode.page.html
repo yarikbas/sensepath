@@ -1,0 +1,79 @@
+<header class="page-head">
+  <div>
+    <h1>{{ 'pages.mode' | transloco }}</h1>
+    <p class="intro">{{ 'modes.intro' | transloco }}</p>
+  </div>
+</header>
+
+<p role="status" tabindex="-1">
+  @if (switched(); as mode) {
+    {{ 'modes.switched' | transloco: { mode: 'roles.' + mode | transloco } }}
+  }
+</p>
+@if (error(); as e) {
+  <p role="alert" class="error">{{ e | transloco }}</p>
+}
+
+<ul class="modes">
+  @for (mode of modes(); track mode) {
+    <li [class.current]="mode === auth.mode()">
+      <h2>{{ 'roles.' + mode | transloco }}</h2>
+      <p class="whom" [id]="'whom-' + mode">{{ 'modes.' + mode + '.whom' | transloco }}</p>
+      <p class="does">{{ 'modes.' + mode + '.does' | transloco }}</p>
+      @if (mode === auth.mode()) {
+        <p class="now">{{ 'modes.current' | transloco }}</p>
+      } @else {
+        <button
+          mat-flat-button
+          type="button"
+          [attr.data-mode]="mode"
+          [attr.aria-label]="'modes.switchNamed' | transloco: { mode: 'roles.' + mode | transloco }"
+          [attr.aria-describedby]="'whom-' + mode"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="switchTo(mode)"
+        >
+          {{ 'modes.switch' | transloco }}
+        </button>
+      }
+    </li>
+  }
+</ul>
+
+@if (request(); as r) {
+  <section class="ask panel">
+    <h2 class="ask-title" tabindex="-1">
+      {{ (r.state === 'Waiting' ? 'modes.ask.waitingTitle' : 'modes.ask.title') | transloco }}
+    </h2>
+    @switch (r.state) {
+      @case ('Waiting') {
+        <p>{{ 'modes.ask.waiting' | transloco }}</p>
+        <button
+          mat-button
+          type="button"
+          class="take-back"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="ask(false)"
+        >
+          {{ 'modes.ask.takeBack' | transloco }}
+        </button>
+      }
+      @default {
+        <p>
+          {{ (r.state === 'Declined' ? 'modes.ask.declined' : 'modes.ask.text') | transloco }}
+        </p>
+        <button
+          mat-stroked-button
+          type="button"
+          class="send-request"
+          [disabled]="busy()"
+          disabledInteractive
+          (click)="ask(true)"
+        >
+          {{ (r.state === 'Declined' ? 'modes.ask.again' : 'modes.ask.send') | transloco }}
+        </button>
+      }
+    }
+  </section>
+}

@@ -2,15 +2,17 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+  Configuration,
   DEVICES_API,
   Delivery,
   Device,
   DeviceConfig,
   DevicePackage,
   DeviceSettings,
-  PairingCode,
   PersonalItem,
   PublishedModel,
+  SaveConfiguration,
+  VisibleDevice,
 } from './devices.models';
 
 /** Typed client of the devices service (through the gateway). */
@@ -22,12 +24,23 @@ export class DevicesApi {
     return firstValueFrom(this.http.get<DeviceConfig>(`${DEVICES_API}/config`));
   }
 
-  saveConfig(settings: DeviceSettings): Promise<DeviceConfig> {
-    return firstValueFrom(this.http.put<DeviceConfig>(`${DEVICES_API}/config`, settings));
+  /** `replaces` is the version that was changed: a newer one is not overwritten, the answer is a conflict. */
+  saveConfig(settings: DeviceSettings, replaces: number): Promise<DeviceConfig> {
+    return firstValueFrom(
+      this.http.put<DeviceConfig>(`${DEVICES_API}/config`, settings, { params: { replaces } }),
+    );
   }
 
-  pairingCode(): Promise<PairingCode> {
-    return firstValueFrom(this.http.post<PairingCode>(`${DEVICES_API}/pairing-codes`, {}));
+  /** Devices in the same network that wait for a person to take them. */
+  visibleDevices(): Promise<VisibleDevice[]> {
+    return firstValueFrom(this.http.get<VisibleDevice[]>(`${DEVICES_API}/visible-devices`));
+  }
+
+  /** 404: the device waits no longer, its button has to be pressed again. */
+  pair(id: string): Promise<Device> {
+    return firstValueFrom(
+      this.http.post<Device>(`${DEVICES_API}/visible-devices/${id}/pair`, null),
+    );
   }
 
   devices(): Promise<Device[]> {
@@ -51,8 +64,31 @@ export class DevicesApi {
     return firstValueFrom(this.http.get<PersonalItem[]>(`${DEVICES_API}/personal-items`));
   }
 
-  requestPackage(modelId: string): Promise<DevicePackage> {
-    return firstValueFrom(this.http.post<DevicePackage>(`${DEVICES_API}/packages`, { modelId }));
+  configurations(): Promise<Configuration[]> {
+    return firstValueFrom(this.http.get<Configuration[]>(`${DEVICES_API}/configurations`));
+  }
+
+  /** What the model does not know, it starts to learn at once. */
+  createConfiguration(body: SaveConfiguration): Promise<Configuration> {
+    return firstValueFrom(this.http.post<Configuration>(`${DEVICES_API}/configurations`, body));
+  }
+
+  changeConfiguration(id: string, body: SaveConfiguration): Promise<Configuration> {
+    return firstValueFrom(
+      this.http.put<Configuration>(`${DEVICES_API}/configurations/${id}`, body),
+    );
+  }
+
+  /** A device keeps what it has. */
+  async deleteConfiguration(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${DEVICES_API}/configurations/${id}`));
+  }
+
+  /** The package goes to the devices of the person by itself. */
+  loadConfiguration(configurationId: string): Promise<DevicePackage> {
+    return firstValueFrom(
+      this.http.post<DevicePackage>(`${DEVICES_API}/packages`, { configurationId }),
+    );
   }
 
   packages(): Promise<DevicePackage[]> {

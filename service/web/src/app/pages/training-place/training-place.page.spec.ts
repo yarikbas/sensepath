@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { HttpErrorResponse } from '@angular/common/http';
 import { COMPUTERS_POLL_MS, SITE_ORIGIN, TrainingPlacePage } from './training-place.page';
-import { AuthService } from '../../core/auth/auth.service';
 import { TrainingApi } from '../../core/training/training-api';
 import { Computer, TrainingPlace } from '../../core/training/training.models';
 import { LAPTOP } from '../../../testing/training';
@@ -24,7 +23,7 @@ describe('TrainingPlacePage', () => {
     options: {
       place?: TrainingPlace;
       computers?: Computer[];
-      admin?: boolean;
+
       origin?: string;
       pollMs?: number;
     } = {},
@@ -47,7 +46,6 @@ describe('TrainingPlacePage', () => {
       imports: [TrainingPlacePage, translocoTesting()],
       providers: [
         { provide: TrainingApi, useValue: api },
-        { provide: AuthService, useValue: { hasAnyRole: () => options.admin ?? false } },
         { provide: Confirm, useValue: confirm },
         { provide: Clipboard, useValue: clipboard },
         { provide: SITE_ORIGIN, useValue: options.origin ?? 'https://site.example' },
@@ -119,14 +117,14 @@ describe('TrainingPlacePage', () => {
     connect(el, 'Ноутбук');
     await settle();
 
-    expect(api.connectComputer).toHaveBeenCalledWith('Ноутбук', 'OwnComputer');
+    expect(api.connectComputer).toHaveBeenCalledWith('Ноутбук', 'RemoteServer');
     const commands = [...el.querySelectorAll('.command code')].map((c) => c.textContent!.trim());
     expect(commands).toEqual([
       'powershell -ExecutionPolicy Bypass -File service\\ml-worker\\connect.ps1 -Site https://site.example -Key secret1',
       'service/ml-worker/connect.sh https://site.example secret1',
     ]);
     expect(api.computers).toHaveBeenCalledTimes(2);
-    expect(el.querySelector('[role=status]')!.textContent).toContain('Комп’ютер підключено');
+    expect(el.querySelector('[role=status]')!.textContent).toContain('Комп’ютер додано');
 
     el.querySelector<HTMLButtonElement>('.command button')!.click();
     await settle();
@@ -136,19 +134,46 @@ describe('TrainingPlacePage', () => {
     expect(copied[1]!.trim()).toBe('');
   });
 
-  it('lets only an admin connect a server for everyone', async () => {
-    const user = await setup();
-    expect(user.el.querySelector('input[name=server]')).toBeNull();
-    TestBed.resetTestingModule();
+  it('shows the key also when only the list could not be refreshed', async () => {
+    const { el, settle } = await setup({ computers: [LAPTOP] });
+    api.computers.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    connect(el, 'Ноутбук');
+    await settle();
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(el.querySelectorAll('.command code').length).toBe(2);
+    expect(el.querySelectorAll('.computers li').length).toBe(1);
+  });
 
-    const { el, settle } = await setup({ admin: true });
+  it('takes a disconnected computer away also when the list could not be refreshed', async () => {
+    const { el, settle } = await setup({ computers: [LAPTOP] });
+    api.computers.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    el.querySelector<HTMLButtonElement>('.computers li button')!.click();
+    await settle();
+    await settle();
+    expect(api.disconnectComputer).toHaveBeenCalledWith(LAPTOP.id);
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(el.querySelector('.computers li')).toBeNull();
+  });
+
+  it('connects a server for everyone unless the admin wants the computer for own trainings', async () => {
+    const { el, settle } = await setup();
     const server = el.querySelector<HTMLInputElement>('input[name=server]')!;
-    server.checked = true;
+    expect(server.checked).toBe(true);
+    server.checked = false;
     server.dispatchEvent(new Event('change'));
     connect(el, 'ПК');
     await settle();
 
-    expect(api.connectComputer).toHaveBeenCalledWith('ПК', 'RemoteServer');
+    expect(api.connectComputer).toHaveBeenCalledWith('ПК', 'OwnComputer');
+  });
+
+  it('asks for the name next to its field, before the server is asked', async () => {
+    const { el, settle } = await setup();
+    connect(el, ' ');
+    await settle();
+    expect(api.connectComputer).not.toHaveBeenCalled();
+    expect(el.querySelector('form #computer-name-error')!.textContent).toContain('Введіть назву');
+    expect(document.activeElement).toBe(el.querySelector('input[name=computerName]'));
   });
 
   it('explains a refused name', async () => {
@@ -157,7 +182,7 @@ describe('TrainingPlacePage', () => {
       new HttpErrorResponse({ status: 400, error: { code: 'InvalidComputerName' } }),
     );
 
-    connect(el, ' ');
+    connect(el, 'ПК');
     await settle();
 
     expect(el.querySelector('[role=alert]')!.textContent).toContain('назву');

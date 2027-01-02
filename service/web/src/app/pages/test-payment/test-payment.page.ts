@@ -15,9 +15,17 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
   template: `
     <h1>{{ 'testPayment.title' | transloco }}</h1>
     <p>{{ 'testPayment.intro' | transloco }}</p>
-    <p class="order">
-      {{ description }} · <strong>{{ amount }} {{ currency }}</strong>
-    </p>
+    @if (description || amount) {
+      <p class="order">
+        {{ description }}
+        @if (description && amount) {
+          ·
+        }
+        @if (amount) {
+          <strong>{{ amount }} {{ currency }}</strong>
+        }
+      </p>
+    }
     @if (error(); as e) {
       <p role="alert" class="error">{{ e | transloco }}</p>
     }
@@ -27,6 +35,7 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
         type="button"
         class="succeed"
         [disabled]="busy()"
+        disabledInteractive
         (click)="report('success')"
       >
         {{ 'testPayment.succeed' | transloco }}
@@ -36,6 +45,7 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
         type="button"
         class="decline"
         [disabled]="busy()"
+        disabledInteractive
         (click)="report('failure')"
       >
         {{ 'testPayment.decline' | transloco }}
@@ -49,7 +59,7 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
       flex-wrap: wrap;
     }
     .error {
-      color: var(--mat-sys-error, #b3261e);
+      color: var(--mat-sys-error);
     }
   `,
 })
@@ -66,6 +76,10 @@ export class TestPaymentPage {
   protected readonly error = signal<string | null>(null);
 
   protected async report(status: 'success' | 'failure'): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy()) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     try {

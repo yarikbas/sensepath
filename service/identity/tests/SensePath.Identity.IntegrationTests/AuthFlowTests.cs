@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SensePath.Identity.Api.Endpoints;
+using SensePath.Identity.Infrastructure.Persistence;
 
 namespace SensePath.Identity.IntegrationTests;
 
@@ -83,13 +86,25 @@ public class AuthFlowTests(IdentityApiFactory factory)
     public async Task Invalid_registration_input_returns_validation_problem()
     {
         var response = await factory.CreateClient()
-            .PostAsJsonAsync("/auth/register", new RegisterRequest("not-an-email", "", "xx"), Ct);
+            .PostAsJsonAsync("/auth/register", new RegisterRequest("not-an-email", "", "Password123", "xx"), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync(Ct);
         body.ShouldContain("InvalidEmail");
         body.ShouldContain("InvalidDisplayName");
         body.ShouldContain("UnsupportedLanguage");
+    }
+
+    [Theory]
+    [InlineData("olena@gmail")]
+    [InlineData("olena@gmail.c")]
+    [InlineData("Olena <olena@example.com>")]
+    public async Task An_address_nobody_can_write_to_is_refused(string email)
+    {
+        var response = await factory.CreateClient().PostAsJsonAsync("/auth/register", new RegisterRequest(email, "Olena", "Password123"), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidEmail");
     }
 
     [Fact]
@@ -113,15 +128,32 @@ public class AuthFlowTests(IdentityApiFactory factory)
         rotated.StatusCode.ShouldBe(HttpStatusCode.OK);
         var second = (await rotated.Content.ReadFromJsonAsync<TokenResponse>(Ct))!;
 
+        var next = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(second.RefreshToken), Ct);
+        var third = (await next.Content.ReadFromJsonAsync<TokenResponse>(Ct))!;
+
         var reuse = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(first.RefreshToken), Ct);
         reuse.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
 
-        var afterReuse = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(second.RefreshToken), Ct);
+        var afterReuse = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(third.RefreshToken), Ct);
         afterReuse.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
-    public async Task Only_one_of_simultaneous_refreshes_gets_a_new_session()
+    public async Task A_lost_answer_does_not_sign_the_person_out()
+    {
+        var client = factory.CreateClient();
+        var first = await factory.RegisterAsync(client);
+        await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(first.RefreshToken), Ct);
+
+        var again = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(first.RefreshToken), Ct);
+
+        again.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var tokens = (await again.Content.ReadFromJsonAsync<TokenResponse>(Ct))!;
+        (await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(tokens.RefreshToken), Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Simultaneous_refreshes_leave_one_session()
     {
         var client = factory.CreateClient();
         var tokens = await factory.RegisterAsync(client);
@@ -129,9 +161,12 @@ public class AuthFlowTests(IdentityApiFactory factory)
         var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
             client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(tokens.RefreshToken), Ct)));
 
-        answers.Count(a => a.StatusCode == HttpStatusCode.OK).ShouldBe(1);
+        answers.ShouldContain(a => a.StatusCode == HttpStatusCode.OK);
         answers.Where(a => a.StatusCode != HttpStatusCode.OK)
-            .ShouldAllBe(a => a.StatusCode == HttpStatusCode.Conflict || a.StatusCode == HttpStatusCode.Unauthorized);
+            .ShouldAllBe(a => a.StatusCode == HttpStatusCode.Conflict);
+        var person = Guid.Parse(new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(tokens.AccessToken).Subject);
+        await using var scope = factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<IdentityDb>().RefreshTokens.CountAsync(t => t.UserId == person && t.RevokedAt == null, Ct)).ShouldBe(1);
     }
 
     [Fact]

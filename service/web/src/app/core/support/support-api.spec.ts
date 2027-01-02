@@ -48,18 +48,26 @@ describe('SupportApi', () => {
     expect((await got).messages.length).toBe(2);
   });
 
-  it('reads the staff queue by status and the stats', async () => {
-    const queue = api.queue('open');
-    http.expectOne('/api/support/staff/tickets?status=open').flush([SUMMARY]);
-    expect(await queue).toEqual([SUMMARY]);
+  it('reads the frequent questions in the language of the site', async () => {
+    const questions = api.questions('uk');
+    http.expectOne('/api/support/questions?language=uk').flush([{ id: 'q1' }]);
+    expect(await questions).toHaveLength(1);
+  });
 
-    const all = api.queue(null);
-    http.expectOne('/api/support/staff/tickets').flush([]);
-    await all;
+  it('says whether the answer has helped and adds the voice of a message', async () => {
+    const rated = api.rate('t1', false);
+    const rate = http.expectOne('/api/support/tickets/t1/helped');
+    expect([rate.request.method, rate.request.body]).toEqual(['POST', { helped: false }]);
+    rate.flush({ ...TICKET, helped: false });
+    expect((await rated).helped).toBe(false);
 
-    const stats = api.stats();
-    http.expectOne('/api/support/staff/stats').flush({ open: 1, answered: 2, closed: 3, total: 6 });
-    expect((await stats).total).toBe(6);
+    const sound = new Blob(['sound'], { type: 'audio/webm' });
+    const attached = api.attach('t1', 'm1', sound);
+    const put = http.expectOne('/api/support/tickets/t1/messages/m1/recording');
+    expect([put.request.method, put.request.body]).toEqual(['PUT', sound]);
+    expect(put.request.headers.get('Content-Type')).toBe('audio/webm');
+    put.flush(null, { status: 204, statusText: 'No Content' });
+    await attached;
   });
 
   it('turns known problem codes into their own texts', () => {

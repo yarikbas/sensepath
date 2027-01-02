@@ -23,9 +23,35 @@ public sealed class SignInCode
 
     public int Attempts { get; private set; }
 
-    public static SignInCode Issue(Guid id, Guid userId, string codeHash, DateTimeOffset now, TimeSpan lifetime)
+    public LetterPurpose Purpose { get; private set; }
+
+    /// <summary>
+    /// The password typed at the registration that sent this letter; null for other letters. It becomes the password
+    /// of the account only with the words, because only they prove whose mailbox it is.
+    /// </summary>
+    public string? PasswordHash { get; private set; }
+
+    /// <summary>The name typed there, which becomes the name of the account in the same way.</summary>
+    public string? DisplayName { get; private set; }
+
+    /// <summary>The language the site was in there.</summary>
+    public string? PreferredLanguage { get; private set; }
+
+    public static SignInCode Issue(
+        Guid id, Guid userId, string codeHash, DateTimeOffset now, TimeSpan lifetime, LetterPurpose purpose,
+        string? passwordHash = null, string? displayName = null, string? preferredLanguage = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(codeHash);
-        return new SignInCode { Id = id, UserId = userId, CodeHash = codeHash, ExpiresAt = now.Add(lifetime) };
+        return new SignInCode
+        {
+            Id = id,
+            UserId = userId,
+            CodeHash = codeHash,
+            ExpiresAt = now.Add(lifetime),
+            Purpose = purpose,
+            PasswordHash = passwordHash,
+            DisplayName = displayName,
+            PreferredLanguage = preferredLanguage,
+        };
     }
 }

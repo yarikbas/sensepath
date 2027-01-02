@@ -36,6 +36,8 @@ export const USERS: UserPage = {
       preferredLanguage: 'uk',
       roles: ['user'],
       blocked: false,
+      registeredAt: '2026-11-02T09:00:00Z',
+      annotatorRequest: null,
     },
     {
       id: 'u2',
@@ -44,6 +46,8 @@ export const USERS: UserPage = {
       preferredLanguage: 'uk',
       roles: ['user', 'admin'],
       blocked: false,
+      registeredAt: '2026-11-02T09:00:00Z',
+      annotatorRequest: null,
     },
   ],
   total: 2,

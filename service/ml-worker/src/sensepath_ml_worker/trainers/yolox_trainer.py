@@ -121,8 +121,8 @@ class YoloxTrainer:
         schedule = exp.get_lr_scheduler(exp.basic_lr_per_img * batch, per_epoch)
         scaler = torch.amp.GradScaler(self._device.type, enabled=on_gpu)
         average = ModelEMA(model, 0.9998)
-        best, best_weights = _Scores(), None
 
+        scores = _Scores()
         size, step = INPUT_SIZE, 0
         for epoch in range(epochs):
             if epoch == max(0, epochs - exp.no_aug_epochs):
@@ -154,15 +154,14 @@ class YoloxTrainer:
             if not math.isfinite(total):
                 raise ValueError("Training diverged: the loss is not a number any more")
             scores = _evaluate(average.ema, exp, dataset, batch, self._device)
-            if best_weights is None or scores.ap50_95 >= best.ap50_95:
-                best = scores
-                best_weights = {name: value.detach().cpu().clone() for name, value in average.ema.state_dict().items()}
             on_epoch(EpochReport(epoch=epoch + 1, epochs=epochs, loss=total / per_epoch, map50=scores.ap50))
 
-        model.load_state_dict(best_weights)
+        # The averaged weights of the last epoch, not of the best one: picking an epoch by the validation photos and then
+        # measuring on the same photos would show a model better than it is.
+        model.load_state_dict(average.ema.state_dict())
         onnx_path = work_dir / "model.onnx"
         self._export(model.cpu(), onnx_path)
-        return TrainedModel(onnx_path, add_names(onnx_path, dataset, _metrics(best, dataset)))
+        return TrainedModel(onnx_path, add_names(onnx_path, dataset, _metrics(scores, dataset)))
 
     @staticmethod
     def _export(model: torch.nn.Module, path: Path) -> None:

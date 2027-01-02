@@ -22,8 +22,3 @@ export function billingErrorKey(error: unknown): string {
   }
   return commonErrorKey(error) ?? 'billingErrors.Unknown';
 }
-
-/** True when another service refused an action because the trial or subscription ended (HTTP 402). */
-export function isSubscriptionRequired(error: unknown): boolean {
-  return error instanceof HttpErrorResponse && error.status === 402;
-}

@@ -50,8 +50,6 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     private readonly RSA _rsa = RSA.Create(2048);
     private readonly RsaSecurityKey _key;
 
-    public FakeLabelingTool Labeling { get; } = new();
-
     public CatalogApiFactory() => _key = new RsaSecurityKey(_rsa) { KeyId = "test-key" };
 
     public async ValueTask InitializeAsync()
@@ -87,11 +85,12 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     }
 
     /// <summary>What media does with the photos of the ready-made dataset.</summary>
-    public async Task CleanStarterPhotosAsync()
+    public async Task CleanStarterPhotosAsync(Guid? datasetId = null)
     {
+        var id = datasetId ?? Starter.DatasetId;
         await using var scope = Services.CreateAsyncScope();
         var waiting = await scope.ServiceProvider.GetRequiredService<CatalogDb>().Set<DatasetImage>()
-            .Where(i => i.DatasetId == Starter.DatasetId && i.Status == ImageStatus.Uploaded).ToListAsync();
+            .Where(i => i.DatasetId == id && i.Status == ImageStatus.Uploaded).ToListAsync();
         foreach (var image in waiting)
         {
             await CleanStarterPhotoAsync(image);
@@ -154,7 +153,6 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IDocumentRetriever>(new StaticDocument(JwksUrl, jwks));
-            services.AddSingleton<ILabelingTool>(Labeling);
             services.Remove(services.Single(s => s.ImplementationType?.Name == "StarterImporter")); // tests import when they need to
         });
     }

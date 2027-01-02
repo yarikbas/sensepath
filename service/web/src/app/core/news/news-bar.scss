@@ -1,0 +1,42 @@
+:host {
+  // Without news it is there, but takes no place: a screen reader has to know the live region before.
+  display: flex;
+}
+
+:host(.open) {
+  box-sizing: border-box;
+  width: calc(100% - 2rem);
+  max-width: 44rem;
+  margin: 1rem auto 0;
+  padding: 0.75rem 1rem 0.75rem 1.25rem;
+  border-radius: var(--site-radius);
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+// Beside the big buttons of a page these two are small, as wide as their words.
+:host > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: 44px;
+  min-height: 44px;
+  margin: 0 !important;
+  padding: 0 1rem;
+  border-radius: 0.625rem;
+  font-size: 1rem;
+  font-weight: 650;
+
+  &[data-key]::after {
+    margin-inline-start: 0.625rem;
+  }
+}
+
+p {
+  flex: 1 1 16rem;
+  margin: 0;
+  font-weight: 600;
+}

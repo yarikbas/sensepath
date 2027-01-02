@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { SELF_CHOSEN } from './access';
 import {
   IDENTITY_API,
@@ -37,9 +37,20 @@ export class AuthService {
    */
   private sessionAccount: string | null = null;
 
+  private readonly ended = new Subject<void>();
+  /**
+   * The session of a signed-in person ended on its own — a refresh the server refused, or another
+   * tab that signed a different account into this browser — not an explicit sign-out. Something must
+   * take the person to the login page and tell them, or a blind person is left on a dead page with
+   * no sign that anything happened.
+   */
+  readonly sessionEnded: Observable<void> = this.ended.asObservable();
+
   readonly accessToken = this.token.asReadonly();
   readonly user = this.profile.asReadonly();
   readonly isAuthenticated = computed(() => this.token() !== null);
+  /** A session is stored, but the server did not answer: the person looks signed out and is not. */
+  readonly unreachable = signal(false);
   readonly roles = computed<readonly Role[]>(() => this.profile()?.roles ?? []);
 
   private readonly chosenMode = signal<Role | null>(null);
@@ -52,6 +63,11 @@ export class AuthService {
       : (DEFAULT_MODES.find((r) => mine.includes(r)) ?? null);
   });
 
+  constructor() {
+    const stop = this.storage.onCleared(() => this.signedOutElsewhere());
+    inject(DestroyRef).onDestroy(stop);
+  }
+
   /** Whether the current mode is one of these; other roles of the person do not count. */
   hasAnyRole(roles: readonly Role[]): boolean {
     const mode = this.mode();
@@ -59,11 +75,37 @@ export class AuthService {
   }
 
   async login(email: string, password: string): Promise<void> {
-    const tokens = await firstValueFrom(
-      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/login`, { email, password }),
+    await this.askForLetter('login', { email, password });
+  }
+
+  /**
+   * Another letter in place of the last one, for the same thing. After a login or a registration the server ties it
+   * to what was typed then, so the password is not asked again.
+   */
+  async resendLetter(): Promise<void> {
+    const sent = this.letter.sent();
+    if (!sent) return;
+    if (sent.purpose === 'deletion') {
+      await this.askForDeletionCode();
+    } else if (sent.purpose === 'login') {
+      const { codeId } = await firstValueFrom(
+        this.http.post<LetterResponse>(`${IDENTITY_API}/auth/login/resend`, {
+          codeId: sent.codeId,
+        }),
+      );
+      this.letter.keep(codeId, sent.email, sent.isNew, 'login');
+    } else {
+      await this.askForCode(sent.email);
+    }
+  }
+
+  /** The letter whose words delete the own account. */
+  async askForDeletionCode(): Promise<void> {
+    const email = this.profile()?.email ?? this.letter.sent()?.email ?? '';
+    const { codeId } = await firstValueFrom(
+      this.http.post<LetterResponse>(`${IDENTITY_API}/users/me/delete/code`, null),
     );
-    this.accept(tokens);
-    await this.loadProfile();
+    this.letter.keep(codeId, email, true, 'deletion');
   }
 
   /** Creates the account; the identity service then emails three words that confirm this device. */
@@ -81,9 +123,14 @@ export class AuthService {
     await this.enterWithLetter('code/confirm', { code });
   }
 
-  /** A password is optional. The words from a letter set it, so a forgotten one is replaced the same way. */
+  /** Recovery ends the current session. Signing in requires a new letter. */
   async setPassword(code: string, password: string): Promise<void> {
-    await this.enterWithLetter('set-password', { code, password });
+    const codeId = this.letter.sent()?.codeId;
+    await firstValueFrom(
+      this.http.post<void>(`${IDENTITY_API}/auth/set-password`, { codeId, code, password }),
+    );
+    this.letter.forget();
+    this.forget();
   }
 
   /**
@@ -97,14 +144,37 @@ export class AuthService {
     return this.refreshInFlight;
   }
 
-  /** Called once at start-up: silently signs the person back in if a refresh token is stored. */
+  /**
+   * Silently signs the person back in if a refresh token is stored: at start-up, and again when the person asks after
+   * the server did not answer.
+   */
   async restoreSession(): Promise<void> {
     if (await this.refresh()) {
       try {
         await this.loadProfile();
       } catch (error) {
         this.forget(isRefusal(error));
+        this.unreachable.set(!isRefusal(error));
       }
+    }
+  }
+
+  /** Another tab may have signed the person in while this one was still waiting for the words. */
+  async joinSession(): Promise<boolean> {
+    if (this.isAuthenticated() || !this.storage.getRefreshToken()) {
+      return false;
+    }
+    await this.restoreSession();
+    return this.isAuthenticated();
+  }
+
+  /** The language of the letters. They come all the same when this fails, only in the old language. */
+  async setLanguage(language: string): Promise<void> {
+    try {
+      await firstValueFrom(this.http.put(`${IDENTITY_API}/users/me/language`, { language }));
+      this.profile.update((now) => now && { ...now, preferredLanguage: language });
+    } catch {
+      // Asked again with the next visit.
     }
   }
 
@@ -139,6 +209,22 @@ export class AuthService {
     await this.loadProfile();
   }
 
+  /** An admin may have given or taken a role; it works only with new tokens. */
+  async checkRoles(): Promise<void> {
+    const before = [...this.roles()].sort().join();
+    await this.loadProfile();
+    if ([...this.roles()].sort().join() !== before) {
+      await this.refresh();
+    }
+  }
+
+  /** Asks an admin for the role of an annotator, or takes the request back. */
+  async requestAnnotator(wanted: boolean): Promise<void> {
+    const url = `${IDENTITY_API}/users/me/annotator-request`;
+    await firstValueFrom(wanted ? this.http.put(url, null) : this.http.delete(url));
+    await this.loadProfile();
+  }
+
   /** Deletes the account and tells every service to delete its data; the session ends here. */
   async deleteAccount(code: string): Promise<void> {
     const codeId = this.letter.sent()?.codeId;
@@ -147,11 +233,16 @@ export class AuthService {
     this.forget();
   }
 
-  private async askForLetter(path: string, request: { email: string }): Promise<void> {
+  private async askForLetter(
+    path: string,
+    request: { email: string; password?: string },
+  ): Promise<void> {
     const { codeId } = await firstValueFrom(
       this.http.post<LetterResponse>(`${IDENTITY_API}/auth/${path}`, request),
     );
-    this.letter.keep(codeId, request.email);
+    const last = this.letter.sent();
+    const isNew = path === 'register' || (last?.email === request.email && last.isNew);
+    this.letter.keep(codeId, request.email, isNew, path === 'code' ? 'password' : 'login');
   }
 
   private async enterWithLetter(path: string, words: Record<string, string>): Promise<void> {
@@ -161,7 +252,14 @@ export class AuthService {
     );
     this.letter.forget();
     this.accept(tokens);
-    await this.loadProfile();
+    try {
+      await this.loadProfile();
+    } catch (error) {
+      // Not half signed in: without the profile the site knows nothing about the person. The stored session stays.
+      this.token.set(null);
+      this.unreachable.set(!isRefusal(error));
+      throw error;
+    }
   }
 
   private async inTurn(action: () => Promise<boolean>): Promise<boolean> {
@@ -175,12 +273,16 @@ export class AuthService {
     if (!refreshToken) {
       return false;
     }
+    // Whether a live session is ending here: a start-up restore (no access token yet) that fails is
+    // not an interruption and must not bounce a fresh visitor to the login page.
+    const wasActive = this.isAuthenticated();
     // The refresh token is shared across tabs of the browser. If another tab has signed a
     // different account into this browser, do not silently adopt its session: sign this tab
     // out and keep it out (sessionAccount survives this), leaving the other account untouched.
     const owner = this.storage.getAccountId();
     if (this.sessionAccount && owner && owner !== this.sessionAccount) {
       this.forget(false);
+      this.endSession(wasActive);
       return false;
     }
     try {
@@ -193,8 +295,25 @@ export class AuthService {
       // A busy or unreachable server says nothing about the session: keep it and try again later.
       if (isRefusal(error)) {
         this.forget(this.storage.getRefreshToken() === refreshToken);
+        this.endSession(wasActive);
+      } else if (!wasActive && isOutage(error)) {
+        this.unreachable.set(true);
       }
       return false;
+    }
+  }
+
+  /** Who signs out on a shared computer means the whole browser, not one of its tabs. */
+  private signedOutElsewhere(): void {
+    const wasActive = this.isAuthenticated();
+    this.forget();
+    this.endSession(wasActive);
+  }
+
+  /** Announces that a live session just ended on its own, so a listener can take the person to login. */
+  private endSession(wasActive: boolean): void {
+    if (wasActive) {
+      this.ended.next();
     }
   }
 
@@ -208,6 +327,7 @@ export class AuthService {
     const account = subjectOf(tokens.accessToken);
     this.sessionAccount = account;
     this.token.set(tokens.accessToken);
+    this.unreachable.set(false);
     // Token and owner are stored as one record, so a delayed response never relabels a token
     // another tab has since replaced.
     this.storage.setRefreshToken(tokens.refreshToken, account);
@@ -220,8 +340,14 @@ export class AuthService {
       // A full sign-out (explicit logout, or a dead session): this tab no longer belongs to the account.
       this.sessionAccount = null;
       this.storage.clear();
+      this.unreachable.set(false);
     }
   }
+}
+
+/** No answer, a busy server or its own failure. 409 is only another tab refreshing at this moment. */
+function isOutage(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && ![401, 409].includes(error.status);
 }
 
 /** The account id from a JWT access token's `sub` claim, or null when it cannot be read. */

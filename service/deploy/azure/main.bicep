@@ -1,5 +1,5 @@
 // One small AKS cluster for SensePath (Azure for Students) and a storage account for its backups.
-// Everything else (PostgreSQL, Kafka, storage, Label Studio) runs inside the cluster from the same
+// Everything else (PostgreSQL, Kafka, storage) runs inside the cluster from the same
 // Helm chart as on kind. The public entry (Traefik) is installed by up.sh.
 
 @description('Azure region; defaults to the resource group\'s region.')
@@ -7,8 +7,8 @@ param location string = resourceGroup().location
 
 param clusterName string = 'sensepath'
 
-@description('Standard_B2ms (2 vCPU, 8 GB) fits the whole stack; stop the cluster when not in use.')
-param nodeSize string = 'Standard_B2ms'
+@description('Standard_D2as_v5 (2 vCPU, 8 GB) fits the whole stack; stop the cluster when not in use.')
+param nodeSize string = 'Standard_D2as_v5'
 
 @minValue(1)
 param nodeCount int = 1

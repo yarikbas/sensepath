@@ -8,16 +8,28 @@ const KNOWN = new Set([
   'WrongStatus',
   'SubscriptionRequired',
   'NoComputer',
+  'NoServer',
   'TooManyComputers',
   'InvalidComputerName',
   'InvalidModelName',
   'InvalidAuthor',
   'AuthorRequired',
+  'QualityTooLow',
   'UnknownPurpose',
+  'TakenDown',
+  'NotShared',
+  'InvalidReason',
 ]);
 
 /** Reasons the service itself gives for a failed job; other reasons are the worker's own words. */
-const JOB_FAILURES = new Set(['NoSignOfLife', 'NobodyTookIt', 'ComputerDisconnected']);
+const JOB_FAILURES = new Set([
+  'NoSignOfLife',
+  'NobodyTookIt',
+  'ComputerDisconnected',
+  'InvalidResult',
+  'TooFewPhotos',
+  'PhotosMissing',
+]);
 
 /** i18n key that explains why a job failed, or null when there are only the worker's own words. */
 export function jobFailureKey(reason: string | null): string | null {

@@ -23,6 +23,13 @@ internal sealed class IdentityEvents(IEventOutbox outbox, TimeProvider clock) : 
         });
     }
 
+    public void UserRolesChanged(Guid userId, IReadOnlyCollection<string> roles)
+    {
+        var changed = new UserRolesChanged { UserId = userId.ToString() };
+        changed.Roles.AddRange(roles.Order(StringComparer.Ordinal));
+        outbox.Add(UserEventsTopic, userId.ToString(), changed);
+    }
+
     public void UserDeleted(Guid userId) => outbox.Add(UserEventsTopic, userId.ToString(), new UserDeleted
     {
         UserId = userId.ToString(),

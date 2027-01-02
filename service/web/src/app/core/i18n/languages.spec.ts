@@ -8,8 +8,11 @@ const WORDS = [
   'dictation.numbers',
   'dictation.marks',
   'dictation.email',
+  'dictation.edit.names',
+  'dictation.edit.places',
   'latin',
   'voice.examples',
+  'voice.heard',
 ];
 
 type Texts = Record<string, unknown>;
@@ -44,9 +47,7 @@ describe('the languages of the site', () => {
   it('have no Ukrainian left in English', () => {
     const left = Object.entries(theirs).filter(
       ([key, text]) =>
-        key !== 'latin' &&
-        !key.startsWith('language.') &&
-        /[а-яіїєґ]/i.test(JSON.stringify(text).replace(en.language.other, '')),
+        key !== 'latin' && /[а-яіїєґ]/i.test(JSON.stringify(text).replace(en.siteVoice.uk, '')),
     );
     expect(left.map(([key]) => key)).toEqual([]);
   });

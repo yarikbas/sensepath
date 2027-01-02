@@ -56,6 +56,9 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
 
     public Task<PaymentNotice?> FindAsync(string reference, CancellationToken cancellationToken) => Task.FromResult<PaymentNotice?>(null);
 
+    /// <summary>A form that was posted cannot be taken back; if somebody still pays, the payment counts.</summary>
+    public Task<PaymentNotice?> CloseAsync(string reference, CancellationToken cancellationToken) => Task.FromResult<PaymentNotice?>(null);
+
     public PaymentNotice? Read(ProviderCallback callback)
     {
         ArgumentNullException.ThrowIfNull(callback);
@@ -94,7 +97,7 @@ internal sealed class LiqPayProvider(IOptions<PaymentOptions> options) : IPaymen
         return new PaymentNotice(
             id,
             result,
-            result == PaymentResult.Failed ? body?["err_description"]?.GetValue<string>() ?? status : null,
+            result == PaymentResult.Failed ? PaymentFailure.Declined : null, // LiqPay's own words are in its cabinet
             Money.Read(body?["amount"]?.ToString(), body?["currency"]?.ToString()));
     }
 

@@ -1,12 +1,11 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+  FrequentQuestion,
   OpenTicket,
   SUPPORT_API,
-  SupportStats,
   SupportTicket,
-  TicketStatus,
   TicketSummary,
 } from './support.models';
 
@@ -37,15 +36,26 @@ export class SupportApi {
     return firstValueFrom(this.http.post<SupportTicket>(`${SUPPORT_API}/tickets/${id}/close`, {}));
   }
 
-  /** Staff only: tickets oldest-waiting first; all states when `status` is null. */
-  queue(status: TicketStatus | null): Promise<TicketSummary[]> {
-    const params = status ? new HttpParams().set('status', status) : undefined;
+  /** What the owner says after the end: did the answer help. */
+  rate(id: string, helped: boolean): Promise<SupportTicket> {
     return firstValueFrom(
-      this.http.get<TicketSummary[]>(`${SUPPORT_API}/staff/tickets`, { params }),
+      this.http.post<SupportTicket>(`${SUPPORT_API}/tickets/${id}/helped`, { helped }),
     );
   }
 
-  stats(): Promise<SupportStats> {
-    return firstValueFrom(this.http.get<SupportStats>(`${SUPPORT_API}/staff/stats`));
+  /** The voice of the message that was dictated. */
+  async attach(id: string, messageId: string, sound: Blob): Promise<void> {
+    await firstValueFrom(
+      this.http.put(`${SUPPORT_API}/tickets/${id}/messages/${messageId}/recording`, sound, {
+        headers: { 'Content-Type': sound.type },
+      }),
+    );
+  }
+
+  /** Frequent questions with their answers. */
+  questions(language: string): Promise<FrequentQuestion[]> {
+    return firstValueFrom(
+      this.http.get<FrequentQuestion[]>(`${SUPPORT_API}/questions`, { params: { language } }),
+    );
   }
 }

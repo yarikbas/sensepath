@@ -68,3 +68,78 @@ fn finds_nothing_in_a_picture_without_people() {
     });
     assert!(model().detect(&wall).unwrap().is_empty());
 }
+
+/// A grey picture with the portrait, `side` pixels wide, at (`x`, `y`).
+fn portrait_on(canvas: (u32, u32), portrait: &RgbImage, side: u32, x: i64, y: i64) -> RgbImage {
+    let mut picture = RgbImage::from_pixel(canvas.0, canvas.1, image::Rgb([225, 228, 230]));
+    let small = imageops::resize(portrait, side, side, imageops::FilterType::Lanczos3);
+    imageops::overlay(&mut picture, &small, x, y);
+    picture
+}
+
+fn covers(faces: &[Rect], x: u32, y: u32) -> bool {
+    faces.iter().any(|f| {
+        (f.x..f.x + f.width).contains(&x)
+            && (f.y..f.y + f.height).contains(&y)
+            && f.width < 300
+            && f.height < 300
+    })
+}
+
+#[test]
+fn finds_a_face_that_lies_on_its_side_or_is_upside_down() {
+    let portrait = astronaut();
+    let (cx, cy) = (FACE.x + FACE.width / 2, FACE.y + FACE.height / 2);
+    let turned = [
+        ("right", imageops::rotate90(&portrait), (511 - cy, cx)),
+        ("over", imageops::rotate180(&portrait), (511 - cx, 511 - cy)),
+        ("left", imageops::rotate270(&portrait), (cy, 511 - cx)),
+    ];
+    let side = 440;
+    for (way, portrait, (x, y)) in turned {
+        let picture = portrait_on((1600, 1200), &portrait, side, 600, 300);
+        let (x, y) = (600 + x * side / 512, 300 + y * side / 512);
+        let faces = model().detect(&picture).unwrap();
+        assert!(covers(&faces, x, y), "{way}: {faces:?}");
+    }
+}
+
+#[test]
+fn finds_a_small_face_in_a_picture_from_a_phone() {
+    // The face is about 28 pixels wide: a person at the other end of a room.
+    let side = 160;
+    let picture = portrait_on((4000, 3000), &astronaut(), side, 2100, 900);
+    let at = |v: u32| v * side / 512;
+    let faces = model().detect(&picture).unwrap();
+    let (x, y) = (
+        2100 + at(FACE.x + FACE.width / 2),
+        900 + at(FACE.y + FACE.height / 2),
+    );
+    assert!(covers(&faces, x, y), "{faces:?}");
+}
+
+#[test]
+fn finds_a_face_at_the_edge_of_a_picture_from_a_phone() {
+    let side = 300;
+    let picture = portrait_on((3000, 4000), &astronaut(), side, 2700, 3700);
+    let at = |v: u32| v * side / 512;
+    let faces = model().detect(&picture).unwrap();
+    let (x, y) = (
+        2700 + at(FACE.x + FACE.width / 2),
+        3700 + at(FACE.y + FACE.height / 2),
+    );
+    assert!(covers(&faces, x, y), "{faces:?}");
+}
+
+#[test]
+fn finds_a_tiny_face_in_a_small_picture() {
+    let side = 64;
+    let picture = portrait_on((1200, 900), &astronaut(), side, 1010, 90);
+    let at = |v: u32| v * side / 512;
+    let faces = model().detect(&picture).unwrap();
+    let (x, y) = (
+        1010 + at(FACE.x + FACE.width / 2),
+        90 + at(FACE.y + FACE.height / 2),
+    );
+    assert!(covers(&faces, x, y), "{faces:?}");
+}

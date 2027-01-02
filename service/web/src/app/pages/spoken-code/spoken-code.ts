@@ -1,5 +1,6 @@
 import {
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   booleanAttribute,
@@ -19,9 +20,12 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
 import { Dictate } from '../../core/dictation/dictate';
 import { VoiceCommandMatcher, normalizeTranscript } from '../../core/voice/voice-command-matcher';
+import { buttonsOf, nameOf } from '../../core/dictation/fields';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 
 const WORDS = 3;
+/** No word of a spoken password is shorter. */
+const SHORTEST = 4;
 /** "Мій голосовий пароль …" and the like; a longer phrase is about something else. */
 const MOST_WORDS = 7;
 
@@ -32,7 +36,8 @@ type CodeCommand = 'again' | 'clear';
 
 /**
  * The field for the three words from the letter. With the microphone on, the words can just be said,
- * at once or one by one, without going to the field first.
+ * at once or one by one, without going to the field first. The page says above it, in `#letter-sent`,
+ * where the letter went; that is read together with the field.
  */
 @Component({
   selector: 'app-spoken-code',
@@ -53,13 +58,16 @@ type CodeCommand = 'again' | 'clear';
         [formControl]="control()"
         autocomplete="off"
         autocapitalize="none"
+        data-own-voice
+        data-words-only
+        aria-describedby="letter-sent"
         required
       />
       <app-dictate matSuffix [for]="field" />
       @if (control().hasError('required')) {
-        <mat-error>{{ 'auth.required' | transloco }}</mat-error>
+        <mat-error role="alert">{{ 'auth.required' | transloco }}</mat-error>
       } @else if (control().hasError('wrong')) {
-        <mat-error>{{ 'code.wrong' | transloco }}</mat-error>
+        <mat-error role="alert" data-field-action>{{ 'code.wrong' | transloco }}</mat-error>
       }
     </mat-form-field>
     <button
@@ -74,11 +82,16 @@ type CodeCommand = 'again' | 'clear';
     </button>
     <p role="status" class="resent">
       @if (resent(); as key) {
-        {{ key | transloco: { email: letter.sent()?.email } }}
+        {{ key | transloco }}
       }
     </p>
   `,
   styles: `
+    /* The button of the form follows at once, as far as buttons stand from each other. */
+    :host {
+      display: block;
+      margin-bottom: 0.625rem;
+    }
     mat-form-field {
       width: 100%;
     }
@@ -88,6 +101,7 @@ type CodeCommand = 'again' | 'clear';
   `,
 })
 export class SpokenCode {
+  private readonly document = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
   private readonly voice = inject(VoiceControlService);
@@ -119,6 +133,8 @@ export class SpokenCode {
     this.heard = [];
     this.control().setErrors({ wrong: true });
     this.control().markAsTouched();
+    // Spoken words are an answer as well, and only an answer can be shown as wrong.
+    this.control().markAsDirty();
     this.field().nativeElement.focus();
     this.field().nativeElement.select();
   }
@@ -128,19 +144,19 @@ export class SpokenCode {
   }
 
   protected async sendAgain(): Promise<void> {
-    const email = this.letter.sent()?.email;
     // The button stays focusable while it waits, so it still gets clicks.
-    if (!email || this.sending()) {
+    if (!this.letter.sent() || this.sending()) {
       return;
     }
     this.sending.set(true);
     this.resent.set(null);
-    this.empty();
     try {
-      await this.auth.askForCode(email);
+      await this.auth.resendLetter();
+      // Only now: until the new letter is on its way the old words still work.
+      this.empty();
       this.resent.set('code.resent');
     } catch (e) {
-      this.resent.set(serviceErrorKey(e) ?? 'auth.networkError');
+      this.resent.set(serviceErrorKey(e) ?? 'code.stale');
     } finally {
       this.sending.set(false);
     }
@@ -153,13 +169,37 @@ export class SpokenCode {
       void this.sendAgain();
       return '';
     }
+    // «Ввести іншу пошту» is three words as well, and it is what a button of this page says.
+    if (buttonsOf(this.document, 'area').some((b) => normalizeTranscript(b.name) === said)) {
+      return null;
+    }
     if (phrases.clear.includes(said)) {
       this.empty();
       return this.i18n.translate('code.cleared');
     }
-    const words = said.split(' ').filter(Boolean);
+    // «Далі» is no word of a letter: it goes on with the words that are there or asks for them.
+    const next = this.i18n.translateObject('dictation.inField.next') as string[];
+    if (next.includes(said)) {
+      if (!this.control().value.trim()) return this.i18n.translate('code.sayNow');
+      if (this.fillOnly()) return null;
+      this.complete.emit();
+      return this.i18n.translate('code.checking');
+    }
+    const form = this.i18n.translateObject('dictation.commands.form') as string[];
+    if (form.includes(said)) {
+      return this.i18n.translate('code.sayNow');
+    }
+    const all = said.split(' ').filter(Boolean);
+    const filler = this.i18n.translateObject('code.fillerWords') as string[];
+    const words = all.filter((word) => !filler.includes(word));
     const commands = this.i18n.translateObject('voice.commands') as Record<string, string[]>;
-    if (words.length > MOST_WORDS || new VoiceCommandMatcher(commands).match(said) !== null) {
+    // "I do not know" is a phrase, not three words of a letter, and it must not cost a try.
+    if (
+      all.length > MOST_WORDS ||
+      words.length === 0 ||
+      words.some((word) => word.length < SHORTEST) ||
+      new VoiceCommandMatcher(commands).match(said) !== null
+    ) {
       return null;
     }
     clearTimeout(this.pause);
@@ -172,7 +212,12 @@ export class SpokenCode {
     }
     this.heard = [];
     if (this.fillOnly()) {
-      return this.i18n.translate('code.filled', { words: this.control().value });
+      const form = this.field().nativeElement.closest('form');
+      const submit = form?.querySelector('button[type=submit]');
+      return this.i18n.translate('code.filled', {
+        words: this.control().value,
+        button: submit ? nameOf(submit) : '',
+      });
     }
     this.complete.emit();
     return this.i18n.translate('code.checking');

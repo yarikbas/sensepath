@@ -1,0 +1,566 @@
+// Pages of those who see and work with a lot at once: helpers, annotators, support, administrators.
+// Shared pieces; a page adds only what is its own.
+
+@use '@angular/material' as mat;
+
+.workspace {
+  @include mat.theme-overrides(
+    (
+      body-large: 400 1rem / 1.55 var(--mat-sys-body-large-font),
+      body-large-size: 1rem,
+      body-medium-size: 0.9375rem,
+      body-small-size: 0.875rem,
+      label-large-size: 0.9375rem,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      container-height: 48px,
+      container-vertical-padding: 12px,
+      container-text-size: 1rem,
+      outlined-container-shape: 12px,
+      outlined-outline-color: var(--mat-sys-outline),
+    )
+  );
+  @include mat.button-overrides(
+    (
+      filled-container-shape: 12px,
+      outlined-container-shape: 12px,
+      text-container-shape: 12px,
+      filled-container-height: 48px,
+      outlined-container-height: 48px,
+      text-container-height: 48px,
+      filled-label-text-weight: 600,
+      outlined-label-text-weight: 600,
+      text-label-text-weight: 600,
+      outlined-outline-color: var(--mat-sys-outline),
+      outlined-label-text-color: var(--mat-sys-on-surface),
+    )
+  );
+
+  :is(main, .mat-mdc-dialog-surface) .mdc-button.mat-mdc-button-base {
+    min-height: 48px;
+    height: auto;
+    max-width: 100%;
+    padding-block: 0.625rem;
+    white-space: normal;
+
+    .mdc-button__label {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  main {
+    max-width: 76rem;
+    padding: 2rem 1.25rem 4rem;
+  }
+
+  // A line that the eye can follow to its end.
+  :where(main p) {
+    max-width: 46rem;
+  }
+
+  h1 {
+    margin: 0 0 1rem;
+    font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.4rem);
+    font-weight: 750;
+  }
+
+  // The focus comes here by itself when a page opens: there is nothing to press.
+  h1:focus {
+    outline: none;
+    box-shadow: none;
+  }
+
+  h2 {
+    margin: 2.25rem 0 0.75rem;
+    font-size: 1.35rem;
+    font-weight: 700;
+  }
+
+  h3 {
+    margin: 0 0 0.375rem;
+    font-size: 1.0625rem;
+    font-weight: 650;
+  }
+
+  main a:not([class*='mat-mdc'], .panel) {
+    color: var(--mat-sys-primary);
+    text-underline-offset: 3px;
+  }
+
+  // The name of the page, a sentence about it and, at the right, what can be done here.
+  .page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    margin-bottom: 1.75rem;
+
+    h1 {
+      margin: 0;
+    }
+
+    p {
+      max-width: 42rem;
+      margin: 0.5rem 0 0;
+      color: var(--mat-sys-on-surface-variant);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.625rem;
+    }
+  }
+
+  // Cards. A card that is a link is pressed as a whole.
+  .panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .panel {
+    box-sizing: border-box;
+    display: block;
+    padding: 1.25rem;
+    border: 1.5px solid var(--site-line);
+    border-radius: var(--site-radius);
+    background: var(--mat-sys-surface);
+    color: inherit;
+
+    > :first-child {
+      margin-top: 0;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  // The home page: where a person can go from here, as cards.
+  .choices {
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+    gap: 1rem;
+    margin-block: 1.5rem;
+
+    li {
+      justify-content: start;
+      padding: 1.125rem 1.25rem;
+      border-color: var(--site-line);
+      font-size: 1.125rem;
+    }
+
+    // Five of them: three and two, with no empty place at the end.
+    &:has(> li:nth-child(5):last-child) {
+      @media (width >= 68rem) {
+        grid-template-columns: repeat(6, 1fr);
+
+        li {
+          grid-column: span 2;
+        }
+
+        li:nth-child(n + 4) {
+          grid-column: span 3;
+        }
+      }
+    }
+
+    li:has(> app-icon) {
+      min-height: 6rem;
+      padding-inline-start: 5.5rem;
+    }
+
+    li > app-icon {
+      top: 1.125rem;
+      inset-inline-start: 1.125rem;
+      translate: none;
+    }
+
+    li :is(a, button) {
+      color: inherit;
+    }
+
+    li p {
+      font-size: 0.9375rem;
+    }
+  }
+
+  .choice {
+    min-height: 56px;
+    max-width: 42rem;
+    font-weight: 600;
+
+    small {
+      font-size: 0.9375rem;
+    }
+  }
+
+  main fieldset:has(> .choice) {
+    margin: 0 0 1.5rem;
+    padding: 0;
+    border: 0;
+
+    legend {
+      margin-bottom: 0.5rem;
+      padding: 0;
+      font-weight: 650;
+    }
+  }
+
+  // Words of a button with no edge begin where the text above them begins.
+  :is(.panel, li, .prose) > [mat-button]:first-child,
+  :is(.panel, li, .prose) .buttons > [mat-button]:first-child,
+  li > [mat-button].take-down {
+    margin-inline-start: -0.75rem;
+  }
+
+  // What cannot be pressed yet can still be read.
+  .mdc-button.mat-mdc-button-base.mat-mdc-unelevated-button:is([disabled], [aria-disabled='true']) {
+    border: 1.5px dashed var(--mat-sys-outline);
+    background: none;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  // The name of a field stands above it, whoever draws the field, and is never cut.
+  mat-form-field {
+    padding-top: 1.75rem;
+
+    .mdc-floating-label.mdc-floating-label {
+      position: absolute;
+      top: -1.75rem;
+      left: 0;
+      max-width: none;
+      overflow: visible;
+      transform: none !important;
+      color: var(--mat-sys-on-surface);
+      font-size: 0.9375rem;
+      font-weight: 600;
+      letter-spacing: normal;
+      line-height: 1.5;
+    }
+
+    .mdc-notched-outline__notch {
+      border-top: inherit;
+      width: 0 !important;
+      clip-path: none !important;
+      padding: 0;
+    }
+
+    .mat-mdc-input-element::placeholder {
+      color: var(--mat-sys-on-surface-variant) !important;
+    }
+
+    .mat-mdc-form-field-subscript-wrapper {
+      letter-spacing: normal;
+    }
+
+    .mat-mdc-form-field-hint-wrapper,
+    .mat-mdc-form-field-error-wrapper {
+      padding: 0;
+    }
+
+    :is(mat-hint, mat-error) {
+      margin-top: 0.25rem;
+    }
+  }
+
+  // Fields that are not drawn by Angular Material.
+  main
+    :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea):not(
+      .mat-mdc-input-element
+    ) {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: 48px;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--mat-sys-outline);
+    border-radius: 12px;
+    background: var(--mat-sys-surface);
+    color: var(--mat-sys-on-surface);
+    font: inherit;
+  }
+
+  // Two or more ways to choose from, each with a sentence about it: the whole card is pressed.
+  .places {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+    gap: 0.75rem;
+  }
+
+  .place {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1.5px solid var(--mat-sys-outline);
+    border-radius: 14px;
+    background: var(--mat-sys-surface);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--mat-sys-primary);
+    }
+
+    &:has(input:checked) {
+      border-color: var(--mat-sys-primary);
+      box-shadow: 0 0 0 1.5px var(--mat-sys-primary);
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+
+      .hint {
+        color: inherit;
+      }
+    }
+
+    &:has(input:focus-visible) {
+      outline: 3px solid var(--mat-sys-primary);
+      outline-offset: 2px;
+    }
+
+    .hint {
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.9375rem;
+    }
+
+    > span {
+      display: grid;
+      gap: 0.25rem;
+    }
+  }
+
+  // Beside the cards it is a line across the page: what to do and, at the end, the button for it.
+  .next-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 2rem;
+
+    h2 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+  }
+
+  a.panel {
+    text-decoration: none;
+    transition:
+      border-color 0.15s,
+      transform 0.15s;
+
+    &:hover {
+      border-color: var(--mat-sys-primary);
+      transform: translateY(-2px);
+    }
+  }
+
+  // A state in one or two words. The words say it, the colour only helps.
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.625rem;
+    border-radius: 1rem;
+    background: var(--mat-sys-surface-container-highest);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+
+    &.ok {
+      background: var(--site-ok-soft);
+      color: var(--site-ok);
+    }
+
+    &.warn {
+      background: var(--site-warn-soft);
+      color: var(--site-warn);
+    }
+
+    &.bad {
+      background: var(--site-bad-soft);
+      color: var(--site-bad);
+    }
+
+    &.accent {
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
+  }
+
+  // Search and filters in one row.
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+
+    mat-form-field {
+      flex: 0 1 16rem;
+    }
+
+    .mat-mdc-form-field-subscript-wrapper {
+      display: none;
+    }
+  }
+
+  // Around a table: thin frame, and a wide table scrolls inside of it.
+  .table-box {
+    overflow-x: auto;
+    border: 1.5px solid var(--site-line);
+    border-radius: var(--site-radius);
+    background: var(--mat-sys-surface);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: transparent;
+
+    :is(th, td) {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--site-line);
+      text-align: start;
+      vertical-align: middle;
+    }
+
+    th {
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    tbody tr:hover {
+      background: var(--site-soft);
+    }
+  }
+
+  // Nothing here yet: says why and offers the first step.
+  .empty {
+    display: grid;
+    justify-items: start;
+    gap: 0.75rem;
+    padding: 2.5rem 1.5rem;
+    border: 1.5px solid var(--site-line);
+    border-radius: var(--site-radius);
+    background: var(--mat-sys-surface);
+
+    h2 {
+      margin: 0;
+    }
+
+    p {
+      max-width: 34rem;
+      margin: 0;
+    }
+  }
+
+  // Names and numbers: <dl><div><dt/><dd/></div></dl>.
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 2.5rem;
+    margin: 0;
+
+    dt {
+      color: var(--mat-sys-on-surface-variant);
+      font-size: 0.875rem;
+    }
+
+    dd {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  // Stages of a long matter, one after another.
+  .steps {
+    counter-reset: step;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: 0 0 1.75rem;
+    padding: 0;
+    list-style: none;
+
+    li {
+      counter-increment: step;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--mat-sys-on-surface-variant);
+
+      &::before {
+        content: counter(step);
+        display: grid;
+        place-items: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        border: 1.5px solid var(--mat-sys-outline);
+        border-radius: 50%;
+        font-size: 0.875rem;
+        font-weight: 650;
+      }
+
+      &.done::before {
+        content: '✓' / '';
+        border-color: var(--site-ok);
+        background: var(--site-ok-soft);
+        color: var(--site-ok);
+      }
+
+      &[aria-current='step'] {
+        color: var(--mat-sys-on-surface);
+        font-weight: 650;
+
+        &::before {
+          border-color: var(--mat-sys-primary);
+          background: var(--mat-sys-primary);
+          color: var(--mat-sys-on-primary);
+        }
+      }
+    }
+  }
+
+  // How far something has got: <div class="bar"><span style="width: 40%"></span></div> next to the number.
+  .bar {
+    overflow: hidden;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--mat-sys-surface-container-highest);
+
+    span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--mat-sys-primary);
+    }
+  }
+
+  @media (width < 45rem) {
+    .toolbar {
+      :is(mat-form-field, form) {
+        flex: 1 1 100%;
+      }
+
+      .mdc-button.mat-mdc-button-base {
+        flex: 0 1 auto;
+      }
+    }
+
+    .next-step .mdc-button.mat-mdc-button-base {
+      width: 100%;
+    }
+  }
+}

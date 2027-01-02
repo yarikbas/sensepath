@@ -70,6 +70,15 @@ def load_trusted_keys(pems: Mapping[str, str]) -> dict[str, Ed25519PublicKey]:
 
 def verify_package(data: bytes, trusted: Mapping[str, Ed25519PublicKey]) -> VerifiedPackage:
     try:
+        return _verify(data, trusted)
+    except InvalidPackageError:
+        raise
+    except Exception as error:  # zipfile, zlib and a manifest of another shape have a dozen ways to fail on damaged bytes
+        raise InvalidPackageError(f"the package is damaged: {error!r}") from error
+
+
+def _verify(data: bytes, trusted: Mapping[str, Ed25519PublicKey]) -> VerifiedPackage:
+    try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             files = {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
     except (zipfile.BadZipFile, OSError) as error:
@@ -113,6 +122,8 @@ def verify_package(data: bytes, trusted: Mapping[str, Ed25519PublicKey]) -> Veri
         created_at = datetime.fromisoformat(manifest["createdAt"])
     except (KeyError, TypeError, ValueError) as error:
         raise InvalidPackageError("the manifest does not say when the package was made") from error
+    if created_at.tzinfo is None:
+        raise InvalidPackageError("the manifest does not say in which time zone the package was made")
 
     model = manifest.get("model", {})
     return VerifiedPackage(

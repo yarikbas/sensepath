@@ -8,6 +8,9 @@ public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, I
 /// <summary>Port to training's own database (EF Core adapter in Infrastructure).</summary>
 public interface ITrainingStore
 {
+    /// <summary>Remembers in the admin journal what an admin did.</summary>
+    void Record(Guid adminId, string kind, string subject, string? details);
+
     Task<TrainableDataset?> FindDatasetAsync(Guid datasetId, CancellationToken cancellationToken);
 
     /// <summary>The owner's reviewed datasets, newest first.</summary>
@@ -32,11 +35,8 @@ public interface ITrainingStore
 
     Task<ModelVersion?> FindModelAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>Models of one owner, or of everyone when <paramref name="ownerId"/> is <c>null</c>; newest first.</summary>
-    Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid? ownerId, CancellationToken cancellationToken);
-
-    /// <summary>How many datasets have a newest model that is not published.</summary>
-    Task<int> WaitingModelsAsync(CancellationToken cancellationToken);
+    /// <summary>The models of a person, newest first; for an admin also those other people have or had (<see cref="ModelVersion.ConcernsAdmin"/>).</summary>
+    Task<IReadOnlyList<ModelVersion>> ModelsAsync(Guid userId, bool admin, CancellationToken cancellationToken);
 
     /// <summary>1 for the first model of a dataset, then counting up.</summary>
     Task<int> NextVersionAsync(Guid datasetId, CancellationToken cancellationToken);
@@ -69,7 +69,10 @@ public interface ITrainingStore
     /// <summary>
     /// Drops the owner's block row on account deletion so nothing of them is left behind.
     /// </summary>
-    Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
+    Task MarkOwnerDeletedAsync(Guid ownerId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>An event about a person may come after they have deleted the account; it must not bring anything back.</summary>
+    Task<bool> IsDeletedAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Is a shared server computer connected (it may be switched off now)?</summary>
     Task<bool> HasServerComputerAsync(CancellationToken cancellationToken);
@@ -86,6 +89,9 @@ public interface ITrainingStore
 
     /// <summary>Queued remote jobs waiting for a server computer (not for an owner's own computer).</summary>
     Task<IReadOnlyList<TrainingJob>> JobsWaitingForServerAsync(CancellationToken cancellationToken);
+
+    /// <summary>The same for jobs that wait for a computer of their owner.</summary>
+    Task<IReadOnlyList<TrainingJob>> JobsWaitingForOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Running jobs whose worker or connected computer gave no sign since <paramref name="quietSince"/>, and jobs

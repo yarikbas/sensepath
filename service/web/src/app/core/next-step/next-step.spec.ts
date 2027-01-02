@@ -5,41 +5,41 @@ import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DevicesApi } from '../devices/devices-api';
 import { TrainingApi } from '../training/training-api';
-import { CONFIG, DEVICE, PACKAGE, PUBLISHED } from '../../../testing/devices';
+import { CONFIG, CONFIGURATION, DEVICE, PACKAGE } from '../../../testing/devices';
 import { NextStep } from './next-step';
 
 describe('NextStep', () => {
   let auth: ReturnType<typeof fakeAuth>;
-  const training = { jobs: vi.fn(), waitingModels: vi.fn() };
-  const item = { id: 'k', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
+  const training = { jobs: vi.fn() };
+  const item = { id: 'i1', name: 'Мої ключі', kind: 'personal', status: 'Ready' };
+  const loaded = {
+    ...PACKAGE,
+    configurationId: 'c1',
+    configurationName: 'Дім',
+    configurationRevision: 2,
+    personalItems: [],
+  };
   const billing = { account: vi.fn() };
   const devices = {
     packages: vi.fn(),
-    models: vi.fn(),
     devices: vi.fn(),
+    configurations: vi.fn(),
     config: vi.fn(),
     personalItems: vi.fn(),
     deliveries: vi.fn(),
   };
-  const ready = {
-    id: 'k',
-    name: 'Мої ключі',
-    classKey: 'uah-100',
-    photos: 3,
-    readyAt: '2026-12-10T09:00:00Z',
-  };
-  const catalog = { listDatasets: vi.fn(), listImages: vi.fn(), reviewQueue: vi.fn() };
+  const catalog = { listDatasets: vi.fn(), listImages: vi.fn() };
 
   /** Everything is done; each test takes something away. */
   beforeEach(() => {
     auth = fakeAuth('user', 'helper');
-    training.jobs.mockResolvedValue([{ id: 'j1' }]);
+    training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Succeeded' }]);
     billing.account.mockResolvedValue({ status: 'trial' });
-    devices.packages.mockResolvedValue([PACKAGE]);
-    devices.models.mockResolvedValue([PUBLISHED]);
+    devices.packages.mockResolvedValue([loaded]);
     devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }]);
+    devices.configurations.mockResolvedValue([CONFIGURATION]);
     devices.config.mockResolvedValue(CONFIG);
-    devices.personalItems.mockResolvedValue([ready]);
+    devices.personalItems.mockResolvedValue([]);
     devices.deliveries.mockResolvedValue([]);
     catalog.listDatasets.mockResolvedValue({ items: [item] });
     TestBed.configureTestingModule({
@@ -68,36 +68,31 @@ describe('NextStep', () => {
 
   it('starts with the subscription, without which nothing else works', async () => {
     billing.account.mockResolvedValue({ status: 'expired' });
-    devices.packages.mockResolvedValue([]);
-    expect(await find()).toEqual({ step: 'expired', page: 'billing', path: '/billing' });
+    devices.configurations.mockResolvedValue([]);
+    expect(await find()).toEqual({ step: 'expired', page: 'billing', path: '/billing?part=pay' });
   });
 
-  it('leads to the first package', async () => {
-    devices.packages.mockResolvedValue([{ ...PACKAGE, status: 'Failed' }]);
-    expect(await find()).toMatchObject({ step: 'package', path: '/device/community' });
-    devices.packages.mockResolvedValue([{ ...PACKAGE, status: 'Requested' }]);
-    expect((await find()).step).toBe('building');
+  it('leads to the first configuration', async () => {
+    devices.configurations.mockResolvedValue([]);
     devices.packages.mockResolvedValue([]);
-    devices.models.mockResolvedValue([]);
-    expect(await find()).toMatchObject({ step: 'model', path: '/support' });
+    devices.devices.mockResolvedValue([]);
+    expect(await find()).toEqual({
+      step: 'configuration',
+      page: 'configurationNew',
+      path: '/configurations/new',
+    });
   });
 
-  it('then to a device that has it', async () => {
+  it('then to a connected device', async () => {
     devices.devices.mockResolvedValue([{ ...DEVICE, revoked: true, installedPackageId: 'p1' }]);
-    expect((await find()).step).toBe('device');
-    devices.devices.mockResolvedValue([DEVICE]);
-    expect((await find()).step).toBe('install');
+    expect(await find()).toEqual({
+      step: 'device',
+      page: 'device',
+      path: '/device?part=connect',
+    });
   });
 
-  it('then to the own things of the person', async () => {
-    catalog.listDatasets.mockResolvedValue({ items: [] });
-    expect(await find()).toEqual({ step: 'item', page: 'itemNew', path: '/datasets/new' });
-    expect(catalog.listDatasets).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'personal' }),
-    );
-  });
-
-  it('then to the item that is not finished, counting the photos it still needs', async () => {
+  it('then to the item that has not enough photos, counting how many are missing', async () => {
     catalog.listDatasets.mockResolvedValue({ items: [{ ...item, status: 'Draft' }] });
     catalog.listImages.mockResolvedValue([{ status: 'Processed' }, { status: 'Rejected' }]);
     expect(await find()).toEqual({
@@ -105,71 +100,66 @@ describe('NextStep', () => {
       name: 'Мої ключі',
       count: 2,
       page: 'item',
-      path: '/datasets/k',
+      path: '/items/i1',
     });
+    expect(catalog.listDatasets).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'personal' }),
+    );
     catalog.listImages.mockResolvedValue(Array(3).fill({ status: 'Processed' }));
     expect((await find()).step).toBe('finish');
     catalog.listImages.mockRejectedValue(new Error('down'));
     expect((await find()).step).toBe('unknown');
   });
 
-  it('then to a new package when the device has not got the last changes', async () => {
-    const update = { step: 'update', page: 'items', path: '/device/model/items' };
-    devices.personalItems.mockResolvedValue([ready, { ...ready, id: 'new' }]);
-    expect(await find()).toEqual(update);
-    devices.personalItems.mockResolvedValue([ready]);
-    devices.config.mockResolvedValue({ ...CONFIG, version: 2 });
-    expect(await find()).toEqual(update);
+  it('then to loading a configuration onto the device', async () => {
+    devices.packages.mockResolvedValue([]);
+    expect(await find()).toEqual({ step: 'load', page: 'device', path: '/device?part=load' });
   });
 
-  it('then to a newer ready-made model', async () => {
-    const old = { ...PUBLISHED, starter: true };
-    const newer = { ...old, id: 'm2', publishedAt: '2026-12-20T08:00:00Z' };
-    devices.models.mockResolvedValue([newer, old]);
-    expect(await find()).toEqual({
-      step: 'newer',
-      page: 'community',
-      path: '/device/community',
-    });
-  });
-
-  it('then waits until a device has the newest package', async () => {
-    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
-    devices.packages.mockResolvedValue([{ ...next, status: 'Requested' }, PACKAGE]);
-    expect((await find()).step).toBe('building');
-    devices.packages.mockResolvedValue([next, PACKAGE]);
-    expect((await find()).step).toBe('install');
-    const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p2' };
-    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, second]);
+  it('then waits until the device has it', async () => {
+    devices.packages.mockResolvedValue([{ ...loaded, status: 'Requested' }]);
+    expect(await find()).toEqual({ step: 'waiting', page: 'device', path: '/device' });
+    devices.packages.mockResolvedValue([loaded]);
+    devices.devices.mockResolvedValue([DEVICE]);
+    expect((await find()).step).toBe('waiting');
+    // With several devices one may lie unused in a drawer.
+    const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p1' };
+    devices.devices.mockResolvedValue([DEVICE, second]);
     expect((await find()).step).toBe('done');
   });
 
-  it('says that the device went back to the package before', async () => {
-    const next = { ...PACKAGE, id: 'p2', requestedAt: '2026-12-11T10:00:00Z' };
-    devices.packages.mockResolvedValue([next, PACKAGE]);
+  it('tells when the device has not got the last changes or could not take them', async () => {
+    devices.configurations.mockResolvedValue([{ ...CONFIGURATION, revision: 3 }]);
+    expect(await find()).toEqual({ step: 'behind', page: 'device', path: '/device' });
+    devices.packages.mockResolvedValue([{ ...loaded, status: 'Failed' }]);
+    expect((await find()).step).toBe('refused');
+    devices.packages.mockResolvedValue([loaded]);
+    devices.devices.mockResolvedValue([DEVICE]);
     devices.deliveries.mockResolvedValue([
-      { deviceId: 'dev1', packageId: 'p2', kind: 'Failed', detail: null, at: '' },
+      { deviceId: 'dev1', packageId: 'p1', kind: 'Failed', detail: null, at: '' },
     ]);
-    expect(await find()).toEqual({ step: 'refused', page: 'items', path: '/device/model/items' });
-
-    // One device that works with the newest package is enough here, too.
-    const second = { ...DEVICE, id: 'dev2', installedPackageId: 'p2' };
-    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, second]);
-    expect((await find()).step).toBe('done');
-    // A device that never had a package does not count as one that has the newest.
-    const empty = { ...DEVICE, id: 'dev3', installedPackageId: null };
-    devices.devices.mockResolvedValue([{ ...DEVICE, installedPackageId: 'p1' }, empty]);
-    devices.deliveries.mockResolvedValue([]);
-    expect((await find()).step).toBe('install');
+    expect((await find()).step).toBe('refused');
   });
 
-  it('does not say that everything is done when it could not compare', async () => {
-    devices.personalItems.mockRejectedValue(new Error('down'));
-    expect((await find()).step).toBe('unknown');
+  it('puts a failed or outdated device before an unfinished thing', async () => {
+    catalog.listDatasets.mockResolvedValue({ items: [{ ...item, status: 'Draft' }] });
+    catalog.listImages.mockResolvedValue([]);
+    devices.configurations.mockResolvedValue([{ ...CONFIGURATION, revision: 3 }]);
+    expect((await find()).step).toBe('behind');
+    devices.packages.mockResolvedValue([{ ...loaded, status: 'Failed' }]);
+    expect((await find()).step).toBe('refused');
+  });
+
+  it('then to the first own thing', async () => {
+    catalog.listDatasets.mockResolvedValue({ items: [] });
+    expect(await find()).toEqual({ step: 'item', page: 'itemNew', path: '/items/new' });
   });
 
   it('does not guess about a service that did not answer', async () => {
     devices.packages.mockRejectedValue(new Error('down'));
+    expect((await find()).step).toBe('unknown');
+    devices.packages.mockResolvedValue([loaded]);
+    catalog.listDatasets.mockRejectedValue(new Error('down'));
     expect((await find()).step).toBe('unknown');
     billing.account.mockResolvedValue({ status: 'expired' });
     expect((await find()).step).toBe('expired');
@@ -186,8 +176,8 @@ describe('NextStep', () => {
       having();
       expect(await find()).toEqual({
         step: 'dataset',
-        page: 'starter',
-        path: '/datasets/starter',
+        page: 'datasetNew',
+        path: '/datasets/new',
       });
       expect(catalog.listDatasets).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'training' }),
@@ -209,12 +199,25 @@ describe('NextStep', () => {
       having(set('Draft'), set('Ready'));
       training.jobs.mockResolvedValue([]);
       expect(await find()).toMatchObject({ step: 'train', path: '/training' });
-      training.jobs.mockResolvedValue([{ id: 'j1' }]);
+      training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Running' }]);
       expect(await find()).toMatchObject({ step: 'fill', path: '/datasets/d1' });
-      having(set('Draft'), set('Labeling', { id: 'd2' }));
+      having(set('Ready'), set('Labeling', { id: 'd2' }));
       expect(await find()).toMatchObject({ step: 'label', path: '/datasets/d2' });
       having(set('InReview'));
       expect((await find()).step).toBe('helped');
+    });
+
+    it('says that a training has failed and which dataset has no model yet', async () => {
+      having(set('Ready'), set('Ready', { id: 'd2', name: 'Дача' }));
+      training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Failed' }]);
+      expect(await find()).toEqual({
+        step: 'retrain',
+        name: 'Кухня',
+        page: 'training',
+        path: '/training',
+      });
+      training.jobs.mockResolvedValue([{ id: 'j1', datasetId: 'd1', status: 'Succeeded' }]);
+      expect(await find()).toEqual({ step: 'train', page: 'training', path: '/training' });
     });
 
     it('starts with the subscription too, and does not guess', async () => {
@@ -222,36 +225,6 @@ describe('NextStep', () => {
       expect((await find()).step).toBe('unknown');
       billing.account.mockResolvedValue({ status: 'expired' });
       expect((await find()).step).toBe('expired');
-    });
-  });
-
-  describe('for an admin', () => {
-    beforeEach(() => {
-      auth.mode.set('admin');
-      catalog.reviewQueue.mockResolvedValue([]);
-      training.waitingModels.mockResolvedValue(0);
-    });
-
-    it('is the review first, because people wait for it', async () => {
-      catalog.reviewQueue.mockResolvedValue([{ id: 'd1' }, { id: 'd2' }]);
-      training.waitingModels.mockResolvedValue(1);
-      expect(await find()).toEqual({
-        step: 'check',
-        count: 2,
-        page: 'reviewQueue',
-        path: '/review',
-      });
-    });
-
-    it('then the models that no device can get before they are published', async () => {
-      training.waitingModels.mockResolvedValue(3);
-      expect(await find()).toEqual({ step: 'publish', count: 3, page: 'models', path: '/models' });
-    });
-
-    it('says when nobody waits, and does not guess', async () => {
-      expect(await find()).toEqual({ step: 'quiet', page: null, path: null });
-      training.waitingModels.mockRejectedValue(new Error('down'));
-      expect((await find()).step).toBe('unknown');
     });
   });
 
@@ -263,5 +236,7 @@ describe('NextStep', () => {
       auth.mode.set(mode);
       expect((await find()).path).toBe(path);
     }
+    auth.mode.set('admin');
+    expect((await find()).step).toBe('quiet');
   });
 });

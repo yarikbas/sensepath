@@ -8,23 +8,31 @@ import { translocoTesting } from '../../../testing/i18n';
 describe('ModePage', () => {
   async function setup(mode: Role, ...others: Role[]) {
     const auth = fakeAuth(mode, ...others);
+    const checkRoles = vi.fn(async () => undefined);
+    const requestAnnotator = vi.fn(async (wanted: boolean) =>
+      auth.user.update((u) => ({ ...u!, annotatorRequest: wanted ? 'Waiting' : null })),
+    );
     const switchMode = vi.fn(async (m: Role) => auth.mode.set(m));
     TestBed.configureTestingModule({
       imports: [ModePage, translocoTesting()],
-      providers: [{ provide: AuthService, useValue: { ...auth, switchMode } }],
+      providers: [
+        { provide: AuthService, useValue: { ...auth, switchMode, checkRoles, requestAnnotator } },
+      ],
     });
     const fixture = TestBed.createComponent(ModePage);
     const el = fixture.nativeElement as HTMLElement;
     document.body.appendChild(el);
     await fixture.whenStable();
     const offered = () =>
-      [...el.querySelectorAll<HTMLButtonElement>('button')].map((b) => b.dataset['mode']);
+      [...el.querySelectorAll<HTMLButtonElement>('button[data-mode]')].map(
+        (b) => b.dataset['mode'],
+      );
     const press = async (m: Role) => {
       el.querySelector<HTMLButtonElement>(`button[data-mode=${m}]`)!.click();
       await fixture.whenStable();
       await fixture.whenStable();
     };
-    return { el, offered, press, switchMode };
+    return { el, fixture, offered, press, switchMode, checkRoles, requestAnnotator };
   }
 
   it('offers a device user to help, and no staff modes', async () => {
@@ -54,5 +62,27 @@ describe('ModePage', () => {
     switchMode.mockRejectedValue(new Error('no'));
     await press('helper');
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('Не вдалося');
+  });
+
+  it('lets a person ask for the annotator role and take the request back', async () => {
+    const { el, fixture, checkRoles, requestAnnotator } = await setup('helper');
+    // The admin may have answered in the meantime.
+    expect(checkRoles).toHaveBeenCalled();
+    el.querySelector<HTMLButtonElement>('button.send-request')!.click();
+    await fixture.whenStable();
+    expect(requestAnnotator).toHaveBeenLastCalledWith(true);
+    expect(el.querySelector('.ask')!.textContent).toContain('Прохання надіслано');
+    expect(document.activeElement).toBe(el.querySelector('.ask-title'));
+
+    el.querySelector<HTMLButtonElement>('button.take-back')!.click();
+    await fixture.whenStable();
+    expect(requestAnnotator).toHaveBeenLastCalledWith(false);
+    expect(el.querySelector('button.send-request')).not.toBeNull();
+  });
+
+  it('has nothing to ask when the person is an annotator', async () => {
+    const { el, offered } = await setup('helper', 'annotator');
+    expect(el.querySelector('.ask')).toBeNull();
+    expect(offered()).toContain('annotator');
   });
 });

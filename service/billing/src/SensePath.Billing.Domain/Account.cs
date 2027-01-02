@@ -8,8 +8,8 @@ public enum SubscriptionStatus
 }
 
 /// <summary>
-/// One user's billing state: the free trial, the paid period, the earned discount (credits)
-/// and whether they bought a device. Opened when identity announces a new user.
+/// One user's billing state: the free trial, the paid period and the earned discount
+/// (credits). Opened when identity announces a new user.
 /// </summary>
 public sealed class Account
 {
@@ -31,8 +31,6 @@ public sealed class Account
     /// <summary>Discount earned by uploading labelled photos and verifying annotations (US cents).</summary>
     public long CreditCents { get; private set; }
 
-    public bool OwnsDevice { get; private set; }
-
     /// <summary>The later of the trial end and the paid period end.</summary>
     public DateTimeOffset ActiveUntil => PaidUntil is { } paid && paid > TrialEndsAt ? paid : TrialEndsAt;
 
@@ -51,14 +49,27 @@ public sealed class Account
 
     public bool IsActiveAt(DateTimeOffset now) => StatusAt(now) != SubscriptionStatus.Expired;
 
-    /// <summary>Paid months follow whatever is still running (trial or earlier payment), so nothing is lost.</summary>
-    public void Extend(int months, DateTimeOffset now)
+    /// <summary>
+    /// The paid period from everything that was paid for and not given back: months and when they were paid for. Paid
+    /// months follow whatever is still running (trial or earlier payment), so nothing is lost.
+    /// </summary>
+    public void PaidBy(IEnumerable<(int Months, DateTimeOffset At)> payments)
     {
-        var start = ActiveUntil > now ? ActiveUntil : now;
-        PaidUntil = start.AddMonths(months);
-    }
+        ArgumentNullException.ThrowIfNull(payments);
+        PaidUntil = null;
+        var (start, months) = (TrialEndsAt, 0);
+        foreach (var payment in payments.OrderBy(p => p.At))
+        {
+            if (ActiveUntil <= payment.At)
+            {
+                (start, months) = (payment.At, 0);
+            }
 
-    public void BuyDevice() => OwnsDevice = true;
+            // Counted from the start: 31 January and two single months end on 31 March, not on the 28th.
+            months += payment.Months;
+            PaidUntil = start.AddMonths(months);
+        }
+    }
 
     /// <summary>For an account opened before its registration event arrived.</summary>
     public void SetEmail(string email) => Email = email.Trim().ToLowerInvariant();
@@ -77,6 +88,6 @@ public sealed class Account
         return taken;
     }
 
-    /// <summary>Gives back credits reserved for a payment that failed.</summary>
+    /// <summary>Gives back the credits of a payment that failed or was refunded.</summary>
     public void ReturnCredits(long cents) => Earn(cents);
 }

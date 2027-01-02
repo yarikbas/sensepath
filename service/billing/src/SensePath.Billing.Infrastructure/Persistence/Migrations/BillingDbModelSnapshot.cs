@@ -38,9 +38,6 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("OpenedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("OwnsDevice")
-                        .HasColumnType("boolean");
-
                     b.Property<DateTimeOffset?>("PaidUntil")
                         .HasColumnType("timestamp with time zone");
 
@@ -63,9 +60,6 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
-
-                    b.Property<long>("DeviceCents")
-                        .HasColumnType("bigint");
 
                     b.Property<long>("MonthlyCents")
                         .HasColumnType("bigint");
@@ -90,16 +84,16 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTimeOffset>("EarnedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Count")
                         .HasColumnType("integer");
 
                     b.Property<long>("CreditCents")
                         .HasColumnType("bigint");
 
-                    b.Property<DateTimeOffset>("EarnedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("DatasetId", "UserId", "Kind");
+                    b.HasKey("DatasetId", "UserId", "Kind", "EarnedAt");
 
                     b.HasIndex("UserId", "EarnedAt");
 
@@ -147,6 +141,13 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<long>("PriceCents")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<long>("RefundedCents")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Status")
@@ -227,6 +228,51 @@ namespace SensePath.Billing.Infrastructure.Persistence.Migrations
                     b.HasKey("Consumer", "EventId");
 
                     b.ToTable("inbox_messages", (string)null);
+                });
+
+            modelBuilder.Entity("SensePath.ServiceDefaults.AdminAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("admin_actions", (string)null);
+                });
+
+            modelBuilder.Entity("SensePath.ServiceDefaults.DeletedPerson", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("deleted_people", (string)null);
                 });
 #pragma warning restore 612, 618
         }

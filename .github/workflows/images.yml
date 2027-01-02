@@ -21,6 +21,7 @@ jobs:
         context: [service]
         include:
           - { service: gateway, context: service/gateway }
+          - { service: speech, context: service/speech }
           - { service: web, context: service/web }
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +48,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: |
-          for service in billing catalog devices gateway identity media ml-worker packager support training web; do
+          for service in billing catalog devices gateway identity media ml-worker packager speech support training web; do
             image=ghcr.io/${{ github.repository_owner }}/sensepath-$service
             docker buildx imagetools create --tag "$image:latest" "$image:${{ github.sha }}"
           done

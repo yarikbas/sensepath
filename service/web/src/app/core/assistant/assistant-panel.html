@@ -1,6 +1,6 @@
 <ng-template #link let-page>
   @if (page) {
-    <a mat-stroked-button class="go" [routerLink]="page.path" (click)="leave()">{{
+    <a mat-stroked-button class="go" [routerLink]="page.path | link" (click)="leave()">{{
       'assistant.goTo' | transloco: { page: page.title }
     }}</a>
   }

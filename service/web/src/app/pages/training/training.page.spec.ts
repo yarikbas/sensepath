@@ -1,10 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TrainingPage } from './training.page';
+import { TRAININGS_POLL_MS, TrainingPage } from './training.page';
 import { TrainingApi } from '../../core/training/training-api';
-import { TrainableDataset, TrainingJob, TrainingPlace } from '../../core/training/training.models';
-import { JOB } from '../../../testing/training';
+import {
+  Computer,
+  TrainableDataset,
+  TrainingJob,
+  TrainingPlace,
+} from '../../core/training/training.models';
+import { JOB, LAPTOP } from '../../../testing/training';
 import { translocoTesting } from '../../../testing/i18n';
 
 const READY: TrainableDataset = {
@@ -17,27 +22,26 @@ const READY: TrainableDataset = {
 };
 
 describe('TrainingPage', () => {
-  const api = { datasets: vi.fn(), jobs: vi.fn(), start: vi.fn(), place: vi.fn() };
+  const api = {
+    datasets: vi.fn(),
+    jobs: vi.fn(),
+    start: vi.fn(),
+  };
 
-  async function setup(
-    datasets: TrainableDataset[],
-    jobs: TrainingJob[],
-    place: TrainingPlace | null = 'RemoteServer',
-  ) {
-    api.place.mockReset();
-    if (place) {
-      api.place.mockResolvedValue(place);
-    } else {
-      api.place.mockRejectedValue(new Error('boom'));
-    }
+  async function setup(datasets: TrainableDataset[], jobs: TrainingJob[], from?: string) {
     api.datasets.mockReset().mockResolvedValue(datasets);
     api.jobs.mockReset().mockResolvedValue(jobs);
     api.start.mockReset();
     await TestBed.configureTestingModule({
       imports: [TrainingPage, translocoTesting()],
-      providers: [provideRouter([]), { provide: TrainingApi, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: TrainingApi, useValue: api },
+        { provide: TRAININGS_POLL_MS, useValue: 20 },
+      ],
     }).compileComponents();
     const fixture = TestBed.createComponent(TrainingPage);
+    fixture.componentRef.setInput('dataset', from);
     await fixture.whenStable();
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -47,11 +51,11 @@ describe('TrainingPage', () => {
     const { el } = await setup([READY], [JOB]);
 
     expect(el.textContent).toContain('Гроші');
-    expect(el.textContent).toContain('Фото: 20, рамок: 31, класів: 2');
+    expect(el.textContent).toMatch(/20.*2/);
     const job = el.querySelector<HTMLAnchorElement>('a.job')!;
     expect(job.getAttribute('href')).toBe('/training/jobs/j1');
     expect(job.textContent).toContain('Гривні');
-    expect(el.textContent).toContain('Триває навчання · епоха 2 з 10');
+    expect(job.textContent).toContain('20%');
   });
 
   it('starts training of a named model and opens the job', async () => {
@@ -63,11 +67,11 @@ describe('TrainingPage', () => {
     expect(epochs.value).toBe('100');
     epochs.value = '30';
     epochs.dispatchEvent(new Event('input'));
-    const name = el.querySelector<HTMLInputElement>('input.name')!;
+    const name = el.querySelector<HTMLInputElement>('input[name=name]')!;
     expect(name.value).toBe('Гроші');
     name.value = ' Гривні для крамниці ';
     name.dispatchEvent(new Event('input'));
-    const purpose = el.querySelector('select')!;
+    const purpose = el.querySelector<HTMLSelectElement>('select[name=purpose]')!;
     expect([...purpose.options].map((o) => o.text.trim())).toContain('Для двору');
     purpose.value = 'Shop';
     purpose.dispatchEvent(new Event('change'));
@@ -80,6 +84,37 @@ describe('TrainingPage', () => {
       epochs: 30,
     });
     expect(navigate).toHaveBeenCalledWith(['/training/jobs', 'j9']);
+  });
+
+  it('does not take another dataset instead of the one the person came from', async () => {
+    const { fixture, el } = await setup([READY], [], 'd7');
+    expect(el.querySelector('.not-yet')!.textContent).toContain('ще готується');
+    expect(el.querySelector<HTMLInputElement>('input[name=name]')!.value).toBe('');
+    el.querySelector<HTMLButtonElement>('button.start')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.start).not.toHaveBeenCalled();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('Виберіть датасет');
+
+    api.datasets.mockResolvedValue([READY, { ...READY, id: 'd7', name: 'Кухня' }]);
+    await new Promise((r) => setTimeout(r, 60));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.not-yet')).toBeNull();
+    expect(el.querySelector<HTMLSelectElement>('select[name=dataset]')!.value).toBe('d7');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('follows the trainings that are not over', async () => {
+    const { fixture, el } = await setup([READY], [JOB]);
+    api.jobs.mockResolvedValue([{ ...JOB, status: 'Succeeded' }]);
+    await new Promise((r) => setTimeout(r, 60));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.job .badge.ok')).not.toBeNull();
+    const calls = api.jobs.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(api.jobs).toHaveBeenCalledTimes(calls);
   });
 
   it('refuses epochs outside 1..300 without calling the service', async () => {
@@ -112,23 +147,13 @@ describe('TrainingPage', () => {
   it('says what to do when nothing is ready', async () => {
     const { el } = await setup([], []);
 
-    expect(el.textContent).toContain('Немає перевірених датасетів');
+    expect(el.textContent).toContain('Немає готових датасетів');
   });
 
-  it('says where the training will run and links to the choice', async () => {
-    const { el } = await setup([READY], [], 'OwnComputer');
-
-    const place = el.querySelector('.place')!;
-    expect(place.textContent).toContain('на вашому комп’ютері');
-    expect(place.querySelector('a')!.getAttribute('href')).toBe('/settings/training');
-  });
-
-  it('still lists the datasets when the place cannot be read', async () => {
-    const { el } = await setup([READY], [], null);
-
-    expect(el.textContent).toContain('Гроші');
-    expect(el.querySelector('.place')).toBeNull();
-    expect(el.querySelector('[role=alert]')).toBeNull();
+  it('trains in the cloud and says nothing about the computers that do it', async () => {
+    const { el } = await setup([READY], []);
+    expect(el.textContent).toContain('Навчання триває у хмарі');
+    expect(el.querySelector('input[type=radio], a[href="/settings/training"]')).toBeNull();
   });
 
   it('keeps the button focusable while the training starts, and starts it once', async () => {

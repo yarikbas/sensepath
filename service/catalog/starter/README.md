@@ -25,3 +25,13 @@ Boxes come from Open Images where it had them; missing ones were drawn by hand a
    the listed classes on it, its author, page and licence. Only licences that allow changes and any use.
 2. A new class needs at least 30 photos from different sides.
 3. After changing classes, train again and replace the model in `service/training/starter/` (see its README).
+
+## More things: packs
+
+About 282 more things lie outside git, in the open dataset
+[schedriy/sensepath-catalogue](https://huggingface.co/datasets/schedriy/sensepath-catalogue) ([ADR-0014](../../../docs/adr/0014-catalogue-packs.md)).
+`CataloguePacks__Url` in `deploy/helm/sensepath/values.yaml` points at one revision of it.
+
+`packs.json` is a list of packs, each like `starter.json`. A photo also has `place`: `{archive, offset, length, sha256}`, where
+its bytes lie in an uncompressed `tar`. A box may name a thing of another pack or of `starter.json`: it appears when that thing
+is there. Put a photo into one pack only, and keep the ids of packs and photos when you change them.

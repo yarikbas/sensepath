@@ -46,6 +46,7 @@ export const MODEL: TrainedModel = {
   publishedAt: null,
   mine: true,
   sharedAt: null,
+  goodEnough: true,
 };
 
 export const EVALUATION: ModelEvaluation = {

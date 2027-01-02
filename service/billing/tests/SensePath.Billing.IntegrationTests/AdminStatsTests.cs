@@ -4,6 +4,7 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.IntegrationTests;
 
+[Collection("books")]
 public sealed class AdminStatsTests(BillingApiFactory factory)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -18,7 +19,7 @@ public sealed class AdminStatsTests(BillingApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
-        counters.Keys.ShouldBe(["accounts", "paying", "onTrial", "devicesSold", "revenueCents", "refundedCents", "creditsEarnedCents"], ignoreOrder: true);
+        counters.Keys.ShouldBe(["accounts", "paying", "onTrial", "revenueCents", "refundedCents", "creditsEarnedCents", "failedEvents"], ignoreOrder: true);
         stats.Daily["revenueCents"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["revenueCents"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
 

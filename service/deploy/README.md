@@ -7,7 +7,10 @@ Runs the whole SensePath service on your computer in a local Kubernetes cluster 
 | http://localhost:8080 | SensePath web app (API calls go through it to the gateway) |
 | http://localhost:8025 | Mailpit: every letter the services send (e.g. the three words for signing in) |
 | http://localhost:3000 | Grafana: traces (Tempo), logs (Loki), metrics (Prometheus) |
-| http://localhost:8090 | Label Studio: drawing boxes on dataset photos. Sign in as `admin@sensepath.local`, password: `kubectl -n sensepath get secret labelstudio-admin -o jsonpath='{.data.password}' \| base64 -d`. A cluster made before this port was added must be re-created (`kind delete cluster --name sensepath`, then `up`). |
+
+Until 25.12.2026 photos were labelled in a separate program, Label Studio; now people do it on the site. An upgrade
+stops that program and leaves its data alone: the database `labelstudio` in `postgres-0` and the secrets
+`labelstudio-admin`, `labelstudio-api` and `labelstudio-storage`. Delete them by hand when nobody needs them.
 
 ## One-time setup (Windows)
 
@@ -83,6 +86,7 @@ kind delete cluster --name sensepath
 | `web` | `service/web` | Angular PWA on nginx; proxies `/api` to the gateway |
 | `gateway` | `service/gateway` | The only entry to the services |
 | `identity` | `service/identity` | Accounts, tokens, passwords set through a letter |
+| `speech` | `service/speech` | Says what is not recorded with the voice of the site; about 0.5 GB of memory |
 | `postgres` | `postgres:17-alpine` | One database + login per service; passwords generated on first install (`postgres-credentials` Secret) |
 | `kafka` | `apache/kafka` | Events between services (single node, KRaft) |
 | `mailpit` | `axllent/mailpit` | Fake mail server with a web UI |

@@ -1,4 +1,5 @@
-import { VoiceCommandMatcher, normalizeTranscript } from '../voice/voice-command-matcher';
+import { spokenNumber } from '../dictation/spoken-text';
+import { VoiceCommandMatcher } from '../voice/voice-command-matcher';
 import { DeviceSettings, LIMITS, VOICES } from './devices.models';
 
 export type SettingsCommandId =
@@ -27,7 +28,8 @@ export type SettingsField = keyof Pick<
 >;
 
 export type SettingsCommand =
-  | { kind: 'change'; field: SettingsField; settings: DeviceSettings }
+  /** With `edge` the person asked for more or less than is possible. */
+  | { kind: 'change'; field: SettingsField; settings: DeviceSettings; edge?: 'most' | 'least' }
   | { kind: 'save' }
   | { kind: 'read' };
 
@@ -39,18 +41,29 @@ export function parseSettingsCommand(
   transcript: string,
   current: DeviceSettings,
   phrases: SettingsPhrases,
+  numbers: Record<string, number> = {},
 ): SettingsCommand | null {
   const id = new VoiceCommandMatcher<SettingsCommandId>(phrases).match(transcript);
   if (id === null) {
     return null;
   }
-  const number = spokenNumber(transcript);
+  // The recognition writes a number as digits or as words, with any kind of apostrophe.
+  const number = spokenNumber(transcript.toLocaleLowerCase().replace(/[’ʼ`]/g, "'"), numbers);
   const change = (field: SettingsField, patch: Partial<DeviceSettings>): SettingsCommand => ({
     kind: 'change',
     field,
     settings: { ...current, ...patch },
   });
-  const { volume, speechRate, confidenceThreshold } = LIMITS;
+  const within = (
+    field: 'volume' | 'speechRate' | 'confidenceThreshold',
+    asked: number,
+  ): SettingsCommand => {
+    const { min, max } = LIMITS[field];
+    const command = change(field, { [field]: round2(clamp(asked, min, max)) });
+    const edge = asked > max ? 'most' : asked < min ? 'least' : null;
+    return edge && command.kind === 'change' ? { ...command, edge } : command;
+  };
+  const { volume, speechRate } = LIMITS;
 
   switch (id) {
     case 'save':
@@ -58,36 +71,26 @@ export function parseSettingsCommand(
     case 'read':
       return { kind: 'read' };
     case 'volume':
-      return number === null
-        ? null
-        : change('volume', { volume: Math.round(clamp(number, volume.min, volume.max)) });
+      return number === null ? null : within('volume', Math.round(number));
     case 'louder':
     case 'quieter': {
       const step = id === 'louder' ? volume.step : -volume.step;
-      return change('volume', { volume: clamp(current.volume + step, volume.min, volume.max) });
+      return within('volume', current.volume + step);
     }
     case 'speed':
-      return number === null
-        ? null
-        : change('speechRate', { speechRate: clamp(number, speechRate.min, speechRate.max) });
+      return number === null ? null : within('speechRate', toStep(number, speechRate.step));
     case 'faster':
     case 'slower': {
       const step = id === 'faster' ? speechRate.step : -speechRate.step;
-      return change('speechRate', {
-        speechRate: clamp(current.speechRate + step, speechRate.min, speechRate.max),
-      });
+      return within('speechRate', current.speechRate + step);
     }
     case 'threshold': {
       if (number === null) {
         return null;
       }
       // "поріг 70" means 70 %; "поріг 0.7" is already a fraction.
-      const fraction = number > 1 ? number / 100 : number;
-      return change('confidenceThreshold', {
-        confidenceThreshold: round2(
-          clamp(fraction, confidenceThreshold.min, confidenceThreshold.max),
-        ),
-      });
+      const fraction = number < 1 ? number : number / 100;
+      return within('confidenceThreshold', fraction);
     }
     case 'languageUk':
     case 'languageEn': {
@@ -103,18 +106,12 @@ export function parseSettingsCommand(
   }
 }
 
-function spokenNumber(transcript: string): number | null {
-  const match = /(\d+(?:[.,]\d+)?)/.exec(normalizeDecimal(transcript));
-  return match ? Number(match[1].replace(',', '.')) : null;
-}
-
-/** normalizeTranscript drops punctuation, which would split "1,5" in two; keep decimal marks between digits. */
-function normalizeDecimal(text: string): string {
-  return normalizeTranscript(text.replace(/(\d)[.,](\d)/g, '$1d$2')).replace(/(\d)d(\d)/g, '$1.$2');
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function toStep(value: number, step: number): number {
+  return Math.round(value / step) * step;
 }
 
 function round2(value: number): number {

@@ -24,6 +24,7 @@ foreach ($name in 'GHCR_USER', 'GHCR_TOKEN', 'ACME_EMAIL') {
 $resourceGroup = if ($env:RESOURCE_GROUP) { $env:RESOURCE_GROUP } else { 'sensepath' }
 $location = if ($env:LOCATION) { $env:LOCATION } else { 'westeurope' }
 $cluster = if ($env:CLUSTER) { $env:CLUSTER } else { 'sensepath' }
+$nodeSize = if ($env:NODE_SIZE) { $env:NODE_SIZE } else { 'Standard_D2as_v5' }
 $adminEmail = if ($env:ADMIN_EMAIL) { $env:ADMIN_EMAIL } else { $env:ACME_EMAIL }
 $namespace = 'sensepath'
 $state = 'service/deploy/azure/.name'
@@ -39,9 +40,14 @@ if ($env:TAG) { $tag = $env:TAG } else {
 }
 Write-Host "Version $tag (its `"images`" workflow on GitHub must be green)"
 
+# A new subscription has these services switched off; for a used one this changes nothing.
+foreach ($provider in 'ContainerService', 'Compute', 'Network', 'Storage') {
+  Run az @('provider', 'register', '--namespace', "Microsoft.$provider", '--wait')
+}
+
 Run az @('group', 'create', '--name', $resourceGroup, '--location', $location, '--output', 'none')
 $account = Run az @('deployment', 'group', 'create', '--resource-group', $resourceGroup,
-  '--template-file', 'service/deploy/azure/main.bicep', '--parameters', "clusterName=$cluster",
+  '--template-file', 'service/deploy/azure/main.bicep', '--parameters', "clusterName=$cluster", "nodeSize=$nodeSize",
   '--query', 'properties.outputs.backupAccount.value', '--output', 'tsv')
 Run az @('aks', 'get-credentials', '--resource-group', $resourceGroup, '--name', $cluster, '--overwrite-existing')
 Apply 'namespace' (Run kubectl @('create', 'namespace', $namespace, '--dry-run=client', '-o', 'yaml'))
@@ -118,6 +124,7 @@ Run helm @('upgrade', '--install', 'sensepath', 'service/deploy/helm/sensepath',
   '--set-string', "global.imageTag=$tag",
   '--set', "ingress.host=$hostName",
   '--set-string', "identity.env.Auth__AdminEmails__0=$adminEmail",
+  '--set', "identity.env.Site__Url=https://$hostName",
   '--set', "catalog.env.Storage__PublicUrl=https://$hostName",
   '--set', "billing.env.Payments__ResultUrl=https://$hostName/billing",
   '--set', "billing.env.Payments__CallbackUrl=https://$hostName/api/billing/payments/callback",
@@ -128,6 +135,5 @@ if ($mailChanged) { Run kubectl @('-n', $namespace, 'rollout', 'restart', 'deplo
 
 Write-Host ''
 Write-Host "SensePath:     https://$hostName  (the certificate can take a few minutes)"
-Write-Host "Label Studio:  kubectl -n $namespace port-forward svc/label-studio 8090:8080   -> http://localhost:8090"
 Write-Host "Backup now:    kubectl -n $namespace create job backup-now --from=cronjob/backup"
 Write-Host "Save money:    az aks stop -g $resourceGroup -n $cluster   (az aks start ... to continue)"

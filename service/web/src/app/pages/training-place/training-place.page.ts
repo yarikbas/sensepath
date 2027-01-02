@@ -10,14 +10,15 @@ import {
 } from '@angular/core';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AuthService } from '../../core/auth/auth.service';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
 import { Computer, ConnectedComputer, TrainingPlace } from '../../core/training/training.models';
 import { Confirm } from '../../core/ui/confirm';
-import { Dictate } from '../../core/dictation/dictate';
+import { PageError } from '../../core/ui/page-error';
 
 /** Address of this site, as the program on the computer will open it. */
 export const SITE_ORIGIN = new InjectionToken<string>('SITE_ORIGIN', {
@@ -29,10 +30,17 @@ export const COMPUTERS_POLL_MS = new InjectionToken<number>('COMPUTERS_POLL_MS',
   factory: () => 5000,
 });
 
-/** Choose where models are trained and connect the computers that do it (`/settings/training`). */
+/** An admin chooses where models are trained and connects the computers that do it (`/settings/training`). */
 @Component({
   selector: 'app-training-place-page',
-  imports: [Dictate, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [
+    PageError,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    TranslocoPipe,
+    LocalDatePipe,
+  ],
   templateUrl: './training-place.page.html',
   styleUrl: './training-place.page.scss',
 })
@@ -45,7 +53,6 @@ export class TrainingPlacePage implements OnInit {
   private destroyed = false;
 
   protected readonly origin = inject(SITE_ORIGIN);
-  protected readonly isAdmin = inject(AuthService).hasAnyRole(['admin']);
   protected readonly places: TrainingPlace[] = ['RemoteServer', 'OwnComputer'];
   protected readonly place = signal<TrainingPlace | null>(null);
   protected readonly computers = signal<Computer[]>([]);
@@ -53,9 +60,10 @@ export class TrainingPlacePage implements OnInit {
   /** Which of the shown commands is in the clipboard. */
   protected readonly copied = signal<string | null>(null);
   protected readonly name = signal('');
-  protected readonly server = signal(false);
+  protected readonly server = signal(true);
   protected readonly status = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly nameError = signal(false);
   protected readonly busy = signal(false);
 
   /** The chosen own computer is not running, so a new training would only wait. */
@@ -117,13 +125,18 @@ export class TrainingPlacePage implements OnInit {
 
   protected async connect(event: Event): Promise<void> {
     event.preventDefault();
+    this.nameError.set(!this.name().trim());
+    if (this.nameError()) {
+      (event.target as HTMLFormElement).querySelector('input')?.focus();
+      return;
+    }
     await this.run(async () => {
       const place = this.server() ? 'RemoteServer' : 'OwnComputer';
       this.connected.set(await this.api.connectComputer(this.name(), place));
       this.copied.set(null);
       this.name.set('');
       this.status.set('trainingPlace.connected');
-      this.computers.set(await this.api.computers());
+      await this.refresh();
     });
   }
 
@@ -142,8 +155,17 @@ export class TrainingPlacePage implements OnInit {
       if (this.connected()?.id === computer.id) {
         this.connected.set(null);
       }
-      this.computers.set(await this.api.computers());
+      this.computers.update((all) => all.filter((c) => c.id !== computer.id));
+      await this.refresh();
     });
+  }
+
+  /** The action is done already, and the next refresh brings the list if this one does not. */
+  private async refresh(): Promise<void> {
+    const computers = await this.api.computers().catch(() => null);
+    if (computers) {
+      this.computers.set(computers);
+    }
   }
 
   protected copy(command: { system: string; text: string }): void {
@@ -151,6 +173,10 @@ export class TrainingPlacePage implements OnInit {
   }
 
   private async run(action: () => Promise<void>): Promise<boolean> {
+    // The buttons stay focusable while they wait, so they still get clicks.
+    if (this.busy()) {
+      return false;
+    }
     this.busy.set(true);
     this.error.set(null);
     this.status.set(null);

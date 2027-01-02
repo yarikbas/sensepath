@@ -27,7 +27,7 @@ export interface ConnectedComputer {
   key: string;
 }
 
-/** A dataset an admin approved; it can be trained on. */
+/** A dataset that is ready to train on. */
 export interface TrainableDataset {
   id: string;
   name: string;
@@ -121,7 +121,18 @@ export interface TrainedModel {
   mine: boolean;
   /** When the owner agreed that everyone may use the model; `null`: only the owner may. */
   sharedAt: string | null;
+  /** Right and finds often enough to be given to other people. */
+  goodEnough: boolean;
+  /** An admin took it away from everybody and says why; only its owner and admins see this. */
+  takenDownReason?: string | null;
 }
+
+/** The longest reason (ModelVersion in the training service). */
+export const MAX_REASON = 300;
+
+/** From these shares on the owner can release a model (ModelVersion in the training service). */
+export const MIN_PRECISION = 0.7;
+export const MIN_RECALL = 0.5;
 
 export interface ModelDetails {
   model: TrainedModel;

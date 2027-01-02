@@ -7,9 +7,22 @@ by the `images` workflow. Why it looks like this: [ADR-0010](../../../docs/adr/0
 ```
 Internet ──HTTPS──> Traefik (<name>.<region>.cloudapp.azure.com, certificate from Let's Encrypt)
                       └─> web (nginx: app, /api -> gateway, photo links -> storage) -> services
-team     ──kubectl port-forward──> Label Studio (not public)
 every night: databases and files ──> a storage account outside the cluster
 ```
+
+## In the browser
+
+Nothing to install: open [Cloud Shell](https://portal.azure.com/#cloudshell/) (Bash) in the Azure portal and paste
+
+```bash
+rm -rf sensepath; git clone --depth 1 -b main https://github.com/yarikbas/sensepath && bash sensepath/service/deploy/azure/cloud.sh
+```
+
+`cloud.sh` finds an allowed region and server size, asks for your email, the GitHub token and the mailbox (points 2 and 3
+below), and runs `up.sh`. The same line updates the site later and asks nothing. If Cloud Shell closes in the middle,
+paste it again. Stop and start the server with the buttons on the page of the cluster.
+
+Use either this or the scripts below for one site, not both: they choose its public name differently (`NAME` sets it).
 
 ## What you need once
 
@@ -41,20 +54,25 @@ Running it again is safe and renews the key for the backups, which is valid for 
 - **The first admin:** register on the site with `ADMIN_EMAIL` (defaults to `ACME_EMAIL`); that account gets the
   `admin` role and can hand out roles on `/admin/users`.
 - **Another mailbox:** run the script with `SMTP_USER` (and `SMTP_PASSWORD`, or type it when asked).
+- **Another region or server size:** set `LOCATION` and `NODE_SIZE` before the first run. Azure for Students allows only a
+  few regions (Azure portal → Policy → Assignments → "Allowed resource deployment regions") and not every size in them.
+  Look for a size with 2 vCPU and 8 GB that is not Arm (no `p` after the number):
+  `az vm list-skus --location <region> --resource-type virtualMachines --output table`. Not B-series:
+  [AKS does not support it](https://learn.microsoft.com/azure/aks/quotas-skus-regions#system-node-pools) for a cluster's first pool.
 - **Back to an older version:** `TAG=<commit on main>`. The database keeps its newer tables, so go back only over
   commits without migrations.
 
-## Save the keys
+## Save the key
 
-After the first run put these secrets into a password manager. They are not in the backups on purpose:
-whoever steals a copy of the data must not get the keys too. Without `packager-signing` wearables refuse
-packages from a new cluster until they are paired again; without the `labelstudio-*` ones labeling does not work after a restore.
+After the first run put this secret into a password manager. It is not in the backups on purpose:
+whoever steals a copy of the data must not get the key too. Without `packager-signing` wearables refuse
+packages from a new cluster until they are paired again.
 
 ```bash
-kubectl -n sensepath get secret packager-signing labelstudio-admin labelstudio-api labelstudio-storage -o yaml
+kubectl -n sensepath get secret packager-signing -o yaml
 ```
 
-To use them in a new cluster, delete the `resourceVersion`, `uid` and `creationTimestamp` lines, then
+To use it in a new cluster, delete the `resourceVersion`, `uid` and `creationTimestamp` lines, then
 `kubectl create namespace sensepath` and `kubectl apply -f <file>` before you run `up.sh`.
 
 ## Backups
@@ -94,26 +112,15 @@ and delete them again after it, before the services start (`scale … --replicas
 kubectl -n sensepath exec -i postgres-0 -- psql -U postgres identity -v ON_ERROR_STOP=1 -c 'create temp table d (like identity.outbox_messages)' -c 'copy d from stdin' -c 'insert into identity.outbox_messages select "Id","Topic","Key","Payload","OccurredAt",null,0,null from d on conflict do nothing' -c 'delete from identity."AspNetUsers" where "Id"::text in (select "Key" from d)' < deleted-accounts.tsv
 ```
 
-## Label Studio
-
-It shows the photos of all users, so it has no public address. The team opens it through the cluster:
-
-```bash
-kubectl -n sensepath port-forward svc/label-studio 8090:8080      # then http://localhost:8090
-kubectl -n sensepath get secret labelstudio-admin -o jsonpath='{.data.password}' | base64 -d
-```
-
-Sign in as `admin@sensepath.local`. Owners of datasets see on the site how many photos are labelled.
-
 ## Training models
 
-The cloud has no GPU and no pretend trainer: trainings wait for a connected computer. As an admin open
+The cloud has no GPU and no pretend trainer: nobody can train on the server until a computer is connected. As an admin open
 Settings → "Where to train models", connect the GPU PC as a server and run the shown command on it
 ([ml-worker](../../ml-worker/README.md#connected-computer)).
 
 ## Cost and memory (student credit)
 
-One `Standard_B2ms` node (2 vCPU, 8 GB, about 7 GB of it for pods) runs the whole stack; the AKS control plane is
+One `Standard_D2as_v5` node (2 vCPU, 8 GB, about 7 GB of it for pods) runs the whole stack; the AKS control plane is
 the free tier. Stop the cluster when you do not need it, and start it before the demo:
 
 ```bash
@@ -130,7 +137,7 @@ Grafana is off because it may take 2 GB. To look into a problem, run the last `h
 ## Checks without a cloud
 
 `service/deploy/azure/check.sh` renders the chart as the script does. The chart itself refuses to install a
-public site with the test mailbox, the pretend trainer, a public Label Studio, mixed versions or no backups
+public site with the test mailbox, the pretend trainer, mixed versions or no backups
 (`helm/sensepath/templates/public-site-checks.yaml`).
 
 ## Not done yet (on purpose)

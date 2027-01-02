@@ -1,11 +1,10 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ResolveFn, Route, Router, provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import uk from '../../../../public/i18n/uk.json';
 import { routes } from '../../app.routes';
 import { translocoTesting } from '../../../testing/i18n';
 import { fakeAuth } from '../../../testing/auth';
-import { Role } from '../auth/auth.models';
 import { AuthService } from '../auth/auth.service';
 import { Assistant } from './assistant';
 import { NextStep } from '../next-step/next-step';
@@ -16,25 +15,6 @@ class Blank {}
 
 const texts = uk.assistant;
 
-/** Some pages are called differently in different modes. */
-function titlesOf(route: Route): string[] {
-  const { title } = route;
-  if (typeof title !== 'function') {
-    return [String(title)];
-  }
-  return (['user', 'helper'] satisfies Role[]).map((mode) => {
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [{ provide: AuthService, useValue: fakeAuth(mode) }],
-    });
-    return String(
-      TestBed.runInInjectionContext(() =>
-        (title as ResolveFn<string>)(undefined as never, undefined as never),
-      ),
-    );
-  });
-}
-
 describe('texts of the assistant', () => {
   it('has a text for every question and a place for every text', () => {
     expect(Object.keys(QUESTION_PAGES).sort()).toEqual(Object.keys(texts.questions).sort());
@@ -42,7 +22,7 @@ describe('texts of the assistant', () => {
   });
 
   it('has a hint for every page of the site', () => {
-    const titles = routes.flatMap(titlesOf).map((t) => t.replace('pages.', ''));
+    const titles = routes.map(({ title }) => String(title).replace('pages.', ''));
     expect(titles.filter((t) => !(t in texts.hints))).toEqual([]);
     expect(Object.keys(PAGE_QUESTIONS).filter((t) => !titles.includes(t))).toEqual([]);
     const listed = Object.values(PAGE_QUESTIONS).flat();
@@ -62,23 +42,24 @@ describe('Assistant', () => {
       imports: [translocoTesting()],
       providers: [
         provideRouter([
-          { path: 'devices', title: 'pages.devices', component: Blank },
-          { path: 'review', title: 'pages.review', component: Blank },
           { path: 'device', title: 'pages.device', component: Blank },
+          { path: 'statistics', title: 'pages.adminStats', component: Blank },
+          { path: 'configurations', title: 'pages.configurations', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
         { provide: NextStep, useValue: next },
       ],
     });
     assistant = TestBed.inject(Assistant);
-    await TestBed.inject(Router).navigateByUrl('/devices');
+    await TestBed.inject(Router).navigateByUrl('/device');
   });
 
-  it('answers a spoken question and offers to open the page', () => {
+  it('answers a spoken question and offers to open the page', async () => {
+    await TestBed.inject(Router).navigateByUrl('/statistics');
     const answer = assistant.answerAloud('як прив’язати пристрій')!;
-    expect(answer).toContain('Отримати код');
+    expect(answer).toContain('натисніть на ньому центральну кнопку');
     expect(answer).toContain('скажіть «перейти»');
-    expect(assistant.takePage()).toEqual({ title: 'Мої пристрої', path: '/devices' });
+    expect(assistant.takePage()).toEqual({ title: 'Мій пристрій', path: '/device' });
     expect(assistant.takePage()).toBeNull();
   });
 
@@ -96,30 +77,30 @@ describe('Assistant', () => {
   });
 
   it('leaves commands and unknown questions to others', () => {
-    expect(assistant.answerAloud('мої пристрої')).toBeNull();
+    expect(assistant.answerAloud('мій пристрій')).toBeNull();
     expect(assistant.answerAloud('забула пароль')).toBeNull();
     expect(assistant.answerAloud('яка погода')).toBeNull();
   });
 
   it('never takes a command for a question', () => {
-    const commands = [
-      uk.voice.commands,
-      uk.dictation.commands,
-      uk.dictation.inField,
-      uk.settingsVoice.commands,
-    ].flatMap((list) => Object.values(list).flat());
+    // An open field takes its own words first, and these two are known as whole phrases before any question.
+    const { repeat: _repeat, ...site } = uk.voice.commands;
+    const { here: _here, ...page } = uk.dictation.commands;
+    const commands = [site, page, uk.settingsVoice.commands].flatMap((list) =>
+      Object.values(list).flat(),
+    );
     expect(commands.filter((phrase) => assistant.answerAloud(phrase) !== null)).toEqual([]);
   });
 
   it('guesses what was meant by a phrase nobody else understood', () => {
     expect(assistant.guessAloud('забула пароль').answered).toBe(true);
-    expect(assistant.guessAloud('пакет і модель').text).toContain('Можливо, ви хотіли запитати');
+    expect(assistant.guessAloud('голос і модель').text).toContain('Можливо, ви хотіли запитати');
     expect(assistant.guessAloud('яка погода')).toEqual({ answered: false, text: '' });
   });
 
   it('does not offer pages the person cannot open now', () => {
     expect(assistant.question('password').page).toBeNull();
-    expect(assistant.question('pairDevice').page?.path).toBe('/devices');
+    expect(assistant.question('pairDevice').page?.path).toBe('/device');
     auth.isAuthenticated.set(false);
     auth.mode.set(null);
     expect(assistant.question('password').page?.path).toBe('/login');
@@ -131,7 +112,7 @@ describe('Assistant', () => {
     expect(training.elsewhere).toBe(true);
     expect(training.answer).toContain('в іншому режимі сайту: Помічник.');
     expect(training.page?.path).toBe('/settings/mode');
-    expect(assistant.question('photos').page?.title).toBe('Поточні предмети для розпізнавання');
+    expect(assistant.question('photos').page?.title).toBe('Мої предмети');
 
     auth.mode.set('helper');
     expect(assistant.question('train').page?.path).toBe('/training');
@@ -154,46 +135,49 @@ describe('Assistant', () => {
   it('speaks of the site as it is: no choice that the form does not have', () => {
     expect(JSON.stringify(texts)).not.toContain('Моя особиста річ');
     expect(texts.questions.personalItem.answer).toContain(`«${uk.pages.itemNew}»`);
-    expect(texts.questions.personalItem.answer).toContain(`«${uk.personal.markReady}»`);
+    expect(texts.questions.personalItem.answer).toContain(`«${uk.items.mine}»`);
+    expect(texts.questions.start.answer).toContain(`«${uk.pages.configurationNew}»`);
+    expect(texts.questions.pairDevice.answer).toContain(`«${uk.device.connect}»`);
+    expect(texts.questions.lostDevice.answer).toContain(`«${uk.device.disconnect}»`);
+    expect(texts.questions.loadConfiguration.answer).toContain(`«${uk.device.load}»`);
+    expect(texts.questions.offlineInstall.answer).toContain(`«${uk.device.file}»`);
+    expect(texts.questions.deleteDataset.answer).toContain(`«${uk.configuration.things}»`);
   });
 
   it('gives the hint of the open page with its questions', async () => {
-    expect(assistant.hintAloud()).toContain('Отримайте тут код');
-    expect(assistant.hintAloud()).toContain('Як прив’язати пристрій?');
-    await TestBed.inject(Router).navigateByUrl('/review');
-    expect(assistant.hint()).toContain('Перевірте рамки');
+    expect(assistant.hintAloud()).toContain('що зараз на пристрої');
+    expect(assistant.hintAloud()).toContain('Як під’єднати пристрій?');
+    await TestBed.inject(Router).navigateByUrl('/statistics');
+    expect(assistant.hint()).toContain('графіки за днями');
     expect(assistant.pageQuestions()).toEqual([]);
     expect(assistant.hintAloud()).toBe(assistant.hint());
   });
 
-  it('describes a page in full once and then only what can be chosen on it', async () => {
-    await TestBed.inject(Router).navigateByUrl('/device');
-    const choices =
-      'Можна вибрати: Моделі ком’юніті, Моя модель, Голос і керування, Мої пристрої, Пакети.';
-    expect(assistant.overview()).toBe(
-      `Конфігурація пристрою. Тут усе, що стосується вашого пристрою. ${choices} ` +
-        'Скажіть, наприклад, «детальніше про створення власної моделі», і я розповім більше.',
-    );
-    expect(assistant.overview()).toBe(`Конфігурація пристрою. ${choices}`);
-    await TestBed.inject(Router).navigateByUrl('/devices');
-    expect(assistant.overview()).toBe(`Мої пристрої. ${assistant.hint()}`);
+  it('gives the hint of the open part and does not offer the page that is open', async () => {
+    await TestBed.inject(Router).navigateByUrl('/device?part=connect');
+    expect(assistant.hint()).toContain('центральну кнопку');
+    expect(assistant.moreAloud('мій пристрій')).not.toContain('перейти');
+    await TestBed.inject(Router).navigateByUrl('/device?part=disconnect');
+    expect(assistant.hint()).toContain('від вашого акаунта');
+    await TestBed.inject(Router).navigateByUrl('/device?part=unknown');
+    expect(assistant.hint()).toContain('що зараз на пристрої');
   });
 
-  it('gives a guest an example that a guest can use', async () => {
+  it('tells a guest about the pages for guests', async () => {
     auth.isAuthenticated.set(false);
     auth.mode.set(null);
     await TestBed.inject(Router).navigateByUrl('/');
-    expect(assistant.overview()).toMatch(
-      /Можна вибрати: Реєстрація, Вхід\. .*«детальніше про реєстрацію»/,
-    );
+    expect(assistant.options()).toBe('Можна вибрати: Реєстрація, Вхід.');
+    expect(assistant.hint()).toContain('зареєструватися');
     expect(assistant.moreAloud('реєстрацію')).toMatch(/^Реєстрація\. Створити акаунт.*«перейти»/);
   });
 
   it.each([
-    ['створення власної моделі', 'почати з готової моделі ком’юніті', '/device/model'],
-    ['моделі ком’юніті', 'поділилися інші люди', '/device/community'],
-    ['мою модель', 'Їх можна переглянути, прибрати', '/device/model'],
-    ['мої пристрої', 'Прив’язати пристрій до акаунта', '/devices'],
+    ['створення власної моделі', 'модель вчитиметься сама', '/items/new'],
+    ['мої конфігурації', 'Які речі шукає пристрій', '/configurations'],
+    ['готові моделі', 'Які речі шукає пристрій', '/configurations'],
+    ['каталог речей', 'чи вміє пристрій знаходити', '/configurations/catalogue'],
+    ['мій пристрій', 'завантажити на нього конфігурацію', '/device'],
     ['голос і керування', 'рухи джойстика', '/settings'],
     ['підписку', 'До якої дати діє доступ', '/billing'],
     ['вихід з акаунта', 'Вийти на цьому пристрої', null],
@@ -211,8 +195,8 @@ describe('Assistant', () => {
     ['додавання предмета', 'personalItem'],
     ['навчання моделі', 'train'],
     ['створення датасету', 'createDataset'],
-    ['збирання пакета', 'buildPackage'],
-    ['встановлення моделі', 'buildPackage'],
+    ['завантаження моделі на пристрій', 'loadConfiguration'],
+    ['встановлення моделі', 'loadConfiguration'],
     ['встановлення без інтернету', 'offlineInstall'],
     ['роботу без інтернету', 'offline'],
     ['зміну режиму', 'changeMode'],
@@ -240,7 +224,7 @@ describe('Assistant', () => {
   it('says what can be asked when it knows nothing more', async () => {
     await TestBed.inject(Router).navigateByUrl('/device');
     expect(assistant.moreAloud('погоду')).toMatch(
-      /^Про «погоду» нічого додати\. .*: Моделі ком’юніті, Моя модель/,
+      /^Про «погоду» нічого додати\. .*: Голос і керування/,
     );
   });
 

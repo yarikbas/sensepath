@@ -6,13 +6,16 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test --watch=false",
+    "test": "node --test tools/*.test.mjs && ng test --watch=false",
     "test:watch": "ng test",
     "format": "prettier --write \"src/**/*.{ts,html,scss}\"",
     "format:check": "prettier --check \"src/**/*.{ts,html,scss}\""
   },
   "private": true,
   "packageManager": "npm@10.9.9",
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  },
   "dependencies": {
     "@angular/cdk": "^22.3.0",
     "@angular/common": "^22.3.0",
@@ -23,7 +26,7 @@
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
     "@angular/service-worker": "^22.3.0",
-    "@fontsource-variable/roboto": "^5.3.1",
+    "@fontsource-variable/manrope": "^6.0.1",
     "@jsverse/transloco": "^8.4.0",
     "dom-accessibility-api": "^0.7.1",
     "fflate": "^0.8.4",

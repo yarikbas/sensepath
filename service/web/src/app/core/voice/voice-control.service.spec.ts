@@ -2,15 +2,18 @@ import { TestBed } from '@angular/core/testing';
 import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
-import { DOCUMENT } from '@angular/core';
+import { DOCUMENT, signal } from '@angular/core';
+import { Back } from '../screens/back';
 import { VoiceControlService } from './voice-control.service';
 import { CommandMeaning } from './meaning/command-meaning';
 import { PHRASE_VECTORS } from './meaning/phrase-vectors';
-import { SPEECH_INPUT, SPEECH_OUTPUT } from './speech';
+import { SPEECH_INPUT, SPEECH_OUTPUT, SpeechInput } from './speech';
 import { Assistant } from '../assistant/assistant';
 import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
+import { News } from '../news/news.service';
 import { AuthService } from '../auth/auth.service';
+import { OpenPage } from '../site-map/site-map';
 import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 import { FakePhraseVectors } from '../../../testing/phrase-vectors';
@@ -28,7 +31,10 @@ describe('VoiceControlService', () => {
     logout: vi.fn(async () => undefined),
   };
 
+  const news = signal<unknown[]>([]);
+
   beforeEach(() => {
+    news.set([]);
     input = new FakeMicrophone();
     output = new FakeSpeech();
     vectors = new FakePhraseVectors();
@@ -46,6 +52,7 @@ describe('VoiceControlService', () => {
         { provide: SPEECH_OUTPUT, useValue: output },
         { provide: PHRASE_VECTORS, useValue: vectors },
         { provide: AuthService, useValue: auth },
+        { provide: News, useValue: { all: news } },
         {
           provide: LiveAnnouncer,
           useValue: { announce: async (t: string) => void announced.push(t) },
@@ -73,6 +80,144 @@ describe('VoiceControlService', () => {
     });
   }
 
+  it('goes on listening when another window or a prompt takes the focus', () => {
+    voice.start();
+    window.dispatchEvent(new Event('blur'));
+    // Whoever speaks to the site has no way to call a microphone back by hand.
+    expect(input.listening).toBe(1);
+  });
+
+  describe('a field whose page takes the words itself', () => {
+    let field: HTMLInputElement;
+    const take = vi.fn<(text: string) => string | null>();
+
+    beforeEach(() => {
+      const main = pageWith('');
+      main.innerHTML = '<label>Три слова <input data-own-voice></label>';
+      field = main.querySelector('input')!;
+      take.mockReset().mockReturnValue(null);
+      voice.setPageHandler(take);
+    });
+    afterEach(() => field.closest('main')!.remove());
+
+    it('is shown as listening as long as the assistant listens', () => {
+      expect(voice.hears(field)).toBe(false);
+      voice.start();
+      expect(voice.hears(field)).toBe(true);
+      expect(voice.hears(document.createElement('input'))).toBe(false);
+      voice.stop();
+      expect(voice.hears(field)).toBe(false);
+    });
+
+    it('does not send a person whose words did not fit to «ввести в форму»', () => {
+      voice.start();
+      input.heard.next('кіт річка ліс');
+      expect(output.said.at(-1)).toBe('Не розчув. Просто скажіть три слова з листа одне за одним.');
+    });
+
+    it('keeps its own microphone on until all the words are there', async () => {
+      await voice.dictate(field);
+      expect(voice.hears(field)).toBe(true);
+      take.mockImplementation((text) => {
+        field.value = `${field.value} ${text}`.trim();
+        return field.value.split(' ').length < 3 ? '' : 'Перевіряю.';
+      });
+      input.heard.next('яблуко');
+      expect(voice.hears(field)).toBe(true);
+      input.heard.next('річка вікно');
+      expect(output.said.at(-1)).toBe('Перевіряю.');
+      expect(voice.active()).toBe(false);
+      expect(voice.hears(field)).toBe(false);
+    });
+
+    it('turns its own microphone off with the second press', async () => {
+      await voice.dictate(field);
+      await voice.dictate(field);
+      expect(voice.active()).toBe(false);
+    });
+  });
+
+  it('pauses in hidden tabs', async () => {
+    voice.start();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(input.listening).toBe(0);
+    vi.restoreAllMocks();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(input.listening).toBe(1);
+  });
+
+  it.each(['blur', 'hidden'])(
+    'does not take a yes said after %s for an answer until the question is asked again',
+    async (way) => {
+      const main = pageWith('');
+      main.innerHTML = '<button data-voice-confirm>Видалити</button>';
+      const pressed = vi.fn();
+      main.querySelector('button')!.onclick = pressed;
+      voice.start();
+      await vi.waitFor(() => {
+        input.heard.next('натисни видалити');
+        expect(output.said.at(-1)).toContain('«так»');
+      });
+
+      if (way === 'blur') {
+        window.dispatchEvent(new Event('blur'));
+      } else {
+        const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+        hidden.mockRestore();
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+      input.heard.next('так');
+      expect(pressed).not.toHaveBeenCalled();
+
+      input.heard.next('повтори');
+      expect(output.said.at(-1)).toContain('Видалити');
+      input.heard.next('так');
+      expect(pressed).toHaveBeenCalledOnce();
+      main.remove();
+    },
+  );
+
+  it.each(['повтори', 'focus'])(
+    'presses nothing by a number said in another window until %s',
+    async (way) => {
+      const main = pageWith('');
+      main.innerHTML = '<button>Відкрити профіль</button><button>Відкрити довідку</button>';
+      const pressed = vi.fn();
+      main.querySelectorAll('button')[1].onclick = pressed;
+      voice.start();
+      await vi.waitFor(() => {
+        input.heard.next('натисни відкрити');
+        expect(output.said.at(-1)).toContain('2');
+      });
+
+      window.dispatchEvent(new Event('blur'));
+      input.heard.next('два');
+      expect(pressed).not.toHaveBeenCalled();
+      expect(output.said.at(-1)).toContain('Ви в іншому вікні');
+
+      if (way === 'focus') {
+        window.dispatchEvent(new Event('focus'));
+      } else {
+        input.heard.next(way);
+        expect(output.said.at(-1)).toContain('1: Відкрити профіль');
+      }
+      input.heard.next('два');
+      expect(pressed).toHaveBeenCalledOnce();
+      main.remove();
+    },
+  );
+
+  it('checks the current configuration before offering general advice about keys', () => {
+    auth.mode.set('user');
+    vi.spyOn(TestBed.inject(OpenPage), 'id').mockReturnValue('configuration');
+    voice.setPageHandler((text) => (text === 'чи є ключі' ? 'Так, ключі є.' : null));
+    voice.start();
+    input.heard.next('чи є ключі');
+    expect(output.said.at(-1)).toBe('Так, ключі є.');
+  });
+
   it('listens in Ukrainian, and who turns it on says why', () => {
     voice.start();
     expect(voice.listening()).toBe(true);
@@ -81,6 +226,15 @@ describe('VoiceControlService', () => {
     voice.stop();
     expect(input.listening).toBe(0);
     expect(output.said).toEqual([]);
+  });
+
+  it('takes a number on the guest page even before the form handler loads', () => {
+    auth.isAuthenticated.set(false);
+    voice.start();
+    input.heard.next('один');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
+    input.heard.next('два');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/register');
   });
 
   it('changes the language of the site, not of the device', () => {
@@ -101,6 +255,11 @@ describe('VoiceControlService', () => {
     input.heard.next('користувачі та ролі');
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     expect(output.said.at(-1)).toContain('лише для тих, кому адміністратор дав');
+    // One word in common with a page of somebody else is not a wish to open it.
+    input.heard.next('історія мого міста');
+    expect(output.said.at(-1)).not.toContain('лише для тих');
+    input.heard.next('відкрий огляд');
+    expect(output.said.at(-1)).toContain('лише для тих');
     input.heard.next('вхід');
     expect(output.said.at(-1)).toBe('Ви вже ввійшли в акаунт.');
     input.heard.next('режим сайту');
@@ -111,12 +270,12 @@ describe('VoiceControlService', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('мої речі');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/items');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items');
     input.heard.next('мої датасети');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/items');
-    expect(output.said.at(-1)).toBe('Відкриваю: Поточні предмети для розпізнавання');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items');
+    expect(output.said.at(-1)).toBe('Відкриваю: Мої предмети');
     input.heard.next('моделі');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/community');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/configurations');
     auth.mode.set('helper');
     input.heard.next('моделі');
     expect(router.navigateByUrl).toHaveBeenLastCalledWith('/models');
@@ -129,8 +288,8 @@ describe('VoiceControlService', () => {
       input.heard.next('поле назва');
       expect(output.said.at(-1)).toContain('немає полів');
     });
-    input.heard.next('Вибрати з наданих предметів');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model/add/provided');
+    input.heard.next('Додати свій предмет');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items/new');
   });
 
   it('sends a guest to the page through the login', () => {
@@ -138,30 +297,33 @@ describe('VoiceControlService', () => {
     auth.mode.set(null);
     voice.start();
     input.heard.next('моя модель');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/device/model');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/configurations');
   });
 
-  it('tells the rules again and what can be chosen here', () => {
+  it('tells the rules again, what can be chosen here and what is on the screen', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('повтори правила');
-    expect(output.said.at(-1)).toContain('скажіть «натисни» і її назву');
+    expect(output.said.at(-1)).toContain('скажіть «ввести в форму»');
     input.heard.next('допомога');
-    expect(output.said.at(-1)).toContain('скажіть «натисни» і її назву');
+    expect(output.said.at(-1)).toContain('скажіть «ввести в форму»');
     expect(output.said.at(-1)).toContain(
-      'Можна вибрати: Конфігурація пристрою, Підтримка, Профіль.',
+      'Можна вибрати: Мої конфігурації, Мої предмети, Мій пристрій, Підтримка, Профіль.',
     );
+    const main = pageWith('');
+    main.innerHTML = '<h1>Головна сторінка</h1><a href="/device">Мій пристрій</a>';
     input.heard.next('що на екрані');
-    expect(output.said.at(-1)).toMatch(/^Головна сторінка\. .*Можна вибрати: Конфігурація/);
+    expect(output.said.at(-1)).toBe('Головна сторінка. Кнопка 1: «Мій пристрій».');
+    main.remove();
   });
 
   it('tells more about anything after two key words', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('Детальніше про створення власної моделі');
-    expect(output.said.at(-1)).toContain('почати з готової моделі ком’юніті');
+    expect(output.said.at(-1)).toContain('модель вчитиметься сама');
     input.heard.next('перейти');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device/model');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/items/new');
     input.heard.next('детальніше про підтримку');
     expect(output.said.at(-1)).toMatch(/^Підтримка\. Написати нам/);
     input.heard.next('детальніше');
@@ -176,6 +338,98 @@ describe('VoiceControlService', () => {
     expect(output.said).toEqual([]);
     input.heard.next('головна');
     expect(output.said.at(-1)).toBe('Ви вже тут: Головна сторінка.');
+  });
+
+  it('leads from one part of a page to the list of them when the page is named', () => {
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/billing?part=history');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    TestBed.inject(Back).opened({ earlier: () => null });
+    voice.start();
+    input.heard.next('підписка');
+    expect(navigate).toHaveBeenCalledWith([expect.any(String)], {
+      queryParams: { part: null },
+      queryParamsHandling: 'merge',
+    });
+  });
+
+  it('stays in the part that is named, with what is written there', () => {
+    auth.mode.set('user');
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/support?part=new');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    TestBed.inject(Back).opened({ earlier: () => null });
+    const main = pageWith('');
+    main.innerHTML =
+      '<h1>Підтримка</h1><app-parts class="open"><section hidden><h2>Часті питання</h2></section><h2>Нове звернення</h2></app-parts>';
+    voice.start();
+    input.heard.next('написати звернення');
+    expect(navigate).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).toBe('Ви вже тут: Нове звернення.');
+    main.remove();
+  });
+
+  it('opens the new password for a guest who asks for it, and the language page when it is named', () => {
+    auth.isAuthenticated.set(false);
+    voice.start();
+    input.heard.next('відновити пароль');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/set-password');
+    auth.isAuthenticated.set(true);
+    input.heard.next('мова сайту');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/profile/voice');
+  });
+
+  it('presses the button for a new request when the person wants to ask a question', async () => {
+    auth.mode.set('user');
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/support');
+    const main = pageWith('');
+    main.innerHTML =
+      '<h1>Підтримка</h1><button>Часті питання</button><button>Нове звернення</button>';
+    const pressed = vi.fn();
+    main.querySelectorAll('button')[1].addEventListener('click', pressed);
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('поставити питання');
+      expect(pressed).toHaveBeenCalled();
+    });
+    main.remove();
+  });
+
+  it('opens support for a person who wants to write a request', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('написати звернення');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/support');
+  });
+
+  it('presses the button of the page that is open already, when the words name both', async () => {
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/billing');
+    const button = document.createElement('button');
+    button.textContent = 'Оплатити підписку';
+    const main = pageWith('');
+    main.append(button);
+    const pressed = vi.fn();
+    button.addEventListener('click', pressed);
+    voice.start();
+    await vi.waitFor(() => {
+      input.heard.next('оплатити підписку');
+      expect(pressed).toHaveBeenCalledTimes(1);
+    });
+    input.heard.next('підписка');
+    expect(output.said.at(-1)).toContain('Ви вже тут');
+    input.heard.next('скасувати підписку');
+    expect(output.said.at(-1)).toContain('Скасовувати нічого не треба');
+    input.heard.next('оплатити');
+    expect(output.said.at(-1)).toContain('«Оплатити підписку»');
+    input.heard.next('так');
+    expect(pressed).toHaveBeenCalledTimes(2);
+    main.remove();
+  });
+
+  it('never makes a new configuration when one has to be deleted', () => {
+    voice.start();
+    input.heard.next('видалити конфігурацію');
+    expect(router.navigateByUrl).not.toHaveBeenCalledWith('/configurations/new');
+    input.heard.next('видалити предмет');
+    expect(router.navigateByUrl).not.toHaveBeenCalledWith('/items/new');
   });
 
   it('explains when the browser cannot recognise speech', () => {
@@ -258,7 +512,8 @@ describe('VoiceControlService', () => {
     expect(voice.reading()).toBe(false);
     input.heard.next('прочитай сторінку');
     expect(voice.reading()).toBe(true);
-    void output.finish();
+    output.instant = true;
+    await output.finish();
     await vi.waitFor(() => expect(voice.reading()).toBe(false));
     main.remove();
   });
@@ -299,6 +554,23 @@ describe('VoiceControlService', () => {
     expect(auth.logout).toHaveBeenCalled();
   });
 
+  it('says that the account is left when the home page has opened, and is not cut by it', async () => {
+    let opened!: () => void;
+    vi.mocked(router.navigateByUrl).mockReturnValue(
+      new Promise((resolve) => (opened = () => resolve(true))),
+    );
+    voice.start();
+    input.heard.next('вийти');
+    await new Promise((r) => setTimeout(r));
+    expect(output.said).not.toContain('Ви вийшли з акаунта');
+
+    opened();
+    await new Promise((r) => setTimeout(r));
+    void TestBed.inject(Narrator).say('Головна сторінка.');
+
+    expect(output.said.at(-1)).toBe('Ви вийшли з акаунта.');
+  });
+
   it('logs out only when nothing else was said: a screen reader reads the "Вийти" button aloud', () => {
     voice.start();
     input.heard.next('Вийти кнопка');
@@ -323,7 +595,7 @@ describe('VoiceControlService', () => {
   it('says it did not understand unknown phrases', () => {
     voice.start();
     input.heard.next('яка погода');
-    expect(output.said.at(-1)).toBe('Не зрозумів команду «яка погода». Скажіть «допомога».');
+    expect(output.said.at(-1)).toBe('Не зрозумів. Скажіть інакше або скажіть «допомога».');
   });
 
   it('tells who speaks another language how to change it', () => {
@@ -337,6 +609,203 @@ describe('VoiceControlService', () => {
     expect(output.said.at(-1)).not.toContain('Я слухаю українською');
   });
 
+  it('takes only "стоп" while it speaks, also before the phrase has ended', () => {
+    voice.start();
+    void voice.tell('Щоб почути ще раз, скажіть «повтори».');
+    output.speaking = true;
+    input.unfinished.next('ще раз скажіть');
+    expect(output.cancelled).toBe(0);
+    input.unfinished.next('ще раз скажіть повтори стоп');
+    expect(output.cancelled).toBe(1);
+    expect(input.forgotten).toBeGreaterThan(0);
+  });
+
+  it('goes on by "далі" said over its voice, but not by its own "далі"', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<button>Під’єднати пристрій</button>';
+    try {
+      voice.start();
+      await vi.dynamicImportSettled();
+      void voice.tell('Щоб іти далі, скажіть «далі».');
+      output.speaking = true;
+      input.heard.next('далі');
+      expect(output.cancelled).toBe(0);
+      await output.finish();
+      vi.setSystemTime(Date.now() + 60_000);
+      void voice.tell('Це довга підказка.');
+      output.speaking = true;
+      input.heard.next('далі');
+      expect(output.cancelled).toBe(1);
+      expect(output.said.at(-1)).not.toBe('Це довга підказка.');
+    } finally {
+      vi.useRealTimers();
+      main.remove();
+    }
+  });
+
+  it('does not stop itself when it says this word', () => {
+    voice.start();
+    void voice.tell('Щоб я замовк, скажіть «стоп».');
+    output.speaking = true;
+    input.unfinished.next('щоб я замовк скажіть стоп');
+    expect(output.cancelled).toBe(0);
+    input.unfinished.next('стоп');
+    expect(output.cancelled).toBe(1);
+  });
+
+  it('forgets what it has heard of itself when it ends speaking', async () => {
+    voice.start();
+    void voice.tell('Готово.');
+    expect(input.forgotten).toBe(0);
+    await output.finish();
+    expect(input.forgotten).toBe(1);
+  });
+
+  describe('a word said at an awkward moment', () => {
+    let main: HTMLElement;
+    const pressed = vi.fn();
+
+    beforeEach(async () => {
+      pressed.mockClear();
+      main = pageWith('');
+      main.innerHTML = '<button>Речі вдома</button><button>Весь дім</button>';
+      main.querySelectorAll('button')[1].onclick = pressed;
+      TestBed.inject(Narrator).set(true);
+      voice.start();
+      await vi.waitFor(() => {
+        input.heard.next('два');
+        expect(pressed).toHaveBeenCalled();
+      });
+      pressed.mockClear();
+      await output.finish();
+      input.forgotten = 0;
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.now() + 10_000);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      main.remove();
+    });
+
+    const talk = (waiting = false) => {
+      void voice.tell('Кнопка 1: «Речі вдома». Знаходить: сумка, пляшка.');
+      output.speaking = true;
+      Object.assign(output, { isWaiting: () => waiting });
+    };
+
+    it('is taken while the site waits in silence for its next sound', () => {
+      talk();
+      input.heard.next('два');
+      expect(pressed).not.toHaveBeenCalled();
+      talk(true);
+      input.heard.next('весь дім');
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it('is not taken then when it is what the site says itself, or no command', () => {
+      talk(true);
+      const { length } = output.said;
+      input.heard.next('речі вдома');
+      input.heard.next('щось шумить');
+      expect(output.said).toHaveLength(length);
+    });
+
+    it('is taken when it was said before the site began, though it is known later', () => {
+      input.unfinished.next('два');
+      talk();
+      input.heard.next('два');
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it('is not waited for when it does not change any more, and does nothing twice', () => {
+      input.unfinished.next('два');
+      vi.advanceTimersByTime(300);
+      expect(pressed).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(600);
+      expect(pressed).toHaveBeenCalledOnce();
+      output.speaking = false;
+      input.heard.next('2');
+      expect(pressed).toHaveBeenCalledOnce();
+    });
+
+    it('is not taken early when more words come', () => {
+      input.unfinished.next('два');
+      vi.advanceTimersByTime(300);
+      input.unfinished.next('два слова про');
+      vi.advanceTimersByTime(2_000);
+      expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it('is not forgotten with what the site has said', () => {
+      const narrator = TestBed.inject(Narrator);
+      input.unfinished.next('весь');
+      narrator.stop();
+      expect(input.forgotten).toBe(0);
+      talk();
+      input.unfinished.next('весь кнопка');
+      narrator.stop();
+      expect(input.forgotten).toBe(1);
+    });
+  });
+
+  it('never offers by meaning alone to change how it speaks', async () => {
+    const meaning = TestBed.inject(CommandMeaning);
+    vi.spyOn(meaning, 'ready', 'get').mockReturnValue(true);
+    const find = vi.spyOn(meaning, 'find').mockResolvedValue([]);
+    voice.start();
+    input.heard.next('увесь будиночок');
+    const allowed = find.mock.calls[0][1];
+    expect(['narrationOn', 'narrationOff', 'assistantOff', 'help'].map(allowed)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it('signals readiness only after the last item or an explicit stop', async () => {
+    vi.useFakeTimers();
+    const tone = vi.fn();
+    Object.assign(output, { cue: tone });
+    const narrator = TestBed.inject(Narrator);
+    try {
+      voice.start();
+      void narrator.sayParts(['Перший.', 'Другий.']);
+      output.done();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).not.toHaveBeenCalled();
+      output.done();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledOnce();
+      void voice.tell('Довге пояснення.');
+      voice.silence();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledTimes(2);
+      void voice.tell('Стара підказка.');
+      output.done();
+      await Promise.resolve();
+      narrator.stop();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledTimes(2);
+      narrator.chooseReader(true);
+      void voice.tell('Тільки для програми читання.');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(tone).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('repeats the last words only when it is asked to', async () => {
+    voice.start();
+    input.heard.next('допомога');
+    await output.finish();
+    const { length } = output.said;
+    input.heard.next('повтори');
+    expect(output.said).toHaveLength(length + 1);
+    expect(output.said.at(-1)).toBe(output.said.at(-2));
+  });
+
   it('ignores what it hears while it is speaking itself', () => {
     voice.start();
     output.speaking = true;
@@ -344,18 +813,16 @@ describe('VoiceControlService', () => {
     expect(router.navigateByUrl).not.toHaveBeenCalled();
   });
 
-  it('opens device settings, devices and packages by voice', () => {
+  it('opens the device, its settings and the configurations by voice', () => {
     auth.mode.set('user');
     voice.start();
-    input.heard.next('конфігурація пристрою');
+    input.heard.next('мої пристрої');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/device');
     input.heard.next('налаштування пристрою');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/settings');
-    input.heard.next('мої пристрої');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/devices');
-    input.heard.next('пакети');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/packages');
-    expect(output.said.at(-1)).toBe('Відкриваю: Пакети');
+    input.heard.next('конфігурації');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/configurations');
+    expect(output.said.at(-1)).toBe('Відкриваю: Мої конфігурації');
     input.heard.next('оплата');
     expect(router.navigateByUrl).toHaveBeenCalledWith('/billing');
     input.heard.next('написати в підтримку');
@@ -429,7 +896,7 @@ describe('VoiceControlService', () => {
     voice.start();
     await vi.waitFor(() => {
       input.heard.next('поле назва');
-      expect(output.said.at(-1)).toContain('Назва. Диктуйте.');
+      expect(output.said.at(-1)).toContain('Назва. Говоріть.');
     });
     input.heard.next('мої ключі');
     expect(main.querySelector('input')!.value).toBe('Мої ключі');
@@ -438,6 +905,110 @@ describe('VoiceControlService', () => {
     input.heard.next('натисни зберегти');
     expect(pressed).toHaveBeenCalled();
     main.remove();
+  });
+
+  it('asks once for an empty final and leaves the address intact', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Пошта <input type="email" value="ivan"></label>';
+    const field = main.querySelector('input')!;
+    voice.start();
+    await voice.dictate(field);
+    const count = output.said.length;
+    input.unrecognized.next();
+    input.unrecognized.next();
+    expect(output.said.slice(count)).toEqual(['Не розчув. Повторіть, будь ласка.']);
+    expect(field.value).toBe('ivan');
+    input.heard.next('x');
+    input.unrecognized.next();
+    expect(output.said.length).toBe(count + 2);
+    main.remove();
+  });
+
+  it('turns off the microphone of one field when the person goes to another page', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label>';
+    await voice.dictate(main.querySelector('input')!);
+    expect(input.listening).toBe(1);
+
+    (router.events as Subject<unknown>).next(new NavigationStart(1, '/other'));
+
+    expect(input.listening).toBe(0);
+    expect(voice.dictating()).toBeNull();
+    main.remove();
+  });
+
+  it('checks an address during dictation and after a keyboard edit without writing the command', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Пошта <input type="email"></label>';
+    const field = main.querySelector('input')!;
+    voice.start();
+    await voice.dictate(field);
+    input.heard.next('олена');
+    input.heard.next('повтори');
+    expect(output.said.at(-1)).toBe('o, l, e, n, a');
+    expect(voice.dictating()).toBe(field);
+    input.heard.next('равлик джимейл крапка ком');
+    expect(field.value).toBe('olena@gmail.com');
+    input.heard.next('закінчити введення');
+    expect(output.said.at(-1)).toContain(
+      'Записано: o, l, e, n, a, равлик, g, m, a, i, l, крапка, c, o, m.',
+    );
+    field.value = 'a@b.net';
+    input.heard.next('прочитай');
+    expect(output.said.at(-1)).toBe('a, равлик, b, крапка, n, e, t');
+    expect(field.value).toBe('a@b.net');
+    main.remove();
+  });
+
+  it('spells the address when the person stops dictation with the microphone button', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Пошта <input type="email"></label>';
+    const field = main.querySelector('input')!;
+    await voice.dictate(field);
+    input.heard.next('олена');
+    await voice.dictate(field);
+    expect(output.said.at(-1)).toContain('Записано: o, l, e, n, a.');
+    expect(voice.active()).toBe(false);
+    main.remove();
+  });
+
+  it('signals the start, a changed value and the end of one dictation exactly once', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label>';
+    const field = main.querySelector('input')!;
+    const cue = vi.fn();
+    Object.assign(output, { cue });
+    try {
+      await voice.dictate(field);
+      expect(cue).not.toHaveBeenCalled();
+      await output.finish();
+      await vi.waitFor(() => expect(cue).toHaveBeenCalledWith('dictation'));
+      input.heard.next('ключі');
+      expect(field.value).toBe('Ключі');
+      await voice.dictate(field);
+      voice.stop();
+      expect(cue.mock.calls).toEqual([['dictation'], ['accepted'], ['finished']]);
+    } finally {
+      main.remove();
+    }
+  });
+
+  it('does not signal an unavailable button as accepted', async () => {
+    const main = pageWith('');
+    main.innerHTML = '<label>Назва <input></label><button disabled>Зберегти</button>';
+    const cue = vi.fn();
+    Object.assign(output, { cue });
+    try {
+      voice.start();
+      await voice.ask(main.querySelector('input')!);
+      input.heard.next('натисни зберегти');
+      expect(cue).not.toHaveBeenCalledWith('accepted');
+      main.querySelector('button')!.disabled = false;
+      input.heard.next('натисни зберегти');
+      expect(cue).toHaveBeenCalledWith('accepted');
+    } finally {
+      main.remove();
+    }
   });
 
   it('turns the microphone on for one field and off after it', async () => {
@@ -450,7 +1021,7 @@ describe('VoiceControlService', () => {
     input.heard.next('готово');
     expect(field.value).toBe('Ключі');
     expect(voice.active()).toBe(false);
-    expect(output.said.at(-1)).toBe('Готово.');
+    expect(output.said.at(-1)).toMatch(/^Записано: Ключі\./);
 
     await voice.dictate(field);
     await voice.dictate(field);
@@ -517,15 +1088,15 @@ describe('VoiceControlService', () => {
     auth.mode.set('user');
     voice.start();
     input.heard.next('мої пристроі');
-    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/devices');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/device');
   });
 
   it('asks when a phrase is only somewhat like a command', async () => {
     auth.mode.set('user');
     voice.start();
-    await offered('поїчні предмед');
+    await offered('плавні предмед');
     expect(output.said.at(-1)).toBe(
-      'Ви мали на увазі «поточні предмети»? Скажіть «так» або повторіть.',
+      'Ви мали на увазі «власні предмети»? Скажіть «так» або повторіть.',
     );
     expect(router.navigateByUrl).not.toHaveBeenCalled();
     input.heard.next('так');
@@ -552,7 +1123,7 @@ describe('VoiceControlService', () => {
     ]) {
       voice.stop();
       voice.start();
-      await offered('поїчні предмед');
+      await offered('плавні предмед');
       await other();
       input.heard.next('так');
     }
@@ -634,17 +1205,17 @@ describe('VoiceControlService', () => {
     it('starts the form of the page after a «так»', async () => {
       vectors.same('давай усе впишемо', 'почати заповнення');
       await startWithModel();
-      expect(await answerTo('давай усе впишемо')).toContain('«заповни форму»');
+      expect(await answerTo('давай усе впишемо')).toContain('«ввести в форму»');
       input.heard.next('так');
-      expect(output.said.at(-1)).toContain('Назва. Диктуйте.');
+      expect(output.said.at(-1)).toContain('Назва. Говоріть.');
     });
 
     it('is not understood when it is ordinary talk or a page of another mode', async () => {
       vectors.same('скільки буде два плюс три', 'котра година');
       vectors.same('хто чим користується', 'користувачі та ролі');
       await startWithModel();
-      expect(await answerTo('скільки буде два плюс три')).toContain('Не зрозумів команду');
-      expect(await answerTo('хто чим користується')).toContain('Не зрозумів команду');
+      expect(await answerTo('скільки буде два плюс три')).toContain('Не зрозумів');
+      expect(await answerTo('хто чим користується')).toContain('Не зрозумів');
     });
 
     it('is forgotten when something else happens before the model has answered', async () => {
@@ -653,7 +1224,7 @@ describe('VoiceControlService', () => {
       input.heard.next('внести гривні');
       input.heard.next('мої пристрої');
       await new Promise((r) => setTimeout(r));
-      expect(output.said.at(-1)).toBe('Відкриваю: Мої пристрої');
+      expect(output.said.at(-1)).toBe('Відкриваю: Мій пристрій');
       const { length } = output.said;
       input.heard.next('внести гривні');
       voice.stop();
@@ -676,7 +1247,7 @@ describe('VoiceControlService', () => {
       input.heard.next('так');
       expect(router.navigateByUrl).not.toHaveBeenCalled();
       await answerTo('внести гривні');
-      goesTo(`${router.url}?part=2`);
+      goesTo(`${router.url}?x=2`);
       input.heard.next('так');
       expect(router.navigateByUrl).toHaveBeenLastCalledWith('/billing');
     });
@@ -740,7 +1311,7 @@ describe('VoiceControlService', () => {
   it('answers a phrase without a question word when no command fits, or suggests a question', () => {
     voice.start();
     input.heard.next('забула пароль');
-    expect(output.said.at(-1)).toContain('Надіслати голосовий пароль');
+    expect(output.said.at(-1)).toContain('Відновити пароль');
     input.heard.next('пакет і модель');
     expect(output.said.at(-1)).toMatch(/^Не зрозумів.*Можливо, ви хотіли запитати/);
   });
@@ -790,5 +1361,47 @@ describe('VoiceControlService', () => {
     await vi.waitFor(() => expect(output.said.at(-1)).toBe('Зберіть пакет.'));
     input.heard.next('відкрий асистента');
     expect(assistant.open).toHaveBeenCalled();
+  });
+
+  it('opens the news by voice or says that there is none', () => {
+    voice.start();
+    input.heard.next('відкрий новину');
+    expect(output.said.at(-1)).toBe('Новин немає.');
+    news.set([{ path: '/support/t1' }]);
+    input.heard.next('відкрий відповідь');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/support/t1');
+  });
+
+  it('understands commands as real people are heard', () => {
+    auth.mode.set('user');
+    voice.start();
+    input.heard.next('Перестань мене слухати');
+    input.heard.next('Хай пристрій говорить повільніше');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/settings');
+    input.heard.next('видалити аккаунт');
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/profile/delete');
+  });
+
+  it('does not open a page that a long phrase only mentions', async () => {
+    auth.mode.set('user');
+    voice.start();
+    await vi.dynamicImportSettled();
+    input.heard.next('Пристрій не бачить мої ключі на столі');
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    expect(output.said.at(-1)).not.toBe('');
+  });
+
+  it('writes a dictated text down as it was heard, but takes a command heard wrong', async () => {
+    auth.mode.set('user');
+    const main = pageWith('');
+    main.innerHTML = '<label>Опис <textarea></textarea></label>';
+    voice.start();
+    await vi.dynamicImportSettled();
+    input.heard.next('Вести форму');
+    input.heard.next('Натисне мене холод');
+    input.heard.next('Закінчити ведення');
+    expect(main.querySelector('textarea')!.value).toBe('Натисне мене холод');
+    expect(voice.dictating()).toBeNull();
+    main.remove();
   });
 });

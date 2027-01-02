@@ -78,16 +78,21 @@ internal sealed class WorkerEventsHandler(WorkerReports reports)
     {
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.JobId, out var id)
-            ? reports.ProgressAsync(id, message.Epoch, message.Epochs, message.Loss, message.Map50, message.ReportedAt.ToDateTimeOffset(), cancellationToken)
+            ? reports.ProgressAsync(id, message.Epoch, message.Loss, message.Map50, message.ReportedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
 
     public Task HandleAsync(TrainingSucceeded message, EventContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        if (!Guid.TryParse(message.JobId, out var id) || message.Metrics is null)
+        if (!Guid.TryParse(message.JobId, out var id))
         {
             return Task.CompletedTask;
+        }
+
+        if (message.Metrics is null)
+        {
+            return reports.FailedAsync(id, Domain.FailureCodes.InvalidResult, message.FinishedAt.ToDateTimeOffset(), cancellationToken);
         }
 
         var metrics = new Domain.ModelMetrics(message.Metrics.Map50, message.Metrics.Map5095, message.Metrics.Precision, message.Metrics.Recall);

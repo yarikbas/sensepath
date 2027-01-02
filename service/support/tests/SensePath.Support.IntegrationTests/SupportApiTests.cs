@@ -3,9 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Contracts.Common.V1;
 using SensePath.Contracts.Identity.V1;
+using SensePath.Contracts.Support.V1;
 using SensePath.Messaging;
 using SensePath.Support.Api.Endpoints;
 using SensePath.Support.Infrastructure.Persistence;
@@ -105,8 +107,8 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         var created = await ReadAsync<TicketResponse>(await OpenAsync(owner));
         var staff = factory.CreateClientFor(roles: "support");
 
-        var queue = await ReadAsync<List<TicketSummaryResponse>>(await staff.GetAsync("/staff/tickets?status=open", Ct));
-        queue.ShouldContain(t => t.Id == created.Id);
+        var queue = await ReadAsync<List<StaffTicketResponse>>(await staff.GetAsync("/staff/tickets", Ct));
+        queue.ShouldContain(t => t.Ticket.Id == created.Id && t.LastText == "It stopped speaking." && t.AssigneeId == null);
 
         var answered = await ReadAsync<TicketResponse>(await staff.PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("Please restart it."), Ct));
         answered.Status.ShouldBe("answered");
@@ -121,13 +123,52 @@ public sealed class SupportApiTests(SupportApiFactory factory)
     }
 
     [Fact]
+    public async Task An_answer_of_the_team_is_announced_so_that_the_person_gets_a_letter()
+    {
+        var ownerId = Guid.NewGuid();
+        var created = await ReadAsync<TicketResponse>(await OpenAsync(factory.CreateClientFor(ownerId)));
+
+        (await factory.CreateClientFor(roles: "support").PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("Please restart it."), Ct)).EnsureSuccessStatusCode();
+
+        var answered = (await AnnouncedAsync(created.Id)).ShouldHaveSingleItem();
+        answered.TicketId.ShouldBe(created.Id.ToString());
+        answered.OwnerId.ShouldBe(ownerId.ToString());
+        answered.Subject.ShouldBe("Device is silent");
+        answered.Answer.ShouldBe("Please restart it.");
+        answered.AnsweredAt.ToDateTimeOffset().ShouldBe(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Words_of_the_person_and_notes_of_the_team_are_not_announced()
+    {
+        var owner = factory.CreateClientFor();
+        var created = await ReadAsync<TicketResponse>(await OpenAsync(owner));
+        var staff = factory.CreateClientFor(roles: "support");
+
+        (await owner.PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("Still silent."), Ct)).EnsureSuccessStatusCode();
+        (await staff.PostAsJsonAsync($"/staff/tickets/{created.Id}/notes", new ReplyRequest("Third time this week."), Ct)).EnsureSuccessStatusCode();
+        (await staff.PostAsJsonAsync($"/staff/tickets/{created.Id}/ask-admin", new ReplyRequest("What do we do?"), Ct)).EnsureSuccessStatusCode();
+
+        (await AnnouncedAsync(created.Id)).ShouldBeEmpty();
+    }
+
+    private async Task<List<TicketAnswered>> AnnouncedAsync(Guid ticketId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var rows = await scope.ServiceProvider.GetRequiredService<SupportDb>().Set<OutboxMessage>()
+            .Where(m => m.Topic == "support.ticket-events" && m.Key == ticketId.ToString())
+            .ToListAsync(Ct);
+        return [.. rows.Select(r => EventEnvelope.Parser.ParseFrom(r.Payload).Payload.Unpack<TicketAnswered>())];
+    }
+
+    [Fact]
     public async Task Staff_cannot_reply_to_a_closed_ticket()
     {
         var owner = factory.CreateClientFor();
         var created = await ReadAsync<TicketResponse>(await OpenAsync(owner));
         await owner.PostAsync($"/tickets/{created.Id}/close", null, Ct);
 
-        var response = await factory.CreateClientFor(roles: "admin").PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("ok"), Ct);
+        var response = await factory.CreateClientFor(roles: "support").PostAsJsonAsync($"/tickets/{created.Id}/messages", new ReplyRequest("ok"), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeAsync(response)).ShouldBe("TicketClosed");
@@ -170,27 +211,10 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         await DeleteAsync(staffId);
 
         (await factory.CreateClientFor(roles: "support").GetAsync($"/tickets/{gone.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await OpenAsync(user)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, "the token of the account lives a little longer");
         var messages = (await ReadAsync<TicketResponse>(await stranger.GetAsync($"/tickets/{kept.Id}", Ct))).Messages;
         messages.Select(m => (m.Text, m.AuthorName)).ShouldBe([("It stopped speaking.", "Test User"), ("Restart it.", string.Empty)]);
     }
 
-    private async Task DeleteAsync(Guid userId)
-    {
-        var envelope = new EventEnvelope
-        {
-            EventId = Guid.NewGuid().ToString(),
-            EventType = UserDeleted.Descriptor.FullName,
-            AggregateId = userId.ToString(),
-            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
-            Payload = Any.Pack(new UserDeleted { UserId = userId.ToString() }),
-        }.ToByteArray();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var processor = new InboxProcessor<SupportDb>(
-            scope.ServiceProvider.GetRequiredService<SupportDb>(),
-            scope.ServiceProvider,
-            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
-            "support",
-            TimeProvider.System);
-        (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
-    }
+    private Task DeleteAsync(Guid userId) => factory.DeliverAsync(new UserDeleted { UserId = userId.ToString() }, userId);
 }

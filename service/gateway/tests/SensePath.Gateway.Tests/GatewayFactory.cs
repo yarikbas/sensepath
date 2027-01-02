@@ -30,11 +30,12 @@ public sealed class GatewayFactory : WebApplicationFactory<Program>, IAsyncLifet
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ReverseProxy:Clusters:identity:Destinations:primary:Address", Identity.BaseAddress);
-        // The fake also stands in for devices, billing and support, to check which of their routes need a user token.
+        // The fake also stands in for other services, to check which of their routes need a user token.
         builder.UseSetting("ReverseProxy:Clusters:devices:Destinations:primary:Address", Identity.BaseAddress);
         builder.UseSetting("ReverseProxy:Clusters:training:Destinations:primary:Address", Identity.BaseAddress);
         builder.UseSetting("ReverseProxy:Clusters:billing:Destinations:primary:Address", Identity.BaseAddress);
         builder.UseSetting("ReverseProxy:Clusters:support:Destinations:primary:Address", Identity.BaseAddress);
+        builder.UseSetting("ReverseProxy:Clusters:speech:Destinations:primary:Address", Identity.BaseAddress);
         builder.UseSetting("Jwt:JwksUrl", $"{Identity.BaseAddress.TrimEnd('/')}/.well-known/jwks.json");
         builder.UseSetting("RateLimiting:Auth:PermitLimit", AuthPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("RateLimiting:General:PermitLimit", GeneralPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));

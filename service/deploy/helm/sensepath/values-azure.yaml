@@ -40,6 +40,8 @@ support:
   image: { repository: ghcr.io/yarikbas/sensepath-support, pullPolicy: Always }
 packager:
   image: { repository: ghcr.io/yarikbas/sensepath-packager, pullPolicy: Always }
+speech:
+  image: { repository: ghcr.io/yarikbas/sensepath-speech, pullPolicy: Always }
 gateway:
   image: { repository: ghcr.io/yarikbas/sensepath-gateway, pullPolicy: Always }
 web:
@@ -64,10 +66,6 @@ backup:
 
 mailpit:
   enabled: false
-
-labelStudio:
-  # Only for the team: kubectl -n sensepath port-forward svc/label-studio 8090:8080, then http://localhost:8090.
-  nodePort: null
 
 observability:
   # Grafana with its databases may take 2 GB, a quarter of the server. To look into a problem:

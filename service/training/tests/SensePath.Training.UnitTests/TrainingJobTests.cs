@@ -46,10 +46,11 @@ public sealed class TrainingJobTests
     {
         var job = Running();
 
-        job.Progress(1, 50, 2.5, 0.10, Now).ShouldBeTrue();
-        job.Progress(2, 50, 1.9, 0.25, Now).ShouldBeTrue();
-        job.Progress(2, 50, 1.9, 0.25, Now).ShouldBeFalse();
-        job.Progress(1, 50, 9.9, 0.01, Now).ShouldBeFalse();
+        job.Progress(1, 2.5, 0.10, Now).ShouldBeTrue();
+        job.Progress(2, 1.9, 0.25, Now).ShouldBeTrue();
+        job.Progress(2, 1.9, 0.25, Now).ShouldBeFalse();
+        job.Progress(1, 9.9, 0.01, Now).ShouldBeFalse();
+        job.Progress(0, 9.9, 0.01, Now).ShouldBeFalse();
 
         job.Epoch.ShouldBe(2);
         job.History.Select(p => (p.Epoch, p.Loss, p.Map50)).ShouldBe([(1, 2.5, 0.10), (2, 1.9, 0.25)]);
@@ -61,16 +62,44 @@ public sealed class TrainingJobTests
     {
         var job = Running();
         job.LastSignAt.ShouldBe(Now.AddMinutes(1));
-        job.Progress(1, 50, 2.5, 0.10, Now.AddMinutes(20));
+        job.Progress(1, 2.5, 0.10, Now.AddMinutes(20));
         job.LastSignAt.ShouldBe(Now.AddMinutes(20));
 
         job.Start("local-gtx1050", Now.AddHours(2)).ShouldBeFalse();
         job.LastSignAt.ShouldBe(Now.AddMinutes(20)); // a job that crashes its worker each time must end some day
-        job.Progress(1, 50, 2.5, 0.10, Now.AddHours(3)).ShouldBeFalse();
+        job.Progress(1, 2.5, 0.10, Now.AddHours(3)).ShouldBeFalse();
         job.LastSignAt.ShouldBe(Now.AddHours(3));
 
-        job.Progress(2, 50, 2.5, 0.10, Now.AddHours(1)); // came late
+        job.Progress(2, 2.5, 0.10, Now.AddHours(1)); // came late
         job.LastSignAt.ShouldBe(Now.AddHours(3));
+    }
+
+    [Fact]
+    public void A_training_that_started_over_is_shown_from_its_first_epoch()
+    {
+        var job = Running();
+        job.Progress(1, 2.5, 0.10, Now.AddMinutes(2));
+        job.Progress(2, 1.9, 0.25, Now.AddMinutes(3));
+
+        job.Progress(1, 2.6, 0.08, Now.AddMinutes(9)).ShouldBeTrue();
+
+        job.Epoch.ShouldBe(1);
+        job.History.Select(p => (p.Epoch, p.Loss)).ShouldBe([(1, 2.6)]);
+        job.Progress(2, 1.8, 0.2, Now.AddMinutes(10)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_worker_does_not_change_the_number_of_epochs_and_numbers_that_cannot_be_drawn_are_left_out()
+    {
+        var job = Running();
+
+        job.Progress(51, 1, 0.1, Now.AddMinutes(2)).ShouldBeFalse();
+        job.Progress(1, double.NaN, 0.1, Now.AddMinutes(3)).ShouldBeTrue();
+        job.Progress(2, 1, 1.5, Now.AddMinutes(4)).ShouldBeTrue();
+        job.Progress(3, 1, 0.1, Now.AddMinutes(5)).ShouldBeTrue();
+
+        (job.Epoch, job.Epochs).ShouldBe((3, 50));
+        job.History.Select(p => p.Epoch).ShouldBe([3]);
     }
 
     [Fact]
@@ -110,7 +139,7 @@ public sealed class TrainingJobTests
         job.Cancel(Now);
 
         job.Start("w", Now).ShouldBeFalse();
-        job.Progress(1, 50, 1, 0.1, Now).ShouldBeFalse();
+        job.Progress(1, 1, 0.1, Now).ShouldBeFalse();
         job.Succeed(Good, "a", null, 1, Now, "Дім").ShouldBeNull();
         job.Fail("x", Now).ShouldBeFalse();
         job.Status.ShouldBe(JobStatus.Cancelled);
@@ -121,21 +150,41 @@ public sealed class TrainingJobTests
     public void Metrics_are_fractions()
     {
         Should.Throw<DomainException>(() => new ModelMetrics(1.2, 0, 0, 0).Validate()).Code.ShouldBe("InvalidMetrics");
+        Should.Throw<DomainException>(() => new ModelMetrics(0.4, 0.9, 0, 0).Validate()).Code.ShouldBe("InvalidMetrics");
         Should.NotThrow(() => Good.Validate());
     }
 
     [Fact]
-    public void Model_is_published_and_unpublished_by_an_admin_decision()
+    public void An_admin_publishes_a_model_and_takes_it_down_with_a_reason()
     {
-        var model = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
+        var model = Measured(objects: 10, found: 8, named: 10);
+        Should.Throw<DomainException>(() => model.Publish(Now)).Code.ShouldBe("NotShared");
 
-        model.Publish(Now).ShouldBeTrue();
+        model.Release("Олена", Now);
         model.Publish(Now).ShouldBeFalse();
         model.IsPublished.ShouldBeTrue();
         model.PublishedAt.ShouldBe(Now);
 
-        model.Unpublish().ShouldBeTrue();
-        model.IsPublished.ShouldBeFalse();
+        Should.Throw<DomainException>(() => model.TakeDown(" ")).Code.ShouldBe("InvalidReason");
+        model.TakeDown(" Плутає купюри ").ShouldBeTrue();
+        model.TakeDown("ще раз").ShouldBeFalse();
+        (model.IsPublished, model.TakenDownReason).ShouldBe((false, "Плутає купюри"));
+        model.Publish(Now);
+        (model.IsPublished, model.TakenDownReason).ShouldBe((true, null));
+    }
+
+    [Fact]
+    public void A_model_that_its_owner_withdrew_is_not_given_back_to_people_by_an_admin()
+    {
+        var model = Measured(objects: 10, found: 8, named: 10);
+        model.Release("Олена", Now);
+        model.TakeDown("Плутає купюри");
+        model.Withdraw();
+
+        model.Publish(Now).ShouldBeTrue();
+
+        (model.IsPublished, model.IsShared, model.TakenDownReason).ShouldBe((false, false, null));
+        model.Release("Олена", Now).ShouldBeTrue();
     }
 
     [Fact]
@@ -168,6 +217,9 @@ public sealed class TrainingJobTests
         var dataset = TrainableDataset.FromReady(Guid.NewGuid(), Owner, new string('я', 100), ["keys"], 40, 95, "b", "k", Now);
 
         TrainingJob.Queue(dataset, 50, Now).ModelName.Length.ShouldBe(ModelCard.MaxNameLength);
+
+        var smiling = TrainableDataset.FromReady(Guid.NewGuid(), Owner, new string('я', ModelCard.MaxNameLength - 1) + "😀", ["keys"], 40, 95, "b", "k", Now);
+        TrainingJob.Queue(smiling, 50, Now).ModelName.ShouldBe(new string('я', ModelCard.MaxNameLength - 1), "half an emoji cannot be stored");
     }
 
     [Fact]
@@ -217,21 +269,52 @@ public sealed class TrainingJobTests
     }
 
     [Fact]
-    public void Model_is_shared_only_with_a_signature_and_the_signature_can_be_changed()
+    public void Model_is_released_only_with_a_signature_and_the_signature_can_be_changed()
     {
-        var model = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
+        var model = Measured(objects: 10, found: 8, named: 10);
 
-        Should.Throw<DomainException>(() => model.Share(null, Now)).Code.ShouldBe("AuthorRequired");
-        model.IsShared.ShouldBeFalse();
-        model.Share(" Олена ", Now).ShouldBeTrue();
-        model.Share("Олена", Now.AddDays(1)).ShouldBeFalse();
-        model.Share("Олена К.", Now.AddDays(1)).ShouldBeTrue();
-        (model.Author, model.SharedAt).ShouldBe(("Олена К.", Now));
+        Should.Throw<DomainException>(() => model.Release(null, Now)).Code.ShouldBe("AuthorRequired");
+        (model.IsShared, model.IsPublished).ShouldBe((false, false));
+        model.Release(" Олена ", Now).ShouldBeTrue();
+        (model.IsShared, model.IsPublished).ShouldBe((true, true));
+        model.Release("Олена", Now.AddDays(1)).ShouldBeFalse();
+        model.Release("Олена К.", Now.AddDays(1)).ShouldBeTrue();
+        (model.Author, model.SharedAt, model.PublishedAt).ShouldBe(("Олена К.", Now, Now));
 
-        model.Unshare().ShouldBeTrue();
-        model.Unshare().ShouldBeFalse();
-        model.Share(null, Now.AddDays(2)).ShouldBeTrue();
-        (model.Author, model.SharedAt).ShouldBe(("Олена К.", Now.AddDays(2)));
+        model.Withdraw().ShouldBeTrue();
+        (model.IsShared, model.IsPublished).ShouldBe((false, false));
+        model.Withdraw().ShouldBeFalse();
+        model.Release(null, Now.AddDays(2)).ShouldBeTrue();
+        (model.Author, model.SharedAt, model.PublishedAt).ShouldBe(("Олена К.", Now.AddDays(2), Now.AddDays(2)));
+    }
+
+    [Theory]
+    [InlineData(10, 5, 7, true)] // finds half, right in 5 of 7
+    [InlineData(100, 70, 100, true)] // exactly 70 % right
+    [InlineData(100, 69, 100, false)] // wrong too often
+    [InlineData(100, 50, 50, true)] // exactly half found
+    [InlineData(100, 49, 49, false)] // misses too much
+    [InlineData(10, 0, 0, false)]
+    public void Model_is_good_enough_when_it_is_right_and_finds_things(int objects, int found, int named, bool enough)
+    {
+        var model = Measured(objects, found, named);
+
+        model.IsGoodEnough.ShouldBe(enough);
+        if (!enough)
+        {
+            Should.Throw<DomainException>(() => model.Release("Олена", Now)).Code.ShouldBe("QualityTooLow");
+            model.IsPublished.ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public void Model_nobody_checked_on_unseen_photos_is_not_released()
+    {
+        var unmeasured = Running().Succeed(Good, "a", null, 1, Now, "Дім")!;
+        var noPhotos = Measured(objects: 10, found: 10, named: 10, photos: 0);
+
+        Should.Throw<DomainException>(() => unmeasured.Release("Олена", Now)).Code.ShouldBe("QualityTooLow");
+        Should.Throw<DomainException>(() => noPhotos.Release("Олена", Now)).Code.ShouldBe("QualityTooLow");
     }
 
     [Theory]
@@ -241,6 +324,9 @@ public sealed class TrainingJobTests
     [InlineData("a\u0007b")]
     public void Address_or_the_name_of_the_service_is_no_signature(string author) =>
         Should.Throw<DomainException>(() => ModelCard.Author(author)).Code.ShouldBe("InvalidAuthor");
+
+    private static ModelVersion Measured(int objects, int found, int named, int photos = 8) =>
+        Running().Succeed(Good, "a", null, 1, Now, "Дім", new(0.5, photos, 0.4, [new("keys", objects, found, named, 0.8), new("uah-500", 0, 0, 0, 0)], [], []))!;
 
     private static ModelEvaluation Evaluation(int found, int named) => new(
         0.5,

@@ -3,36 +3,30 @@ import { AuthService } from '../auth/auth.service';
 import { BillingApi } from '../billing/billing-api';
 import { CatalogApi } from '../catalog/catalog-api';
 import { DatasetSummary, MIN_PERSONAL_PHOTOS } from '../catalog/catalog.models';
-import { behind } from '../devices/behind';
-import { newestPackage } from '../devices/device-model';
-import { DevicesApi } from '../devices/devices-api';
-import { lateDevices } from '../devices/late';
+import { LoadState, MyDevices, loadedDevices } from '../devices/loaded';
 import { TrainingApi } from '../training/training-api';
 
 export type Step =
   | 'guest'
   | 'expired'
   | 'returned'
-  | 'model'
-  | 'package'
-  | 'building'
+  | 'configuration'
   | 'device'
-  | 'install'
   | 'photos'
   | 'finish'
-  | 'update'
-  | 'newer'
+  | 'load'
+  | 'waiting'
+  | 'behind'
   | 'refused'
   | 'item'
   | 'dataset'
   | 'train'
+  | 'retrain'
   | 'fill'
   | 'label'
   | 'helped'
   | 'annotate'
   | 'answer'
-  | 'check'
-  | 'publish'
   | 'quiet'
   | 'done'
   | 'unknown';
@@ -44,17 +38,40 @@ export type Step =
 export interface Advice {
   step: Step;
   page: string | null;
+  /** May name the part of the page: `/device?part=connect`. */
   path: string | null;
   /** The dataset or the item the advice is about. */
   name?: string;
-  /** How many photos the item still needs, or how many datasets or models wait for an admin. */
+  /** How many photos the item still needs, if that is the matter. */
   count?: number;
 }
 
 const UNKNOWN: Advice = { step: 'unknown', page: null, path: null };
-const EXPIRED = advice('expired', 'billing', '/billing');
+const EXPIRED = advice('expired', 'billing', '/billing?part=pay');
 
 const MOST_DATASETS = 100;
+
+/** How far a configuration is on its way to a device, the furthest first. */
+const AHEAD: readonly LoadState[] = [
+  'working',
+  'behind',
+  'waiting',
+  'preparing',
+  'refused',
+  'failed',
+  'empty',
+];
+
+/** What is wrong or out of date on the device; it comes before anything still to be added. */
+const URGENT: readonly LoadState[] = ['behind', 'waiting', 'preparing', 'refused', 'failed'];
+
+const STEPS = {
+  behind: 'behind',
+  waiting: 'waiting',
+  preparing: 'waiting',
+  refused: 'refused',
+  failed: 'refused',
+} as const;
 
 /**
  * Looks at what the person has already done and names the one next step in the current mode of the
@@ -65,7 +82,7 @@ const MOST_DATASETS = 100;
 export class NextStep {
   private readonly auth = inject(AuthService);
   private readonly billing = inject(BillingApi);
-  private readonly devices = inject(DevicesApi);
+  private readonly devices = inject(MyDevices);
   private readonly catalog = inject(CatalogApi);
   private readonly training = inject(TrainingApi);
 
@@ -83,80 +100,50 @@ export class NextStep {
       case 'support':
         return advice('answer', 'supportQueue', '/support-queue');
       case 'admin':
-        return this.forAdmin();
+        return { step: 'quiet', page: null, path: null };
       default:
         return UNKNOWN;
     }
   }
 
   private async withDevice(): Promise<Advice> {
-    const [account, packages, models, devices, items, config, own, deliveries] = await Promise.all([
+    const [account, known, items] = await Promise.all([
       orNull(this.billing.account()),
-      orNull(this.devices.packages()),
-      orNull(this.devices.models()),
-      orNull(this.devices.devices()),
+      orNull(this.devices.load()),
       orNull(this.catalog.listDatasets({ kind: 'personal', pageSize: MOST_DATASETS })),
-      orNull(this.devices.config()),
-      orNull(this.devices.personalItems()),
-      orNull(this.devices.deliveries()),
     ]);
 
     if (account?.status === 'expired') {
       return EXPIRED;
     }
-
-    if (!packages) {
+    if (!known) {
       return UNKNOWN;
     }
-    if (!packages.some((p) => p.status === 'Ready')) {
-      if (packages.some((p) => p.status === 'Requested')) {
-        return advice('building', 'packages', '/packages');
-      }
-      return models?.length === 0
-        ? advice('model', 'support', '/support')
-        : advice('package', 'community', '/device/community');
+    if (known.configurations.length === 0) {
+      return advice('configuration', 'configurationNew', '/configurations/new');
     }
-
-    if (!devices) {
-      return UNKNOWN;
+    const states = loadedDevices(known).map((d) => d.state);
+    if (states.length === 0) {
+      return advice('device', 'device', '/device?part=connect');
     }
-    const active = devices.filter((d) => !d.revoked);
-    if (active.length === 0) {
-      return advice('device', 'devices', '/devices');
-    }
-    if (!active.some((d) => d.installedPackageId)) {
-      return advice('install', 'devices', '/devices');
-    }
-
     if (!items) {
       return UNKNOWN;
+    }
+    // With several devices one may lie unused in a drawer, so the one that is ahead counts.
+    const state = AHEAD.find((s) => states.includes(s))!;
+    if (URGENT.includes(state)) {
+      return advice(STEPS[state as keyof typeof STEPS], 'device', '/device');
     }
     const unfinished = items.items.find((d) => d.status === 'Draft');
     if (unfinished) {
       return this.finishItem(unfinished);
     }
-    if (!models || !config || !own || !deliveries) {
-      return UNKNOWN;
-    }
-    const missing = behind({ models, packages, configVersion: config.version }, own);
-    if (missing) {
-      return missing.model
-        ? advice('newer', 'community', '/device/community')
-        : advice('update', 'items', '/device/model/items');
-    }
-    const newest = newestPackage(models, packages);
-    // With several devices one may lie unused in a drawer.
-    if (newest && !active.some((d) => d.installedPackageId === newest.id)) {
-      if (lateDevices(newest, active, deliveries).some((l) => l.refused)) {
-        return advice('refused', 'items', '/device/model/items');
-      }
-      return newest.status === 'Requested'
-        ? advice('building', 'packages', '/packages')
-        : advice('install', 'devices', '/devices');
+    if (state === 'empty') {
+      return advice('load', 'device', '/device?part=load');
     }
     return items.items.length === 0
-      ? advice('item', 'itemNew', '/datasets/new')
-      : advice('done', 'items', '/device/model/items');
+      ? advice('item', 'itemNew', '/items/new')
+      : advice('done', 'device', '/device');
   }
 
   private async forHelper(): Promise<Advice> {
@@ -174,38 +161,34 @@ export class NextStep {
     }
     const own = datasets.items;
     if (own.length === 0) {
-      return advice('dataset', 'starter', '/datasets/starter');
+      return advice('dataset', 'datasetNew', '/datasets/new');
     }
     const returned = own.find((d) => d.returned);
     if (returned) {
       return aboutDataset('returned', returned);
     }
-    if (jobs?.length === 0 && own.some((d) => d.status === 'Ready')) {
-      return advice('train', 'training', '/training');
-    }
-    const labeling = own.find((d) => d.status === 'Labeling');
-    if (labeling) {
-      return aboutDataset('label', labeling);
+    // A dataset has its model, or one on the way, unless every training of it has failed or was stopped.
+    const untrained = jobs
+      ? own.find(
+          (d) =>
+            d.status === 'Ready' &&
+            !jobs.some(
+              (j) => j.datasetId === d.id && j.status !== 'Failed' && j.status !== 'Cancelled',
+            ),
+        )
+      : undefined;
+    if (untrained) {
+      const failed = jobs!.some((j) => j.datasetId === untrained.id && j.status === 'Failed');
+      return failed
+        ? { step: 'retrain', name: untrained.name, page: 'training', path: '/training' }
+        : advice('train', 'training', '/training');
     }
     const draft = own.find((d) => d.status === 'Draft');
-    return draft ? aboutDataset('fill', draft) : advice('helped', 'models', '/models');
-  }
-
-  /** People wait for an admin twice: with their labels and with the model they trained. */
-  private async forAdmin(): Promise<Advice> {
-    const [queue, waiting] = await Promise.all([
-      orNull(this.catalog.reviewQueue()),
-      orNull(this.training.waitingModels()),
-    ]);
-    if (queue?.length) {
-      return { ...advice('check', 'reviewQueue', '/review'), count: queue.length };
+    if (draft) {
+      return aboutDataset('fill', draft);
     }
-    if (!queue || waiting === null) {
-      return UNKNOWN;
-    }
-    return waiting > 0
-      ? { ...advice('publish', 'models', '/models'), count: waiting }
-      : { step: 'quiet', page: null, path: null };
+    const labeling = own.find((d) => d.status === 'Labeling');
+    return labeling ? aboutDataset('label', labeling) : advice('helped', 'models', '/models');
   }
 
   private async finishItem(item: DatasetSummary): Promise<Advice> {
@@ -215,7 +198,12 @@ export class NextStep {
     }
     const fit = photos.filter((p) => p.status !== 'Rejected').length;
     const count = Math.max(0, MIN_PERSONAL_PHOTOS - fit);
-    return { ...aboutDataset(count > 0 ? 'photos' : 'finish', item), page: 'item', count };
+    return {
+      ...aboutDataset(count > 0 ? 'photos' : 'finish', item),
+      page: 'item',
+      path: `/items/${item.id}`,
+      count,
+    };
   }
 }
 

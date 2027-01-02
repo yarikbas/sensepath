@@ -120,6 +120,16 @@ def test_labels_that_differ_from_the_request_fail(tmp_path):
     assert "labels" in reporter.events[-1][2].lower()
 
 
+def test_one_photo_is_too_few_and_the_owner_is_told_so(tmp_path):
+    runner, job, storage, reporter, trainer = setup(tmp_path)
+    for i in range(1, 5):
+        del storage.objects[("catalog-images", f"datasets/d1/{i}.clean")]
+
+    assert runner.run(job) == "failed"
+    assert reporter.events[-1] == ("failed", "j1", "TooFewPhotos")
+    assert trainer.seen is None
+
+
 def test_job_cancelled_before_start_is_skipped_silently(tmp_path):
     runner, job, _, reporter, _ = setup(tmp_path, cancelled=lambda job_id: True)
 

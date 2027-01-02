@@ -175,6 +175,43 @@ public sealed class StripeApiTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Going_back_from_stripe_closes_the_page_and_a_payment_made_a_moment_ago_counts()
+    {
+        var (_, me) = await ContributorAsync(100);
+        Task<HttpResponseMessage> CancelAsync(Guid id) => me.PostAsync($"/payments/{id}/cancel", null, Ct);
+
+        var first = (await SubscribeAsync(me, useCredits: true)).Payment.Id;
+        (await ReadAsync<PaymentResponse>(await CancelAsync(first))).Status.ShouldBe("failed");
+        _stripe.Session("cs_test_1")["status"]!.GetValue<string>().ShouldBe("expired");
+        (await AccountAsync(me)).CreditCents.ShouldBe(100);
+
+        var second = (await SubscribeAsync(me, useCredits: true)).Payment.Id;
+        _stripe.Pay("cs_test_2");
+        (await ReadAsync<PaymentResponse>(await CancelAsync(second))).Status.ShouldBe("succeeded");
+        (await AccountAsync(me)).CreditCents.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Somebody_who_paid_and_closed_the_tab_does_not_lose_the_payment_after_a_day()
+    {
+        var me = ClientFor(Guid.NewGuid());
+        var id = (await SubscribeAsync(me)).Payment.Id;
+        _stripe.Pay("cs_test_1"); // at home nobody tells us
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            var dayAgo = DateTimeOffset.UtcNow.AddHours(-25);
+            await scope.ServiceProvider.GetRequiredService<BillingDb>().Payments.Where(p => p.Id == id)
+                .ExecuteUpdateAsync(p => p.SetProperty(x => x.CreatedAt, dayAgo), Ct);
+        }
+
+        _stripe.Broken = () => Task.CompletedTask;
+        (await AccountAsync(me)).PaidUntil.ShouldBeNull("Stripe does not answer: it is not known yet");
+        _stripe.Broken = null;
+
+        (await AccountAsync(me)).PaidUntil.ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task The_site_can_tell_who_takes_the_money_and_the_smallest_sum()
     {
         var prices = await ReadAsync<PricesResponse>(await _app.CreateClient().GetAsync("/prices", Ct));
@@ -190,7 +227,7 @@ public sealed class StripeApiTests : IAsyncDisposable
         var admin = _app.CreateClient();
         admin.DefaultRequestHeaders.Authorization = _factory.CreateClientFor(null, "admin").DefaultRequestHeaders.Authorization;
 
-        var response = await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(15_000, 49, 30), TestContext.Current.CancellationToken);
+        var response = await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(49, 30), TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldContain("PriceBelowMinimum");

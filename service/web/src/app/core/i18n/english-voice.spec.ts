@@ -53,24 +53,35 @@ describe('voice control in English', () => {
   it('listens and speaks English', () => {
     expect(input.lang).toBe('en-US');
     say('my devices');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/devices');
-    expect(output.said.at(-1)).toBe('Opening: My devices');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/device');
+    expect(output.said.at(-1)).toBe('Opening: My device');
   });
 
   it('fills in a form', async () => {
     const pressed = vi.fn();
     main.querySelector('button')!.addEventListener('click', pressed);
     // The part that knows the fields is loaded after the start.
-    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
-    expect(say('olena')).toBe('Written: Olena.');
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Speak.'));
+    // It writes without a word and reads what is written once, at the end.
+    expect(say('olena')).toContain('Name. Speak.');
+    expect(say('finish writing')).toContain('Written: Olena.');
     say('next');
-    expect(say('olena at gmail dot com')).toBe('Written: olena@gmail.com.');
+    say('fill in the form');
+    say('olena at gmail dot com');
+    expect(say('finish writing')).toContain(
+      'Written: o, l, e, n, a, at, g, m, a, i, l, dot, c, o, m.',
+    );
+    expect(say('replace the first letter o with a')).toContain('Written: a, l, e, n, a, at');
+    expect(main.querySelector<HTMLInputElement>('input[type=email]')!.value).toBe(
+      'alena@gmail.com',
+    );
+    expect(say('spell')).toMatch(/^a, l, e/);
     say('press save');
     expect(pressed).toHaveBeenCalledTimes(1);
   });
 
   it('takes a command said politely or heard not quite right', async () => {
-    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Speak.'));
     const again = [
       'please fill in the form',
       'Can you please fill in the form?',
@@ -83,7 +94,7 @@ describe('voice control in English', () => {
     ];
     for (const phrase of again) {
       say('done');
-      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Name. Dictate.')]);
+      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Name. Speak.')]);
     }
     for (const phrase of [
       'filled email',
@@ -92,7 +103,7 @@ describe('voice control in English', () => {
       'field email please',
     ]) {
       say('done');
-      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Email. Dictate.')]);
+      expect([phrase, say(phrase)]).toEqual([phrase, expect.stringContaining('Email. Speak.')]);
     }
   });
 
@@ -100,7 +111,7 @@ describe('voice control in English', () => {
     main.innerHTML += '<button type="button">OK</button>';
     const pressed: string[] = [];
     main.addEventListener('click', (e) => pressed.push((e.target as Element).textContent!));
-    await vi.waitFor(() => expect(say('press ok')).toBe('Pressing: OK'));
+    await vi.waitFor(() => expect(say('press ok')).toBe('OK.'));
     say('press save please');
     say('fill in the form');
     say('please press save');
@@ -108,7 +119,7 @@ describe('voice control in English', () => {
   });
 
   it('does not take other words for a command', async () => {
-    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Dictate.'));
+    await vi.waitFor(() => expect(say('fill in the form')).toContain('Name. Speak.'));
     say('done');
     for (const phrase of [
       'feel good',
@@ -118,21 +129,25 @@ describe('voice control in English', () => {
     ]) {
       expect([phrase, say(phrase)]).toEqual([
         phrase,
-        expect.stringContaining('did not understand'),
+        expect.stringContaining('first say “fill in the form”'),
       ]);
     }
     expect(document.activeElement).not.toBe(main.querySelector('[type=email]'));
   });
 
-  it('says which language it listens in when nothing is understood twice', () => {
+  it('offers a language hint when the browser returns Ukrainian', () => {
+    expect(say('українська')).toContain('I listen in English');
+  });
+
+  it('offers a retry after two misses without assuming the language is wrong', () => {
     expect(say('zebra')).not.toContain('I listen in English');
-    expect(say('zebra')).toContain('I listen in English');
+    expect(say('zebra')).toContain('ready');
     say('my devices');
-    expect(say('zebra')).not.toContain('I listen in English');
+    expect(say('zebra')).not.toContain('ready');
   });
 
   it('answers questions', () => {
-    expect(say('how do I pair a device')).toContain('press “Get a code”');
-    expect(say('more about community models')).toContain('Ready models');
+    expect(say('how do I pair a device')).toContain('press its middle button');
+    expect(say('more about ready models')).toContain('sets of things');
   });
 });

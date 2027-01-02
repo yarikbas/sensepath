@@ -1,7 +1,7 @@
 """The wearable's behaviour: modes, joystick actions, voice commands (decision 11.8).
 
-Modes, switched with up/down: find things → what is around → read text → banknotes → settings. Reading and
-banknotes are left out where nothing is installed for them.
+Modes, switched with up/down: find things → what is around → read text → banknotes → settings →
+connecting to the website. Reading and banknotes are left out where nothing is installed for them.
 Left/right scroll inside a mode (in "find things": which class to look for); centre runs it.
 """
 
@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .connection import Connection
 from .guide import SEARCH_SECONDS, Guide, Search
 from .package import NoPackageError, Package
 from .personal import PersonalItems
@@ -37,7 +38,7 @@ from .what_can_be_said import what_can_be_said
 
 log = logging.getLogger(__name__)
 
-MODES = ("find", "around", "read", "money", "settings")
+MODES = ("find", "around", "read", "money", "settings", "connect")
 VOLUME_STEP = 10
 #: Speech is the only way out of silence, so the volume never reaches zero.
 MIN_VOLUME = 20
@@ -50,6 +51,9 @@ NOT_MINE_SECONDS = 60.0
 #: An own thing is judged by so many pictures before the answer, taken this far apart: the next one would show the same.
 FRAMES = 3
 FRAME_SECONDS = 0.3
+#: A slow detector may have no newer picture by then. It is asked again so often, and all the waiting for one answer ends here.
+CHECK_SECONDS = 0.1
+SLOW_SECONDS = 2.0
 
 #: Any of these inside what was heard is enough; they are also what the recogniser listens for (``what_can_be_said``), so
 #: whole phrases stand here next to their only word that matters.
@@ -64,6 +68,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "check": ("перевір пристрій", "перевірка", "самоперевірка"),
         "status": ("стан", "статус"),
         "cancel": ("стоп", "замовкни", "зупинись", "досить", "годі"),
+        "connect": ("під'єднати", "під'єднати пристрій", "під'єднай пристрій", "покажи себе на сайті"),
         "powerOff": ("вимкнись", "вимкнути", "вимкни", "вимкни пристрій"),
         "notMine": (
             *("не мій", "не моя", "не моє", "не мої", "чужий", "чужа", "чуже", "чужі"),
@@ -82,6 +87,7 @@ VOICE_COMMANDS: dict[str, dict[str, tuple[str, ...]]] = {
         "check": ("check the device", "self check"),
         "status": ("status",),
         "cancel": ("stop", "quiet"),
+        "connect": ("connect the device", "show yourself on the website"),
         "powerOff": ("turn off", "power off"),
         "notMine": ("not mine", "this is not mine"),
         "mineAfterAll": ("mine after all",),
@@ -143,6 +149,7 @@ class Runtime:
         self._listener = listener
         self._home = home
         self._updates = updates
+        self._connection = Connection(home, clock)
         self._refused = refused
         self._readers = readers or Readers()
         missing = {mode for mode, reader in (("read", self._readers.text), ("money", self._readers.money)) if reader is None}
@@ -342,6 +349,11 @@ class Runtime:
             if self._starting:
                 self._finish_start()
                 return
+            # It never cuts a sentence short.
+            if not self._speaker.speaking() and (news := self._connection.news()):
+                sentence, name = news
+                self._say(self.phrases.text(sentence, name=name))
+                return
             guide = self._guide
             if guide is None:
                 return
@@ -385,8 +397,18 @@ class Runtime:
                 self._say(self.phrases.text("noClasses"))
                 return
             self._find(self._targets[self._target])
+        elif mode == "connect":
+            self._on_connect()
         else:
             self._say(self.phrases.text("settingsSummary", rate=self.settings.speech_rate, volume=self._volume))
+
+    def _on_connect(self) -> None:
+        self._say(self.phrases.text("connecting"))
+        try:
+            self._connection.ask()
+        except OSError:
+            log.exception("cannot ask the agent to connect")
+            self._say(self.phrases.text("agentSilent"))
 
     def _on_volumeUp(self) -> None:  # noqa: N802
         self._change_volume(VOLUME_STEP)
@@ -442,6 +464,7 @@ class Runtime:
         if self._listener is None:
             self._say(self.phrases.text("noMicrophone"))
             return
+        self._speaker.stop()  # otherwise the device would hear itself
         try:
             heard = self._listener.listen_once(self._expected)
         except MicrophoneUnavailableError:
@@ -609,11 +632,20 @@ class Runtime:
     def _look(self, sentence: Callable[[list[Detection]], str], closely: Search | None = None) -> None:
         """``closely``: when it is about an own thing and one of its kind is in view, takes several pictures."""
         try:
-            seen = self._seen()
+            picture = self._camera.latest()
+            seen = self._with_names(picture)
             if closely and closely.own and _shows(seen, closely.label):
+                checks = round(SLOW_SECONDS / CHECK_SECONDS)
                 for _ in range(FRAMES - 1):
                     time.sleep(FRAME_SECONDS)
-                    newer = self._seen()
+                    before, picture = picture, self._camera.latest()
+                    while checks and _same_picture(picture, before):
+                        time.sleep(CHECK_SECONDS)
+                        checks -= 1
+                        picture = self._camera.latest()
+                    if _same_picture(picture, before):
+                        break  # judged already, and by now the pictures before it may be forgotten
+                    newer = self._with_names(picture)
                     if not _missed(newer, seen, closely):
                         seen = newer
         except CameraUnavailableError as error:
@@ -624,9 +656,12 @@ class Runtime:
 
     def _seen(self) -> list[Detection]:
         """What the camera sees, with the user's own items named ("мої ключі")."""
+        return self._with_names(self._camera.latest())
+
+    def _with_names(self, found: list[Detection]) -> list[Detection]:
         # What will not be spoken of must not take the name from the thing that will.
         now = self._clock()
-        seen = self._personal.identify([d for d in self._camera.latest() if d.confidence >= self.settings.threshold], now)
+        seen = self._personal.identify([d for d in found if d.confidence >= self.settings.threshold], now)
         self._places.update({(d.label, d.name): (d.x, now) for d in seen})
         return seen
 
@@ -642,6 +677,11 @@ class Runtime:
 
 def _shows(seen: list[Detection], label: str) -> bool:
     return any(thing.label == label for thing in seen)
+
+
+def _same_picture(newer: list[Detection], before: list[Detection]) -> bool:
+    """The camera gives the very same things until it has looked again."""
+    return len(newer) == len(before) and all(a is b for a, b in zip(newer, before, strict=True))
 
 
 def _missed(newer: list[Detection], before: list[Detection], search: Search) -> bool:

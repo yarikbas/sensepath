@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of a running local cluster (M1 "done when"):
 # register through the web origin -> words from the letter in Mailpit -> set password -> profile -> catalog -> photo cleaned by media
-# -> labeling project in Label Studio -> training, ml-worker and packager up
+# -> dataset sent to an annotator -> training, ml-worker and packager up
 # -> a copy of the ready-made dataset trained on "this computer" -> a package installed by the real agent -> the real runtime
 #    names the user's own keys on a photo -> traces in Tempo
 # -> everything comes back from a backup -> a deleted account leaves nothing behind.
@@ -35,16 +35,16 @@ done
 
 echo "2. Register $EMAIL"
 post() { curl -sf -X POST "$WEB/api/identity$1" -H 'Content-Type: application/json' -d "$2" "${@:3}"; }
-code_id=$(post /auth/register "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
+code_id=$(post /auth/register "{\"email\":\"$EMAIL\",\"displayName\":\"Smoke\",\"password\":\"$PASSWORD\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
 [[ -n $code_id && $code_id != null ]] || { echo "registration failed" >&2; exit 1; }
 
-echo "3. Login before a password is set is refused"
+echo "3. Wrong password is refused"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/identity/auth/login" \
-  -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")
-[[ $status == 401 ]] || { echo "login before a password is set returned $status" >&2; exit 1; }
+  -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL\",\"password\":\"Wrong-$PASSWORD\"}")
+[[ $status == 401 ]] || { echo "wrong password returned $status" >&2; exit 1; }
 
 echo "4. Letter with three words and no link arrives in Mailpit"
-letters() { curl -sf "$MAILPIT/api/v1/search?query=to:$EMAIL"; }
+letters() { curl -sf "$MAILPIT/api/v1/search?query=to:${1:-$EMAIL}"; }
 letters_are() { [[ $(letters | jq '.messages | length') == "$1" ]]; }
 # The newest letter comes first; the words are in its subject after the colon.
 words() { letters | jq -r '.messages[0].Subject' | sed 's/.*: *//'; }
@@ -54,10 +54,10 @@ code=$(words)
 ! curl -sf "$MAILPIT/api/v1/message/$(letters | jq -r '.messages[0].ID')" | jq -r '.Text, .HTML' | grep -q 'https\?://' \
   || { echo "the letter has a link" >&2; exit 1; }
 
-echo "5. Set the password with the words -> signed in"
-tokens=$(post /auth/set-password "$(jq -n --arg i "$code_id" --arg c "$code" --arg p "$PASSWORD" '{codeId:$i, code:$c, password:$p}')")
+echo "5. Confirm registration with the words"
+tokens=$(post /auth/code/confirm "$(jq -n --arg i "$code_id" --arg c "$code" '{codeId:$i, code:$c}')")
 access=$(jq -r .accessToken <<<"$tokens")
-[[ -n $access && $access != null ]] || { echo "set-password failed" >&2; exit 1; }
+[[ -n $access && $access != null ]] || { echo "code confirmation failed" >&2; exit 1; }
 # The first switch to the helper mode adds the role; it is in the next access token.
 curl -sf -X PUT "$WEB/api/identity/users/me/roles" -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
   -d '{"roles":["user","helper"]}' || { echo "the helper role was refused" >&2; exit 1; }
@@ -83,7 +83,8 @@ listed=$(curl -sfG "$WEB/api/catalog/datasets" --data-urlencode "search=дім" 
 echo "8. Upload a photo with a signed link through the web origin; media cleans it"
 # 80x40 JPEG with EXIF "rotate 90°", camera "TestCam" and a GPS position (service/media/tests/fixtures/gps-rotated.jpg).
 base64 -d > /tmp/smoke.jpg <<<'/9j/4AAQSkZJRgABAQAAAQABAAD/4QCoRXhpZgAATU0AKgAAAAgAAwEPAAIAAAAIAAAAMgESAAMAAAABAAYAAIglAAQAAAABAAAAOgAAAABUZXN0Q2FtAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAABwAAMAAgAAAAJFAAAAAAQABQAAAAMAAACIAAAAAAAAADEAAAABAAAAMgAAAAEAAAAeAAAAAQAAABgAAAABAAAAAQAAAAEAAAAtAAAAAf/bAEMAAgEBAQEBAgEBAQICAgICBAMCAgICBQQEAwQGBQYGBgUGBgYHCQgGBwkHBgYICwgJCgoKCgoGCAsMCwoMCQoKCv/bAEMBAgICAgICBQMDBQoHBgcKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCv/AABEIACgAUAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APi+iiiv5TP9/AooooAK+Q6+vK+Q6/1U/Zl/81X/ANyP/u4f5r/tDP8Ammf+53/3UCiiiv8AVQ/zXCiiigD68ooor/lXP+lAKKKKACvkOvryvkOv9VP2Zf8AzVf/AHI/+7h/mv8AtDP+aZ/7nf8A3UCiiiv9VD/NcKKKKAPryiiiv+Vc/wClAKKKKACvkOiiv9VP2Zf/ADVf/cj/AO7h/mv+0M/5pn/ud/8AdQKKKK/1UP8ANcKKKKAP/9k='
-start_upload() { curl -s -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" -d '{"contentType":"image/jpeg","fileName":"smoke.jpg"}'; }
+start_upload() { curl -s -X POST "$WEB/api/catalog/datasets/$dataset_id/images" "${auth[@]}" \
+  -d "$(jq -n --arg c "$class_id" '{contentType:"image/jpeg", fileName:"smoke.jpg", classId:$c}')"; }
 [[ $(start_upload | jq -r .code) == ConsentRequired ]] || { echo "a photo was accepted without consent" >&2; exit 1; }
 curl -sf -X POST "$WEB/api/catalog/photo-consent" -H "Authorization: Bearer $access" -o /dev/null
 upload=$(start_upload)
@@ -99,22 +100,14 @@ curl -sf "$(jq -r .downloadUrl <<<"$p")" -o /tmp/clean.jpg
 ! grep -q TestCam /tmp/clean.jpg || { echo "metadata survived cleaning" >&2; exit 1; }
 [[ $(curl -sf "$(jq -r .thumbnailUrl <<<"$p")" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "no JPEG preview" >&2; exit 1; }
 
-echo "9. Labeling starts: catalog creates a Label Studio project that can show the cleaned photo"
-labeling=$(curl -sf -X POST "$WEB/api/catalog/datasets/$dataset_id/labeling" -H "Authorization: Bearer $access")
-[[ $(jq -r '"\(.done)/\(.total)"' <<<"$labeling") == 0/1 ]] || { echo "unexpected labeling state: $labeling" >&2; exit 1; }
-project=$(jq -r .url <<<"$labeling" | sed -E 's#.*/projects/([0-9]+)/.*#\1#')
-kubectl -n "$NAMESPACE" port-forward svc/label-studio 18090:8080 >/dev/null 2>&1 &
-ls_pf=$!
-ls_token=$(kubectl -n "$NAMESPACE" get secret labelstudio-api -o jsonpath='{.data.LabelStudio__Token}' | base64 -d)
-ls_api() { curl -sf "http://localhost:18090$1" -H "Authorization: Token $ls_token"; }
-retry 30 ls_api /health >/dev/null
-task=$(ls_api "/api/tasks?project=$project" | jq -r '.tasks[0].id')
-# Label Studio prefixes its public address (LABEL_STUDIO_HOST); we reach it through the port-forward.
-link=$(ls_api "/api/tasks/$task" | jq -r .data.image | sed -E 's#^https?://[^/]+##')
-[[ $(ls_api "$link" | head -c 2 | od -An -tx1 | tr -d ' ') == ffd8 ]] || { echo "Label Studio cannot read the photo" >&2; exit 1; }
-kill $ls_pf 2>/dev/null || true
+echo "9. The dataset goes to an annotator, and only an annotator sees the queue"
+sent=$(curl -s -X POST "$WEB/api/catalog/datasets/$dataset_id/send" -H "Authorization: Bearer $access")
+[[ $(jq -r .status <<<"$sent") == Labeling ]] \
+  || { echo "the dataset did not go to an annotator: $sent" >&2; exit 1; }
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/catalog/labeling" -H "Authorization: Bearer $access") == 403 ]] \
+  || { echo "a helper could open the annotators' queue" >&2; exit 1; }
 
-echo "9a. Label Studio's own storage key reads photos and cannot change them"
+echo "9a. Storage gives photos only to its own key"
 kubectl -n "$NAMESPACE" port-forward svc/seaweedfs 18333:8333 >/dev/null 2>&1 &
 pids=($!)
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
@@ -122,21 +115,22 @@ secret() { kubectl -n "$NAMESPACE" get secret "$1" -o jsonpath="{.data.$2}" | ba
 storage() { # storage <user:key> <path> [curl arguments...] -> HTTP status
   curl -s -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 --user "$1" "http://localhost:18333$2" "${@:3}"
 }
-label_studio="$(secret labelstudio-storage LabelStudio__StorageAccessKey):$(secret labelstudio-storage LabelStudio__StorageSecretKey)"
+main_key="$(secret storage-credentials Storage__AccessKey):$(secret storage-credentials Storage__SecretKey)"
 photo_path=$(jq -r .downloadUrl <<<"$p" | sed -E 's#^https?://[^/]+##; s#[?].*##')
-reads_photo() { [[ $(storage "$label_studio" "$photo_path") == 200 ]]; }
+reads_photo() { [[ $(storage "$main_key" "$photo_path") == 200 ]]; }
 retry 30 reads_photo
-[[ $(storage "$label_studio" "$photo_path" -X DELETE) == 403 && $(storage "$label_studio" /catalog-images/smoke.txt -X PUT -d x) == 403 ]] \
-  || { echo "Label Studio could change photos" >&2; exit 1; }
+[[ $(curl -s -o /dev/null -w '%{http_code}' "http://localhost:18333$photo_path") == 403 && $(storage "sensepath:wrong" "$photo_path") == 403 ]] \
+  || { echo "storage shows a photo without its key" >&2; exit 1; }
 
-echo "10. training answers through the gateway (nothing reviewed yet, so no models)"
+echo "10. training answers through the gateway (nothing trained yet, so no models)"
 [[ $(curl -sf "$WEB/api/training/models" -H "Authorization: Bearer $access") == "[]" ]] || { echo "training is not reachable" >&2; exit 1; }
 
-echo "10a. devices: default settings, pair a wearable with a code, the wearable asks for a package"
+echo "10a. devices: default settings, pair a wearable in the same network, the wearable asks for a package"
 [[ $(curl -sf "$WEB/api/devices/config" -H "Authorization: Bearer $access" | jq -r .settings.language) == uk ]] || { echo "devices is not reachable" >&2; exit 1; }
-pair_code=$(curl -sf -X POST "$WEB/api/devices/pairing-codes" -H "Authorization: Bearer $access" | jq -r .code)
-device_token=$(curl -sf -X POST "$WEB/api/devices/device/pair" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg c "$pair_code" '{code:$c, name:"smoke-wearable"}')" | jq -r .token)
+device_token=$(curl -sf -X POST "$WEB/api/devices/device/visible" -H 'Content-Type: application/json' -d '{"name":"smoke-wearable"}' | jq -r .token)
+visible_id=$(curl -sf "$WEB/api/devices/visible-devices" -H "Authorization: Bearer $access" | jq -r '.[] | select(.name == "smoke-wearable") | .id')
+[[ -n $visible_id ]] || { echo "the website does not see the wearable next to it" >&2; exit 1; }
+curl -sf -X POST "$WEB/api/devices/visible-devices/$visible_id/pair" -H "Authorization: Bearer $access" -o /dev/null
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/devices/device/package" -H "Authorization: Device $device_token") == 204 ]] \
   || { echo "paired device was not accepted" >&2; exit 1; }
 
@@ -193,24 +187,59 @@ echo "10g. support: a user opens a ticket and sees it in their list"
 ticket_id=$(curl -sf -X POST "$WEB/api/support/tickets" "${auth[@]}" -d '{"subject":"Smoke test","text":"Is anybody there?"}' | jq -r .id)
 curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id and .status == "open")' >/dev/null \
   || { echo "the new ticket is not in the user's list" >&2; exit 1; }
+curl -sf "$WEB/api/support/questions?language=uk" -H "Authorization: Bearer $access" | jq -e 'length > 0' >/dev/null \
+  || { echo "there are no frequent questions" >&2; exit 1; }
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/support/staff/tickets" -H "Authorization: Bearer $access") == 403 ]] \
+  || { echo "a regular user could read the tickets of others" >&2; exit 1; }
+
+echo "10g1. the team answers the ticket, and the answer comes by mail with the way back to it"
+staff_email="team-$(date +%s)-$RANDOM@example.com"
+staff_code_id=$(post /auth/register "{\"email\":\"$staff_email\",\"displayName\":\"Team\",\"password\":\"$PASSWORD\",\"preferredLanguage\":\"uk\"}" | jq -r .codeId)
+staff_has_words() { [[ $(letters "$staff_email" | jq '.messages | length') == 1 ]]; }
+retry 60 staff_has_words
+# Only an admin gives these roles, and a new site has no admin yet.
+kubectl -n "$NAMESPACE" exec postgres-0 -- psql -U postgres -d identity -qc "INSERT INTO identity.\"AspNetUserRoles\" (\"UserId\", \"RoleId\")
+  SELECT u.\"Id\", r.\"Id\" FROM identity.\"AspNetUsers\" u, identity.\"AspNetRoles\" r WHERE u.\"Email\" = '$staff_email' AND r.\"Name\" IN ('support', 'admin')"
+staff_access=$(post /auth/code/confirm "$(jq -n --arg i "$staff_code_id" --arg c "$(letters "$staff_email" | jq -r '.messages[0].Subject' | sed 's/.*: *//')" '{codeId:$i, code:$c}')" | jq -r .accessToken)
+curl -sf -o /dev/null -X POST "$WEB/api/support/tickets/$ticket_id/messages" -H "Authorization: Bearer $staff_access" -H 'Content-Type: application/json' \
+  -d '{"text":"Somebody is here."}' || { echo "the team could not answer" >&2; exit 1; }
+answer_is_in_the_mail() {
+  local id; id=$(letters | jq -r '.messages[0].ID')
+  curl -sf "$MAILPIT/api/v1/message/$id" | jq -r .Text | grep -q "Somebody is here\." \
+    && curl -sf "$MAILPIT/api/v1/message/$id" | jq -r .Text | grep -q "/support/$ticket_id"
+}
+retry 90 answer_is_in_the_mail
+
+echo "10g2. the voice says a name nobody has recorded, only for people who are signed in"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST "$WEB/api/speech/say" -H 'Content-Type: application/json' -d '{"text":"Чашка"}') == 401 ]] \
+  || { echo "a stranger can make the voice speak" >&2; exit 1; }
+curl -sf -X POST "$WEB/api/speech/say" "${auth[@]}" -d '{"text":"Ключі від дачі бабусі Орисі"}' -o /tmp/smoke-name.mp3 -w '%{content_type}' | grep -q '^audio/mpeg' \
+  || { echo "the voice said nothing" >&2; exit 1; }
+# A second takes about 4 kB; less than one second would be a broken sound.
+(( $(wc -c </tmp/smoke-name.mp3) > 4000 )) || { echo "the sound is too short" >&2; exit 1; }
 
 echo "10h. admin statistics are for admins only"
 [[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/admin/stats" -H "Authorization: Bearer $access") == 403 ]] \
   || { echo "a regular user could read admin statistics" >&2; exit 1; }
 
-echo "10i. A copy of the ready-made dataset is trained on this computer"
+echo "10i. A dataset of the catalogue's photos is ready at once and is trained on the server an admin has connected"
 starter() { curl -sf "$WEB/api/catalog/starter" -H "Authorization: Bearer $access"; }
 starter_ready() { starter | jq -e .ready >/dev/null; }
 retry 300 starter_ready
 keys_class=$(starter | jq -r '.classes[] | select(.key == "keys") | .id')
-copy_id=$(curl -sf -X POST "$WEB/api/catalog/starter/copy" "${auth[@]}" \
+copy_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
   -d "$(jq -n --arg c "$keys_class" '{name:"Ключі", classIds:[$c]}')" | jq -r .id)
+curl -sf -X POST "$WEB/api/catalog/datasets/$copy_id/send" -H "Authorization: Bearer $access" | jq -e '.status == "Ready"' >/dev/null \
+  || { echo "a dataset of catalogue photos has to be ready at once" >&2; exit 1; }
 training_knows_copy() {
   curl -sf "$WEB/api/training/datasets" -H "Authorization: Bearer $access" | jq -e --arg id "$copy_id" 'any(.[]; .id == $id)' >/dev/null
 }
 retry 60 training_knows_copy
-computer_key=$(curl -sf -X POST "$WEB/api/training/computers" "${auth[@]}" -d '{"name":"smoke-computer","place":"OwnComputer"}' | jq -r .key)
-curl -sf -X PUT "$WEB/api/training/preferences" "${auth[@]}" -d '{"place":"OwnComputer"}' -o /dev/null
+[[ $(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/training/computers" -H "Authorization: Bearer $access") == 403 ]] \
+  || { echo "a regular user could read which computers train models" >&2; exit 1; }
+computer=$(curl -sf -X POST "$WEB/api/training/computers" -H "Authorization: Bearer $staff_access" -H 'Content-Type: application/json' \
+  -d '{"name":"smoke-computer","place":"RemoteServer"}')
+computer_key=$(jq -r .key <<<"$computer")
 job_id=$(curl -sf -X POST "$WEB/api/training/jobs" "${auth[@]}" \
   -d "$(jq -n --arg d "$copy_id" '{datasetId:$d, epochs:2, name:"Де мої ключі", purpose:"Home"}')" | jq -r .id)
 # The same program as connect.sh starts, without the hours of real training: it downloads every photo and uploads a model.
@@ -221,16 +250,16 @@ pids+=($!)
 job() { curl -sf "$WEB/api/training/jobs/$job_id" -H "Authorization: Bearer $access"; }
 job_over() { job | jq -e '.status == "Succeeded" or .status == "Failed"' >/dev/null; }
 retry 180 job_over || { cat /tmp/smoke-worker.log >&2; exit 1; }
-[[ $(job | jq -r '"\(.status) \(.place)"') == "Succeeded OwnComputer" ]] || { job >&2; cat /tmp/smoke-worker.log >&2; exit 1; }
+[[ $(job | jq -r '"\(.status) \(.place)"') == "Succeeded RemoteServer" ]] || { job >&2; cat /tmp/smoke-worker.log >&2; exit 1; }
 kill "${pids[-1]}" 2>/dev/null || true
+curl -sf -X DELETE "$WEB/api/training/computers/$(jq -r .id <<<"$computer")" -H "Authorization: Bearer $staff_access"
 model_url="$WEB/api/training/models/$(job | jq -r .modelId)"
 curl -sf "$model_url" -H "Authorization: Bearer $access" \
   | jq -e '.model.name == "Де мої ключі" and .model.purpose == "Home" and (.evaluation.classes | length == 1)' >/dev/null \
   || { echo "the model has no name or no detailed quality" >&2; exit 1; }
-[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST "$model_url/share" "${auth[@]}" -d '{"author":"someone@example.com"}') == 400 ]] \
-  || { echo "an email could become the public signature of a model" >&2; exit 1; }
-curl -sf -X POST "$model_url/share" "${auth[@]}" -d '{"author":"Smoke"}' | jq -e '.author == "Smoke" and .sharedAt != null' >/dev/null \
-  || { echo "the model was not shared with its signature" >&2; exit 1; }
+# What the pretending trainer "made" does not load anywhere, so its quality is too low for other people to get it.
+curl -s -X POST "$model_url/share" "${auth[@]}" -d '{"author":"Smoke"}' | jq -e '.code == "QualityTooLow"' >/dev/null \
+  || { echo "a model that sees too little could be given to other people" >&2; exit 1; }
 
 echo "10j. The real agent installs a package with the ready-made model and the user's own keys"
 keys_id=$(curl -sf -X POST "$WEB/api/catalog/datasets" "${auth[@]}" \
@@ -257,8 +286,12 @@ starter_model | jq -e '.quality.photos > 0 and (.quality.items | length > 0)' >/
 wearable=$(mktemp -d)
 agent() { uv run --quiet --no-sync --project "$repo/device/agent" sensepath-agent --home "$wearable" --service "$WEB/api/devices" "$@"; }
 uv sync --quiet --locked --no-dev --project "$repo/device/agent"
-pair_code=$(curl -sf -X POST "$WEB/api/devices/pairing-codes" -H "Authorization: Bearer $access" | jq -r .code)
-agent pair "$pair_code" --name smoke-agent
+agent connect --name smoke-agent &
+connecting=$!
+visible_agent() { curl -sf "$WEB/api/devices/visible-devices" -H "Authorization: Bearer $access" | jq -er '.[] | select(.name == "smoke-agent") | .id'; }
+retry 30 visible_agent >/dev/null
+curl -sf -X POST "$WEB/api/devices/visible-devices/$(visible_agent)/pair" -H "Authorization: Bearer $access" -o /dev/null
+wait "$connecting" || { echo "the agent did not learn that it was paired" >&2; exit 1; }
 package_id=$(curl -sf -X POST "$WEB/api/devices/packages" "${auth[@]}" -d "{\"modelId\":\"$(starter_model | jq -r .id)\"}" | jq -r .id)
 package() { curl -sf "$WEB/api/devices/packages" -H "Authorization: Bearer $access" | jq -c --arg id "$package_id" '.[] | select(.id == $id)'; }
 package_over() { package | jq -e '.status != "Requested"' >/dev/null; }
@@ -295,7 +328,6 @@ for svc in identity catalog training devices billing support; do
 done
 
 echo "12. The nightly backup brings lost data back (here it goes to another bucket of the same storage)"
-main_key="$(secret storage-credentials Storage__AccessKey):$(secret storage-credentials Storage__SecretKey)"
 kubectl -n "$NAMESPACE" apply -f - <<YAML
 apiVersion: v1
 kind: Secret
@@ -329,11 +361,10 @@ kubectl -n "$NAMESPACE" scale deployment --all --replicas=1
 kubectl -n "$NAMESPACE" rollout status deployment --timeout=5m
 
 [[ $(storage "$main_key" "$photo_path") == 200 ]] || { echo "the photo did not come back" >&2; exit 1; }
-sign_in() {
-  access=$(curl -sf -X POST "$WEB/api/identity/auth/login" -H 'Content-Type: application/json' \
-    -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
-}
-retry 60 sign_in
+known=$(letters | jq '.messages | length')
+code_id=$(post /auth/login "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -er .codeId)
+retry 60 letters_are $((known + 1))
+access=$(post /auth/code/confirm "$(jq -n --arg i "$code_id" --arg c "$(words)" '{codeId:$i, code:$c}')" | jq -er .accessToken)
 ticket_is_back() { curl -sf "$WEB/api/support/tickets" -H "Authorization: Bearer $access" | jq -e --arg id "$ticket_id" 'any(.[]; .id == $id)' >/dev/null; }
 retry 60 ticket_is_back
 
@@ -345,15 +376,17 @@ delete_account() { # delete_account <words> -> HTTP status
     -H 'Content-Type: application/json' -d "$(jq -n --arg i "$code_id" --arg c "$1" '{codeId:$i, code:$c}')"
 }
 known=$(letters | jq '.messages | length')
-code_id=$(post /auth/code "{\"email\":\"$EMAIL\"}" | jq -r .codeId)
+code_id=$(post /users/me/delete/code '{}' -H "Authorization: Bearer $access" | jq -r .codeId)
 retry 60 letters_are $((known + 1))
 [[ $(delete_account wrong) == 400 ]] || { echo "an open session was enough to delete the account" >&2; exit 1; }
 [[ $(delete_account "$(words)") == 204 ]] || { echo "could not delete the account" >&2; exit 1; }
-# Every table of every service, except sent events (gone after a week) and paid payments (kept for the books).
+# Every table of every service, except sent events (gone after a week), paid payments (kept for the books)
+# and the bare ids of deleted people (kept for 30 days, so that a late event brings nothing back).
 traces_of_user() {
   for db in identity catalog training devices billing support; do
     { kubectl -n "$NAMESPACE" exec postgres-0 -- pg_dump -U postgres --data-only \
-      --exclude-table='*.outbox_messages' --exclude-table='*.payments' "$db" || echo "cannot look for $user_id"; } \
+      --exclude-table='*.outbox_messages' --exclude-table='*.payments' \
+      --exclude-table='*.deleted_people' "$db" || echo "cannot look for $user_id"; } \
       | { grep -e "$user_id" -e "$EMAIL" || true; } | sed "s/^/$db: /"
   done
 }

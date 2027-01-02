@@ -148,7 +148,8 @@ public sealed class TrainingJob
         Start(computer.Name, now);
     }
 
-    public bool Progress(int epoch, int epochs, double loss, double map50, DateTimeOffset now)
+    /// <summary>How many epochs there are was decided when the training was asked for; a worker does not change it.</summary>
+    public bool Progress(int epoch, double loss, double map50, DateTimeOffset now)
     {
         // A worker may skip the "started" news (e.g. it was lost); progress implies it started.
         if (Status == JobStatus.Queued)
@@ -156,15 +157,26 @@ public sealed class TrainingJob
             Start(Worker ?? "unknown", now);
         }
 
+        var isNews = LastSignAt < now;
         Sign(now);
-        if (Status != JobStatus.Running || epoch <= Epoch || epoch < 1)
+        if (Status == JobStatus.Running && epoch == 1 && Epoch > 1 && isNews)
+        {
+            // The worker crashed or ran out of memory and started over.
+            _history.Clear();
+            Epoch = 0;
+        }
+
+        if (Status != JobStatus.Running || epoch <= Epoch || epoch > Epochs)
         {
             return false;
         }
 
         Epoch = epoch;
-        Epochs = Math.Max(epochs, epoch);
-        _history.Add(new EpochPoint(epoch, loss, map50));
+        if (double.IsFinite(loss) && Shares.IsShare(map50))
+        {
+            _history.Add(new EpochPoint(epoch, loss, map50)); // the rest cannot be drawn
+        }
+
         return true;
     }
 
@@ -194,7 +206,7 @@ public sealed class TrainingJob
         }
 
         Status = JobStatus.Failed;
-        Error = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : reason.Trim()[..Math.Min(reason.Trim().Length, MaxErrorLength)];
+        Error = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : Cut(reason.Trim(), MaxErrorLength);
         FinishedAt = now;
         return true;
     }
@@ -212,7 +224,11 @@ public sealed class TrainingJob
 
     /// <summary>A dataset may be called longer than a model.</summary>
     private static string DefaultName(string datasetName) =>
-        datasetName.Length <= ModelCard.MaxNameLength ? datasetName : datasetName[..ModelCard.MaxNameLength].TrimEnd();
+        Cut(datasetName, ModelCard.MaxNameLength).TrimEnd();
+
+    /// <summary>Never half an emoji: the database refuses such a text.</summary>
+    private static string Cut(string text, int most) =>
+        text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)];
 
     private void Sign(DateTimeOffset now)
     {

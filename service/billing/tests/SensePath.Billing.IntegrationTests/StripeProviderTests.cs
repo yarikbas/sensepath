@@ -49,6 +49,7 @@ public sealed class StripeProviderTests : IDisposable
 
         form.Url.ShouldBe("https://checkout.stripe.com/c/pay/cs_test_1#open");
         form.Fields.ShouldBeEmpty("Stripe's page is a link, not a form");
+        form.Reference.ShouldBe("cs_test_1");
         _stripe.IdempotencyKey.ShouldBe(Payment.Id.ToString());
         _stripe.Asked.ShouldBe(
             new Dictionary<string, string>
@@ -63,7 +64,7 @@ public sealed class StripeProviderTests : IDisposable
                 ["allowed_payment_method_types[0]"] = "card",
                 ["adaptive_pricing[enabled]"] = "false",
                 ["success_url"] = "https://sensepath.test/billing?session_id={CHECKOUT_SESSION_ID}",
-                ["cancel_url"] = "https://sensepath.test/billing?paid=cancelled",
+                ["cancel_url"] = $"https://sensepath.test/billing?paid=cancelled&payment={Payment.Id}",
             },
             ignoreOrder: true);
     }
@@ -107,17 +108,41 @@ public sealed class StripeProviderTests : IDisposable
         Provider().Read(Callback(FakeStripe.Event("checkout.session.expired", paid))).ShouldNotBeNull().Result.ShouldBe(PaymentResult.Failed);
     }
 
-    [Theory]
-    [InlineData(true, PaymentResult.Refunded)]
-    [InlineData(false, PaymentResult.Processing)] // a part of the money: nothing to record
-    public void Only_the_whole_sum_given_back_is_a_refund(bool whole, PaymentResult result)
+    [Fact]
+    public async Task A_page_is_closed_unless_somebody_has_paid_on_it()
     {
-        var charge = new JsonObject { ["id"] = "ch_1", ["object"] = "charge", ["refunded"] = whole, ["metadata"] = new JsonObject { ["payment_id"] = Payment.Id.ToString() } };
+        await Provider().CheckoutAsync(Payment, "x", Ct);
+        (await Provider().CloseAsync("cs_test_1", Ct)).ShouldNotBeNull().Result.ShouldBe(PaymentResult.Failed);
+        (await Provider().CloseAsync("cs_test_1", Ct)).ShouldNotBeNull().Result.ShouldBe(PaymentResult.Failed, "closed twice");
+
+        await Provider().CheckoutAsync(Payment, "x", Ct);
+        _stripe.Pay("cs_test_2");
+        (await Provider().CloseAsync("cs_test_2", Ct)).ShouldNotBeNull().Result.ShouldBe(PaymentResult.Succeeded);
+
+        (await Provider().CloseAsync("../customers/cus_1", Ct)).ShouldBeNull();
+        _stripe.Broken = () => Task.CompletedTask;
+        await Should.ThrowAsync<PaymentProviderException>(() => Provider().CloseAsync("cs_test_1", Ct));
+    }
+
+    [Theory]
+    [InlineData(1000, true, PaymentResult.Refunded)]
+    [InlineData(300, false, PaymentResult.PartlyRefunded)]
+    public void Only_the_whole_sum_given_back_is_a_refund(long cents, bool whole, PaymentResult result)
+    {
+        var charge = new JsonObject
+        {
+            ["id"] = "ch_1",
+            ["object"] = "charge",
+            ["amount_refunded"] = cents,
+            ["currency"] = "usd",
+            ["refunded"] = whole,
+            ["metadata"] = new JsonObject { ["payment_id"] = Payment.Id.ToString() },
+        };
 
         var notice = Provider().Read(Callback(FakeStripe.Event("charge.refunded", charge))).ShouldNotBeNull();
 
-        notice.Result.ShouldBe(result);
-        notice.PaymentId.ShouldBe(whole ? Payment.Id : Guid.Empty);
+        (notice.PaymentId, notice.Result).ShouldBe((Payment.Id, result));
+        notice.Charged.ShouldBe(whole ? null : new Charge(300, "USD"));
     }
 
     [Fact]

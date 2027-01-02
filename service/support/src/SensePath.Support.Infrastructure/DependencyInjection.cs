@@ -19,8 +19,14 @@ public static class DependencyInjection
         services.AddDbContext<SupportDb>(options => options.UseNpgsql(connectionString));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ISupportStore, SupportStore>();
+        services.AddScoped<ISupportEvents, SupportEvents>();
         services.AddScoped<SupportService>();
-        services.AddEventInbox<SupportDb>(configuration).Handle<UserDeleted, UserDeletedHandler>();
+        services.AddScoped<KnowledgeService>();
+        services.AddEventOutbox<SupportDb>(configuration);
+        services.AddEventInbox<SupportDb>(configuration)
+            .Handle<UserDeleted, UserDeletedHandler>()
+            .Handle<UserRolesChanged, TeamHandler>()
+            .Handle<UserBlocked, TeamHandler>();
         services.AddSingleton<MigrationState>();
         services.AddHostedService<DatabaseMigrator>();
         services.AddHealthChecks().AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);

@@ -1,7 +1,59 @@
+[hidden] {
+  display: none !important;
+}
+
+.welcome {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100dvh;
+  margin: 0 auto;
+
+  &:focus {
+    outline: none;
+    box-shadow: none;
+  }
+
+  .logo {
+    margin-bottom: 1.5rem;
+  }
+}
+
+/* The letter of the logo (icons/mark.svg), large and whole, where there is room beside the words. */
+.ornament {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  // From the words to the edge of the window, whatever its shape is.
+  width: calc(50vw - 24rem);
+  height: 100dvh;
+  box-sizing: border-box;
+  border-left: 2.5rem solid var(--site-page);
+  padding-inline: calc(7vw - 2.5rem);
+  background: var(--site-next);
+
+  path {
+    fill: none;
+    stroke: var(--mat-sys-primary);
+    stroke-width: 6;
+    stroke-linecap: round;
+  }
+
+  circle {
+    fill: var(--site-dot);
+  }
+
+  @media (width < 75rem) {
+    display: none;
+  }
+}
+
 .skip-link {
   position: absolute;
   left: 1rem;
-  top: -4rem;
+  top: -12rem;
   z-index: 1000;
   padding: 0.75rem 1rem;
   background: var(--mat-sys-surface);
@@ -13,69 +65,15 @@
   }
 }
 
-/* The assistant is on the left of the menu; its questions open under both of them. */
-header {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: stretch;
-  background: var(--mat-sys-surface-container);
-}
-
-.assistant-switch {
-  grid-area: 1 / 1;
-  /* On a phone the menu takes several lines; the button stays in the corner. */
-  align-self: start;
-  margin: 0.5rem 0 0.5rem 0.75rem;
-  min-height: 48px;
-}
-
-mat-toolbar {
-  grid-area: 1 / 2;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  height: auto;
-  min-height: 64px;
-  background: transparent;
-}
-
-.voice-panel {
-  grid-column: 1 / -1;
-}
-
-nav {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-
-  a {
-    min-height: 44px;
-  }
-}
-
-nav [aria-current] {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  margin-right: 0.5rem;
-  color: inherit;
-  font-weight: 700;
-  text-decoration: none;
-}
-
 .count {
   display: inline-block;
   min-width: 1.25rem;
-  margin-left: 0.25rem;
+  margin-left: 0.375rem;
   padding: 0 0.25rem;
   box-sizing: border-box;
   border-radius: 1rem;
-  background: var(--mat-sys-error);
-  color: var(--mat-sys-on-error);
+  background: var(--mat-sys-primary);
+  color: var(--mat-sys-on-primary);
   font-size: 0.75rem;
   line-height: 1.25rem;
   text-align: center;
@@ -84,49 +82,27 @@ nav [aria-current] {
 .voice-panel {
   box-sizing: border-box;
   width: calc(100% - 2rem);
-  max-width: 60rem;
-  margin: 1rem auto;
-  padding: 0 1rem 1rem;
-  border: 2px solid var(--mat-sys-primary);
-  border-radius: 12px;
+  max-width: 45rem;
+  margin: 1rem auto 0;
+  padding: 1.25rem;
+  border: 1.5px solid var(--mat-sys-primary);
+  border-radius: var(--site-radius);
   background: var(--mat-sys-surface);
+  box-shadow: var(--site-shadow);
 
-  h2 {
-    font-size: 1.25rem;
-  }
-
-  button {
-    height: auto;
-    min-height: 44px;
-    margin: 0 0.5rem 0.5rem 0;
-    padding-block: 0.5rem;
-  }
-
-  &[role='alert'] {
-    padding-top: 1rem;
+  h2,
+  p {
+    margin: 0 0 0.625rem;
   }
 }
 
 .press-key {
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.stop-reading {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 10;
+  margin-block: 1.5rem 0 !important;
+  font-weight: 650;
 }
 
 main {
-  max-width: 60rem;
+  box-sizing: border-box;
   margin: 0 auto;
-  padding: 1rem;
   outline: none;
-}
-
-.up {
-  display: inline-block;
-  padding: 0.5rem 0;
 }

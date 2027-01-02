@@ -9,6 +9,9 @@ current.json         which package the runtime uses
 history.json         install order (to know which old package to remove)
 running.json         written by the runtime: the package it has loaded, which is never removed, and one that did not start
 refusal.json         the package that did not start, once the website knows about it
+held.json            newer packages that the person went back from (``import --older``): they do not come by themselves
+connect-request.json written by the runtime when the person presses "connect"; the agent takes it away
+connection.json      the answer to it: visible, paired, expired, offline or refused
 ```
 
 A package is unpacked into a temporary folder and only then made current with an atomic rename,
@@ -33,6 +36,9 @@ KEEP_PACKAGES = 2
 
 #: An unpacking that began longer ago than this was cut off.
 STALE_SECONDS = 24 * 60 * 60
+
+#: Somebody who pressed "connect" longer ago than this does not expect the device to be visible now.
+REQUEST_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -74,6 +80,22 @@ class AgentStore:
         if device is None or "ownerId" not in device or not token_file.exists():
             return None
         return Pairing(device["deviceId"], device["ownerId"], token_file.read_text(encoding="utf-8"))
+
+    # ---- the "connect" button, which the runtime hears ----
+
+    def connect_asked(self) -> bool:
+        return (self.root / "connect-request.json").exists()
+
+    def take_connect_request(self) -> str | None:
+        """The id to answer with, or None when nobody has pressed the button lately."""
+        request = self._read_json("connect-request.json")
+        (self.root / "connect-request.json").unlink(missing_ok=True)
+        if not isinstance(request, dict) or not request.get("id"):
+            return None
+        return request["id"] if abs(time.time() - request.get("at", 0)) < REQUEST_SECONDS else None
+
+    def answer_connect_request(self, request_id: str, state: str, name: str = "") -> None:
+        self._write_json("connection.json", {"id": request_id, "state": state, "name": name})
 
     # ---- trusted keys ----
 
@@ -118,12 +140,8 @@ class AgentStore:
         if pairing is None or verified.owner_id != pairing.owner_id:
             raise InvalidPackageError("the package was made for another account")
         current = self.current()
-        if (
-            current is not None
-            and current.owner_id == verified.owner_id
-            and verified.created_at < current.created_at
-            and not allow_older
-        ):
+        goes_back = current is not None and current.owner_id == verified.owner_id and verified.created_at < current.created_at
+        if current is not None and goes_back and not allow_older:
             raise OlderPackageError(
                 f"it was made on {verified.created_at:%Y-%m-%d %H:%M}, the installed one is newer "
                 f"({current.created_at:%Y-%m-%d %H:%M}); to go back, use `sensepath-agent import FILE --older`"
@@ -151,8 +169,26 @@ class AgentStore:
                 "path": str(target),
             },
         )
+        held = [*self._held(), current.package_id] if current is not None and goes_back else []
+        self._write_json("held.json", {"packages": held, "told": False})
         self._remember(installed.package_id)
         return installed
+
+    def _held(self) -> list[str]:
+        note = self._read_json("held.json")
+        packages = note.get("packages") if isinstance(note, dict) else None
+        return packages if isinstance(packages, list) else []
+
+    def is_held(self, package_id: str) -> bool:
+        return package_id in self._held()
+
+    def return_told(self) -> bool:
+        """Whether the website knows that the device works with an older package."""
+        note = self._read_json("held.json")
+        return isinstance(note, dict) and bool(note.get("told"))
+
+    def save_return_told(self) -> None:
+        self._write_json("held.json", {"packages": self._held(), "told": True})
 
     def _unpack(self, verified: VerifiedPackage, target: Path) -> None:
         packages = self.root / "packages"
@@ -219,8 +255,19 @@ class AgentStore:
     def _write_json(self, name: str, value: dict | list) -> None:
         tmp = self.root / f".{name}.tmp"
         _write_through(tmp, json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8"))
-        os.replace(tmp, self.root / name)
+        _replace(tmp, self.root / name)
         _flush_folder(self.root)
+
+
+def _replace(new: Path, old: Path) -> None:
+    """Windows refuses while the other program is reading the old file, which takes it a moment."""
+    for _ in range(20):
+        try:
+            os.replace(new, old)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    os.replace(new, old)
 
 
 def _holds(folder: Path, package: VerifiedPackage) -> bool:

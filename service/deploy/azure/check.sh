@@ -21,7 +21,7 @@ site=$(render)
 echo "ok: only the site is public"
 
 images=$(grep -oE 'image: "?[^" ]*sensepath-[^" ]+' <<<"$site" | sort -u)
-[[ $(wc -l <<<"$images") == 10 ]] || fail "expected 10 services, got: $images"
+[[ $(wc -l <<<"$images") == 11 ]] || fail "expected 11 services, got: $images"
 ! grep -v ':0123abc$' <<<"$images" || fail "a service has its own version"
 echo "ok: all services have one version"
 
@@ -34,9 +34,16 @@ echo "ok: storage frees memory at $soft MiB, before the limit of $hard MiB"
 refuses "the test mailbox" --set mailpit.enabled=true
 refuses "letters without encryption" --set identity.env.Email__Security=None
 refuses "the pretend trainer" --set ml-worker.enabled=true
-refuses "a public Label Studio" --set labelStudio.nodePort=30090
 refuses "a floating version" --set-string global.imageTag=
 refuses "no backups" --set backup.enabled=false
+
+# AKS does not support B-series for the pool that runs its own pods, and students may use only some sizes.
+! grep -qE "nodeSize string = 'Standard_B|NODE_SIZE:-Standard_B|else \{ 'Standard_B" service/deploy/azure/{main.bicep,up.sh,up.ps1} || fail "the default server size is not supported by AKS"
+for script in up.sh up.ps1; do
+  grep -qE 'parameters.*nodeSize=' "service/deploy/azure/$script" || fail "$script cannot choose the size of the server"
+  grep -qE "provider'?,? '?register" "service/deploy/azure/$script" || fail "$script does not switch on the services of a new subscription"
+done
+echo "ok: the size of the server can be chosen"
 
 # up.sh and up.ps1 must install the same versions of the same charts.
 versions() { grep -oE "(traefik|cert-manager)'?,? '?--version'?,? '?v?[0-9.]+" "$1" | tr -d "',"; }

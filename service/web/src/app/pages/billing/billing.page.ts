@@ -20,19 +20,26 @@ import {
   CheckoutResult,
   Contribution,
   MONTH_CHOICES,
+  PAYMENT_FAILURES,
   Payment,
   PaymentStatus,
   formatMoney,
   subscriptionCost,
 } from '../../core/billing/billing.models';
+import { More, Paged } from '../../core/screens/more';
+import { Overview, Part, Parts } from '../../core/screens/parts';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { Dictate } from '../../core/dictation/dictate';
+import { injectFocusAfterRender } from '../../core/ui/focus';
+import { Icon } from '../../core/ui/icon';
+import { PageError } from '../../core/ui/page-error';
 
-/** What to say to a payer who is back, by the payment's status or by `?paid=` of the test page and of "back" on Stripe's. */
+/** `?paid=` of "back" on Stripe's page, and why such a payment has failed. */
+const CANCELLED = 'cancelled';
+/** What to say to a payer who is back, by the payment's status or by `?paid=` of the test page. */
 const RETURNED = new Map([
   ['success', 'billing.returned.success'],
   ['failure', 'billing.returned.failure'],
-  ['cancelled', 'billing.returned.cancelled'],
 ]);
 const CONFIRMED: Record<PaymentStatus, string> = {
   succeeded: 'billing.returned.success',
@@ -74,10 +81,21 @@ export const OPEN_CHECKOUT = new InjectionToken<(form: CheckoutForm) => void>('O
   },
 });
 
-/** Trial and subscription state, paying (also for someone else), the device, history and discounts (`/billing`). */
+/** Trial and subscription state, paying (also for someone else), history and discounts (`/billing`). */
 @Component({
   selector: 'app-billing-page',
-  imports: [Dictate, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [
+    PageError,
+    Dictate,
+    Icon,
+    MatButtonModule,
+    More,
+    Overview,
+    Part,
+    Parts,
+    TranslocoPipe,
+    LocalDatePipe,
+  ],
   templateUrl: './billing.page.html',
   styleUrl: './billing.page.scss',
 })
@@ -87,6 +105,7 @@ export class BillingPage implements OnInit {
   private readonly i18n = inject(TranslocoService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly focus = injectFocusAfterRender();
 
   protected readonly usesDevice = inject(AuthService).hasAnyRole(['user']);
   /** Helpers earn a discount with their photos. */
@@ -98,6 +117,7 @@ export class BillingPage implements OnInit {
   protected readonly monthChoices = MONTH_CHOICES;
   protected readonly account = signal<BillingAccount | null>(null);
   protected readonly payments = signal<Payment[]>([]);
+  protected readonly paid = new Paged(this.payments);
   protected readonly contributions = signal<Contribution[]>([]);
   protected readonly months = signal(1);
   protected readonly useCredits = signal(true);
@@ -105,6 +125,14 @@ export class BillingPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly message = signal<string | null>(null);
+
+  /** Payments the person began and left: they hold the discount until they are cancelled or a day has passed. */
+  protected readonly unfinished = computed(() =>
+    this.payments().filter((p) => p.paidByMe && p.status === 'pending'),
+  );
+  protected readonly heldCents = computed(() =>
+    this.unfinished().reduce((sum, p) => sum + p.creditCents, 0),
+  );
 
   protected readonly cost = computed(() => {
     const a = this.account();
@@ -115,10 +143,34 @@ export class BillingPage implements OnInit {
     const params = await firstValueFrom(this.route.queryParamMap);
     this.message.set(RETURNED.get(params.get('paid') ?? '') ?? null);
     const checkout = params.get('session_id');
+    const left = params.get('payment');
     if (checkout) {
       await this.confirm(checkout);
+    } else if (params.get('paid') === CANCELLED && left) {
+      await this.cancel([left]);
     }
     await this.load();
+  }
+
+  protected why(payment: Payment): string | null {
+    const known = PAYMENT_FAILURES.find((reason) => reason === payment.failureReason);
+    return known ? `billing.failure.${known}` : null;
+  }
+
+  protected async cancelUnfinished(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.error.set(null);
+    this.message.set(null);
+    this.busy.set(true);
+    try {
+      await this.cancel(this.unfinished().map((p) => p.id));
+      await this.load();
+      this.focus('.state');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected money(cents: number): string {
@@ -144,19 +196,28 @@ export class BillingPage implements OnInit {
         months: this.months(),
         useCredits: this.useCredits(),
         beneficiaryEmail: email || null,
+        language: this.i18n.getActiveLang(),
       }),
     );
   }
 
-  protected async buyDevice(): Promise<void> {
-    await this.checkout(() => this.api.buyDevice());
-  }
-
   private async checkout(start: () => Promise<CheckoutResult>): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
     this.error.set(null);
     this.message.set(null);
     this.busy.set(true);
     try {
+      // One page of payment at a time: an old one would hold the discount and could be paid as well.
+      for (const { id } of this.unfinished()) {
+        const old = await this.api.cancelPayment(id);
+        if (old.status === 'succeeded') {
+          this.message.set(CONFIRMED[old.status]);
+          await this.load();
+          return;
+        }
+      }
       const result = await start();
       if (result.checkout) {
         this.openCheckout(result.checkout);
@@ -179,6 +240,20 @@ export class BillingPage implements OnInit {
       if (payment.status !== 'pending') {
         void this.router.navigate([], { queryParams: {}, replaceUrl: true });
       }
+    } catch (e) {
+      this.error.set(billingErrorKey(e));
+    }
+  }
+
+  /** The money may have come a moment before: then the payment counts. */
+  private async cancel(ids: readonly string[]): Promise<void> {
+    try {
+      for (const id of ids) {
+        const payment = await this.api.cancelPayment(id);
+        const isCancelled = payment.failureReason === CANCELLED;
+        this.message.set(isCancelled ? 'billing.returned.cancelled' : CONFIRMED[payment.status]);
+      }
+      void this.router.navigate([], { queryParams: {}, replaceUrl: true });
     } catch (e) {
       this.error.set(billingErrorKey(e));
     }

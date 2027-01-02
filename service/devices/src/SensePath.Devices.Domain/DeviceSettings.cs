@@ -31,7 +31,12 @@ public sealed record DeviceSettings(
 {
     public const int MaxActiveClasses = 200;
 
-    public static readonly IReadOnlyList<string> Languages = ["uk", "en"];
+    /// <summary>The voice of each language; the device has only these.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Voices = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["uk"] = "uk_UA-ukrainian_tts-medium",
+        ["en"] = "en_US-lessac-medium",
+    };
 
     /// <summary>Joystick gestures: five directions, each short or held, plus double and 5-second press of the centre.</summary>
     public static readonly IReadOnlySet<string> Gestures = new HashSet<string>(StringComparer.Ordinal)
@@ -62,7 +67,7 @@ public sealed record DeviceSettings(
 
     public static DeviceSettings Default { get; } = new(
         Language: "uk",
-        Voice: "uk_UA-ukrainian_tts-medium",
+        Voice: Voices["uk"],
         SpeechRate: 1.0,
         Volume: 80,
         Uncertainty: UncertaintyFormat.Words,
@@ -74,14 +79,14 @@ public sealed record DeviceSettings(
     /// <summary>Throws <see cref="DomainException"/> with a code naming the first wrong field.</summary>
     public void Validate()
     {
-        if (!Languages.Contains(Language))
+        if (Language is null || !Voices.TryGetValue(Language, out var voice))
         {
-            throw new DomainException("InvalidLanguage", $"Language must be one of {string.Join(", ", Languages)}.");
+            throw new DomainException("InvalidLanguage", $"Language must be one of {string.Join(", ", Voices.Keys)}.");
         }
 
-        if (string.IsNullOrWhiteSpace(Voice) || Voice.Length > 100)
+        if (Voice != voice)
         {
-            throw new DomainException("InvalidVoice", "Voice name is required (up to 100 characters).");
+            throw new DomainException("InvalidVoice", $"The voice of this language is {voice}.");
         }
 
         if (SpeechRate is < 0.5 or > 2.0)

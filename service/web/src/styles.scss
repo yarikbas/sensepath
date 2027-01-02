@@ -6,48 +6,136 @@
 @use '@angular/material' as mat;
 @use '@angular/cdk' as cdk;
 // Our own copy of the font: no request to another company, and it works offline.
-@use '@fontsource-variable/roboto/wght.css';
+@use '@fontsource-variable/manrope/wght.css';
+@use 'styles/colours' as c;
+@use 'styles/shared';
+@use 'styles/simple';
+@use 'styles/workspace';
 
 // Hides the aria-live announcer visually while keeping it for screen readers.
 @include cdk.a11y-visually-hidden();
+
+// Also for what a page lays out with flex or grid.
+[hidden] {
+  display: none !important;
+}
 
 html {
   height: 100%;
   @include mat.theme(
     (
       color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
+        primary: mat.$green-palette,
+        tertiary: mat.$yellow-palette,
       ),
-      typography: 'Roboto Variable, Roboto, sans-serif',
+      typography: 'Manrope Variable, Manrope, Verdana, sans-serif',
       density: 0,
     )
   );
+  @include mat.theme-overrides(
+    (
+      primary: c.of(c.$main),
+      on-primary: c.of(c.$on-main),
+      primary-container: c.of(c.$chosen),
+      on-primary-container: c.of(c.$on-chosen),
+      secondary-container: c.of(c.$chosen),
+      on-secondary-container: c.of(c.$on-chosen),
+      surface: c.of(c.$card),
+      background: c.of(c.$page),
+      on-surface: c.of(c.$ink),
+      on-background: c.of(c.$ink),
+      on-surface-variant: c.of(c.$quiet),
+      outline: c.of(c.$edge),
+      outline-variant: c.of(c.$line),
+      surface-container-lowest: c.of(c.$card),
+      surface-container-low: c.of(c.$card),
+      surface-container: c.of(c.$card),
+      surface-container-high: c.of(c.$card),
+      surface-container-highest: c.of(c.$track),
+      error: c.of(c.$bad),
+      on-error: c.of(c.$on-bad),
+      corner-extra-small: 10px,
+      corner-extra-large: 16px,
+    )
+  );
+  // What Material has no name for. The same names work in both themes.
+  --site-page: #{c.of(c.$page)};
+  --site-line: #{c.of(c.$line)};
+  --site-soft: #{c.of(c.$page)};
+  --site-next: #{c.of(c.$next)};
+  --site-picture: #{c.of(c.$picture)};
+  --site-on-picture: #{c.of(c.$on-picture)};
+  --site-gold: #{c.of(c.$gold)};
+  --site-dot: #{c.of(c.$dot)};
+  --site-device: #{c.of(c.$device)};
+  --site-ok: #{c.of(c.$ok)};
+  --site-ok-soft: #{c.of(c.$ok-soft)};
+  --site-warn: #{c.of(c.$warn)};
+  --site-warn-soft: #{c.of(c.$warn-soft)};
+  --site-bad: #{c.of(c.$bad)};
+  --site-bad-soft: #{c.of(c.$bad-soft)};
+  --site-on-bad: #{c.of(c.$on-bad)};
+  --site-radius: 18px;
+  --site-shadow:
+    0 1px 2px light-dark(rgb(42 33 28 / 0.05), rgb(0 0 0 / 0.4)),
+    0 4px 12px -4px light-dark(rgb(42 33 28 / 0.08), rgb(0 0 0 / 0.5));
 }
 
 body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
+  // Light or dark, as the system of the person is set.
   color-scheme: light dark;
 
   // Set a default background, font and text colors for the application using
   // Angular Material's system-level CSS variables. Learn more about these
   // variables at https://material.angular.dev/guide/system-variables
-  background-color: var(--mat-sys-surface);
+  background-color: var(--site-page);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-large);
+
+  // A very long word, such as a name or an address, must not make the page wider than the screen.
+  overflow-wrap: break-word;
 
   // Reset the user agent margin.
   margin: 0;
   height: 100%;
 }
 
-// The line height of the text is a fixed size, too small for a heading of two lines.
+// Beside something else a text shrinks as well, and a button beside it keeps its words whole.
+:where(h1, h2, h3, p, li, label) {
+  overflow-wrap: anywhere;
+}
+
+:where(button) {
+  overflow-wrap: break-word;
+}
+
+app-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+main {
+  width: 100%;
+}
+
 h1,
 h2,
 h3 {
-  line-height: 1.25;
+  letter-spacing: -0.02em;
+  // The line height of the text is a fixed size, too small for a heading of two lines.
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+// The list of a native select is drawn by the browser and does not take the colours of the field.
+option {
+  background: Canvas;
+  color: CanvasText;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 // Icons are drawn in the page (no icon font to download) and take the size of their place.
@@ -60,7 +148,14 @@ h3 {
 // Visible focus everywhere: many of our users navigate only by keyboard or screen reader.
 :focus-visible {
   outline: 3px solid var(--mat-sys-primary);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--site-page);
+}
+
+// Material marks a focused button only with a lighter colour.
+.mat-mdc-button-base.mat-mdc-button-base:focus-visible {
+  outline: 3px solid var(--mat-sys-primary);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -68,4 +163,9 @@ h3 {
     animation: none !important;
     transition: none !important;
   }
+}
+
+// Edge draws its own eye in a password field, beside the one of the site.
+input::-ms-reveal {
+  display: none;
 }

@@ -1,82 +1,49 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
-import { LabelingState, LabelingTask } from '../../core/catalog/catalog.models';
-import { SITE_HOST, isTeamOnly, submitProblem } from '../../core/catalog/labeling-tool';
-import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
-import { injectFocusAfterRender } from '../../core/ui/focus';
+import { CheckSummary } from '../../core/catalog/catalog.models';
+import { PageError } from '../../core/ui/page-error';
 
-interface Message {
-  key: string;
-  params?: Record<string, unknown>;
-}
+/** How often to ask for new photos while there are none. */
+const ASK_AGAIN_MS = 30_000;
 
-/** Annotators: other people's datasets that wait for boxes, longest-waiting first (`/labeling`). */
+/** Where an annotator starts (`/labeling`): check photos, or look at what is checked already. */
 @Component({
   selector: 'app-labeling-page',
-  imports: [MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [PageError, RouterLink, MatIconModule, TranslocoPipe],
   templateUrl: './labeling.page.html',
+  styleUrl: './labeling.page.scss',
 })
 export class LabelingPage implements OnInit {
   private readonly api = inject(CatalogApi);
-  private readonly siteHost = inject(SITE_HOST);
-  private readonly focus = injectFocusAfterRender();
+  private readonly destroyed = inject(DestroyRef);
 
-  protected readonly tasks = signal<LabelingTask[] | null>(null);
-  /** By dataset id; empty for a task whose progress could not be read. */
-  protected readonly states = signal<Record<string, LabelingState>>({});
+  protected readonly summary = signal<CheckSummary | null>(null);
   protected readonly error = signal<string | null>(null);
-  protected readonly sent = signal<string | null>(null);
-  protected readonly busy = signal<string | null>(null);
-  protected readonly problems = signal<Record<string, Message>>({});
 
   async ngOnInit(): Promise<void> {
+    // The page promises that the button appears by itself as soon as there is something to check.
+    const asking = setInterval(() => {
+      if (this.summary()?.waiting === 0) {
+        void this.refresh();
+      }
+    }, ASK_AGAIN_MS);
+    this.destroyed.onDestroy(() => clearInterval(asking));
     try {
-      const tasks = await this.api.labelingTasks();
-      this.tasks.set(tasks);
-      await Promise.all(tasks.map((t) => this.loadState(t.id)));
+      this.summary.set(await this.api.checkSummary());
     } catch (e) {
       this.error.set(catalogErrorKey(e));
     }
   }
 
-  protected teamOnly(state: LabelingState): boolean {
-    return isTeamOnly(state.url, this.siteHost);
-  }
-
-  protected async submit(task: LabelingTask): Promise<void> {
-    if (this.busy()) {
-      return;
-    }
-    this.busy.set(task.id);
-    this.sent.set(null);
-    this.problems.update(({ [task.id]: _, ...others }) => others);
+  private async refresh(): Promise<void> {
     try {
-      await this.api.submitLabeling(task.id);
-      this.tasks.update((all) => all?.filter((t) => t.id !== task.id) ?? null);
-      this.sent.set(task.name);
-      // The task is gone together with the pressed button.
-      this.focus('h1');
-    } catch (e) {
-      const { progress, ...message } = submitProblem(e);
-      this.problems.update((all) => ({ ...all, [task.id]: message }));
-      if (progress) {
-        this.states.update((all) => ({ ...all, [task.id]: { ...all[task.id], ...progress } }));
-      }
-    } finally {
-      this.busy.set(null);
-    }
-  }
-
-  private async loadState(id: string): Promise<void> {
-    try {
-      const state = await this.api.getLabeling(id);
-      this.states.update((all) => ({ ...all, [id]: state }));
+      this.summary.set(await this.api.checkSummary());
     } catch {
-      // The task stays in the list; only its link and progress are missing.
-      this.problems.update((all) => ({ ...all, [id]: { key: 'labelingTasks.noProgress' } }));
+      // What is shown is still true as far as we know; the next time may work.
     }
   }
 }

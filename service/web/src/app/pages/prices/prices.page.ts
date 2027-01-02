@@ -13,7 +13,8 @@ import { BillingApi } from '../../core/billing/billing-api';
 import { ChangePrices, Prices, formatMoney, parseMoney } from '../../core/billing/billing.models';
 import { Confirm } from '../../core/ui/confirm';
 import { MayHaveUnsaved } from '../../core/ui/unsaved';
-import { focusFirstInvalid, isNetworkError } from '../form-utils';
+import { focusFirstInvalid, commonErrorKey } from '../form-utils';
+import { PageError } from '../../core/ui/page-error';
 
 /** The same limits as in the billing domain (`BillingSettings`). */
 const MAX_PRICE_CENTS = 1_000_000;
@@ -21,10 +22,11 @@ const MAX_TRIAL_DAYS = 365;
 
 const toText = (cents: number): string => (cents / 100).toFixed(cents % 100 === 0 ? 0 : 2);
 
-/** What the device and a month cost, and how long the trial is (`/admin/prices`). */
+/** What a month costs, and how long the trial is (`/admin/prices`). */
 @Component({
   selector: 'app-prices-page',
   imports: [
+    PageError,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -40,10 +42,6 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
   private readonly i18n = inject(TranslocoService);
   private readonly formRef = viewChild<ElementRef<HTMLFormElement>>('formEl');
 
-  protected readonly sums = [
-    { name: 'device', label: 'prices.device' },
-    { name: 'month', label: 'prices.month' },
-  ] as const;
   protected readonly maxPrice = MAX_PRICE_CENTS / 100;
   protected readonly maxTrial = MAX_TRIAL_DAYS;
 
@@ -67,7 +65,6 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
       : { days: true };
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    device: ['', this.sum],
     month: ['', this.sum],
     trial: ['', this.days],
   });
@@ -76,7 +73,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
     try {
       this.show(await this.api.prices());
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'prices.loadFailed');
+      this.error.set(commonErrorKey(e) ?? 'prices.loadFailed');
     }
   }
 
@@ -89,7 +86,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
     return now ? this.money(now.minimumCents, now) : '';
   }
 
-  protected async save(): Promise<void> {
+  async save(): Promise<void> {
     const now = this.current();
     if (!now || this.busy()) {
       return;
@@ -102,11 +99,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
       return;
     }
     const wanted = this.typed();
-    if (
-      wanted.deviceCents === now.deviceCents &&
-      wanted.monthlyCents === now.monthlyCents &&
-      wanted.trialDays === now.trialDays
-    ) {
+    if (wanted.monthlyCents === now.monthlyCents && wanted.trialDays === now.trialDays) {
       this.form.markAsPristine();
       this.message.set('prices.same');
       return;
@@ -120,7 +113,7 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
         this.message.set('prices.saved');
       }
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'prices.saveFailed');
+      this.error.set(commonErrorKey(e) ?? 'prices.saveFailed');
     } finally {
       this.form.enable();
       this.busy.set(false);
@@ -129,13 +122,13 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
 
   /** Everybody pays these prices from the next minute on, so the old and the new ones are read out first. */
   private sure(now: Prices, wanted: ChangePrices): Promise<boolean> {
+    const isMonthSame = wanted.monthlyCents === now.monthlyCents;
+    const isTrialSame = wanted.trialDays === now.trialDays;
     return this.confirm.ask({
       title: 'prices.confirmTitle',
-      text: 'prices.confirmText',
+      text: `prices.confirm${isTrialSame ? 'Month' : isMonthSame ? 'Trial' : 'Text'}`,
       action: 'prices.confirm',
       params: {
-        device: this.money(wanted.deviceCents, now),
-        oldDevice: this.money(now.deviceCents, now),
         month: this.money(wanted.monthlyCents, now),
         oldMonth: this.money(now.monthlyCents, now),
         trial: wanted.trialDays,
@@ -145,9 +138,8 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
   }
 
   private typed(): ChangePrices {
-    const { device, month, trial } = this.form.getRawValue();
+    const { month, trial } = this.form.getRawValue();
     return {
-      deviceCents: parseMoney(device)!,
       monthlyCents: parseMoney(month)!,
       trialDays: Number(trial),
     };
@@ -156,7 +148,6 @@ export class PricesPage implements OnInit, MayHaveUnsaved {
   private show(prices: Prices): void {
     this.current.set(prices);
     this.form.reset({
-      device: toText(prices.deviceCents),
       month: toText(prices.monthlyCents),
       trial: String(prices.trialDays),
     });

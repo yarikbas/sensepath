@@ -6,10 +6,21 @@ import { SetPasswordPage } from './set-password.page';
 import { AuthService } from '../../core/auth/auth.service';
 import { Letter, SentLetter } from '../../core/auth/letter';
 import { translocoTesting } from '../../../testing/i18n';
+import { sendForm } from '../../../testing/steps';
 
 describe('SetPasswordPage', () => {
-  const auth = { setPassword: vi.fn(), askForCode: vi.fn(), user: signal<unknown>(null) };
-  const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
+  const auth = {
+    mode: () => null,
+    setPassword: vi.fn(),
+    askForCode: vi.fn(),
+    user: signal<unknown>(null),
+  };
+  const LETTER: SentLetter = {
+    codeId: 'c1',
+    email: 'olena@example.com',
+    sentAt: 0,
+    purpose: 'password',
+  };
   const sent = signal<SentLetter | null>(null);
 
   async function setup(letter: SentLetter | null = LETTER) {
@@ -21,7 +32,7 @@ describe('SetPasswordPage', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: auth },
-        { provide: Letter, useValue: { sent } },
+        { provide: Letter, useValue: { sent, expired: signal(false) } },
       ],
     });
     const router = TestBed.inject(Router);
@@ -30,11 +41,7 @@ describe('SetPasswordPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    const send = async () => {
-      el.querySelector('form')!.dispatchEvent(new Event('submit'));
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
+    const send = () => sendForm(fixture);
     const submit = async (password: string, code = 'яблуко море літак') => {
       const [words, secret] = el.querySelectorAll('input');
       words.value = code;
@@ -58,7 +65,9 @@ describe('SetPasswordPage', () => {
     await send();
     expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
     expect(el.querySelector('input[type="password"]')).not.toBeNull();
-    expect(document.activeElement!.textContent).toContain('У його темі три слова');
+    // The words can be typed at once, and the field is read together with where the letter went.
+    expect(document.activeElement).toBe(el.querySelector('app-spoken-code input'));
+    expect(el.querySelector('#letter-sent')!.textContent).toContain('У темі листа три слова');
     el.remove();
     auth.user.set(null);
   });
@@ -69,12 +78,12 @@ describe('SetPasswordPage', () => {
     expect(auth.askForCode).not.toHaveBeenCalled();
   });
 
-  it('saves the password with the words and goes home', async () => {
+  it('saves the password and asks the person to log in', async () => {
     const { router, submit } = await setup();
     auth.setPassword.mockResolvedValue(undefined);
     await submit('Secret123');
     expect(auth.setPassword).toHaveBeenCalledWith('яблуко море літак', 'Secret123');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
   });
 
   it('tells which password rules the server found broken and keeps the form', async () => {

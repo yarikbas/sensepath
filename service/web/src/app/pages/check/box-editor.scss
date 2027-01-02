@@ -1,0 +1,147 @@
+@use 'colours';
+
+:host {
+  display: grid;
+  justify-items: start;
+
+  @media (width < 56rem) {
+    justify-items: center;
+  }
+}
+
+.stage {
+  position: relative;
+  // As large as the column and the window allow, in the shape of the photo.
+  width: min(100%, calc(62vh * var(--ratio)));
+  border-radius: 10px;
+  background: var(--mat-sys-surface-container-highest);
+  cursor: crosshair;
+  // A finger on the photo draws, it does not scroll the page.
+  touch-action: none;
+  user-select: none;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 0.15s;
+
+  .loaded & {
+    opacity: 1;
+  }
+}
+
+.box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid var(--colour);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 80%),
+    inset 0 0 0 1px rgb(255 255 255 / 80%);
+  cursor: move;
+
+  @include colours.colours;
+
+  &.selected {
+    background: color-mix(in srgb, var(--colour) 14%, transparent);
+  }
+
+  &.drawn {
+    border-style: dashed;
+    pointer-events: none;
+  }
+}
+
+.dragging .box {
+  cursor: inherit;
+}
+
+.name {
+  position: absolute;
+  bottom: 100%;
+  left: -3px;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 14rem;
+  padding-inline-start: 0.5rem;
+  border-radius: 6px 6px 0 0;
+  background: var(--colour);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  white-space: nowrap;
+
+  // No room above: under the upper edge.
+  &.inside {
+    top: 0;
+    bottom: auto;
+    left: 0;
+    border-radius: 0 0 6px;
+  }
+}
+
+.remove {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    background: rgb(0 0 0 / 25%);
+  }
+}
+
+.corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--colour);
+
+  // A finger needs more than what the eye sees.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
+
+  &.nw {
+    top: -9px;
+    left: -9px;
+    cursor: nwse-resize;
+  }
+
+  &.ne {
+    top: -9px;
+    right: -9px;
+    cursor: nesw-resize;
+  }
+
+  &.sw {
+    bottom: -9px;
+    left: -9px;
+    cursor: nesw-resize;
+  }
+
+  &.se {
+    right: -9px;
+    bottom: -9px;
+    cursor: nwse-resize;
+  }
+}

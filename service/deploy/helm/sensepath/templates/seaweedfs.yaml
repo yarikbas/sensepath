@@ -3,7 +3,6 @@
 Object storage with an S3 API (decision 2026-12-02, replaces MinIO). One container runs master,
 volume, filer and S3 gateway. The key pair is generated once and kept (lookup), like database passwords.
 Services get it as Secret "storage-credentials" (Storage__AccessKey / Storage__SecretKey).
-Label Studio gets its own key that can only read the photo bucket (Secret "labelstudio-storage").
 */ -}}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace "storage-credentials" -}}
 {{- $accessKey := "sensepath" -}}
@@ -11,12 +10,6 @@ Label Studio gets its own key that can only read the photo bucket (Secret "label
 {{- if and $existing $existing.data -}}
 {{- $secretKey = index $existing.data "Storage__SecretKey" | b64dec -}}
 {{- end }}
-{{- $reader := lookup "v1" "Secret" .Release.Namespace "labelstudio-storage" -}}
-{{- $readerSecretKey := randAlphaNum 32 -}}
-{{- if and $reader $reader.data -}}
-{{- $readerSecretKey = index $reader.data "LabelStudio__StorageSecretKey" | b64dec -}}
-{{- end }}
-{{- $photos := .Values.catalog.env.Storage__Bucket | default "catalog-images" }}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -27,31 +20,6 @@ type: Opaque
 data:
   Storage__AccessKey: {{ $accessKey | b64enc }}
   Storage__SecretKey: {{ $secretKey | b64enc }}
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: labelstudio-storage
-  annotations:
-    helm.sh/resource-policy: keep
-type: Opaque
-data:
-  LabelStudio__StorageAccessKey: {{ "label-studio" | b64enc }}
-  LabelStudio__StorageSecretKey: {{ $readerSecretKey | b64enc }}
----
-# Storage users besides the main one from AWS_ACCESS_KEY_ID.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: seaweedfs-users
-type: Opaque
-stringData:
-  s3.json: |
-    {"identities": [{
-      "name": "label-studio",
-      "credentials": [{"accessKey": "label-studio", "secretKey": {{ $readerSecretKey | quote }}}],
-      "actions": ["Read:{{ $photos }}", "List:{{ $photos }}"]
-    }]}
 ---
 apiVersion: v1
 kind: Service
@@ -80,8 +48,9 @@ spec:
           image: {{ .Values.seaweedfs.image }}
           # Small volumes and a fixed volume count: with the 30 GB default size and -volume.max=0 the count is derived
           # from free disk, so on a small disk (CI runner, laptop) a few buckets use up every volume and uploads fail.
-          args: ["server", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data", "-master.volumeSizeLimitMB=256", "-volume.max=200"]
+          args: ["server", "-s3", "-dir=/data", "-master.volumeSizeLimitMB=256", "-volume.max=200"]
           env:
+            # The only key there is; whoever has no key reads nothing (step 9a of smoke-test.sh).
             - name: AWS_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef: { name: storage-credentials, key: Storage__AccessKey }
@@ -102,10 +71,6 @@ spec:
             limits: { memory: 768Mi }
           volumeMounts:
             - { name: data, mountPath: /data }
-            - { name: users, mountPath: /etc/seaweedfs, readOnly: true }
-      volumes:
-        - name: users
-          secret: { secretName: seaweedfs-users }
   volumeClaimTemplates:
     - metadata:
         name: data

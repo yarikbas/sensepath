@@ -28,5 +28,5 @@ def test_loads_the_names_of_the_classes(tmp_path):
 
 
 def test_without_a_package_says_how_to_get_one(tmp_path):
-    with pytest.raises(NoPackageError, match="sensepath-agent"):
+    with pytest.raises(NoPackageError, match="on the website"):
         load_current(tmp_path)

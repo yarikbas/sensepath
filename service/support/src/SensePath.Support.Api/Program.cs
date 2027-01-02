@@ -3,6 +3,7 @@ using SensePath.Support.Api;
 using SensePath.Support.Api.Endpoints;
 using SensePath.Support.Application;
 using SensePath.Support.Infrastructure;
+using SensePath.Support.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,10 +19,12 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.UseDeletedPeople<SupportDb>();
 app.UseAuthorization();
 
 app.MapOpenApi();
 app.MapSupportEndpoints();
+app.MapKnowledgeEndpoints();
 app.MapAdminStats<ISupportStore>(async (store, since, ct) =>
 {
     var stats = await store.StatsAsync(since, ct);

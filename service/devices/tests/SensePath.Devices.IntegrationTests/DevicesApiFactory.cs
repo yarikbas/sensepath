@@ -117,10 +117,11 @@ public sealed class DevicesApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
         public void Put(string bucket, string key, byte[] content) => _files[$"{bucket}/{key}"] = content;
 
-        public Task<Stream> OpenAsync(string bucket, string key, CancellationToken cancellationToken) =>
-            _files.TryGetValue($"{bucket}/{key}", out var content)
-                ? Task.FromResult<Stream>(new MemoryStream(content))
-                : throw new FileNotFoundException(key);
+        public Task<Stream?> OpenAsync(string bucket, string key, CancellationToken cancellationToken) =>
+            Task.FromResult<Stream?>(_files.TryGetValue($"{bucket}/{key}", out var content) ? new MemoryStream(content) : null);
+
+        /// <summary>The storage loses the file.</summary>
+        public void Lose(string bucket, string key) => _files.TryRemove($"{bucket}/{key}", out _);
 
         /// <summary>Storage does not answer.</summary>
         public bool IsDown { get; set; }

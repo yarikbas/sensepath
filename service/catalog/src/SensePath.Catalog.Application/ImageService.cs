@@ -24,7 +24,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         return await ConsentAsync(caller, ct);
     }
 
-    public async Task<StartedUpload> StartUploadAsync(Caller caller, Guid datasetId, string contentType, string? fileName, CancellationToken ct)
+    public async Task<StartedUpload> StartUploadAsync(Caller caller, Guid datasetId, string contentType, string? fileName, Guid? classId, CancellationToken ct)
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
         if (await ConsentAsync(caller, ct) is null)
@@ -33,7 +33,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         }
 
         var now = clock.GetUtcNow();
-        var image = DatasetImage.Start(dataset, contentType, fileName, now);
+        var image = DatasetImage.Start(dataset, contentType, fileName, now, classId);
         store.Add(image);
         await store.SaveChangesAsync(ct);
         return new StartedUpload(image, blobs.CreateUploadUrl(image.ObjectKey, image.ContentType, UploadLinkLifetime), now + UploadLinkLifetime);
@@ -79,6 +79,10 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
                 i.ThumbnailKey is { } thumb ? blobs.CreateDownloadUrl(thumb, DownloadLinkLifetime) : null))];
     }
 
+    /// <summary>A link to one small photo of each dataset that has any. Ask only for what the caller may see.</summary>
+    public async Task<IReadOnlyDictionary<Guid, Uri>> CoversAsync(IReadOnlyList<Dataset> datasets, CancellationToken ct) =>
+        (await store.CoverKeysAsync([.. datasets.Select(d => d.Id)], ct)).ToDictionary(c => c.Key, c => blobs.CreateDownloadUrl(c.Value, DownloadLinkLifetime));
+
     public async Task DeleteAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
@@ -88,8 +92,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         }
 
         var image = await OwnImageAsync(caller, datasetId, imageId, ct);
-        store.Remove(image);
-        store.AddRange(image.Leftovers(clock.GetUtcNow()));
+        await catalog.RemovePhotosAsync([image], clock.GetUtcNow(), ct);
         var rest = (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Id != imageId).ToList();
         foreach (var copy in rest.Where(i => i.DuplicateOfId == imageId))
         {
@@ -110,7 +113,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
         var image = await store.FindImageAsync(datasetId, imageId, ct);
         if (image is null or { Status: ImageStatus.Rejected })
         {
-            store.AddRange([Leftover.File(result.CleanKey, now), Leftover.File(result.ThumbnailKey, now)]);
+            store.AddRange([Leftover.Of(result.CleanKey, now), Leftover.Of(result.ThumbnailKey, now)]);
             return;
         }
 
@@ -132,7 +135,7 @@ public sealed class ImageService(ICatalogStore store, IBlobStorage blobs, ICatal
 
     /// <summary>media deletes the upload itself, but the upload link still works and could bring the file back.</summary>
     private void ForgetUpload(DatasetImage image) =>
-        store.AddRange([Leftover.File(image.ObjectKey, image.UploadCanComeBackUntil)]);
+        store.AddRange([Leftover.Of(image.ObjectKey, image.UploadCanComeBackUntil)]);
 
     private async Task<DatasetImage> OwnImageAsync(Caller caller, Guid datasetId, Guid imageId, CancellationToken ct)
     {

@@ -14,12 +14,38 @@ public interface IDevicesStore
 
     void Add(ConfigVersion config);
 
-    Task<PairingCode?> FindCodeAsync(string code, CancellationToken cancellationToken);
+    /// <summary>The configurations of the owner, the oldest first.</summary>
+    Task<IReadOnlyList<Configuration>> ConfigurationsAsync(Guid ownerId, CancellationToken cancellationToken);
 
-    /// <summary>Codes that are not used and not expired; used to avoid handing out the same code twice.</summary>
-    Task<bool> CodeInUseAsync(string code, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<Configuration?> FindConfigurationAsync(Guid id, CancellationToken cancellationToken);
 
-    void Add(PairingCode code);
+    /// <summary>Configurations of all people whose model should have learned everything by <paramref name="now"/>.</summary>
+    Task<IReadOnlyList<Configuration>> TrainedByAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs <paramref name="change"/> of the owner's configurations when nothing else changes them, and commits what it has
+    /// saved. It runs again if something else (a training that has finished) was faster.
+    /// </summary>
+    Task<T> InTurnAsync<T>(Guid ownerId, Func<Task<T>> change, CancellationToken cancellationToken);
+
+    void Add(Configuration configuration);
+
+    void Remove(Configuration configuration);
+
+    /// <summary>Devices in the network that wait to be paired, in the order they appeared.</summary>
+    Task<IReadOnlyList<VisibleDevice>> VisibleDevicesAsync(string network, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Also one that is taken or no longer visible.</summary>
+    Task<VisibleDevice?> FindVisibleDeviceAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<VisibleDevice?> FindVisibleDeviceByTokenAsync(string tokenHash, CancellationToken cancellationToken);
+
+    void Add(VisibleDevice device);
+
+    void Remove(VisibleDevice device);
+
+    /// <summary>Deletes those that stopped being visible before the moment, with the addresses of their networks.</summary>
+    Task DeleteVisibleDevicesAsync(DateTimeOffset before, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Device>> DevicesAsync(Guid ownerId, CancellationToken cancellationToken);
 
@@ -43,6 +69,9 @@ public interface IDevicesStore
 
     /// <summary>An item including a removed one (its tombstone).</summary>
     Task<PersonalItem?> FindPersonalItemAsync(Guid itemId, CancellationToken cancellationToken);
+
+    /// <summary>Is one of these things somebody else's?</summary>
+    Task<bool> AnyOfOthersAsync(IReadOnlyCollection<Guid> itemIds, Guid ownerId, CancellationToken cancellationToken);
 
     void Add(PersonalItem item);
 
@@ -78,8 +107,11 @@ public interface IDevicesStore
 
     void Add(Delivery delivery);
 
-    /// <summary>Deletes every row that belongs to the user.</summary>
-    Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>Deletes every row that belongs to the user, and remembers that the account is gone.</summary>
+    Task DeleteUserAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>An event about a person may come after they have deleted the account; it must not bring anything back.</summary>
+    Task<bool> IsDeletedAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Whether an admin has blocked the owner; then their devices are refused.</summary>
     Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken);
@@ -103,16 +135,34 @@ public interface IDevicesStore
 
     Task SaveAsync(CancellationToken cancellationToken);
 
+    /// <summary>False, and nothing is saved, when somebody else has changed the same rows since they were read.</summary>
+    Task<bool> TrySaveAsync(CancellationToken cancellationToken);
+
     /// <summary>Counters and the timestamped events at or after <paramref name="since"/> for the admin dashboard.</summary>
     Task<StatsSnapshot> StatsAsync(DateTimeOffset since, CancellationToken cancellationToken);
 }
 
-/// <summary>Asks the packager to build a package (an event written through the outbox).</summary>
+/// <summary>What this service announces (events written through the outbox).</summary>
 public interface IDeviceEvents
 {
+    /// <summary>Asks the packager to build a package.</summary>
     /// <param name="classNames">Class key → name the device speaks; keys without a known name are missing.</param>
     /// <param name="items">Personal items to compare against on the device (only classes the model knows).</param>
-    void PackageRequested(DevicePackage package, PublishedModel model, ConfigVersion config, IReadOnlyDictionary<string, string> classNames, IReadOnlyList<PersonalItem> items);
+    void PackageRequested(DevicePackage package, PublishedModel model, DeviceSettings settings, IReadOnlyDictionary<string, string> classNames, IReadOnlyList<PersonalItem> items);
+
+    /// <summary>The model of the configuration knows everything in it.</summary>
+    /// <param name="demo">Nothing was taught, see <see cref="IModelTrainer.IsDemo"/>.</param>
+    void ConfigurationTrained(Configuration configuration, DateTimeOffset at, bool demo);
+}
+
+/// <summary>Teaches a model things it does not know, in the cloud.</summary>
+public interface IModelTrainer
+{
+    /// <summary>It only pretends: the model stays as it was.</summary>
+    bool IsDemo { get; }
+
+    /// <returns>When the model should be ready.</returns>
+    Task<DateTimeOffset> StartAsync(Configuration configuration, IReadOnlyList<string> things, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -136,7 +186,8 @@ public interface ISigningKeys
 /// <summary>Built package files in storage.</summary>
 public interface IPackageFiles
 {
-    Task<Stream> OpenAsync(string bucket, string key, CancellationToken cancellationToken);
+    /// <summary><c>null</c> when there is no such file.</summary>
+    Task<Stream?> OpenAsync(string bucket, string key, CancellationToken cancellationToken);
 
     /// <summary>Deletes the file; one that is already gone is fine too.</summary>
     /// <exception cref="HttpRequestException">Storage does not answer; try again later.</exception>

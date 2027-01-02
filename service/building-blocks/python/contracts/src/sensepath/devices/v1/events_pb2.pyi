@@ -65,3 +65,17 @@ class PackagedModel(_message.Message):
     blob_key: str
     class_names: _containers.ScalarMap[str, str]
     def __init__(self, model_id: _Optional[str] = ..., version: _Optional[int] = ..., labels: _Optional[_Iterable[str]] = ..., bucket: _Optional[str] = ..., onnx_key: _Optional[str] = ..., blob_key: _Optional[str] = ..., class_names: _Optional[_Mapping[str, str]] = ...) -> None: ...
+
+class ConfigurationTrained(_message.Message):
+    __slots__ = ("configuration_id", "owner_id", "name", "trained_at", "demo")
+    CONFIGURATION_ID_FIELD_NUMBER: _ClassVar[int]
+    OWNER_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    TRAINED_AT_FIELD_NUMBER: _ClassVar[int]
+    DEMO_FIELD_NUMBER: _ClassVar[int]
+    configuration_id: str
+    owner_id: str
+    name: str
+    trained_at: _timestamp_pb2.Timestamp
+    demo: bool
+    def __init__(self, configuration_id: _Optional[str] = ..., owner_id: _Optional[str] = ..., name: _Optional[str] = ..., trained_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., demo: _Optional[bool] = ...) -> None: ...

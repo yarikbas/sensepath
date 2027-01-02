@@ -47,6 +47,11 @@ describe('JobPage', () => {
     expect(rows.length).toBe(2);
     expect(rows[1].textContent).toContain('25');
     expect(el.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    // Up to three hundred rows: only for those who ask for them.
+    expect(el.querySelector('table')!.closest('details')!.open).toBe(false);
+    expect(el.querySelector('.badge')!.textContent).toContain('Триває навчання');
+    expect(el.textContent).toContain('Навчено на 20%');
+    expect(el.textContent).toContain('Прохід 2 із 10');
   });
 
   it('keeps refreshing while the job runs and stops when it ends', async () => {
@@ -65,7 +70,11 @@ describe('JobPage', () => {
     fixture.detectChanges();
 
     expect(api.job).toHaveBeenCalledTimes(2);
-    expect(el.textContent).toContain('F1: 82%, точність: 90%, повнота: 75%');
+    const numbers = [...el.querySelectorAll('.facts > div')].map((f) => f.textContent!.trim());
+    expect(numbers[0]).toMatch(/називає правильно\s*90%/);
+    expect(numbers[1]).toMatch(/знаходить\s*75%/);
+    // Nothing is going on any more.
+    expect(el.querySelector('progress')).toBeNull();
     expect(el.querySelector<HTMLAnchorElement>('a.model')!.getAttribute('href')).toBe('/models/m1');
     expect(el.querySelector('button.cancel')).toBeNull();
   });
@@ -81,6 +90,31 @@ describe('JobPage', () => {
 
     expect(api.cancel).toHaveBeenCalledWith('j1');
     expect(el.textContent).toContain('Скасовано');
+  });
+
+  it('stays cancelled when an older answer comes late, and keeps the focus on the button', async () => {
+    const { fixture, el } = await setup(JOB);
+    let answerLate!: (job: TrainingJob) => void;
+    api.job.mockReturnValue(new Promise<TrainingJob>((r) => (answerLate = r)));
+    await vi.waitFor(() => expect(api.job).toHaveBeenCalledTimes(2));
+    let cancelled!: (job: TrainingJob) => void;
+    api.cancel.mockReturnValue(new Promise<TrainingJob>((r) => (cancelled = r)));
+
+    const button = el.querySelector<HTMLButtonElement>('button.cancel')!;
+    button.click();
+    await vi.waitFor(() => expect(api.cancel).toHaveBeenCalledOnce());
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    cancelled({ ...JOB, status: 'Cancelled' });
+    await fixture.whenStable();
+    answerLate(JOB);
+    await new Promise((r) => setTimeout(r, 30));
+    fixture.detectChanges();
+
+    expect(el.querySelector('.badge')!.textContent).toContain('Скасовано');
+    expect(api.cancel).toHaveBeenCalledOnce();
   });
 
   it('keeps training when the second question is answered with no', async () => {
@@ -106,9 +140,9 @@ describe('JobPage', () => {
   });
 
   it.each([
-    ['NoSignOfLife', 'понад добу не виходив на зв’язок'],
-    ['NobodyTookIt', 'за тиждень'],
-    ['ComputerDisconnected', 'відключили'],
+    ['NoSignOfLife', 'понад добу не відповідав'],
+    ['NobodyTookIt', 'За тиждень'],
+    ['ComputerDisconnected', 'від’єднали'],
   ])('explains %s in plain words', async (error, words) => {
     const { el } = await setup({ ...JOB, status: 'Failed', error });
 

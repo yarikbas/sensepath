@@ -81,7 +81,7 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
     private async Task CleanLeftoversAsync(TimeSpan later = default, IBlobStorage? blobs = null)
     {
         await using var scope = _api.Services.CreateAsyncScope();
-        await new Leftovers(scope.ServiceProvider.GetRequiredService<ICatalogStore>(), blobs ?? Blobs, _api.Labeling, new LaterClock(later)).CleanAsync(Ct);
+        await new Leftovers(scope.ServiceProvider.GetRequiredService<ICatalogStore>(), blobs ?? Blobs, new LaterClock(later)).CleanAsync(Ct);
     }
 
     private async Task CleanStaleUploadsAsync(TimeSpan later)
@@ -93,7 +93,7 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
     private async Task<int> LeftoversOfAsync(Guid dataset)
     {
         await using var scope = _api.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<CatalogDb>().Leftovers.CountAsync(l => l.Target.Contains(dataset.ToString()), Ct);
+        return await scope.ServiceProvider.GetRequiredService<CatalogDb>().Leftovers.CountAsync(l => l.Key.Contains(dataset.ToString()), Ct);
     }
 
     [Fact]
@@ -101,14 +101,6 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
     {
         var (user, dataset, upload, key) = await UploadedAsync();
         await CleanedByMediaAsync(dataset, upload.Id, key);
-        var project = await _api.Labeling.CreateProjectAsync("Ключі", [], Ct);
-        await using (var scope = _api.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
-            (await db.Datasets.SingleAsync(d => d.Id == dataset, Ct)).StartLabeling(project, DateTimeOffset.UtcNow);
-            await db.SaveChangesAsync(Ct);
-        }
-
         var manifest = $"exports/{dataset}/manifest.json";
         await StoreAsync(manifest);
 
@@ -123,7 +115,6 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
             (await ExistsAsync(file)).ShouldBeFalse(file);
         }
 
-        _api.Labeling.Projects.ShouldNotContainKey(project);
         await CleanLeftoversAsync(later: TimeSpan.FromMinutes(61));
         (await LeftoversOfAsync(dataset)).ShouldBe(0);
     }
@@ -152,11 +143,12 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
         await _api.DeliverAsync(new UserDeleted { UserId = userId.ToString(), DeletedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) }, userId.ToString());
         await CleanLeftoversAsync();
 
-        (await user.GetFromJsonAsync<DatasetPage>("/datasets", Ct))!.Total.ShouldBe(0);
+        (await user.GetAsync("/datasets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, "a token outlives the account by minutes");
         (await ExistsAsync($"{key}.clean")).ShouldBeFalse();
         await using var scope = _api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDb>();
         (await db.Classes.CountAsync(c => c.OwnerId == userId, Ct)).ShouldBe(0);
+        (await db.Datasets.CountAsync(d => d.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.PhotoConsents.CountAsync(c => c.UserId == userId, Ct)).ShouldBe(0);
         (await db.RewardedPhotos.CountAsync(p => p.OwnerId == userId, Ct)).ShouldBe(0);
         (await db.Set<OutboxMessage>().Where(m => m.Topic == "catalog.dataset-events" && m.Key == dataset.ToString()).ToListAsync(Ct))

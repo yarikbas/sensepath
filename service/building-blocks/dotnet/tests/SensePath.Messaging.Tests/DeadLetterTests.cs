@@ -59,6 +59,23 @@ public sealed class DeadLetterTests(Containers containers)
     }
 
     [Fact]
+    public async Task A_long_error_with_an_emoji_at_its_end_is_stored_and_the_letter_is_counted()
+    {
+        var (delivery, newDb) = await SetUpAsync(_ => throw new LongErrorException());
+
+        await delivery.DeliverAsync("identity.user-events", "user-1", Registered("e-1"), Ct);
+
+        await using var db = newDb();
+        (await db.Set<DeadLetter>().SingleAsync(Ct)).Error.Length.ShouldBe(DeadLetter.MaxErrorLength - 1);
+        (await db.DeadLettersAsync(Ct)).ShouldBe(1);
+    }
+
+    private sealed class LongErrorException : Exception
+    {
+        public override string ToString() => new string('a', DeadLetter.MaxErrorLength - 1) + "😀";
+    }
+
+    [Fact]
     public async Task Bytes_that_are_not_an_event_are_set_aside_too()
     {
         var (delivery, newDb) = await SetUpAsync(_ => { });

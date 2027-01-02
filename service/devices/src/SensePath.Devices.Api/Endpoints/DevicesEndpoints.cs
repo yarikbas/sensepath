@@ -5,9 +5,8 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Devices.Api.Endpoints;
 
+/// <param name="Version">0 until something is saved. Sent back as <c>?replaces=</c>, it gives a 409 <c>ConfigChanged</c> when there is a newer one.</param>
 public sealed record ConfigResponse(int Version, DeviceSettings Settings, DateTimeOffset CreatedAt);
-
-public sealed record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt);
 
 public sealed record DeviceResponse(Guid Id, string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Revoked, Guid? InstalledPackageId);
 
@@ -37,7 +36,8 @@ public sealed record ModelResponse(
     }
 }
 
-public sealed record RequestPackage(Guid ModelId);
+/// <summary>What goes into the package: a configuration, or a whole model with every own thing.</summary>
+public sealed record RequestPackage(Guid? ModelId = null, Guid? ConfigurationId = null);
 
 public sealed record PersonalItemResponse(Guid Id, string Name, string ClassKey, int Photos, DateTimeOffset ReadyAt);
 
@@ -50,6 +50,9 @@ public sealed record PackageResponse(
     string ModelName,
     int ModelVersion,
     int ConfigVersion,
+    Guid? ConfigurationId,
+    string? ConfigurationName,
+    int? ConfigurationRevision,
     IReadOnlyList<PackedItemResponse> PersonalItems,
     string Status,
     long? SizeBytes,
@@ -60,15 +63,20 @@ public sealed record PackageResponse(
 
 public sealed record DeliveryResponse(Guid DeviceId, Guid PackageId, string Kind, string? Detail, DateTimeOffset At);
 
-public sealed record PairRequest(string Code, string Name);
-
-public sealed record PairResponse(Guid DeviceId, Guid OwnerId, string Token);
-
 public sealed record DevicePackageResponse(PackageResponse Package, bool AlreadyInstalled);
 
 public sealed record SigningKeyResponse(string KeyId, string Pem);
 
 public sealed record ReportRequest(DeliveryKind Kind, string? Detail = null);
+
+/// <summary>What support has to know to help. No items, no photos, no settings: those are the person's own matter.</summary>
+/// <param name="Configuration">The newest package, by the name of its model; <c>null</c> when none was ever built.</param>
+public sealed record PersonForSupportResponse(IReadOnlyList<DeviceForSupport> Devices, ConfigurationForSupport? Configuration);
+
+/// <param name="Newest">It works with the newest package that is ready.</param>
+public sealed record DeviceForSupport(string Name, DateTimeOffset PairedAt, DateTimeOffset? LastSeenAt, bool Newest);
+
+public sealed record ConfigurationForSupport(string Name, string Status, DateTimeOffset RequestedAt);
 
 internal static class DevicesEndpoints
 {
@@ -81,21 +89,14 @@ internal static class DevicesEndpoints
         api.MapGet("/config", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             ToResponse(await devices.ConfigAsync(user.ToCaller(), ct)));
 
-        api.MapPut("/config", async (DeviceSettings settings, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            ToResponse(await devices.SaveConfigAsync(user.ToCaller(), settings, ct)));
+        api.MapPut("/config", async (DeviceSettings settings, int? replaces, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
+            ToResponse(await devices.SaveConfigAsync(user.ToCaller(), settings, replaces, ct)));
 
         api.MapGet("/config/history", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
             (await devices.ConfigHistoryAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
 
-        api.MapPost("/pairing-codes", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-        {
-            var code = await devices.CreatePairingCodeAsync(user.ToCaller(), ct);
-            return Results.Created((string?)null, new PairingCodeResponse(code.Code, code.ExpiresAt));
-        });
-
         api.MapGet("/devices", async (ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
-            (await devices.DevicesAsync(user.ToCaller(), ct))
-                .Select(d => new DeviceResponse(d.Id, d.Name, d.PairedAt, d.LastSeenAt, !d.IsActive, d.InstalledPackageId)).ToList());
+            (await devices.DevicesAsync(user.ToCaller(), ct)).Select(ToResponse).ToList());
 
         api.MapDelete("/devices/{id:guid}", async (Guid id, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
@@ -112,7 +113,12 @@ internal static class DevicesEndpoints
 
         api.MapPost("/packages", async (RequestPackage request, ClaimsPrincipal user, DevicesService devices, CancellationToken ct) =>
         {
-            var package = await devices.RequestPackageAsync(user.ToCaller(), request.ModelId, ct);
+            var package = request switch
+            {
+                { ConfigurationId: { } id } => await devices.LoadConfigurationAsync(user.ToCaller(), id, ct),
+                { ModelId: { } id } => await devices.RequestPackageAsync(user.ToCaller(), id, ct),
+                _ => throw new DomainException("InvalidRequest", "Name a configuration or a model."),
+            };
             return Results.Accepted($"/packages/{package.Id}", ToResponse(package, user.IsInRole("admin")));
         });
 
@@ -129,15 +135,21 @@ internal static class DevicesEndpoints
             (await devices.DeliveriesAsync(user.ToCaller(), ct))
                 .Select(d => new DeliveryResponse(d.DeviceId, d.PackageId, d.Kind.ToString(), d.Detail, d.At)).ToList());
 
+        api.MapConfigurations();
+        api.MapVisibleDevices();
+
+        app.MapGet("/support/people/{id:guid}", async (Guid id, IDevicesStore store, CancellationToken ct) =>
+        {
+            var packages = (await store.PackagesAsync(id, ct)).OrderByDescending(p => p.RequestedAt).ToList();
+            var ready = packages.FirstOrDefault(p => p.Status == PackageStatus.Ready);
+            var devices = await store.DevicesAsync(id, ct);
+            return new PersonForSupportResponse(
+                [.. devices.Where(d => d.IsActive).Select(d => new DeviceForSupport(d.Name, d.PairedAt, d.LastSeenAt, ready is not null && d.InstalledPackageId == ready.Id))],
+                packages is [var newest, ..] ? new ConfigurationForSupport(newest.ModelName, newest.Status.ToString(), newest.RequestedAt) : null);
+        }).RequireAnyRole(SiteRoles.Support, SiteRoles.Admin).WithTags("Support");
+
         // ---- Called by the wearable ----
-        app.MapPost("/device/pair", async (PairRequest request, DevicesService devices, CancellationToken ct) =>
-            {
-                var pairing = await devices.PairAsync(request.Code, request.Name, ct);
-                return new PairResponse(pairing.Device.Id, pairing.Device.OwnerId, pairing.Token);
-            })
-            .AllowAnonymous()
-            .RequireRateLimiting(PairingRateLimit)
-            .WithTags("Device");
+        app.MapShowing();
 
         var device = app.MapGroup("/device").AllowAnonymous().AddEndpointFilter<DeviceAuthFilter>().WithTags("Device");
 
@@ -166,9 +178,11 @@ internal static class DevicesEndpoints
 
     private static string FileName(DevicePackage package) => $"sensepath-package-{package.Id:N}.zip";
 
+    internal static DeviceResponse ToResponse(Device d) => new(d.Id, d.Name, d.PairedAt, d.LastSeenAt, !d.IsActive, d.InstalledPackageId);
+
     private static ConfigResponse ToResponse(ConfigVersion c) => new(c.Version, c.Settings, c.CreatedAt);
 
     /// <summary>The packager's own error text is for admins; everyone else sees only that the package failed.</summary>
     private static PackageResponse ToResponse(DevicePackage p, bool isAdmin) => new(
-        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, [.. p.PersonalItemIds.Zip(p.PersonalItemTimes, (id, at) => new PackedItemResponse(id, at))], p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
+        p.Id, p.ModelId, p.ModelName, p.ModelVersion, p.ConfigVersion, p.ConfigurationId, p.ConfigurationName, p.ConfigurationRevision, [.. p.PersonalItemIds.Zip(p.PersonalItemTimes, (id, at) => new PackedItemResponse(id, at))], p.Status.ToString(), p.SizeBytes, p.Sha256, isAdmin ? p.Error : null, p.RequestedAt, p.ReadyAt);
 }

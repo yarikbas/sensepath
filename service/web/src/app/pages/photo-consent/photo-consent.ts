@@ -4,23 +4,22 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { catalogErrorKey } from '../../core/catalog/catalog-errors';
 
-/** What happens to photos and the button to agree; the catalog takes no photo before that. */
+/** Asks once, before the first photo: yes, no or more about it. The catalog takes no photo before that. */
 @Component({
   selector: 'app-photo-consent',
   imports: [MatButtonModule, TranslocoPipe],
   template: `
     <section class="consent" aria-labelledby="consent-title">
-      <h3 id="consent-title">{{ 'consent.title' | transloco }}</h3>
-      <p>{{ 'consent.intro' | transloco }}</p>
-      <ul>
-        <li>{{ 'consent.cleaning' | transloco }}</li>
-        <li>{{ 'consent.whoSees' | transloco }}</li>
-        <li>{{ 'consent.storage' | transloco }}</li>
-        <li>{{ 'consent.others' | transloco }}</li>
-      </ul>
+      <h2 id="consent-title">{{ 'consent.title' | transloco }}</h2>
+      <p>{{ 'consent.short' | transloco }}</p>
       @if (error(); as e) {
         <p role="alert" class="error">{{ e | transloco }}</p>
       }
+      <p role="status" class="refused">
+        @if (refused()) {
+          {{ 'consent.refused' | transloco }}
+        }
+      </p>
       <button
         mat-flat-button
         type="button"
@@ -29,16 +28,38 @@ import { catalogErrorKey } from '../../core/catalog/catalog-errors';
         disabledInteractive
         (click)="agree()"
       >
-        {{ 'consent.agree' | transloco }}
+        {{ 'consent.yes' | transloco }}
       </button>
+      <button mat-stroked-button type="button" class="refuse" (click)="refused.set(true)">
+        {{ 'consent.no' | transloco }}
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        class="details"
+        [attr.aria-expanded]="isOpen()"
+        (click)="isOpen.set(!isOpen())"
+      >
+        {{ 'consent.more' | transloco }}
+      </button>
+      <div role="status">
+        @if (isOpen()) {
+          <ul>
+            <li>{{ 'consent.cleaning' | transloco }}</li>
+            <li>{{ 'consent.whoSees' | transloco }}</li>
+            <li>{{ 'consent.storage' | transloco }}</li>
+            <li>{{ 'consent.others' | transloco }}</li>
+          </ul>
+        }
+      </div>
     </section>
   `,
   styles: `
     .consent {
       max-width: 45rem;
-      padding: 0 1rem 1rem;
-      border: 1px solid var(--mat-sys-outline);
-      border-radius: 0.75rem;
+    }
+    .consent button + button {
+      margin-inline-start: 0.5rem;
     }
     .error {
       color: var(--mat-sys-error);
@@ -53,12 +74,15 @@ export class PhotoConsentPanel {
 
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly refused = signal(false);
+  protected readonly isOpen = signal(false);
 
   protected async agree(): Promise<void> {
     if (this.busy()) {
       return;
     }
     this.error.set(null);
+    this.refused.set(false);
     this.busy.set(true);
     try {
       this.given.emit(await this.api.givePhotoConsent());

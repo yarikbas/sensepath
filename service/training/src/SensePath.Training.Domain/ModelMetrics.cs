@@ -3,6 +3,8 @@ namespace SensePath.Training.Domain;
 /// <summary>Detector quality on the validation photos, all 0..1 (mAP: mean average precision).</summary>
 public sealed record ModelMetrics(double Map50, double Map50To95, double Precision, double Recall)
 {
+    private const double Rounding = 0.001;
+
     /// <summary>One number for "finds everything" and "says nothing wrong"; high only when both are.</summary>
     public double F1 => Shares.F1(Precision, Recall);
 
@@ -13,7 +15,9 @@ public sealed record ModelMetrics(double Map50, double Map50To95, double Precisi
     public ModelMetrics Validate()
     {
         double[] all = [Map50, Map50To95, Precision, Recall];
-        return all.All(Shares.IsShare) ? this : throw new DomainException("InvalidMetrics", "Metrics must be between 0 and 1.");
+        // The stricter average counts only part of what the other one counts; a computer may round them.
+        var ok = all.All(Shares.IsShare) && Map50To95 <= Map50 + Rounding;
+        return ok ? this : throw new DomainException("InvalidMetrics", "Metrics must be between 0 and 1, and mAP50-95 not above mAP50.");
     }
 }
 

@@ -3,9 +3,9 @@ import { InjectionToken } from '@angular/core';
 /** What a person who does not see the photo should know about it. */
 export type PhotoFlaw = 'Dark' | 'Blurry';
 
-/** Port: looks at a photo before it is sent. Null: nothing wrong or the photo could not be read. */
+/** Port: looks at a photo before it is sent. Null: nothing wrong. `Unreadable`: nobody could open it. */
 export interface PhotoCheck {
-  check(photo: Blob): Promise<PhotoFlaw | null>;
+  check(photo: Blob): Promise<PhotoFlaw | 'Unreadable' | null>;
 }
 
 export const PHOTO_CHECK = new InjectionToken<PhotoCheck>('PHOTO_CHECK');

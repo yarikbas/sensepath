@@ -1,4 +1,5 @@
 import { Injectable, Injector, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../auth/auth.service';
 import { NextStep } from '../next-step/next-step';
@@ -12,6 +13,7 @@ import {
   modesOf,
   titleOf,
 } from '../site-map/site-map';
+import { Screen } from '../screens/screen';
 import { normalizeTranscript } from '../voice/voice-command-matcher';
 import { PAGE_QUESTIONS, QUESTION_PAGES } from './questions';
 import { Match, PreparedQuestion, QuestionMatcher } from './question-matcher';
@@ -48,16 +50,14 @@ export class Assistant {
   private readonly i18n = inject(TranslocoService);
   private readonly openPage = inject(OpenPage);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly steps = inject(NextStep);
   private readonly injector = inject(Injector);
+  private readonly screen = inject(Screen);
 
   private matcher: { lang: string; value: QuestionMatcher } | null = null;
   /** The page of the last spoken answer, for the command "перейти". */
   private offered: PageLink | null = null;
-  /** Pages the person has heard about since the site was opened: next time only their choices are told. */
-  private readonly known = new Set<string>();
-  /** The tip was told to a guest or to a signed-in person. */
-  private readonly tipped = new Set<string>();
 
   /** Opens the panel; it is loaded only for those who need it. */
   async open(): Promise<void> {
@@ -87,7 +87,10 @@ export class Assistant {
   }
 
   hint(): string {
-    return this.t(`hints.${this.openPage.id()}`);
+    const id = this.auth.isAuthenticated() ? this.openPage.id() : `${this.openPage.id()}Guest`;
+    const part = this.router.parseUrl(this.router.url).queryParams['part'];
+    const hints = this.i18n.translateObject('assistant.hints') as Record<string, string>;
+    return hints[`${id}_${part}`] ?? hints[id] ?? hints[this.openPage.id()];
   }
 
   pageQuestions(): Question[] {
@@ -113,7 +116,9 @@ export class Assistant {
   guessAloud(transcript: string): { answered: boolean; text: string } {
     const { answer, similar } = this.find(transcript);
     if (answer !== null) {
-      return { answered: true, text: this.aloud(this.question(answer)) };
+      // It is a guess, so the person hears which question it is the answer to.
+      const question = this.question(answer);
+      return { answered: true, text: `${question.title} ${this.aloud(question)}` };
     }
     const questions = this.titles(similar.map((id) => this.question(id)));
     return { answered: false, text: questions && this.t('similarVoice', { questions }) };
@@ -124,25 +129,9 @@ export class Assistant {
     return questions ? `${this.hint()} ${this.t('canAsk', { questions })}` : this.hint();
   }
 
-  /** What a person hears on every page: its name, what it is for and where to go from it. */
+  /** What is on the screen now and which keys press it. */
   overview(): string {
-    const page = this.openPage.id();
-    const viewer = this.auth.isAuthenticated() ? 'signedIn' : 'guest';
-    const isNew = !this.known.has(`${viewer} ${page}`);
-    this.known.add(`${viewer} ${page}`);
-    const options = this.options();
-    const tip = options !== '' && !this.tipped.has(viewer);
-    if (tip) {
-      this.tipped.add(viewer);
-    }
-    return [
-      `${this.i18n.translate(`pages.${page}`)}.`,
-      isNew ? this.hint() : '',
-      options,
-      tip ? this.t(`tip.${viewer}`) : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    return this.screen.read(true);
   }
 
   /** "Можна вибрати: …", or an empty text on a page that does not lead further. */
@@ -178,7 +167,8 @@ export class Assistant {
 
   private aloud({ answer, page }: Answer): string {
     this.offered = page;
-    return page ? `${answer} ${this.t('sayGo', { page: page.title })}` : answer;
+    const isHere = page?.path === this.router.url.split(/[?#]/)[0];
+    return page && !isHere ? `${answer} ${this.t('sayGo', { page: page.title })}` : answer;
   }
 
   private titles(questions: Question[]): string {

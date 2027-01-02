@@ -59,7 +59,7 @@ internal sealed class PackageEventsHandler(PackageResults results) : IHandleEven
 
 /// <summary>catalog's class names and personal items (topic <c>catalog.dataset-events</c>).</summary>
 internal sealed class DatasetEventsHandler(PackageResults results)
-    : IHandleEvent<DatasetReady>, IHandleEvent<PersonalItemReady>, IHandleEvent<PersonalItemRemoved>
+    : IHandleEvent<DatasetReady>, IHandleEvent<PersonalItemReady>, IHandleEvent<PersonalItemRemoved>, IHandleEvent<WantedThingCollected>
 {
     public const string Topic = "catalog.dataset-events";
 
@@ -67,7 +67,7 @@ internal sealed class DatasetEventsHandler(PackageResults results)
     {
         ArgumentNullException.ThrowIfNull(message);
         return Guid.TryParse(message.DatasetId, out var datasetId) && Guid.TryParse(message.OwnerId, out var ownerId)
-            ? results.ClassNamesAsync(datasetId, ownerId, message.Classes.DistinctBy(c => c.Key).ToDictionary(c => c.Key, c => c.Name), cancellationToken)
+            ? results.ClassNamesAsync(datasetId, ownerId, message.Classes.DistinctBy(c => c.Key).ToDictionary(c => c.Key, c => c.Name), message.ApprovedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
 
@@ -90,6 +90,14 @@ internal sealed class DatasetEventsHandler(PackageResults results)
             ? results.PersonalItemRemovedAsync(itemId, ownerId, message.RemovedAt.ToDateTimeOffset(), cancellationToken)
             : Task.CompletedTask;
     }
+
+    public Task HandleAsync(WantedThingCollected message, EventContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return Guid.TryParse(message.ItemId, out var itemId) && Guid.TryParse(message.OwnerId, out var ownerId)
+            ? results.WantedThingCollectedAsync(itemId, ownerId, message.ClassKey, cancellationToken)
+            : Task.CompletedTask;
+    }
 }
 
 /// <summary>A dataset or a person is gone: catalog's <c>DatasetDeleted</c> and identity's <c>UserDeleted</c> (topic <c>identity.user-events</c>).</summary>
@@ -98,7 +106,9 @@ internal sealed class DeletionHandler(PackageResults results) : IHandleEvent<Dat
     public Task HandleAsync(DatasetDeleted message, EventContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        return Guid.TryParse(message.DatasetId, out var id) ? results.DatasetDeletedAsync(id, cancellationToken) : Task.CompletedTask;
+        return Guid.TryParse(message.DatasetId, out var id) && Guid.TryParse(message.OwnerId, out var ownerId)
+            ? results.DatasetDeletedAsync(id, ownerId, cancellationToken)
+            : Task.CompletedTask;
     }
 
     public Task HandleAsync(UserDeleted message, EventContext context, CancellationToken cancellationToken)

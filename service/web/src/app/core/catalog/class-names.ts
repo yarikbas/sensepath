@@ -13,18 +13,6 @@ export class ClassNameList {
   with(theirs: Record<string, string> | undefined): ClassNameList {
     return new ClassNameList(new Map([...this.names, ...Object.entries(theirs ?? {})]));
   }
-
-  /**
-   * The devices service names a model after its first class keys and version: "keys, my-mug (v1)".
-   * Pages show the version on their own, so only the classes are left here.
-   */
-  ofModel(modelName: string): string {
-    return modelName
-      .replace(/ \(v\d+\)$/, '')
-      .split(', ')
-      .map((key) => this.of(key))
-      .join(', ');
-  }
 }
 
 /**

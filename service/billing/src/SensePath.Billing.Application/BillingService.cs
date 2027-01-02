@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using SensePath.Billing.Domain;
 
 namespace SensePath.Billing.Application;
@@ -6,15 +7,15 @@ public sealed record AccountView(Account Account, SubscriptionStatus Status, Bil
 
 public sealed record CheckoutResult(Payment Payment, CheckoutForm? Form);
 
-/// <summary>Trials, subscriptions, device purchases and the discount from contributions.</summary>
-public sealed class BillingService(IBillingStore store, IPaymentProvider provider, TimeProvider clock)
+/// <summary>Trials, subscriptions and the discount from contributions.</summary>
+public sealed partial class BillingService(IBillingStore store, IPaymentProvider provider, TimeProvider clock, ILogger<BillingService> logger)
 {
     public async Task<AccountView> AccountAsync(Caller caller, CancellationToken ct)
     {
+        await CloseAbandonedAsync(caller.UserId, ct);
         var prices = await store.SettingsAsync(ct);
         await store.LockAccountsAsync([caller.UserId], ct);
         var account = await AccountOfAsync(caller.UserId, string.Empty, prices, ct);
-        await CloseAbandonedAsync(account, ct);
         await store.SaveAsync(ct);
         return new AccountView(account, account.StatusAt(clock.GetUtcNow()), prices);
     }
@@ -34,11 +35,13 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
     public async Task UserDeletedAsync(Guid userId, CancellationToken ct)
     {
         await store.LockAccountsAsync([userId], ct);
-        await store.DeleteUserAsync(userId, ct);
+        await store.DeleteUserAsync(userId, clock.GetUtcNow(), ct);
     }
 
-    public async Task<CheckoutResult> SubscribeAsync(Caller caller, int months, bool useCredits, string? beneficiaryEmail, CancellationToken ct)
+    /// <param name="language">In which the provider's page names what is paid for: "uk" or "en".</param>
+    public async Task<CheckoutResult> SubscribeAsync(Caller caller, int months, bool useCredits, string? beneficiaryEmail, string? language, CancellationToken ct)
     {
+        await CloseAbandonedAsync(caller.UserId, ct);
         var prices = await store.SettingsAsync(ct);
         var beneficiaryId = caller.UserId;
         if (!string.IsNullOrWhiteSpace(beneficiaryEmail))
@@ -49,8 +52,10 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
 
         await store.LockAccountsAsync([caller.UserId, beneficiaryId], ct);
         var payer = await AccountOfAsync(caller.UserId, string.Empty, prices, ct);
-        var beneficiary = beneficiaryId == caller.UserId ? payer : await AccountOfAsync(beneficiaryId, string.Empty, prices, ct);
-        await CloseAbandonedAsync(payer, ct);
+        if (beneficiaryId != caller.UserId)
+        {
+            await AccountOfAsync(beneficiaryId, string.Empty, prices, ct);
+        }
 
         var credits = useCredits
             ? payer.TakeCredits(Payment.CreditsToUse(Math.Clamp(months, 0, Payment.MaxMonths), prices, payer.CreditCents, provider.MinimumCents))
@@ -58,7 +63,7 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         Payment payment;
         try
         {
-            payment = Payment.Subscription(payer.UserId, beneficiary.UserId, months, prices, credits, clock.GetUtcNow());
+            payment = Payment.Subscription(payer.UserId, beneficiaryId, months, prices, credits, clock.GetUtcNow());
         }
         catch (DomainException)
         {
@@ -66,14 +71,7 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
             throw;
         }
 
-        return await StartAsync(payment, $"SensePath subscription, {months} month(s)", beneficiary, ct);
-    }
-
-    public async Task<CheckoutResult> BuyDeviceAsync(Caller caller, CancellationToken ct)
-    {
-        var prices = await store.SettingsAsync(ct);
-        var payer = await AccountOfAsync(caller.UserId, string.Empty, prices, ct);
-        return await StartAsync(Payment.Device(payer.UserId, prices, clock.GetUtcNow()), "SensePath device", payer, ct);
+        return await StartAsync(payment, CheckoutText.Subscription(language, months), ct);
     }
 
     /// <summary>
@@ -119,6 +117,51 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         return await RecordAsync(notice, parties, ct);
     }
 
+    /// <summary>
+    /// The payer does not want to pay after all: the page is closed and the discount is free again. If the money has come
+    /// already, the payment counts.
+    /// </summary>
+    public async Task<Payment> CancelAsync(Caller caller, Guid paymentId, CancellationToken ct)
+    {
+        var payment = await store.FindPaymentAsync(paymentId, ct);
+        if (payment is null || payment.PayerId != caller.UserId)
+        {
+            throw new NotFoundException("Payment not found.");
+        }
+
+        if (payment.Status != PaymentStatus.Pending)
+        {
+            return payment;
+        }
+
+        var end = payment.ProviderReference is { } reference ? await provider.CloseAsync(reference, ct) : null;
+        return await RecordAsync(end is { Result: PaymentResult.Succeeded } ? end : Failed(paymentId, PaymentFailure.Cancelled), (payment.PayerId, payment.BeneficiaryId), ct);
+    }
+
+    /// <summary>
+    /// Closes the checkouts nobody paid for a day, so that their discount can be used again. The provider is asked first:
+    /// somebody may have paid and closed the tab.
+    /// </summary>
+    /// <param name="payerId">Null: of everybody, for the hourly job.</param>
+    public async Task CloseAbandonedAsync(Guid? payerId, CancellationToken ct)
+    {
+        foreach (var checkout in await store.UnpaidAsync(payerId, clock.GetUtcNow() - Payment.PayWithin, ct))
+        {
+            try
+            {
+                var end = checkout.Reference is { } reference ? await provider.CloseAsync(reference, ct) : null;
+                var notice = end is { Result: PaymentResult.Succeeded } ? end : Failed(checkout.PaymentId, PaymentFailure.NotPaid);
+                await RecordAsync(notice, (checkout.PayerId, checkout.BeneficiaryId), ct);
+            }
+            catch (PaymentProviderException e)
+            {
+                LogNotClosed(logger, e, checkout.PaymentId); // the next time does it
+            }
+        }
+    }
+
+    private static PaymentNotice Failed(Guid paymentId, string reason) => new(paymentId, PaymentResult.Failed, reason, null);
+
     private async Task<Payment> RecordAsync(PaymentNotice notice, (Guid PayerId, Guid BeneficiaryId) parties, CancellationToken ct)
     {
         await store.LockAccountsAsync([parties.PayerId, parties.BeneficiaryId], ct);
@@ -129,15 +172,20 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         }
         else if (notice.Result == PaymentResult.Refunded)
         {
-            payment.Refund(clock.GetUtcNow());
+            await RefundedAsync(payment, ct);
+        }
+        else if (notice.Result == PaymentResult.PartlyRefunded)
+        {
+            payment.RefundPart(notice.Charged?.Cents ?? 0);
         }
         else if (notice.Result == PaymentResult.Failed)
         {
-            await FailedAsync(payment, notice.Reason ?? "declined", ct);
+            await FailedAsync(payment, notice.Reason ?? PaymentFailure.Declined, ct);
         }
         else if (notice.Charged is { } charged && charged != new Charge(payment.AmountCents, payment.Currency))
         {
-            await FailedAsync(payment, $"charged {charged.Cents} cents {charged.Currency} instead of {payment.AmountCents} {payment.Currency}", ct);
+            LogWrongSum(logger, payment.Id, charged.Cents, charged.Currency, payment.AmountCents, payment.Currency);
+            await FailedAsync(payment, PaymentFailure.WrongSum, ct);
         }
         else
         {
@@ -148,30 +196,52 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         return payment;
     }
 
-    /// <summary>catalog.dataset-events DatasetReady: the uploader and the reviewer, two different people, earn 1 cent per unit, once per dataset.</summary>
-    public async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid? reviewerId, int verifiedBoxes, DateTimeOffset at, CancellationToken ct)
+    /// <summary>
+    /// catalog.dataset-events DatasetReady: the uploader earns 1 cent per new photo, once per approval. A dataset that was
+    /// changed and approved again brings only its new photos.
+    /// </summary>
+    /// <param name="checkedBoxes">Boxes by annotator, from the time when they were paid for together with the dataset.</param>
+    public async Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, IReadOnlyDictionary<Guid, int> checkedBoxes, DateTimeOffset at, CancellationToken ct)
     {
-        if (reviewerId == ownerId)
+        var others = checkedBoxes.Where(c => c.Key != ownerId).ToDictionary();
+        if (checkedBoxes.Count > 0 && others.Count == 0)
         {
             return; // nobody checked the labels but their author
         }
 
         var prices = await store.SettingsAsync(ct);
-        await store.LockAccountsAsync(reviewerId is { } r ? [ownerId, r] : [ownerId], ct);
+        await store.LockAccountsAsync([ownerId, .. others.Keys], ct);
         await EarnAsync(datasetId, ownerId, ContributionKind.LabeledPhotos, labeledPhotos, at, prices, ct);
-        if (reviewerId is { } reviewer)
-        {
-            await EarnAsync(datasetId, reviewer, ContributionKind.VerifiedBoxes, verifiedBoxes, at, prices, ct);
-        }
-
+        await EarnForChecksAsync(datasetId, others, at, prices, ct);
         await store.SaveAsync(ct);
+    }
+
+    /// <summary>
+    /// catalog.dataset-events PhotosChecked: each annotator earns 1 cent per box and per refused photo, whatever the owner
+    /// does with the dataset then.
+    /// </summary>
+    /// <param name="checks">Boxes and refusals by annotator.</param>
+    public async Task PhotosCheckedAsync(Guid datasetId, IReadOnlyDictionary<Guid, int> checks, DateTimeOffset at, CancellationToken ct)
+    {
+        var prices = await store.SettingsAsync(ct);
+        await store.LockAccountsAsync([.. checks.Keys], ct);
+        await EarnForChecksAsync(datasetId, checks, at, prices, ct);
+        await store.SaveAsync(ct);
+    }
+
+    private async Task EarnForChecksAsync(Guid datasetId, IReadOnlyDictionary<Guid, int> checks, DateTimeOffset at, BillingSettings prices, CancellationToken ct)
+    {
+        foreach (var (annotator, count) in checks)
+        {
+            await EarnAsync(datasetId, annotator, ContributionKind.VerifiedBoxes, count, at, prices, ct);
+        }
     }
 
     public Task<IReadOnlyList<Contribution>> ContributionsAsync(Caller caller, CancellationToken ct) => store.ContributionsAsync(caller.UserId, ct);
 
     private async Task EarnAsync(Guid datasetId, Guid userId, ContributionKind kind, int count, DateTimeOffset at, BillingSettings prices, CancellationToken ct)
     {
-        if (count <= 0 || await store.ContributionExistsAsync(datasetId, userId, kind, ct))
+        if (count <= 0 || await store.ContributionExistsAsync(datasetId, userId, kind, at, ct) || await store.IsDeletedAsync(userId, ct))
         {
             return;
         }
@@ -198,32 +268,38 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
 
     public Task<BillingSettings> SettingsAsync(CancellationToken ct) => store.SettingsAsync(ct);
 
-    public async Task<BillingSettings> ChangeSettingsAsync(Caller caller, long deviceCents, long monthlyCents, int trialDays, CancellationToken ct)
+    public async Task<BillingSettings> ChangeSettingsAsync(Caller caller, long monthlyCents, int trialDays, CancellationToken ct)
     {
         if (!caller.IsAdmin)
         {
             throw new ForbiddenException("Only an admin can change prices.");
         }
 
-        if (Math.Min(deviceCents, monthlyCents) < provider.MinimumCents)
+        var settings = await store.SettingsAsync(ct);
+        if (monthlyCents < provider.MinimumCents)
         {
             throw new DomainException("PriceBelowMinimum", $"The payment provider takes no less than {provider.MinimumCents} cents.");
         }
 
-        var settings = await store.SettingsAsync(ct);
-        settings.Change(deviceCents, monthlyCents, trialDays);
+        var before = (settings.MonthlyCents, settings.TrialDays);
+        settings.Change(monthlyCents, trialDays);
+        if (before != (monthlyCents, trialDays))
+        {
+            store.Record(caller.UserId, "pricesChanged", settings.Currency, $"{before.MonthlyCents} {before.TrialDays} {monthlyCents} {trialDays}");
+        }
+
         await store.SaveAsync(ct);
         return settings;
     }
 
-    private async Task<CheckoutResult> StartAsync(Payment payment, string description, Account beneficiary, CancellationToken ct)
+    private async Task<CheckoutResult> StartAsync(Payment payment, string description, CancellationToken ct)
     {
         store.Add(payment);
         if (payment.AmountCents == 0)
         {
             // Fully covered by credits: nothing to charge.
             payment.Succeed(clock.GetUtcNow());
-            Apply(payment, beneficiary);
+            await ApplyAsync(payment, ct);
             await store.SaveAsync(ct);
             return new CheckoutResult(payment, null);
         }
@@ -231,13 +307,16 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         await store.SaveAsync(ct);
         try
         {
-            return new CheckoutResult(payment, await provider.CheckoutAsync(payment, description, ct));
+            var form = await provider.CheckoutAsync(payment, description, ct);
+            payment.OpenedAs(form.Reference);
+            await store.SaveAsync(ct);
+            return new CheckoutResult(payment, form);
         }
         catch (PaymentProviderException)
         {
             // Nobody saw a page to pay on, so the discount need not wait a day.
             await store.LockAccountsAsync([payment.PayerId], ct);
-            await FailedAsync(payment, "the payment page did not open", ct);
+            await FailedAsync(payment, PaymentFailure.PageFailed, ct);
             await store.SaveAsync(ct);
             throw;
         }
@@ -254,14 +333,22 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         if (discountWasReturned)
         {
             // If it is spent already, the person keeps it: they paid, so the subscription must not be refused.
-            (await store.FindAccountAsync(payment.PayerId, ct))?.TakeCredits(payment.CreditCents);
+            payment.DiscountTakenAgain((await store.FindAccountAsync(payment.PayerId, ct))?.TakeCredits(payment.CreditCents) ?? 0);
         }
 
-        var beneficiary = await store.FindAccountAsync(payment.BeneficiaryId, ct);
-        if (beneficiary is not null)
+        await ApplyAsync(payment, ct);
+    }
+
+    /// <summary>The paid term ends at once and the discount goes back to the payer. What other payments bought stays.</summary>
+    private async Task RefundedAsync(Payment payment, CancellationToken ct)
+    {
+        if (!payment.Refund(clock.GetUtcNow()))
         {
-            Apply(payment, beneficiary);
+            return;
         }
+
+        (await store.FindAccountAsync(payment.PayerId, ct))?.ReturnCredits(payment.CreditCents);
+        await ApplyAsync(payment, ct);
     }
 
     private async Task FailedAsync(Payment payment, string reason, CancellationToken ct)
@@ -272,25 +359,16 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
         }
     }
 
-    /// <summary>Closes checkouts nobody paid for a day, so their discount can be used again. The payer's account must be locked.</summary>
-    private async Task CloseAbandonedAsync(Account payer, CancellationToken ct)
+    /// <summary>The payment has just been paid or given back, and is not saved yet.</summary>
+    private async Task ApplyAsync(Payment payment, CancellationToken ct)
     {
-        foreach (var payment in await store.UnpaidAsync(payer.UserId, clock.GetUtcNow() - Payment.PayWithin, ct))
+        if (payment.Kind != PaymentKind.Subscription || await store.FindAccountAsync(payment.BeneficiaryId, ct) is not { } beneficiary)
         {
-            await FailedAsync(payment, "not paid within a day", ct);
+            return;
         }
-    }
 
-    private void Apply(Payment payment, Account beneficiary)
-    {
-        if (payment.Kind == PaymentKind.Device)
-        {
-            beneficiary.BuyDevice();
-        }
-        else
-        {
-            beneficiary.Extend(payment.Months, clock.GetUtcNow());
-        }
+        var others = (await store.PaidForAsync(payment.BeneficiaryId, ct)).Where(p => p.Id != payment.Id);
+        beneficiary.PaidBy((payment.Status == PaymentStatus.Succeeded ? others.Append(payment) : others).Select(p => (p.Months, p.CompletedAt!.Value)));
     }
 
     private async Task<Account> AccountOfAsync(Guid userId, string email, BillingSettings prices, CancellationToken ct)
@@ -308,4 +386,10 @@ public sealed class BillingService(IBillingStore store, IPaymentProvider provide
 
         return account;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Payment {PaymentId}: {Cents} cents {Currency} were charged instead of {ExpectedCents} {ExpectedCurrency}")]
+    private static partial void LogWrongSum(ILogger logger, Guid paymentId, long cents, string currency, long expectedCents, string expectedCurrency);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The page of payment {PaymentId} could not be closed; it is tried again later")]
+    private static partial void LogNotClosed(ILogger logger, Exception exception, Guid paymentId);
 }

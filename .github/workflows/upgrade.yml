@@ -48,7 +48,7 @@ jobs:
         run: |
           docker image prune -af >/dev/null
           docker builder prune -af >/dev/null
-          service/deploy/up.sh
+          SENSEPATH_HELM_ARGS="--set catalog.env.CataloguePacks__Url=" service/deploy/up.sh
       - name: The same person finds everything
         # With the older device programs: devices are not updated together with the service.
         run: DEVICE="$PWD/before/device" service/deploy/upgrade-test.sh check "$RUNNER_TEMP/upgrade"

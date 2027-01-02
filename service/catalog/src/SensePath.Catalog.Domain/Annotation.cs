@@ -6,7 +6,7 @@ namespace SensePath.Catalog.Domain;
 /// </summary>
 public sealed class Annotation
 {
-    // Labeling tools round coordinates; this much over the edge is clipped instead of refused.
+    // Other programs round coordinates; this much over the edge is clipped instead of refused.
     private const double Tolerance = 1e-3;
 
     private Annotation()
@@ -28,6 +28,8 @@ public sealed class Annotation
     public double Width { get; private set; }
 
     public double Height { get; private set; }
+
+    public void ReplaceClass(Guid classId, Guid replacement) => ClassId = ClassId == classId ? replacement : ClassId;
 
     public static Annotation Create(Guid datasetId, Guid imageId, Guid classId, double x, double y, double width, double height)
     {

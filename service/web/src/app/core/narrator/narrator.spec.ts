@@ -22,9 +22,25 @@ describe('Narrator', () => {
     speech = new FakeSpeech();
   });
 
+  it('pauses in hidden tabs', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await create().say('hidden');
+    vi.restoreAllMocks();
+    expect(speech.said).not.toContain('hidden');
+  });
+
+  it('goes on reading when the focus leaves for a prompt or another window', () => {
+    const narrator = create();
+    void narrator.say('Дозвольте мікрофон.');
+
+    window.dispatchEvent(new Event('blur'));
+
+    expect(narrator.speaking).toBe(true);
+  });
+
   it('remembers reading alone, but not reading as a part of the assistant', async () => {
     void create().turnOn();
-    await vi.waitFor(() => expect(speech.said.at(-1)).toContain('Alt зі стрілкою вниз'));
+    await vi.waitFor(() => expect(speech.said.at(-1)).toContain('Я читатиму вголос назви кнопок'));
     const narrator = create();
     expect(narrator.on()).toBe(true);
     narrator.set(false);
@@ -82,6 +98,16 @@ describe('Narrator', () => {
     expect(speech.said).toEqual(['один', 'два', 'чотири']);
   });
 
+  it('lets the voice prepare the next two phrases while it says this one', async () => {
+    const prepared: string[] = [];
+    Object.assign(speech, { prepare: async (text: string) => void prepared.push(text) });
+    const narrator = create();
+    void narrator.sayParts(['один', 'два', 'три', 'чотири']);
+    expect(prepared).toEqual(['два', 'три']);
+    await speech.finish();
+    expect(prepared).toContain('чотири');
+  });
+
   it('says a firm phrase to its end, whatever comes after it', async () => {
     const narrator = create();
     let ended = false;
@@ -120,7 +146,7 @@ describe('Narrator', () => {
     expect(narrator.isEcho('назва диктуйте')).toBe(false);
     expect(narrator.isEcho('готово')).toBe(false);
     expect(narrator.isEcho('мої ключі')).toBe(false);
-    vi.setSystemTime(Date.now() + 1500);
+    vi.setSystemTime(Date.now() + 3000);
     expect(narrator.isEcho('скажіть готово')).toBe(false);
     vi.useRealTimers();
   });
@@ -145,6 +171,21 @@ describe('Narrator', () => {
     vi.useRealTimers();
   });
 
+  it('accepts the requested command after the prompt, but still filters its echo', async () => {
+    const narrator = create();
+    void narrator.say('Скажіть «натисни Надіслати голосовий пароль» або натисніть Enter.');
+    await speech.finish();
+    const command = 'натисни надіслати голосовий пароль';
+    expect(narrator.isEcho(command)).toBe(true);
+    vi.setSystemTime(Date.now() + 800);
+    try {
+      expect(narrator.isEcho(command)).toBe(false);
+      expect(narrator.isEcho('або натисніть enter')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stops at once', async () => {
     const narrator = create();
     void narrator.say('один');
@@ -153,5 +194,70 @@ describe('Narrator', () => {
     await speech.finish();
     expect(speech.said).toEqual(['один']);
     expect(speech.cancelled).toBe(1);
+  });
+
+  it('repeats the last words with everything that was joined to them', async () => {
+    const narrator = create();
+    speech.instant = true;
+    void narrator.say('нуль');
+    void narrator.say('один');
+    await narrator.say('два', { wait: true });
+    speech.said = [];
+    narrator.repeat();
+    await new Promise((r) => setTimeout(r));
+    expect(speech.said).toEqual(['один', 'два']);
+  });
+
+  it('repeats the answer to the last command without what was said before it', async () => {
+    const narrator = create();
+    speech.instant = true;
+    await narrator.say('один');
+    narrator.noteCommand();
+    await narrator.say('два', { wait: true });
+    await narrator.say('три', { wait: true });
+    speech.said = [];
+    narrator.repeat();
+    await new Promise((r) => setTimeout(r));
+    expect(speech.said).toEqual(['два', 'три']);
+  });
+
+  it('resumes at the interrupted item and skips the first-use hint', async () => {
+    const narrator = create();
+    void narrator.sayParts(['Речі.', 'Ключі.', 'Чашка.']);
+    void narrator.say('Підказка.', { wait: true, once: true });
+    await speech.finish();
+    narrator.stop(true);
+    speech.said = [];
+    narrator.repeat();
+    await speech.finish();
+    await speech.finish();
+    expect(speech.said).toEqual(['Ключі.', 'Чашка.']);
+  });
+
+  it('takes the name of the last option for an answer', async () => {
+    const narrator = create();
+    void narrator.say('2. Додати свій предмет.');
+    await speech.finish();
+    vi.setSystemTime(Date.now() + 800);
+    try {
+      expect(narrator.isEcho('додати свій предмет')).toBe(false);
+      expect(narrator.isEcho('свій предмет')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes the words of the question it has just offered for an answer', async () => {
+    const narrator = create();
+    void narrator.say('Можливо, ви хотіли запитати: Як зареєструватися? Як видалити акаунт?');
+    await speech.finish();
+    expect(narrator.isEcho('видалити акаунт')).toBe(true);
+    vi.setSystemTime(Date.now() + 800);
+    try {
+      expect(narrator.isEcho('видалити акаунт')).toBe(false);
+      expect(narrator.isEcho('як видалити акаунт')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

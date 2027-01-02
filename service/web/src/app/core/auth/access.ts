@@ -6,18 +6,17 @@ import { AuthService } from './auth.service';
  * The gateway and every service check the same split again (docs/architecture.md, section 2).
  */
 export const ACCESS = {
-  datasets: ['user', 'helper'],
-  starter: ['helper'],
-  training: ['helper', 'admin'],
-  models: ['helper', 'admin'],
-  settings: ['user'],
+  /** Configurations, own things and the device itself. */
   devices: ['user'],
-  packages: ['user'],
+  datasets: ['helper'],
+  training: ['helper'],
+  /** Admins connect the computer that trains for everybody. */
+  trainingPlace: ['admin'],
+  models: ['helper', 'admin'],
   billing: ['user', 'helper'],
   support: ['user', 'helper', 'annotator'],
-  labeling: ['annotator', 'admin'],
-  review: ['admin'],
-  supportQueue: ['support', 'admin'],
+  labeling: ['annotator'],
+  supportQueue: ['support'],
   users: ['support', 'admin'],
   admin: ['admin'],
 } as const satisfies Record<string, readonly Role[]>;
@@ -29,6 +28,10 @@ export const SELF_CHOSEN = ['user', 'helper'] as const satisfies readonly Role[]
 
 /** The site works in one mode at a time, so nobody meets the pages of their other roles. In the order they are offered. */
 export const SITE_MODES: readonly Role[] = ['user', 'helper', 'annotator', 'support', 'admin'];
+
+/** Helpers and annotators see the screen, so nobody talks to them. */
+export const assistantIn = (mode: Role | null): boolean =>
+  mode !== 'helper' && mode !== 'annotator';
 
 type Owner = Pick<AuthService, 'roles'>;
 
@@ -45,6 +48,3 @@ export const modesWith = (auth: Owner, area: Area): Role[] =>
 type Roles = Pick<AuthService, 'hasAnyRole'>;
 
 export const canOpen = (auth: Roles, area: Area): boolean => auth.hasAnyRole(ACCESS[area]);
-
-/** With a device a person keeps just personal items, so the site says "my things", not "datasets". */
-export const keepsOnlyItems = (auth: Roles): boolean => auth.hasAnyRole(['user']);

@@ -8,6 +8,9 @@ public interface IIdentityEvents
 {
     void UserRegistered(UserAccount account);
 
+    /// <summary>Tells services that remember who belongs to the team which roles the person has from now on.</summary>
+    void UserRolesChanged(Guid userId, IReadOnlyCollection<string> roles);
+
     /// <summary>Tells every service to delete what it keeps about the person.</summary>
     void UserDeleted(Guid userId);
 

@@ -12,6 +12,9 @@ public enum DatasetSort
     CreatedAsc,
 }
 
+/// <param name="People">How many want it.</param>
+public sealed record WantedClass(string Name, int People, DateTimeOffset Since);
+
 public sealed record DatasetQuery(string? Search, DatasetStatus? Status, DatasetSort Sort, int Page, int PageSize, DatasetKind? Kind = null)
 {
     public const int MaxPageSize = 100;
@@ -26,7 +29,7 @@ public sealed record StatsSnapshot(IReadOnlyDictionary<string, long> Counters, I
 public interface ICatalogStore
 {
     /// <summary>
-    /// Library classes the ready-made dataset has photos of, plus the user's own classes and the library classes
+    /// Library classes the catalogue has photos of, plus the user's own classes and the library classes
     /// their datasets already use, ordered by name.
     /// </summary>
     Task<IReadOnlyList<ObjectClass>> VisibleClassesAsync(Guid userId, CancellationToken cancellationToken);
@@ -50,17 +53,66 @@ public interface ICatalogStore
     /// <summary>Every dataset and personal item of the user.</summary>
     Task<IReadOnlyList<Dataset>> DatasetsOfAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    /// <summary>What people want and the catalogue does not have yet.</summary>
+    Task<IReadOnlyList<WantedClass>> WantedClassesAsync(CancellationToken cancellationToken);
+
+    /// <summary>The same thing by thing: everything wanted whose photos are not collected.</summary>
+    Task<IReadOnlyList<Dataset>> WantedDatasetsAsync(CancellationToken cancellationToken);
+
     Task<Page<Dataset>> ListDatasetsAsync(Guid ownerId, IReadOnlyCollection<DatasetKind> kinds, DatasetQuery query, CancellationToken cancellationToken);
 
     Task<DatasetImage?> FindImageAsync(Guid datasetId, Guid imageId, CancellationToken cancellationToken);
 
+    Task<DatasetImage?> FindImageAsync(Guid imageId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives the annotator a photo that waits, and to nobody else until <paramref name="until"/>: first the one they
+    /// already hold, otherwise a random one. Saved at once.
+    /// </summary>
+    /// <param name="insteadOf">Comes only when no other photo waits.</param>
+    Task<Guid?> TakeWaitingPhotoAsync(Guid annotatorId, Guid? insteadOf, DateTimeOffset now, DateTimeOffset until, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Until <see cref="CommitAsync"/> nobody else decides about photos of the same dataset. What is read afterwards is up to date.
+    /// </summary>
+    Task LockDatasetOfAsync(Guid imageId, CancellationToken cancellationToken);
+
+    /// <summary>Ends what <see cref="LockDatasetOfAsync"/> began.</summary>
+    Task CommitAsync(CancellationToken cancellationToken);
+
+    Task<CheckSummary> CheckSummaryAsync(Guid annotatorId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>What an annotator decided, newest first, with the names of the classes on each photo (of the owner's class when it was refused).</summary>
+    Task<Page<(DatasetImage Image, DatasetStatus Status, IReadOnlyList<string> Classes)>> DecisionsOfAsync(Guid annotatorId, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Photos people published in the catalogue, with their boxes.</summary>
+    Task<(IReadOnlyList<DatasetImage> Images, IReadOnlyList<Annotation> Boxes)> PublishedAsync(CancellationToken cancellationToken);
+
+    /// <summary>Removes the photos of other datasets that point at the files of these ones.</summary>
+    Task RemoveCopiesAsync(IReadOnlyCollection<DatasetImage> originals, CancellationToken cancellationToken);
+
+    /// <summary>The ready-made dataset and the packs (<see cref="StarterLibrary"/>).</summary>
+    Task<IReadOnlyList<Dataset>> ReadyMadeDatasetsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Cleaned photos of these datasets with their boxes, oldest first; only to look at.</summary>
+    Task<(IReadOnlyList<DatasetImage> Images, IReadOnlyList<Annotation> Boxes)> CleanedAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
+
     /// <summary>All photos of a dataset (any status), oldest first.</summary>
     Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
+
+    /// <summary>For each dataset with cleaned photos of its owner: how many there are and how many are decided.</summary>
+    Task<IReadOnlyDictionary<Guid, CheckProgress>> CheckProgressAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
+
+    /// <summary>For each dataset with a cleaned photo that was not refused: the small copy of the oldest one.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> CoverKeysAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
 
     /// <summary>Photos of any dataset with one of these files and no <see cref="DatasetImage.Credit"/>.</summary>
     Task<IReadOnlyList<DatasetImage>> UncreditedImagesAsync(IReadOnlyCollection<string> objectKeys, CancellationToken cancellationToken);
 
-    /// <summary>Hashes of the photos in every approved training dataset except this one, whoever owns it, deleted ones included.</summary>
+    /// <summary>
+    /// Hashes of the photos in every approved training dataset except this one, whoever owns it, deleted ones included.
+    /// Refused photos have earned nothing.
+    /// </summary>
     Task<IReadOnlyList<ulong>> ApprovedPhotoHashesAsync(Guid exceptDatasetId, CancellationToken cancellationToken);
 
     /// <summary>Before an approved dataset goes: keeps the hashes of its photos (<see cref="RewardedPhoto"/>), at once.</summary>
@@ -73,6 +125,8 @@ public interface ICatalogStore
 
     /// <summary>Replaces all boxes of a dataset with <paramref name="annotations"/>.</summary>
     Task ReplaceAnnotationsAsync(Guid datasetId, IReadOnlyList<Annotation> annotations, CancellationToken cancellationToken);
+
+    void AddRange(IEnumerable<Annotation> annotations);
 
     void Remove(IEnumerable<Annotation> annotations);
 
