@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using SensePath.Training.Domain;
 
 namespace SensePath.Training.Application;
 
@@ -13,15 +12,14 @@ public sealed class ManifestPhotos(ITrainingFiles files)
 {
     private const int Kept = 32;
 
-    private readonly ConcurrentDictionary<(Guid, DateTimeOffset), IReadOnlySet<string>> _keys = new();
+    private readonly ConcurrentDictionary<(string, string), IReadOnlySet<string>> _keys = new();
 
-    public async Task<bool> ContainsAsync(TrainableDataset dataset, string key, CancellationToken ct)
+    public async Task<bool> ContainsAsync(string bucket, string manifestKey, string key, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(dataset);
-        var version = (dataset.DatasetId, dataset.ReadyAt);
+        var version = (bucket, manifestKey);
         if (!_keys.TryGetValue(version, out var keys))
         {
-            keys = await ReadAsync(dataset, ct);
+            keys = await ReadAsync(bucket, manifestKey, ct);
             if (_keys.Count >= Kept)
             {
                 _keys.Clear();
@@ -33,9 +31,9 @@ public sealed class ManifestPhotos(ITrainingFiles files)
         return keys.Contains(key);
     }
 
-    private async Task<IReadOnlySet<string>> ReadAsync(TrainableDataset dataset, CancellationToken ct)
+    private async Task<IReadOnlySet<string>> ReadAsync(string bucket, string manifestKey, CancellationToken ct)
     {
-        await using var content = await files.OpenImageAsync(dataset.Bucket, dataset.ManifestKey, ct)
+        await using var content = await files.OpenImageAsync(bucket, manifestKey, ct)
             ?? throw new NotFoundException("Manifest not found.");
         var manifest = await JsonSerializer.DeserializeAsync<Manifest>(content, JsonSerializerOptions.Web, ct);
         return (manifest?.Images ?? []).Select(i => i.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);

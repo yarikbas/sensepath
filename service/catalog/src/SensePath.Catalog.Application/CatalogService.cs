@@ -262,7 +262,7 @@ public sealed class CatalogService(ICatalogStore store, ICatalogEvents events, T
         var now = clock.GetUtcNow();
         await SettleChecksAsync(dataset, now, ct);
         await RemovePhotosAsync(await store.ImagesOfAsync(dataset.Id, ct), now, ct);
-        store.AddRange([Leftover.Of(DatasetManifest.KeyFor(dataset.Id), now)]);
+        store.AddRange([Leftover.Of(DatasetManifest.FolderOf(dataset.Id), now)]);
         store.Remove(dataset);
         events.DatasetDeleted(dataset, now);
     }

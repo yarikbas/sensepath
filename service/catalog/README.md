@@ -94,8 +94,8 @@ own archive and any COCO archive with the photos inside will do.
 
 ## Files of deleted things
 
-Deleting a photo or a dataset writes its files and the manifest to the `leftovers` table in the
-same transaction. A background job deletes them within a minute and tries again every 10 minutes while storage
+Deleting a photo or a dataset writes its files and the folder of its manifests (one for each time the
+dataset was ready) to the `leftovers` table in the same transaction. A background job deletes them within a minute and tries again every 10 minutes while storage
 is down. An upload link works for 15 minutes, also after the photo was cleaned or deleted, so the
 original is deleted once more an hour after the photo was started.
 

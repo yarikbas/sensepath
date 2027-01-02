@@ -99,6 +99,7 @@ public sealed class CatalogDb(DbContextOptions<CatalogDb> options) : DbContext(o
             l.ToTable("leftovers");
             l.HasKey(x => x.Id);
             l.Property(x => x.Key).HasMaxLength(Leftover.MaxKeyLength);
+            l.Ignore(x => x.IsFolder);
             l.HasIndex(x => x.NextTryAt);
         });
 

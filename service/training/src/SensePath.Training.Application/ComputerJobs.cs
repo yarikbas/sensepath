@@ -48,8 +48,8 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
 
     public async Task<Stream> ManifestAsync(TrainingComputer computer, Guid jobId, CancellationToken ct)
     {
-        var dataset = await DatasetOfAsync(computer, jobId, ct);
-        return await files.OpenImageAsync(dataset.Bucket, dataset.ManifestKey, ct) ?? throw new NotFoundException("Manifest not found.");
+        var (job, dataset) = await JobAndDatasetAsync(computer, jobId, ct);
+        return await files.OpenImageAsync(dataset.Bucket, job.ManifestKeyIn(dataset), ct) ?? throw new NotFoundException("Manifest not found.");
     }
 
     /// <summary>
@@ -58,8 +58,8 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
     /// </summary>
     public async Task<Stream> PhotoAsync(TrainingComputer computer, Guid jobId, string? key, CancellationToken ct)
     {
-        var dataset = await DatasetOfAsync(computer, jobId, ct);
-        if (!IsPhoto(key) || (!key.StartsWith($"datasets/{dataset.DatasetId}/", StringComparison.Ordinal) && !await photos.ContainsAsync(dataset, key, ct)))
+        var (job, dataset) = await JobAndDatasetAsync(computer, jobId, ct);
+        if (!IsPhoto(key) || (!key.StartsWith($"datasets/{dataset.DatasetId}/", StringComparison.Ordinal) && !await photos.ContainsAsync(dataset.Bucket, job.ManifestKeyIn(dataset), key, ct)))
         {
             throw new NotFoundException("Photo not found.");
         }
@@ -135,9 +135,9 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
     private async Task<TrainingJob> ActiveJobAsync(TrainingComputer computer, Guid jobId, CancellationToken ct) =>
         await JobAsync(computer, jobId, ct) is { IsActive: true } job ? job : throw new NotFoundException("Training not found.");
 
-    private async Task<TrainableDataset> DatasetOfAsync(TrainingComputer computer, Guid jobId, CancellationToken ct)
+    private async Task<(TrainingJob Job, TrainableDataset Dataset)> JobAndDatasetAsync(TrainingComputer computer, Guid jobId, CancellationToken ct)
     {
         var job = await ActiveJobAsync(computer, jobId, ct);
-        return await store.FindDatasetAsync(job.DatasetId, ct) ?? throw new NotFoundException("Dataset not found.");
+        return (job, await store.FindDatasetAsync(job.DatasetId, ct) ?? throw new NotFoundException("Dataset not found."));
     }
 }

@@ -410,6 +410,10 @@ namespace SensePath.Training.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastSignAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ManifestKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<Guid?>("ModelId")
                         .HasColumnType("uuid");
 

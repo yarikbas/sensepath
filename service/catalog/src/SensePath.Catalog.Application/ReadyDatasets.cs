@@ -17,8 +17,8 @@ public sealed class ReadyDatasets(IBlobStorage blobs, ICatalogEvents events, Cat
         annotations = [.. annotations.Where(a => dataset.ClassIds.Contains(a.ClassId))];
         var classes = (await catalog.ClassesOfAsync(dataset, ct)).OrderBy(c => c.Key, StringComparer.Ordinal).ToList();
 
-        // The manifest goes first: if the commit then fails, a stale file is simply overwritten next time.
-        var manifestKey = DatasetManifest.KeyFor(dataset.Id);
+        // The manifest goes first: if the commit then fails, the file nobody knows of goes with the dataset.
+        var manifestKey = DatasetManifest.NewKey(dataset.Id);
         await blobs.PutAsync(manifestKey, DatasetManifest.Build(dataset, classes, images, annotations).ToJson(), "application/json", ct);
         events.DatasetReady(dataset, classes, images.Count, newPhotos, annotations.Count, manifestKey, checkedBy, now);
     }

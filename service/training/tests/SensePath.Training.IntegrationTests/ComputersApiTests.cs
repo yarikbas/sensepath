@@ -178,6 +178,76 @@ public sealed class ComputersApiTests(ComputersFixture fixture) : IClassFixture<
         (await PhotoAsync($"datasets/{dataset}/../{other}/b.clean")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Job_gets_the_description_and_all_photos_of_the_version_it_was_started_with(bool descriptionFirst)
+    {
+        var ownerId = Guid.NewGuid();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(ownerId, "admin");
+        var published = $"datasets/{Guid.NewGuid()}";
+        var (versionA, versionB) = ($"exports/{dataset}/a/manifest.json", $"exports/{dataset}/b/manifest.json");
+        var manifestA = $$"""{"images":[{"key":"{{published}}/old.clean"},{"key":"{{published}}/deleted.clean"}]}""";
+        _api.Files.Images[$"catalog-images/{versionA}"] = System.Text.Encoding.UTF8.GetBytes(manifestA);
+        _api.Files.Images[$"catalog-images/{versionB}"] = System.Text.Encoding.UTF8.GetBytes($$"""{"images":[{"key":"{{published}}/new.clean"}]}""");
+        _api.Files.Images[$"catalog-images/{published}/old.clean"] = [1];
+        _api.Files.Images[$"catalog-images/{published}/new.clean"] = [2];
+        await _scenario.AnnounceAsync(ownerId, dataset, versionA, "keys");
+        var (program, _) = await ConnectAsync(owner);
+        await ChooseAsync(owner, "OwnComputer");
+        await Scenario.StartAsync(owner, dataset);
+        Task ChangeAsync() => _scenario.AnnounceAsync(ownerId, dataset, versionB, "keys", "wallet");
+
+        if (!descriptionFirst)
+        {
+            await ChangeAsync();
+        }
+
+        var job = (await NextAsync(program))!;
+        var description = await program.GetStringAsync($"/computer/jobs/{job.Id}/manifest", Ct);
+        if (descriptionFirst)
+        {
+            await ChangeAsync();
+        }
+
+        async Task<HttpStatusCode> PhotoAsync(string name) => (await program.GetAsync($"/computer/jobs/{job.Id}/photo?key={published}/{name}", Ct)).StatusCode;
+        job.Labels.ShouldBe(["keys"]);
+        description.ShouldBe(manifestA);
+        (await PhotoAsync("old.clean")).ShouldBe(HttpStatusCode.OK);
+        (await PhotoAsync("deleted.clean")).ShouldBe(HttpStatusCode.NotFound);
+        (await PhotoAsync("new.clean")).ShouldBe(HttpStatusCode.NotFound, "it is not in the version of this job");
+    }
+
+    [Fact]
+    public async Task Job_from_before_versions_were_kept_reads_the_description_of_its_dataset()
+    {
+        var (_, program, _, dataset, job) = await RunningOnLaptopAsync();
+        _api.Files.Images[$"catalog-images/exports/{dataset}/manifest.json"] = "{}"u8.ToArray();
+        await using (var scope = _api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TrainingDb>().Database.ExecuteSqlAsync($"""UPDATE training_jobs SET "ManifestKey" = NULL WHERE "Id" = {job.Id}""", Ct);
+        }
+
+        (await program.GetStringAsync($"/computer/jobs/{job.Id}/manifest", Ct)).ShouldBe("{}");
+    }
+
+    [Fact]
+    public async Task Waiting_job_keeps_its_version_when_it_goes_to_the_cluster_instead()
+    {
+        var admin = _api.CreateClientFor(null, "admin");
+        var (_, computer) = await ConnectAsync(admin, "RemoteServer");
+        var ownerId = Guid.NewGuid();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(ownerId);
+        var job = await Scenario.StartAsync(owner, dataset);
+        await _scenario.AnnounceAsync(ownerId, dataset, $"exports/{dataset}/b/manifest.json", "keys");
+
+        (await admin.DeleteAsync($"/computers/{computer.Id}", Ct)).EnsureSuccessStatusCode();
+
+        var request = await _scenario.OutboxAsync<Contracts.Training.V1.TrainingRequested>("training.job-requests", job.Id.ToString());
+        request.ManifestKey.ShouldBe($"exports/{dataset}/manifest.json");
+        request.Labels.ShouldBe(["uah-100", "uah-500"]);
+    }
+
     [Fact]
     public async Task Reports_and_an_uploaded_model_become_a_model_version()
     {

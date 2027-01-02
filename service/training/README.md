@@ -39,8 +39,10 @@ identity ──UserDeleted (identity.user-events)──► the same for everythi
   news about a job that already ended (cancelled, failed, succeeded) changes nothing.
 - A job ends by itself (`Failed`) when no epoch was finished for a day and its computer did not ask for work either
   (`NoSignOfLife`), when nobody took it for a week (`NobodyTookIt`), or when the measured quality cannot be true (`InvalidResult`). The dataset can then be trained again.
-- The worker reads the dataset manifest that catalog writes on approval (`exports/<dataset>/manifest.json`) and
-  uploads `model.onnx` (and `model.blob` for OAK) under the job's `artifact_prefix`.
+- The worker reads the dataset manifest that catalog writes each time the dataset is ready
+  (`exports/<dataset>/<version>/manifest.json`) and uploads `model.onnx` (and `model.blob` for OAK) under the job's `artifact_prefix`. A job keeps
+  the manifest it was asked for: when the owner changes the dataset meanwhile, the job still gets the classes and photos
+  of its own version, except photos that were deleted.
 - Deletion removes files first and rows last. While storage is down the event waits. A model that arrives for a
   training that is already gone is deleted at once.
 

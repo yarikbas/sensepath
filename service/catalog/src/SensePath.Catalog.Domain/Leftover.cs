@@ -1,7 +1,7 @@
 namespace SensePath.Catalog.Domain;
 
 /// <summary>
-/// A file in the images bucket that must go, because its photo or dataset is deleted.
+/// A file in the images bucket, or a folder of them, that must go, because its photo or dataset is deleted.
 /// The row is saved together with the deletion, so nothing is forgotten while storage is down.
 /// </summary>
 public sealed class Leftover
@@ -17,6 +17,9 @@ public sealed class Leftover
     public Guid Id { get; private set; }
 
     public string Key { get; private set; } = string.Empty;
+
+    /// <summary>The key ends with a slash and stands for everything below it.</summary>
+    public bool IsFolder => Key.EndsWith('/');
 
     public DateTimeOffset NextTryAt { get; private set; }
 

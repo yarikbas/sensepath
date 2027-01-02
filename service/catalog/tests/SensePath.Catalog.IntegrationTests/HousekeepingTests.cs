@@ -101,8 +101,12 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
     {
         var (user, dataset, upload, key) = await UploadedAsync();
         await CleanedByMediaAsync(dataset, upload.Id, key);
-        var manifest = $"exports/{dataset}/manifest.json";
-        await StoreAsync(manifest);
+        string[] manifests = [$"exports/{dataset}/manifest.json", $"exports/{dataset}/{Guid.NewGuid()}/manifest.json", $"exports/{dataset}/{Guid.NewGuid()}/manifest.json"];
+        var strangers = $"exports/{Guid.NewGuid()}/manifest.json";
+        foreach (var manifest in manifests.Append(strangers))
+        {
+            await StoreAsync(manifest);
+        }
 
         (await user.DeleteAsync($"/datasets/{dataset}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await Should.ThrowAsync<AggregateException>(() => CleanLeftoversAsync(blobs: new StorageThatIsDown()));
@@ -110,10 +114,12 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
 
         await CleanLeftoversAsync(later: TimeSpan.FromMinutes(11));
 
-        foreach (var file in new[] { $"{key}.clean", $"{key}.thumb", manifest })
+        foreach (var file in manifests.Append($"{key}.clean").Append($"{key}.thumb"))
         {
             (await ExistsAsync(file)).ShouldBeFalse(file);
         }
+
+        (await ExistsAsync(strangers)).ShouldBeTrue();
 
         await CleanLeftoversAsync(later: TimeSpan.FromMinutes(61));
         (await LeftoversOfAsync(dataset)).ShouldBe(0);
@@ -238,6 +244,8 @@ public sealed class HousekeepingTests(HousekeepingFixture fixture) : IClassFixtu
         public Task<BlobInfo?> GetInfoAsync(string key, CancellationToken cancellationToken) => throw new HttpRequestException("down");
 
         public Task DeleteAsync(string key, CancellationToken cancellationToken) => throw new HttpRequestException("down");
+
+        public Task DeleteFolderAsync(string folder, CancellationToken cancellationToken) => throw new HttpRequestException("down");
 
         public Task PutAsync(string key, byte[] content, string contentType, CancellationToken cancellationToken) => throw new HttpRequestException("down");
     }
