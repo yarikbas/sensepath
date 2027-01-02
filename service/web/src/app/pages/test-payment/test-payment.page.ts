@@ -59,7 +59,7 @@ import { billingErrorKey } from '../../core/billing/billing-errors';
       flex-wrap: wrap;
     }
     .error {
-      color: var(--mat-sys-error, #b3261e);
+      color: var(--mat-sys-error);
     }
   `,
 })

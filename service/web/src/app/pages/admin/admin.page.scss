@@ -22,10 +22,11 @@ section:first-of-type h2 {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  border-inline-start: 4px solid var(--site-warn);
+  border-color: transparent;
+  background: var(--site-next);
+  font-weight: 600;
 
   strong {
-    color: var(--site-warn);
     font-size: 2rem;
     line-height: 1;
     font-variant-numeric: tabular-nums;

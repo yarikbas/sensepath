@@ -20,6 +20,8 @@ export interface Thing {
   /** Of an own thing. */
   id: string | null;
   state: ThingState;
+  /** A link to a photo of an own thing. */
+  photo?: string;
 }
 
 /** Words of the language around the name of a thing (`things.words` in the language files). */
@@ -238,12 +240,13 @@ export class Things {
 const OWN = '-own';
 
 function ownThing(dataset: DatasetSummary, keys: ReadonlyMap<string, string>): Thing {
-  const { id, name, kind, status, classIds } = dataset;
+  const { id, name, kind, status, classIds, cover } = dataset;
   const isReady = status === 'Ready';
   return {
     id,
     name,
     key: keys.get(classIds?.[0] ?? '') ?? '',
+    ...(cover && { photo: cover }),
     state: kind === 'wanted' ? (isReady ? 'collected' : 'any') : isReady ? 'ready' : 'unfinished',
   };
 }

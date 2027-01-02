@@ -9,11 +9,12 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 import { serviceErrorKey } from '../form-utils';
 import { LetterSent } from '../spoken-code/letter-sent';
 import { SpokenCode } from '../spoken-code/spoken-code';
+import { Icon } from '../../core/ui/icon';
 
 /** Deletes the account with all its data (`/profile/delete`) after the words from a letter are said. */
 @Component({
   selector: 'app-delete-account-page',
-  imports: [LetterSent, ReactiveFormsModule, MatButtonModule, SpokenCode, TranslocoPipe],
+  imports: [Icon, LetterSent, ReactiveFormsModule, MatButtonModule, SpokenCode, TranslocoPipe],
   templateUrl: './delete-account.page.html',
   styleUrl: './delete-account.page.scss',
 })

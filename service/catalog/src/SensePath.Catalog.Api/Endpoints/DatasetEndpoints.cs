@@ -27,9 +27,10 @@ public sealed record DatasetResponse(
 
 /// <summary>
 /// <paramref name="Returned"/>: the check left a class without photos. <paramref name="Photos"/>: the owner's
-/// cleaned photos, of which an annotator has decided about <paramref name="Checked"/>.
+/// cleaned photos, of which an annotator has decided about <paramref name="Checked"/>;
+/// <paramref name="Cover"/> is a link to the oldest photo, for a short time.
 /// </summary>
-public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, IReadOnlyList<Guid> ClassIds, string Kind, bool Returned, IReadOnlyList<string> Classes, int Photos, int Checked);
+public sealed record DatasetSummary(Guid Id, string Name, string Status, int ClassCount, DateTimeOffset UpdatedAt, IReadOnlyList<Guid> ClassIds, string Kind, bool Returned, IReadOnlyList<string> Classes, int Photos, int Checked, Uri? Cover);
 
 public sealed record DatasetPage(IReadOnlyList<DatasetSummary> Items, int Total, int Page, int PageSize);
 
@@ -49,7 +50,7 @@ internal static class DatasetEndpoints
     {
         var datasets = app.MapGroup("/datasets").RequireAnyRole(SiteRoles.User, SiteRoles.Helper, SiteRoles.Admin).WithTags("Datasets");
 
-        datasets.MapGet("/", async (string? search, string? status, string? kind, string? sort, int? page, int? pageSize, ClaimsPrincipal user, CatalogService catalog, CancellationToken ct) =>
+        datasets.MapGet("/", async (string? search, string? status, string? kind, string? sort, int? page, int? pageSize, ClaimsPrincipal user, CatalogService catalog, ImageService images, CancellationToken ct) =>
         {
             var errors = new Dictionary<string, string[]>();
             DatasetStatus? statusFilter = null;
@@ -89,8 +90,9 @@ internal static class DatasetEndpoints
 
             var result = await catalog.ListDatasetsAsync(user.ToCaller(), new DatasetQuery(search, statusFilter, order, pageNumber, size, string.IsNullOrWhiteSpace(kind) ? null : ParseKind(kind)), ct);
             var (names, progress) = await catalog.OverviewAsync(result.Items, ct);
+            var covers = await images.CoversAsync(result.Items, ct);
             var items = result.Items.Select(d => new DatasetSummary(
-                d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, d.ClassIds, KindName(d.Kind), d.IsReturned, names[d.Id], progress[d.Id].Total, progress[d.Id].Done)).ToList();
+                d.Id, d.Name, d.Status.ToString(), d.Classes.Count, d.UpdatedAt, d.ClassIds, KindName(d.Kind), d.IsReturned, names[d.Id], progress[d.Id].Total, progress[d.Id].Done, covers.GetValueOrDefault(d.Id))).ToList();
             return Results.Ok(new DatasetPage(items, result.Total, pageNumber, size));
         });
 

@@ -137,14 +137,14 @@
       <button
         mat-flat-button
         type="button"
-        class="delete"
+        class="delete danger"
         data-voice-confirm
         aria-describedby="delete-warning"
         [disabled]="busy()"
         disabledInteractive
         (click)="delete()"
       >
-        {{ 'items.deleteNow' | transloco }}
+        <app-icon name="remove" />{{ 'items.deleteNow' | transloco }}
       </button>
     </section>
   </app-parts>

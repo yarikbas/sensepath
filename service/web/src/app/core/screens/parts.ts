@@ -51,6 +51,14 @@ class AnsweredWrong implements ErrorStateMatcher {
       @if (steps() && isOpen()) {
         <p class="step" data-unsaid>
           {{ 'parts.step' | transloco: { number: index() + 1, count: parts().length } }}
+          <span class="rail" aria-hidden="true">
+            @for (part of parts(); track part; let i = $index) {
+              @if (i > 0) {
+                <b [class.passed]="i <= index()"></b>
+              }
+              <i [class.passed]="i < index()" [class.now]="i === index()"></i>
+            }
+          </span>
         </p>
       }
       @if (isQuestion()) {

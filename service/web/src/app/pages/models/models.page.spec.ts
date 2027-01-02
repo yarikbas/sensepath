@@ -28,8 +28,8 @@ describe('ModelsPage', () => {
     expect(item.querySelector('a')!.textContent).toContain('Гривні, версія 3');
     expect(item.querySelector('a')!.getAttribute('href')).toBe('/models/m1');
     expect(item.textContent).toContain('Для магазину');
-    expect(item.textContent).toMatch(/90%\s*називає правильно/);
-    expect(item.textContent).toMatch(/75%\s*знаходить/);
+    expect(item.textContent).toMatch(/називає правильно\s*90%\s*Досить/);
+    expect(item.textContent).toMatch(/знаходить\s*75%\s*Досить/);
     expect(item.querySelector('.badge')!.textContent).toContain('Можна випустити');
   });
 

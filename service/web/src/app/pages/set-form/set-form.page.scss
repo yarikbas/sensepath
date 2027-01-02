@@ -1,3 +1,5 @@
+@use '../../../styles/corners' as frame;
+
 .name {
   width: min(28rem, 100%);
 }
@@ -16,6 +18,7 @@ h2 {
 }
 
 section p {
+  max-width: 44rem;
   margin: 0;
   color: var(--mat-sys-on-surface-variant);
 }
@@ -28,23 +31,22 @@ section p {
 // A thing of the catalogue: its picture and name are the button.
 .things {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-  gap: 0.75rem;
-  max-height: 34rem;
-  margin: 0 -4px;
-  padding: 4px;
-  overflow-y: auto;
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 42%), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
 .thing {
   position: relative;
   display: grid;
+  align-content: start;
   gap: 0.125rem;
   height: 100%;
   box-sizing: border-box;
-  padding: 0.5rem 0.5rem 0.75rem;
-  border: 1px solid var(--site-line);
+  padding: 0.75rem 0.75rem 0.875rem;
+  border: 1.5px solid var(--site-line);
   border-radius: var(--site-radius);
   background: var(--mat-sys-surface-container-high);
   cursor: pointer;
@@ -55,12 +57,12 @@ section p {
 
   &:has(input:checked) {
     border-color: var(--mat-sys-primary);
-    box-shadow: 0 0 0 1px var(--mat-sys-primary);
-    background: color-mix(
-      in srgb,
-      var(--mat-sys-primary) 8%,
-      var(--mat-sys-surface-container-high)
-    );
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+
+    .count {
+      color: inherit;
+    }
   }
 
   &:has(input:focus-visible) {
@@ -70,13 +72,17 @@ section p {
 
   input {
     position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    width: 1.375rem;
-    height: 1.375rem;
-    margin: 0;
-    accent-color: var(--mat-sys-primary);
-    cursor: pointer;
+    z-index: 1;
+    top: 0.875rem;
+    right: 0.875rem;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 10px;
+  }
+
+  // Found and framed, as the device does it.
+  &:has(input:checked)::before {
+    @include frame.corners(22px, 4px, 4px);
   }
 
   img,
@@ -115,7 +121,7 @@ section p {
 .add {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: end;
   gap: 0.75rem;
   margin-top: 1rem;
 
@@ -144,7 +150,7 @@ section p {
   gap: 0.5rem;
   min-height: 2.5rem;
   padding: 0 0.875rem;
-  border: 1px solid var(--site-line);
+  border: 1.5px solid var(--site-line);
   border-radius: 1.25rem;
   background: var(--mat-sys-surface-container-high);
   cursor: pointer;
@@ -152,30 +158,22 @@ section p {
   &:has(input:checked) {
     border-color: var(--mat-sys-primary);
   }
-
-  input {
-    width: 1.125rem;
-    height: 1.125rem;
-    accent-color: var(--mat-sys-primary);
-  }
 }
 
 // Always in sight, however long the catalogue is.
 .save-bar {
   position: sticky;
   z-index: 1;
-  bottom: 0.75rem;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1.5rem;
   margin-top: 2rem;
-  padding: 0.875rem 1.25rem;
-  border: 1px solid var(--site-line);
-  border-radius: var(--site-radius);
-  background: var(--mat-sys-surface-container-high);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 14%);
+  padding: 0.875rem 0;
+  border-top: 2px solid var(--site-line);
+  background: var(--site-page);
 
   p {
     flex: 1 1 16rem;

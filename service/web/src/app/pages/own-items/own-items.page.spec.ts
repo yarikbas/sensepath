@@ -31,6 +31,15 @@ describe('OwnItemsPage', () => {
     ]);
   });
 
+  it('shows a thing by its own photo when there is one', async () => {
+    const el = await setup([{ ...OWN[0], cover: '/photo.webp' }, OWN[2]]);
+    const [withPhoto, without] = el.querySelectorAll('.own li');
+    expect(withPhoto.querySelector('img')!.getAttribute('src')).toBe('/photo.webp');
+    expect(withPhoto.querySelector('img')!.alt).toBe('');
+    expect(without.querySelector('img')).toBeNull();
+    expect(without.querySelector('app-icon')).not.toBeNull();
+  });
+
   it('says when the catalogue has got such a thing', async () => {
     const el = await setup([{ ...OWN[1], status: 'Ready' }]);
     expect(el.querySelector('.own li p')!.textContent).toBe('Така вже є в каталозі.');

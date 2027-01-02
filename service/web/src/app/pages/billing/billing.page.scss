@@ -2,6 +2,11 @@ section {
   margin-block: 24px;
 }
 
+// The list of what can be done begins below it.
+.unfinished {
+  margin-bottom: 0.75rem;
+}
+
 .error {
   color: var(--mat-sys-error);
 }

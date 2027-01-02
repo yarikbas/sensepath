@@ -32,6 +32,7 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 import { normalizeTranscript } from '../../core/voice/voice-command-matcher';
 import { ThingSearch } from './thing-search';
+import { Icon } from '../../core/ui/icon';
 
 const LIST = '/configurations';
 
@@ -48,6 +49,7 @@ interface Message {
   imports: [
     Dictate,
     FlashPlace,
+    Icon,
     More,
     Overview,
     Part,

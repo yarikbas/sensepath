@@ -601,6 +601,7 @@
     "conflict": "This was already changed in another tab or by someone else. Reload the page.",
     "notFound": "Not found or no access.",
     "save": "Save",
+    "keep": "No, keep it",
     "cancel": "Cancel",
     "cannotUndo": "This cannot be undone.",
     "loading": "Loading…",
@@ -808,6 +809,8 @@
     "Shop": "For shops"
   },
   "quality": {
+    "low": "Too low, {{min}}% is needed",
+    "enough": "Enough, {{min}}% is needed",
     "unchecked": "This model has not been checked in detail yet.",
     "finds": "Finds about {{count}} of 10 things.",
     "right": "Of what it names, about {{count}} of 10 are right.",
@@ -2628,6 +2631,8 @@
     "done": "No photo waits for a check now. Thank you for your work! New ones will appear when helpers send them.",
     "toStart": "To the start",
     "start": {
+      "allDone": "Everything is checked",
+      "allDoneText": "As soon as new photos arrive, a “Start checking” button will appear here.",
       "intro": "Models learn from the photos you have checked. One photo takes a few seconds.",
       "begin": "Start checking",
       "waiting": "Photos waiting for a check: {{count}}. You will get a random one.",
@@ -2840,7 +2845,6 @@
     "delete": "Delete the configuration",
     "deleteText": "The configuration will disappear from the site. Your items will stay, and the device will go on working with what is already loaded onto it.",
     "deleteNow": "Yes, delete",
-    "keep": "No, keep it",
     "deleted": "The configuration “{{name}}” has been deleted.",
     "saved": "Saved.",
     "savedLearning": "The configuration “{{name}}” has been saved. The model is learning to find: {{names}}. Ready at {{time}}. I will say so here and send you a letter.",
@@ -2859,6 +2863,7 @@
     "hide": "Hide the list"
   },
   "device": {
+    "stage": { "ready": "Ready", "waiting": "Waits for the device", "working": "On the device" },
     "none": "The device is not connected yet.",
     "unnamed": "the previous model",
     "state": {

@@ -25,16 +25,16 @@
                 · {{ m.author }}
               }
             </span>
-            <span class="numbers">
-              <span>
-                <strong>{{ percent(m.metrics.precision) }}%</strong>
-                {{ 'models.right' | transloco }}
-              </span>
-              <span>
-                <strong>{{ percent(m.metrics.recall) }}%</strong>
-                {{ 'models.found' | transloco }}
-              </span>
-            </span>
+            <app-quality-meter
+              [name]="'models.right' | transloco"
+              [value]="m.metrics.precision"
+              [least]="minPrecision"
+            />
+            <app-quality-meter
+              [name]="'models.found' | transloco"
+              [value]="m.metrics.recall"
+              [least]="minRecall"
+            />
             <span class="hint">{{
               'models.trained' | transloco: { date: m.createdAt | localDate }
             }}</span>

@@ -5,19 +5,22 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { TrainingApi } from '../../core/training/training-api';
 import { trainingErrorKey } from '../../core/training/training-errors';
-import { TrainedModel } from '../../core/training/training.models';
+import { MIN_PRECISION, MIN_RECALL, TrainedModel } from '../../core/training/training.models';
+import { QualityMeter } from '../quality/quality-meter';
 import { ModelBadge } from './model-badge';
 
 /** Trained models, the newest first (`/models`). Everything about one of them is on its own page. */
 @Component({
   selector: 'app-models-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe, ModelBadge],
+  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe, ModelBadge, QualityMeter],
   templateUrl: './models.page.html',
   styleUrl: './models.page.scss',
 })
 export class ModelsPage implements OnInit {
   private readonly api = inject(TrainingApi);
 
+  protected readonly minPrecision = MIN_PRECISION;
+  protected readonly minRecall = MIN_RECALL;
   protected readonly models = signal<TrainedModel[] | null>(null);
   protected readonly error = signal<string | null>(null);
 
@@ -27,9 +30,5 @@ export class ModelsPage implements OnInit {
     } catch (e) {
       this.error.set(trainingErrorKey(e));
     }
-  }
-
-  protected percent(value: number): number {
-    return Math.round(value * 100);
   }
 }

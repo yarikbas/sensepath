@@ -9,6 +9,10 @@
     aria-labelledby="welcome-title"
     aria-describedby="welcome-about welcome-how"
   >
+    <svg class="ornament" viewBox="17 13 35 37" aria-hidden="true">
+      <path d="M44 19H27a7 7 0 0 0 0 14h10a7 7 0 0 1 0 14H20" />
+      <circle cx="46" cy="19" r="6" />
+    </svg>
     <img class="logo" src="icons/mark.svg" alt="" width="72" height="72" />
     <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
     <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
@@ -46,6 +50,11 @@
     }
   } @else {
     <ng-container [ngTemplateOutlet]="brand" />
+    @if (auth.isAuthenticated() && auth.mode() !== 'user' && auth.roles().length > 1) {
+      <a class="mode" routerLink="/settings/mode">{{
+        'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
+      }}</a>
+    }
     <nav [attr.aria-label]="'app.menu' | transloco">
       @if (hasHome()) {
         <a routerLink="/" [attr.aria-current]="currentIn('home')">{{ 'nav.home' | transloco }}</a>
@@ -58,11 +67,6 @@
             <span class="cdk-visually-hidden">({{ w.key | transloco: { count: w.count } }})</span>
           }
         </a>
-      }
-      @if (auth.isAuthenticated() && auth.mode() !== 'user' && auth.roles().length > 1) {
-        <a class="mode" routerLink="/settings/mode">{{
-          'mode.now' | transloco: { mode: 'roles.' + auth.mode() | transloco }
-        }}</a>
       }
     </nav>
   }

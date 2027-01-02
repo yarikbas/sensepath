@@ -11,32 +11,38 @@
 
 <ul class="ways">
   <li>
-    <a class="panel begin" routerLink="/labeling/photo">
-      <mat-icon aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-          <path
-            d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M8 12.5l2.75 2.75L16 9.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </mat-icon>
-      <h2>{{ 'check.start.begin' | transloco }}</h2>
-      <p>
-        @if (summary(); as s) {
-          @if (!s.waiting && s.ownWaiting) {
-            {{ 'check.ownOnly' | transloco: { count: s.ownWaiting } }}
+    @if (summary()?.waiting === 0) {
+      <div class="panel empty done">
+        <h2>{{ 'check.start.allDone' | transloco }}</h2>
+        <p>
+          @if (summary()?.ownWaiting; as count) {
+            {{ 'check.ownOnly' | transloco: { count } }}
           } @else {
-            {{
-              (s.waiting ? 'check.start.waiting' : 'check.start.nothing')
-                | transloco: { count: s.waiting }
-            }}
+            {{ 'check.start.allDoneText' | transloco }}
           }
-        } @else {
-          {{ 'check.start.random' | transloco }}
-        }
-      </p>
-    </a>
+        </p>
+      </div>
+    } @else {
+      <a class="panel begin" routerLink="/labeling/photo">
+        <mat-icon aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <path
+              d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M8 12.5l2.75 2.75L16 9.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </mat-icon>
+        <h2>{{ 'check.start.begin' | transloco }}</h2>
+        <p>
+          @if (summary(); as s) {
+            {{ 'check.start.waiting' | transloco: { count: s.waiting } }}
+          } @else {
+            {{ 'check.start.random' | transloco }}
+          }
+        </p>
+      </a>
+    }
   </li>
   <li>
     <a class="panel history" routerLink="/labeling/history">

@@ -205,6 +205,13 @@ internal sealed class CatalogStore(CatalogDb db) : ICatalogStore
             .Select(g => new { g.Key, Total = g.Count(), Done = g.Count(i => i.Check != PhotoCheck.Waiting) })
             .ToDictionaryAsync(g => g.Key, g => new CheckProgress(g.Done, g.Total), cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, string>> CoverKeysAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken) =>
+        await db.Set<DatasetImage>()
+            .Where(i => datasetIds.Contains(i.DatasetId) && i.ThumbnailKey != null && i.Check != PhotoCheck.Refused)
+            .GroupBy(i => i.DatasetId)
+            .Select(g => g.OrderBy(i => i.CreatedAt).ThenBy(i => i.Id).Select(i => new { i.DatasetId, i.ThumbnailKey }).First())
+            .ToDictionaryAsync(i => i.DatasetId, i => i.ThumbnailKey!, cancellationToken);
+
     public async Task<IReadOnlyList<DatasetImage>> UncreditedImagesAsync(IReadOnlyCollection<string> objectKeys, CancellationToken cancellationToken) =>
         await db.Set<DatasetImage>().Where(i => i.SharesFiles && i.Credit == null && objectKeys.Contains(i.ObjectKey)).ToListAsync(cancellationToken);
 

@@ -36,6 +36,14 @@ describe('Confirm', () => {
     expect(await answer).toBe(false);
   });
 
+  it('marks what cannot be taken back and calls the safe answer by what it does', async () => {
+    const { dialog } = await opened((confirm) => confirm.ask({ ...question, danger: 'removes' }));
+    const [keep, remove] = dialog.querySelectorAll('button');
+    expect(keep.textContent).toContain('Ні, залишити');
+    expect(remove.classList).toContain('danger');
+    expect(remove.querySelector('app-icon')).not.toBeNull();
+  });
+
   it('answers yes only after the action button', async () => {
     const { answer, dialog } = await ask();
     dialog.querySelector<HTMLButtonElement>('button.accept')!.click();

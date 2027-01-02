@@ -33,6 +33,7 @@ import {
   SettingsPhrases,
   parseSettingsCommand,
 } from '../../core/devices/settings-voice';
+import { Dial } from '../../core/ui/dial';
 import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 
@@ -47,7 +48,7 @@ interface Message {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [More, Part, Parts, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [Dial, More, Part, Parts, RouterLink, MatButtonModule, TranslocoPipe],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
   host: { '(window:beforeunload)': 'onClosing($event)' },

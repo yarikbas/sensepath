@@ -97,6 +97,9 @@ public interface ICatalogStore
     /// <summary>For each dataset with cleaned photos of its owner: how many there are and how many are decided.</summary>
     Task<IReadOnlyDictionary<Guid, CheckProgress>> CheckProgressAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
 
+    /// <summary>For each dataset with a cleaned photo that was not refused: the small copy of the oldest one.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> CoverKeysAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
+
     /// <summary>Photos of any dataset with one of these files and no <see cref="DatasetImage.Credit"/>.</summary>
     Task<IReadOnlyList<DatasetImage>> UncreditedImagesAsync(IReadOnlyCollection<string> objectKeys, CancellationToken cancellationToken);
 

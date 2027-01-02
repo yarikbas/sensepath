@@ -73,7 +73,7 @@ describe('ModelPage', () => {
 
     expect(el.querySelector('h1')!.textContent).toContain('Гривні, версія 3');
     expect(el.textContent).toContain('Знаходить приблизно 8 з 10 речей.');
-    const scores = [...el.querySelectorAll('.score')].map((d) => d.textContent!);
+    const scores = [...el.querySelectorAll('app-quality-meter')].map((d) => d.textContent!);
     expect(scores[0]).toContain('90%');
     expect(scores[0]).toContain('70%');
     expect(scores[1]).toContain('75%');

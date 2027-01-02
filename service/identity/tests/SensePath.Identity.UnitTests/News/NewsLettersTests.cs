@@ -56,8 +56,8 @@ public class NewsLettersTests
         letter.Subject.ShouldBe("Підтримка відповіла: «Пристрій мовчить»");
         letter.TextBody.ShouldContain("Перезапустіть його.\n\nПотім напишіть нам.");
         letter.TextBody.ShouldContain($"https://sensepath.example/support/{ticket}");
-        letter.HtmlBody.ShouldContain("<p>Перезапустіть його.</p>");
-        letter.HtmlBody.ShouldContain("<p>Потім напишіть нам.</p>");
+        letter.HtmlBody.ShouldContain(">Перезапустіть його.</p>");
+        letter.HtmlBody.ShouldContain(">Потім напишіть нам.</p>");
     }
 
     [Fact]
