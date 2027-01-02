@@ -1,6 +1,6 @@
 <h1>{{ 'pages.device' | transloco }}</h1>
 @if (error(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!known()" />
 }
 <p role="status" class="done">{{ news() }}</p>
 

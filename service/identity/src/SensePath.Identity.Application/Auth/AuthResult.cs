@@ -20,6 +20,9 @@ public enum AuthError
     OwnAdminRole,
     AccountBlocked,
     OwnAccount,
+
+    /// <summary>The caller is not an admin any more, whatever their token still says.</summary>
+    NotAdmin,
     LetterLimit,
     TooManyAttempts,
 }

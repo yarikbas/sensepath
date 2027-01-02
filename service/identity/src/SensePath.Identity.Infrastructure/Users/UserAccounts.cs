@@ -71,6 +71,10 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
         return await FindByIdAsync(userId, cancellationToken);
     }
 
+    public async Task<bool> SetLanguageAsync(Guid userId, string language, CancellationToken cancellationToken) =>
+        await userManager.Users.Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(update => update.SetProperty(u => u.PreferredLanguage, language), cancellationToken) == 1;
+
     public async Task<IReadOnlyList<string>> BrokenPasswordRulesAsync(string password, CancellationToken cancellationToken)
     {
         var broken = new List<string>();
@@ -101,13 +105,15 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
         return await ToAccountAsync(user);
     }
 
-    public async Task<UserAccount?> AcceptRegistrationAsync(Guid userId, string passwordHash, CancellationToken cancellationToken)
+    public async Task<UserAccount?> AcceptRegistrationAsync(Guid userId, TypedRegistration registration, CancellationToken cancellationToken)
     {
         var stamp = Guid.NewGuid().ToString("N");
         var updated = await userManager.Users.Where(u => u.Id == userId)
             .ExecuteUpdateAsync(
                 update => update
-                    .SetProperty(u => u.PasswordHash, passwordHash)
+                    .SetProperty(u => u.PasswordHash, registration.PasswordHash)
+                    .SetProperty(u => u.DisplayName, u => registration.DisplayName ?? u.DisplayName)
+                    .SetProperty(u => u.PreferredLanguage, u => registration.PreferredLanguage ?? u.PreferredLanguage)
                     .SetProperty(u => u.SecurityStamp, stamp)
                     .SetProperty(u => u.EmailConfirmed, true),
                 cancellationToken);
@@ -121,6 +127,8 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
         // would make Postgres reject FOR UPDATE inside a subquery); one row means the account exists. db is the
         // same scoped context UserManager writes through, so the lock is held for the whole transaction.
         (await db.Users.FromSql($"""SELECT * FROM identity."AspNetUsers" WHERE "Id" = {userId} FOR UPDATE""").ToListAsync(cancellationToken)).Count > 0;
+
+    public Task<bool> LockAsAdminAsync(Guid userId, CancellationToken cancellationToken) => db.LockAsAdminAsync(userId, cancellationToken);
 
     public async Task<bool> SetBlockedAsync(Guid userId, DateTimeOffset? since, CancellationToken cancellationToken) =>
         // One statement: saving the whole user would fail when the person signs in at the same moment.

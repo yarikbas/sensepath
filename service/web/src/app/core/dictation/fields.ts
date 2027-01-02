@@ -1,4 +1,5 @@
-import { computeAccessibleName } from 'dom-accessibility-api';
+import { isPassword } from '../narrator/describe';
+import { spokenName } from '../narrator/name';
 import { squeeze } from '../narrator/narrator';
 
 export type FieldKind = 'text' | 'email' | 'number' | 'password' | 'list' | 'choices' | 'check';
@@ -73,7 +74,7 @@ export function buttonsOf(document: Document, where: 'area' | 'rest'): Button[] 
 }
 
 export function nameOf(el: Element): string {
-  return squeeze(computeAccessibleName(el));
+  return squeeze(spokenName(el));
 }
 
 export function isUnavailable(el: Element): boolean {
@@ -84,9 +85,11 @@ function kindOf(el: TextField | HTMLSelectElement): FieldKind {
   if (el instanceof HTMLSelectElement) {
     return 'list';
   }
+  if (isPassword(el)) {
+    return 'password';
+  }
   switch (el.type) {
     case 'email':
-    case 'password':
     case 'number':
       return el.type;
     case 'range':

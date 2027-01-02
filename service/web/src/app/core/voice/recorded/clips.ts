@@ -20,9 +20,17 @@ export type Step = Sound | Words | Whole;
 const TOKENS = /\d+|\p{L}+(?:'\p{L}+)*|[%@+]|(?<=[\p{L}\d_])[._/:,-](?=[\p{L}\d_])/gu;
 /** Numbers are written as "10 000", with a space that does not break the line. */
 const THOUSANDS = /(?<=\d)[\u00a0\u202f](?=\d{3}(?!\d))/g;
+/** "5,00 USD" is five dollars. */
+const NO_COINS = /(?<=\d)[,.]00(?=[\s\u00a0\u202f](?:USD|UAH|грн))/g;
+/** "07:36" is seven thirty-six: the zero is only for the eye. */
+const EARLY_HOUR = /(?<![\d:])0(?=\d:\d\d(?![\d:]))/g;
 
 const AFTER_SENTENCE_MS = 280;
 const AFTER_PART_MS = 120;
+/** Longer than anything inside an item, so that a digit never seems to belong to the one before. */
+const BEFORE_BUTTON_MS = 450;
+/** "Кнопка 3: «Профіль»": the digit is known to everybody, the name may be anything. */
+const BUTTON = /^\s*(кнопка \d):\s+(?=\S)/iu;
 /** Their dot does not end a sentence. */
 const SHORTENED = new Set(['р', 'грн', 'хв', 'год']);
 /** Longer numbers are codes, and those are said by digits. */
@@ -58,7 +66,8 @@ export function liveStepsOf(text: string, clips: Clips): Step[] {
     return wholeNumbers(written, clips);
   }
   let separate = false;
-  const sentences = (written.match(SENTENCE) ?? []).map((sentence) => {
+  const found = written.match(SENTENCE) ?? [];
+  const sentences = found.map((sentence): Step[] => {
     // A spelling can be between a field label and the next instruction. Keep each letter
     // separate even when the live voice could read the whole sentence.
     const label = sentence.indexOf(': ');
@@ -74,6 +83,14 @@ export function liveStepsOf(text: string, clips: Clips): Step[] {
           : [...wholeNumbers(sentence.slice(0, label), clips), { pause: AFTER_PART_MS }];
       return [...prefix, ...wholeNumbers(value, clips)];
     }
+    const button = BUTTON.exec(sentence);
+    const digit = button && clips.get(button[1].toLowerCase());
+    if (button && digit) {
+      separate = true;
+      const named = sentence.slice(button[0].length);
+      const name = isWordByWord(named, clips) ? partsOf(named, clips) : liveStepsOf(named, clips);
+      return [{ clip: digit }, { pause: AFTER_PART_MS }, ...name];
+    }
     const steps = stepsOf(sentence, clips);
     if (!isChoppy(sentence, steps) && !hasLoneWords(sentence, clips))
       return wholeNumbers(sentence, clips);
@@ -84,8 +101,13 @@ export function liveStepsOf(text: string, clips: Clips): Step[] {
     return wholeNumbers(written, clips);
   }
   return sentences
-    .filter((steps) => steps.length > 0)
-    .flatMap((steps, i) => (i > 0 ? [{ pause: AFTER_SENTENCE_MS }, ...steps] : steps));
+    .map((steps, i) => ({ steps, pause: pauseBefore(found[i]) }))
+    .filter(({ steps }) => steps.length > 0)
+    .flatMap(({ steps, pause }, i) => (i > 0 ? [{ pause }, ...steps] : steps));
+}
+
+function pauseBefore(sentence: string): number {
+  return BUTTON.test(sentence) ? BEFORE_BUTTON_MS : AFTER_SENTENCE_MS;
 }
 
 function isChoppy(sentence: string, steps: readonly Step[]): boolean {
@@ -95,6 +117,13 @@ function isChoppy(sentence: string, steps: readonly Step[]): boolean {
   // Even a short instruction sounds broken when each word has its own recording.
   if (pieces === FEW_PIECES) return tokens.length === pieces && !/\d/.test(sentence);
   return pieces > tokens.length / 2;
+}
+
+/** A name, even of two words, with a recording for each of them only, or for some of them. */
+function isWordByWord(name: string, clips: Clips): boolean {
+  const pieces = stepsOf(name, clips).filter((step) => !('pause' in step));
+  const isMixed = pieces.some((step) => 'text' in step);
+  return pieces.length > 1 && (isMixed || pieces.length === tokensOf(name).length);
 }
 
 /** Two words of a name next to each other, each from its own recording: "… «пристрій | мовчить»". */
@@ -129,7 +158,7 @@ function partsOf(sentence: string, clips: Clips): Step[] {
 }
 
 function normalized(text: string): string {
-  return text.normalize('NFC').replace(THOUSANDS, '');
+  return text.normalize('NFC').replace(THOUSANDS, '').replace(NO_COINS, '').replace(EARLY_HOUR, '');
 }
 
 /** The same as `stepsOf`, with the sentences that have a number kept together. */

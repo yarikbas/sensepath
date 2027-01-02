@@ -2,23 +2,24 @@ import {
   Component,
   DestroyRef,
   InjectionToken,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { ACCESS, Area, canOpen, modesWith } from '../../core/auth/access';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { ClosedNote } from '../../core/auth/closed-note';
 import { Advice, NextStep, Step } from '../../core/next-step/next-step';
 import { News } from '../../core/news/news.service';
 import { LinkPipe } from '../../core/site-map/link.pipe';
 import { FlashPlace } from '../../core/ui/flash';
+import { GuideFocus } from '../../core/screens/guide-focus';
 import { Icon } from '../../core/ui/icon';
 import { Choices } from '../choices/choices';
 
@@ -40,7 +41,16 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
 
 @Component({
   selector: 'app-home-page',
-  imports: [Choices, FlashPlace, Icon, LinkPipe, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [
+    Choices,
+    ClosedNote,
+    FlashPlace,
+    Icon,
+    LinkPipe,
+    RouterLink,
+    MatButtonModule,
+    TranslocoPipe,
+  ],
   template: `
     @if (auth.user(); as user) {
       <h1>
@@ -50,14 +60,7 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
       <h1>{{ 'home.account' | transloco }}</h1>
     }
     <app-flash />
-    @if (closed(); as c) {
-      <p role="alert" class="closed">{{ c.key | transloco: { modes: c.modes } }}</p>
-      @if (c.modes) {
-        <p>
-          <a class="mode" routerLink="/settings/mode">{{ 'pages.mode' | transloco }}</a>
-        </p>
-      }
-    }
+    <app-closed-note />
     @if (auth.user()) {
       <app-choices page="home" />
       @if (loading()) {
@@ -78,14 +81,12 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
       }
       <!-- It is known later than the rest, so it stands last: nothing that is read or numbered moves. -->
       @if (step(); as s) {
-        @if (s.step !== 'configuration') {
-          <section class="next-step" data-guide aria-labelledby="step-title">
-            <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
-            <a mat-flat-button [routerLink]="s.path | link">{{
-              'nextStep.' + s.step | transloco: s
-            }}</a>
-          </section>
-        }
+        <section class="next-step" data-guide aria-labelledby="step-title">
+          <h2 id="step-title">{{ 'nextStep.title' | transloco }}</h2>
+          <a mat-flat-button [routerLink]="s.path | link">{{
+            'nextStep.' + s.step | transloco: s
+          }}</a>
+        </section>
       } @else if (step() === null && auth.mode() === 'user') {
         <a mat-flat-button class="usual" data-guide routerLink="/items/new">
           <app-icon name="add" />{{ 'pages.itemNew' | transloco }}
@@ -103,22 +104,7 @@ export const HOME_WAIT_MS = new InjectionToken<number>('HOME_WAIT_MS', { factory
   `,
 })
 export class HomePage {
-  /** The person asked for a page that the current mode does not open. */
-  private readonly asked = toSignal(
-    inject(ActivatedRoute).queryParamMap.pipe(map((params) => params.get('closed'))),
-  );
   protected readonly auth = inject(AuthService);
-  private readonly i18n = inject(TranslocoService);
-  protected readonly closed = computed(() => {
-    const area = this.asked();
-    if (!area || !Object.hasOwn(ACCESS, area) || canOpen(this.auth, area as Area)) {
-      return null;
-    }
-    const modes = modesWith(this.auth, area as Area).map((m) => this.i18n.translate(`roles.${m}`));
-    return modes.length > 0
-      ? { key: 'home.closed', modes: modes.join(', ') }
-      : { key: 'home.notYours', modes: '' };
-  });
   private readonly news = inject(News);
   /** Without the one that is told above the page. */
   protected readonly waiting = computed(() => {
@@ -144,6 +130,13 @@ export class HomePage {
       if (!this.loading()) {
         // What comes after this is told by the line above the page.
         this.news.listed.set(untracked(this.news.all).map((n) => n.id));
+      }
+    });
+    const guide = inject(GuideFocus);
+    const injector = inject(Injector);
+    effect(() => {
+      if (this.step() !== undefined && !this.loading()) {
+        afterNextRender(() => void guide.arrive(), { injector });
       }
     });
     effect(() => {

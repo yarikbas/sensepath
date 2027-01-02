@@ -24,6 +24,10 @@ export class ThingCommands {
     return this.matches('continueCommands', transcript);
   }
 
+  saveRequested(transcript: string): boolean {
+    return this.matches('saveCommands', transcript);
+  }
+
   private matches(key: string, transcript: string): boolean {
     const phrases = this.i18n.translateObject('configuration.' + key) as string[];
     const said = normalizeTranscript(transcript);

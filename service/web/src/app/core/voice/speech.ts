@@ -12,7 +12,6 @@ export interface SpeechInput {
     lang: string,
     capture?: (open: boolean) => void,
     select?: (first: string, alternatives: string[]) => string,
-    hints?: Observable<readonly string[]>,
   ): Observable<string>;
   /** The words of a phrase that has not ended yet, so that "stop" does not wait for its end. */
   readonly unfinished: Observable<string>;
@@ -34,10 +33,14 @@ export interface SpeechOutput {
   /** Replaces what is being read now. Resolves when the text has been read, cancelled or could not be read. */
   speak(text: string, lang: string): Promise<void>;
   cancel(): void;
+  /** This will be said soon: gets its sounds ahead. */
+  prepare?(text: string, lang: string): Promise<void>;
   /** Many computers have no Ukrainian voice; then Ukrainian text is not heard at all. */
   hasVoice(lang: string): Promise<boolean>;
   /** True while something is being read, so the microphone can ignore our own voice. */
   isSpeaking(): boolean;
+  /** The phrase goes on, but nothing has been heard for a while: its next sound is not there yet. */
+  isWaiting?(): boolean;
   /** Short feedback independent of the spoken reply. */
   cue?(kind: VoiceCue): void;
   /** Something has been said aloud. Browsers may keep a page silent until the first key press or click. */

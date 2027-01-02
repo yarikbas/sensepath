@@ -8,14 +8,7 @@ describe('access by role', () => {
 
   it('shows in every mode only what it works with', () => {
     expect(areas('user')).toEqual(['devices', 'billing', 'support']);
-    expect(areas('helper')).toEqual([
-      'datasets',
-      'training',
-      'trainingPlace',
-      'models',
-      'billing',
-      'support',
-    ]);
+    expect(areas('helper')).toEqual(['datasets', 'training', 'models', 'billing', 'support']);
     expect(areas('annotator')).toEqual(['support', 'labeling']);
     expect(areas('support')).toEqual(['supportQueue', 'users']);
     expect(areas('admin')).toEqual(['trainingPlace', 'models', 'users', 'admin']);

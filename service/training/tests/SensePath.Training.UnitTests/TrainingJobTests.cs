@@ -150,6 +150,7 @@ public sealed class TrainingJobTests
     public void Metrics_are_fractions()
     {
         Should.Throw<DomainException>(() => new ModelMetrics(1.2, 0, 0, 0).Validate()).Code.ShouldBe("InvalidMetrics");
+        Should.Throw<DomainException>(() => new ModelMetrics(0.4, 0.9, 0, 0).Validate()).Code.ShouldBe("InvalidMetrics");
         Should.NotThrow(() => Good.Validate());
     }
 

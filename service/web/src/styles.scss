@@ -6,7 +6,7 @@
 @use '@angular/material' as mat;
 @use '@angular/cdk' as cdk;
 // Our own copy of the font: no request to another company, and it works offline.
-@use '@fontsource-variable/inter/wght.css';
+@use '@fontsource-variable/manrope/wght.css';
 @use 'styles/colours' as c;
 @use 'styles/shared';
 @use 'styles/simple';
@@ -28,7 +28,7 @@ html {
         primary: mat.$green-palette,
         tertiary: mat.$yellow-palette,
       ),
-      typography: 'Inter Variable, Inter, Verdana, sans-serif',
+      typography: 'Manrope Variable, Manrope, Verdana, sans-serif',
       density: 0,
     )
   );
@@ -92,9 +92,21 @@ body {
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-large);
 
+  // A very long word, such as a name or an address, must not make the page wider than the screen.
+  overflow-wrap: break-word;
+
   // Reset the user agent margin.
   margin: 0;
   height: 100%;
+}
+
+// Beside something else a text shrinks as well, and a button beside it keeps its words whole.
+:where(h1, h2, h3, p, li, label) {
+  overflow-wrap: anywhere;
+}
+
+:where(button) {
+  overflow-wrap: break-word;
 }
 
 app-root {
@@ -151,4 +163,9 @@ p {
     animation: none !important;
     transition: none !important;
   }
+}
+
+// Edge draws its own eye in a password field, beside the one of the site.
+input::-ms-reveal {
+  display: none;
 }

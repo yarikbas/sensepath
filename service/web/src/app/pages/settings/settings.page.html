@@ -2,10 +2,11 @@
 <p class="intro">{{ 'settings.intro' | transloco }}</p>
 
 @if (loadError(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!settings()" />
 }
 
 @if (settings(); as s) {
+  <app-subscription-note />
   <form (submit)="$event.preventDefault(); save()">
     <app-parts #parts>
       <section appPart="volume" partTitle="settings.volume" partIcon="volume">

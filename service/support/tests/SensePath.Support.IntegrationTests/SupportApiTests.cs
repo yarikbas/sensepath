@@ -216,23 +216,5 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         messages.Select(m => (m.Text, m.AuthorName)).ShouldBe([("It stopped speaking.", "Test User"), ("Restart it.", string.Empty)]);
     }
 
-    private async Task DeleteAsync(Guid userId)
-    {
-        var envelope = new EventEnvelope
-        {
-            EventId = Guid.NewGuid().ToString(),
-            EventType = UserDeleted.Descriptor.FullName,
-            AggregateId = userId.ToString(),
-            OccurredAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
-            Payload = Any.Pack(new UserDeleted { UserId = userId.ToString() }),
-        }.ToByteArray();
-        await using var scope = factory.Services.CreateAsyncScope();
-        var processor = new InboxProcessor<SupportDb>(
-            scope.ServiceProvider.GetRequiredService<SupportDb>(),
-            scope.ServiceProvider,
-            scope.ServiceProvider.GetRequiredService<EventHandlerRegistry>(),
-            "support",
-            TimeProvider.System);
-        (await processor.ProcessAsync(envelope, Ct)).ShouldBe(InboxResult.Handled);
-    }
+    private Task DeleteAsync(Guid userId) => factory.DeliverAsync(new UserDeleted { UserId = userId.ToString() }, userId);
 }

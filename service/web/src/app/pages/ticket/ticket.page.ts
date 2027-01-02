@@ -19,6 +19,7 @@ import { News } from '../../core/news/news.service';
 import { Overview, Part, Parts } from '../../core/screens/parts';
 import { SupportApi } from '../../core/support/support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
+import { Unsent } from '../../core/support/unsent';
 import { MAX_TEXT, SupportTicket, TicketStatus } from '../../core/support/support.models';
 import { FlashPlace } from '../../core/ui/flash';
 import { injectFocusAfterRender } from '../../core/ui/focus';
@@ -26,6 +27,7 @@ import { Icon } from '../../core/ui/icon';
 import { MayHaveUnsaved } from '../../core/ui/unsaved';
 import { TICKET_ICONS } from '../support/icons';
 import { KeepVoice, sendVoice } from '../support/keep-voice';
+import { PageError } from '../../core/ui/page-error';
 
 const COLOURS: Record<TicketStatus, string> = { open: 'wait', answered: 'good', closed: '' };
 
@@ -36,6 +38,7 @@ export const TICKET_POLL_MS = 30_000;
 @Component({
   selector: 'app-ticket-page',
   imports: [
+    PageError,
     Dictate,
     FlashPlace,
     Icon,
@@ -54,6 +57,7 @@ export const TICKET_POLL_MS = 30_000;
 export class TicketPage implements OnInit, MayHaveUnsaved {
   private readonly api = inject(SupportApi);
   private readonly news = inject(News);
+  private readonly unsent = inject(Unsent);
   private readonly focus = injectFocusAfterRender();
 
   readonly id = input.required<string>();
@@ -94,23 +98,26 @@ export class TicketPage implements OnInit, MayHaveUnsaved {
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
+  /** The words come back with the page, the recording of them does not. */
   hasUnsaved(): boolean {
-    return this.reply().trim() !== '';
+    return this.reply().trim() !== '' && this.voice.recorded();
   }
 
   /** The browser then asks in its own words whether to close the tab. */
   protected onClosing(event: Event): void {
-    if (this.hasUnsaved()) {
+    if (this.reply().trim()) {
       event.preventDefault();
     }
   }
 
   async ngOnInit(): Promise<void> {
+    this.reply.set(this.unsent.of(this.id()));
     await this.run(() => this.api.get(this.id()));
   }
 
   protected setReply(text: string): void {
     this.reply.set(text);
+    this.unsent.keep(this.id(), text);
     if (!text && this.voice.recorded()) {
       void this.voice.drop();
     }
@@ -132,6 +139,7 @@ export class TicketPage implements OnInit, MayHaveUnsaved {
     });
     if (isSent) {
       this.reply.set('');
+      this.unsent.forget(this.id());
       this.said.set(isWhole ? 'support.replySent' : 'support.voiceTooLong');
       this.parts()?.open(null);
     }

@@ -140,8 +140,8 @@ describe('JobPage', () => {
   });
 
   it.each([
-    ['NoSignOfLife', 'понад добу не виходив на зв’язок'],
-    ['NobodyTookIt', 'за тиждень'],
+    ['NoSignOfLife', 'понад добу не відповідав'],
+    ['NobodyTookIt', 'За тиждень'],
     ['ComputerDisconnected', 'від’єднали'],
   ])('explains %s in plain words', async (error, words) => {
     const { el } = await setup({ ...JOB, status: 'Failed', error });

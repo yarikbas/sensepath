@@ -66,7 +66,9 @@ describe('PricesPage', () => {
 
     await save();
 
-    const { params } = confirm.ask.mock.calls[0][0];
+    const { params, text } = confirm.ask.mock.calls[0][0];
+    // The trial stays as it was, so it is not asked about.
+    expect(text).toBe('prices.confirmMonth');
     expect(params.month).toContain('7,50');
     expect(params.oldMonth).toContain('5,00');
     expect(api.changePrices).toHaveBeenCalledWith({

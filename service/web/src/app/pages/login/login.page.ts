@@ -7,15 +7,18 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AuthService } from '../../core/auth/auth.service';
+import { mailAddress } from '../../core/auth/typed';
 import { Letter } from '../../core/auth/letter';
 import { serviceErrorKey } from '../form-utils';
 import { Dictate } from '../../core/dictation/dictate';
+import { ShowPassword } from '../../core/ui/show-password';
 import { Part, Parts } from '../../core/screens/parts';
 
 /** Checks the credentials before asking for the three words from the letter. */
 @Component({
   selector: 'app-login-page',
   imports: [
+    ShowPassword,
     Dictate,
     ReactiveFormsModule,
     RouterLink,
@@ -42,7 +45,7 @@ export class LoginPage {
   protected readonly waiting = computed(() => this.letter.sent()?.purpose === 'login');
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
+    email: ['', [Validators.required, mailAddress]],
     password: ['', Validators.required],
   });
   protected readonly error = signal<string | null>(null);

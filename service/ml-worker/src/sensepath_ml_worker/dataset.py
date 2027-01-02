@@ -28,6 +28,8 @@ class PreparedDataset:
     labels: tuple[str, ...]
     train_count: int
     val_count: int
+    #: Classes that had boxes in the manifest and have no photo left: a model would promise what it has never seen.
+    lost_labels: tuple[str, ...] = ()
 
     @property
     def train_annotations(self) -> Path:
@@ -109,11 +111,14 @@ def prepare_coco(manifest: Manifest, fetch: Callable[[str], bytes], root: Path) 
     downloads.rmdir()
     for name, coco in splits.items():
         (root / "annotations" / f"{name}.json").write_text(json.dumps(coco))
+    wanted = {box.label for image in manifest.images for box in image.boxes}
+    left = {box.label for image in manifest.images if image.id in sizes for box in image.boxes}
     return PreparedDataset(
         root=root,
         labels=manifest.labels,
         train_count=len(splits["train"]["images"]),
         val_count=len(splits["val"]["images"]),
+        lost_labels=tuple(label for label in manifest.labels if label in wanted - left),
     )
 
 

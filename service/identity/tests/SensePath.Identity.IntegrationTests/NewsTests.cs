@@ -64,7 +64,7 @@ public sealed class NewsTests(IdentityApiFactory factory)
 
         (await DeliverAsync(new ConfigurationTrained { ConfigurationId = Guid.NewGuid().ToString(), OwnerId = id.ToString(), Name = "Дім", Demo = true })).ShouldBe(InboxResult.Handled);
 
-        factory.Mailbox.LettersTo(email)[^1].Subject.ShouldBe("Модель навчилася: «Дім»");
+        factory.Mailbox.LettersTo(email)[^1].Subject.ShouldBe("Демонстрація навчання завершилася: «Дім»");
     }
 
     [Fact]

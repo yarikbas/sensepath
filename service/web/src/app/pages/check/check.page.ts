@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { CatalogApi } from '../../core/catalog/catalog-api';
-import { catalogErrorKey, isPhotoTaken } from '../../core/catalog/catalog-errors';
+import { catalogErrorKey, lostPhoto } from '../../core/catalog/catalog-errors';
 import {
   Box,
   CheckDecision,
@@ -187,8 +187,9 @@ export class CheckPage implements OnInit {
       }
       await this.nextAfter('check.sent', 'check.saved');
     } catch (e) {
-      if (isPhotoTaken(e) && !this.id()) {
-        await this.nextAfter('check.taken', 'check.takenOnly');
+      const lost = lostPhoto(e);
+      if (lost && !this.id()) {
+        await this.nextAfter(`check.${lost}`, `check.${lost}Only`);
       } else {
         this.error.set(catalogErrorKey(e));
       }

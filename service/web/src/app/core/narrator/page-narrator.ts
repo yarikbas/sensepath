@@ -11,6 +11,7 @@ import {
   sentence,
   signNames,
   valueOf,
+  isPassword,
 } from './describe';
 import { nameOf } from '../dictation/fields';
 import { Screen, isTextField } from '../screens/screen';
@@ -153,6 +154,10 @@ export class PageNarrator {
     if (this.narrator.isHandled(element) || !(this.narrator.on() || this.narrator.isAnswering)) {
       return;
     }
+    // A page that is being drawn is told whole in a moment, and its title with it.
+    if (element.matches('main :is(h1, h2)') && this.screen.isSettling()) {
+      return;
+    }
     if (!this.greeting && !this.polite) this.narrator.interrupt();
     this.focused = element;
     this.urgentBefore = this.narrator.urgentCount;
@@ -192,7 +197,8 @@ export class PageNarrator {
       return;
     }
     const { value, selectionStart, type } = target as HTMLInputElement;
-    const letter = selectionStart === null || type === 'password' ? '' : value[selectionStart];
+    const letter =
+      selectionStart === null || isPassword(target as Element) ? '' : value[selectionStart];
     if (letter && type !== 'email') {
       const names = signNames(this.i18n.translateObject('narrator.characters'));
       void this.narrator.say(names.get(letter) ?? letter);
@@ -272,6 +278,14 @@ export class PageNarrator {
     }, SETTLE_MS);
   }
 
+  /** What the button has opened, when it tells where that is: it appears below, in silence. */
+  private openedBy(button: Element): string {
+    const id = button.getAttribute('aria-controls');
+    const opened = button.getAttribute('aria-expanded') === 'true' && id;
+    const list = opened && this.narrator.mode() === 'all' && this.document.getElementById(id);
+    return list ? [...list.children].map((line) => textOf(line)).join(', ') : '';
+  }
+
   private flush(): void {
     const { focused, changed, toggled, polite } = this;
     this.focused = this.changed = this.toggled = null;
@@ -295,14 +309,14 @@ export class PageNarrator {
       const isTitle = focused.matches('h1, h2') && this.narrator.mode() === 'all';
       focusText =
         isNewDialog || isTitle
-          ? this.screen.read(isNewDialog)
+          ? this.screen.read(isNewDialog, undefined, isNewDialog ? null : focused)
           : this.focusDescription(focused, entered);
     } else if (changed?.isConnected) {
       // A box marked with its digit is not where the person is, so it is named as well.
       const isElsewhere = changed.matches(BOXES) && changed !== this.document.activeElement;
       focusText = (isElsewhere ? describe : valueOf)(changed, this.words);
     } else if (toggled?.isConnected) {
-      focusText = sentence(openState(toggled, this.words));
+      focusText = sentence(openState(toggled, this.words), this.openedBy(toggled));
     }
 
     // An error explains why an action failed. The focus tells the person where to fix it.

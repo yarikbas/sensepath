@@ -352,8 +352,15 @@ export class AssistantSwitch {
       return;
     }
     if (status) void this.narrator.say(status, { once: true });
-    void this.narrator.sayParts(parts, !!status);
-    if (starting) this.offerHint();
+    // The guide of the first field is long, so how to interrupt it is told before.
+    const field = this.document.activeElement;
+    const isHintFirst = starting && field !== null && isTextField(field);
+    if (isHintFirst) {
+      if (!status) this.narrator.stop();
+      this.offerHint();
+    }
+    void this.narrator.sayParts(parts, !!status || isHintFirst);
+    if (starting && !isHintFirst) this.offerHint();
   }
 
   /** Remember the hint only if it was heard, even when the first visit ended on a key press. */

@@ -29,7 +29,7 @@ const photo = (name = 'IMG_1.jpg') => new File(['abc'], name, { type: 'image/jpe
 describe('ItemPage', () => {
   let images: ImageItem[];
   let consent: string | null;
-  let flaw: PhotoFlaw | null;
+  let flaw: PhotoFlaw | 'Unreadable' | null;
   let flawOf: ((file: File) => PhotoFlaw | null) | null;
   const confirm = { ask: vi.fn(async () => true), choose: vi.fn() };
   /** What becomes of the photos after they have been cleaned. */
@@ -232,6 +232,29 @@ describe('ItemPage', () => {
     isClean = true;
     await new Promise((r) => setTimeout(r, 20));
     expect(api.markPersonalReady).toHaveBeenCalledWith('d1');
+  });
+
+  it('refuses a photo that cannot be opened instead of calling it added', async () => {
+    flaw = 'Unreadable';
+    const { send, now } = await setup();
+    await send(photo());
+    expect(api.uploadImage).not.toHaveBeenCalled();
+    expect(now()).toContain('Це фото пошкоджене');
+    expect(now()).toContain('Фото 1 з 6');
+  });
+
+  it('says at once that a photo did not count, and after the page is opened anew', async () => {
+    cleaned = (i) => ({ ...i, status: 'Rejected', rejection: 'TooSmall' });
+    const { send, now, settle } = await setup();
+    await send(photo());
+    await send(photo());
+    await settle();
+    expect(now()).toContain('Фото спереду не підійшло. Зображення замале');
+    expect(now()).toContain('Фото 1 з 6');
+    TestBed.resetTestingModule();
+    const again = await setup();
+    // Two photos of the side were refused, and one reason is enough.
+    expect(again.now().split('Фото спереду не підійшло. Зображення замале')).toHaveLength(2);
   });
 
   it('refuses a file that is not a photo', async () => {

@@ -12,6 +12,8 @@ const ECHO_MS = 2500;
 /** One word may as well be an answer: only right after the phrase it is taken for ours. */
 const SHORT_ECHO_MS = 700;
 const LONG_ECHO = 4;
+/** So many phrases get their sounds ahead. */
+const AHEAD = 2;
 /** The page answers a voice command within this time. */
 const ANSWER_MS = 3000;
 /** What was said here gets to the screen reader's live region within this time or never. */
@@ -52,6 +54,7 @@ export class Narrator {
   private readonly isVoiceMissing = signal(false);
   private readonly queue: Phrase[] = [];
   private current: Phrase | null = null;
+  private readonly prepared = new WeakSet<Phrase>();
   /** Said here and announced to screen readers at the same time, and when; the page must not repeat it. */
   private readonly announced = new Map<string, number>();
   private urgent = 0;
@@ -64,6 +67,8 @@ export class Narrator {
   private readonly voiceControl = signal(false);
   /** What was said last, with everything that was joined to it. */
   private lastWords: Omit<Phrase, 'done'>[] = [];
+  /** The person has said something, so what is said next answers that and is not a part of what was before. */
+  private isAsked = false;
   private error: { element: Element; text: string } | null = null;
 
   /** How many phrases have asked to be said at once. */
@@ -188,10 +193,17 @@ export class Narrator {
       }
       const phrase = { text, lang, key, firm, resumable, once };
       this.queue.push({ ...phrase, done });
-      if (!wait && !aside) this.lastWords = [];
-      if (!once && !aside) this.lastWords.push(phrase);
+      if (!aside) {
+        if (!wait || (this.isAsked && !once)) {
+          this.lastWords = [];
+          this.isAsked = false;
+        }
+        if (!once) this.lastWords.push(phrase);
+      }
       if (this.current === null) {
         this.next();
+      } else {
+        this.prepare();
       }
     });
   }
@@ -263,12 +275,19 @@ export class Narrator {
     return now.includes(` ${words} `);
   }
 
+  /** Among the words of the current phrase or of the one before it, which the microphone may still bring. */
+  hasJustSaid(words: string): boolean {
+    const before = Date.now() - this.lastSaid.at < ECHO_MS ? this.lastSaid.text : '';
+    return this.isSaying(words) || ` ${normalizeTranscript(before)} `.includes(` ${words} `);
+  }
+
   followVoiceControl(active: boolean): void {
     this.voiceControl.set(active);
   }
 
   /** A voice command is being carried out now. */
   noteCommand(): void {
+    this.isAsked = true;
     this.commandAt = Date.now();
   }
 
@@ -350,6 +369,16 @@ export class Narrator {
         this.next();
       }
     });
+    this.prepare();
+  }
+
+  /** Asked for only when its turn comes, a live sound would leave a silence before it. */
+  private prepare(): void {
+    for (const phrase of this.queue.slice(0, AHEAD)) {
+      if (this.prepared.has(phrase)) continue;
+      this.prepared.add(phrase);
+      void this.output.prepare?.(phrase.text, phrase.lang);
+    }
   }
 
   private drop(everything = false): void {

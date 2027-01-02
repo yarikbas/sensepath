@@ -1,7 +1,7 @@
 <h1>{{ 'pages.support' | transloco }}</h1>
 
 @if (error(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!tickets()" />
 }
 
 <app-parts [whole]="!simple" [class.whole]="!simple">

@@ -84,7 +84,7 @@ public sealed class QuietJobsTests(ComputersFixture fixture) : IClassFixture<Com
     [Fact]
     public async Task Connected_computer_shows_life_by_asking_so_a_slow_epoch_is_no_problem()
     {
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var response = await owner.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", "OwnComputer"), Ct);
         var computer = (await response.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!;
         var program = _api.CreateClientForComputer(computer.Key);
@@ -104,7 +104,7 @@ public sealed class QuietJobsTests(ComputersFixture fixture) : IClassFixture<Com
     [Fact]
     public async Task Blocked_computer_that_keeps_asking_does_not_keep_a_training_it_took_during_the_block()
     {
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync();
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var response = await owner.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", "OwnComputer"), Ct);
         var computer = (await response.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!;
         var program = _api.CreateClientForComputer(computer.Key);

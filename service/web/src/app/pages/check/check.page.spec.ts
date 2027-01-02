@@ -196,6 +196,15 @@ describe('CheckPage', () => {
     expect(api.nextPhoto).toHaveBeenCalledTimes(2);
   });
 
+  it('tells a photo that was taken back from one that somebody else has checked', async () => {
+    const { press, said } = await setup();
+    api.decide.mockRejectedValue(
+      new HttpErrorResponse({ status: 409, error: { code: 'PhotoTakenBack' } }),
+    );
+    await press('button.send');
+    expect(said()).toContain('Автор забрав це фото');
+  });
+
   it('keeps the boxes when sending fails', async () => {
     const { el, press } = await setup();
     api.decide.mockRejectedValue(new HttpErrorResponse({ status: 503 }));

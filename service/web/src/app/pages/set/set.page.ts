@@ -22,6 +22,7 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 import { SAVE_FILE, fileSlug } from '../../core/ui/save-file';
 import { IMAGE_POLL_MS } from '../../core/photos/poll';
 import { PhotoConsentPanel } from '../photo-consent/photo-consent';
+import { PageError } from '../../core/ui/page-error';
 
 /** A model learns a thing from different sides and places; with fewer photos it often fails. */
 export const GOOD_PHOTO_COUNT = 20;
@@ -42,6 +43,7 @@ interface Thing {
 @Component({
   selector: 'app-set-page',
   imports: [
+    PageError,
     RouterLink,
     MatButtonModule,
     MatIconModule,
@@ -126,13 +128,17 @@ export class SetPage implements OnInit {
     return { done: photos.filter((p) => p.check !== 'Waiting').length, total: photos.length };
   });
   /** Own things without a photo that could be used. */
-  protected readonly empty = computed(() =>
-    this.things()
+  protected readonly empty = computed(() => {
+    // Photos that came with their boxes do not say which thing they show: only the server knows then.
+    if (this.fit().some((p) => !p.classId)) {
+      return '';
+    }
+    return this.things()
       .filter((t) => t.class && !t.class.library)
       .filter((t) => !t.photos.some((p) => this.fit().includes(p) || p.status === 'Uploaded'))
       .map((t) => t.class!.name)
-      .join(', '),
-  );
+      .join(', ');
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {

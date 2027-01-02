@@ -97,7 +97,7 @@ Statistics for the admin dashboard: each service answers `GET /admin/stats?from=
 | Scene description | — | Built from detector output ("ahead: cup, keys") | No extra model. |
 | Device speech | `ITts`/`IAsr` | Piper TTS (uk), Vosk (uk) | Offline. |
 | Site speech | `SpeechOutput`, `LiveVoice` (web) | Recordings made ahead with HolosTTS (MIT), the same voice in `speech` for everything else | A browser voice only for other languages and as a fallback. |
-| Compute | `IComputeProvider` + connected computers (ADR-0009) | A server computer (GTX 1050 PC) or the user's own, chosen in the settings | Later: Azure GPU VM, RunPod, Kaggle. |
+| Compute | `IComputeProvider` + connected computers (ADR-0009) | A server computer (GTX 1050 PC) or the admin's own, chosen by an admin; other people see only a cloud service | Later: Azure GPU VM, RunPod, Kaggle. |
 | Labeling | none | The site's own box editor, stored by `catalog` | Label Studio had its own accounts, its own look and needed a second review. |
 | Face blurring | `FaceDetector` (Rust trait in `media`) | YuNet (OpenCV Zoo, MIT, 230 KB ONNX) run by `tract` (pure Rust) | No native ONNX runtime in the container. The photo is looked at whole and in overlapping parts, each turned four ways, because the model misses small, sideways and upside-down faces. Faces are pixelated in coarse blocks, which cannot be undone. |
 
@@ -124,7 +124,7 @@ that did best on them, because that would flatter the model.
 - Rate limits at the gateway: login, registration and letters are limited per client address (brute force); everything else per person, or per address before sign-in. The client address is the first one outside the cluster in `X-Forwarded-For`; the gateway passes only that address on to the services. A connected training computer has its own limit, so its photo downloads never block people at the same address.
 - Refusals look alike in every service (`AddRequestErrors` in `SensePath.ServiceDefaults`): problem details with a stable `code` the web app translates. A body that cannot be read (broken JSON, an empty body, an unknown choice) is 400 `InvalidRequest`, in Development as well as in Production. A missing field or a value the database cannot store is 400, a simultaneous change is 409 `Conflict`. Only a real fault is 500.
 - "Only one at a time" is guarded by the database, not by a check in code: a concurrency token on the status of a dataset and of a training, and a unique index that allows one active training per dataset.
-- Technical error text is shown only to an admin, or to the owner of the computer that ran the training.
+- Technical error text and the computer that ran a training are shown only to an admin.
 - A refresh token works once; a second use ends the session. Browser tabs therefore take turns, and of simultaneous requests one wins while the others get 409 and keep the session.
 - Role-based authorization at gateway and inside each service (defence in depth).
 - Device credentials separate from user tokens; packages signed with Ed25519, device verifies before activation. It learns the public key once, at pairing, so a broken-into server cannot make it trust another one; after a change of the key devices are paired again.

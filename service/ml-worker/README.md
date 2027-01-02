@@ -21,7 +21,7 @@ Outside the cluster the same worker talks only to the site ("Connected computer"
    `TrainingFailed` with the reason.
 
 Of the epochs the last one is kept, not the one that did best on the validation photos: the numbers on the site would then be too good.
-A dataset with fewer than two photos left is refused (`TooFewPhotos`).
+A dataset with fewer than two photos left is refused (`TooFewPhotos`), and so is one where a whole class has lost its photos (`PhotosMissing`).
 
 A cancel stops the job after the current epoch; nothing is uploaded. A job that was cancelled while no worker
 ran is dropped without starting. The training service cancels a job itself when the worker is silent for a day.

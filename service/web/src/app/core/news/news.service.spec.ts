@@ -63,6 +63,21 @@ describe('News', () => {
     expect(news.returned().map((d) => d.id)).toEqual(['d1']);
   });
 
+  it('tells about a request that was closed, with an answer or without one', async () => {
+    const closed = { ...SUMMARY, status: 'closed', updatedAt: new Date().toISOString() };
+    support.mine.mockResolvedValue([
+      { ...closed, id: 'answered', lastFromStaff: true },
+      { ...closed, id: 'silent', lastFromStaff: false },
+      { ...closed, id: 'old', updatedAt: '2020-01-01T00:00:00Z' },
+    ]);
+    auth.mode.set('user');
+    const news = await setup();
+    expect(news.all().map((n) => [n.path, n.key])).toEqual([
+      ['/support/answered', 'news.answered'],
+      ['/support/silent', 'news.closed'],
+    ]);
+  });
+
   it('asks only the services the person uses', async () => {
     auth.mode.set('user');
     await setup();
@@ -83,7 +98,10 @@ describe('News', () => {
     support.mine.mockResolvedValue([]);
     const news = await setup();
     expect(news.all()).toEqual([
-      expect.objectContaining({ key: 'news.learned', path: `/configurations/${CONFIGURATION.id}` }),
+      expect.objectContaining({
+        key: 'news.learnedDemo',
+        path: `/configurations/${CONFIGURATION.id}`,
+      }),
     ]);
 
     news.read(CONFIGURATION.id, finishedAt);

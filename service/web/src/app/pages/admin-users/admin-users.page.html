@@ -42,7 +42,7 @@
 </div>
 
 @if (error() && !open()) {
-  <p role="alert" class="error">{{ error()! | transloco }}</p>
+  <app-page-error [error]="error()!" [loaded]="!!result()" />
 }
 
 @if (result(); as r) {

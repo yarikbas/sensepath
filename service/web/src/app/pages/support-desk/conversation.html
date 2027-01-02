@@ -51,7 +51,9 @@
       <p role="alert" class="error">{{ e | transloco }}</p>
     }
 
-    @if (taken()) {
+    @if (own()) {
+      <p class="notice">{{ 'desk.own' | transloco }}</p>
+    } @else if (taken()) {
       <p class="notice">
         {{
           'desk.takenBy'
@@ -88,7 +90,7 @@
           rows="5"
           [maxLength]="maxText"
           [value]="reply()"
-          (input)="reply.set(field.value)"
+          (input)="setReply(field.value)"
         ></textarea>
         <div class="buttons">
           @if (admin()) {

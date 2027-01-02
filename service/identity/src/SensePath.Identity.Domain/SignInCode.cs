@@ -31,8 +31,15 @@ public sealed class SignInCode
     /// </summary>
     public string? PasswordHash { get; private set; }
 
+    /// <summary>The name typed there, which becomes the name of the account in the same way.</summary>
+    public string? DisplayName { get; private set; }
+
+    /// <summary>The language the site was in there.</summary>
+    public string? PreferredLanguage { get; private set; }
+
     public static SignInCode Issue(
-        Guid id, Guid userId, string codeHash, DateTimeOffset now, TimeSpan lifetime, LetterPurpose purpose, string? passwordHash = null)
+        Guid id, Guid userId, string codeHash, DateTimeOffset now, TimeSpan lifetime, LetterPurpose purpose,
+        string? passwordHash = null, string? displayName = null, string? preferredLanguage = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(codeHash);
         return new SignInCode
@@ -43,6 +50,8 @@ public sealed class SignInCode
             ExpiresAt = now.Add(lifetime),
             Purpose = purpose,
             PasswordHash = passwordHash,
+            DisplayName = displayName,
+            PreferredLanguage = preferredLanguage,
         };
     }
 }

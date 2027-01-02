@@ -217,13 +217,15 @@ public sealed class StarterModelTests : IClassFixture<StarterFixture>, IDisposab
     public async Task Computer_downloads_the_shared_photos_of_a_copy()
     {
         await AnnounceStarterAsync();
-        var (owner, copy) = await _scenario.ReadyDatasetAsync();
+        var (owner, copy) = await _scenario.ReadyDatasetAsync(roles: "admin");
         var connected = await owner.PostAsJsonAsync("/computers", new ConnectComputerRequest("Ноутбук", "OwnComputer"), Ct);
         var program = _api.CreateClientForComputer((await connected.Content.ReadFromJsonAsync<ConnectedComputerResponse>(Ct))!.Key);
         await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct);
         await Scenario.StartAsync(owner, copy);
         var job = (await (await program.PostAsync("/computer/jobs/next", null, Ct)).Content.ReadFromJsonAsync<ComputerJobResponse>(Ct))!;
         _api.Files.Images[$"catalog-images/datasets/{DatasetId}/cup.clean"] = [1, 2];
+        _api.Files.Images[$"catalog-images/exports/{copy}/manifest.json"] = System.Text.Encoding.UTF8.GetBytes(
+            $$"""{"images":[{"key":"datasets/{{DatasetId}}/cup.clean"},{"key":"datasets/{{copy}}/own.clean"}]}""");
         _api.Files.Images[$"catalog-images/datasets/{copy}/own.clean"] = [3];
         _api.Files.Images[$"catalog-images/datasets/{DatasetId}/../{copy}/own.clean"] = [4];
 

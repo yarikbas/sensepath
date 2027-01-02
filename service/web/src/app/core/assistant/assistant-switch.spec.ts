@@ -484,7 +484,9 @@ describe('AssistantSwitch', () => {
     speech.said = [];
     await TestBed.inject(Router).navigateByUrl('/device');
     await vi.waitFor(() => expect(speech.said).toHaveLength(1));
-    expect(speech.said[0]).toMatch(/^Мій пристрій\. Код\. Скажіть «ввести в форму»/);
+    expect(speech.said[0]).toMatch(
+      /^Мій пристрій\. Код\. .*«ввести в форму».*«закінчити введення»/,
+    );
     expect(document.activeElement).toBe(field);
     expect(TestBed.inject(VoiceControlService).dictating()).toBeNull();
     microphone.heard.next('ввести в форму');
@@ -493,6 +495,25 @@ describe('AssistantSwitch', () => {
     assistant.refuse();
     screen.beginning.mockReturnValue(null);
     main.remove();
+  });
+
+  it('tells how to interrupt before the long guide of the first field', async () => {
+    const main = document.createElement('main');
+    main.id = 'main-content';
+    main.innerHTML = '<label>Код <input></label>';
+    document.body.append(main);
+    sessionStorage.removeItem('sensepath.dictationGuide');
+    screen.beginning.mockReturnValue(main.querySelector('input')!);
+    try {
+      await meet();
+      await vi.waitFor(() => expect(speech.said.join(' ')).toContain('«закінчити введення»'));
+      const all = speech.said.join(' ');
+      expect(all.indexOf('перервати мене')).toBeGreaterThan(-1);
+      expect(all.indexOf('перервати мене')).toBeLessThan(all.indexOf('«закінчити введення»'));
+    } finally {
+      screen.beginning.mockReturnValue(null);
+      main.remove();
+    }
   });
 
   describe('in the modes for those who see the screen', () => {

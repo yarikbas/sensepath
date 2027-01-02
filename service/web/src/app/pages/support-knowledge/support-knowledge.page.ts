@@ -8,6 +8,7 @@ import { supportErrorKey } from '../../core/support/support-errors';
 import { MAX_QUESTION, MAX_TEXT, MAX_TITLE } from '../../core/support/support.models';
 import { Confirm } from '../../core/ui/confirm';
 import { injectFocusAfterRender } from '../../core/ui/focus';
+import { PageError } from '../../core/ui/page-error';
 
 export type Kind = 'questions' | 'replies';
 
@@ -24,7 +25,7 @@ interface Entry {
  */
 @Component({
   selector: 'app-support-knowledge-page',
-  imports: [NgTemplateOutlet, MatButtonModule, TranslocoPipe],
+  imports: [PageError, NgTemplateOutlet, MatButtonModule, TranslocoPipe],
   templateUrl: './support-knowledge.page.html',
   styleUrl: './support-knowledge.page.scss',
 })

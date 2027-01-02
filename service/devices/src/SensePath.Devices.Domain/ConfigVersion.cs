@@ -17,6 +17,9 @@ public sealed class ConfigVersion
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>What the device does until something is saved: no version yet.</summary>
+    public static ConfigVersion Unsaved(Guid ownerId, DateTimeOffset now) => new() { OwnerId = ownerId, CreatedAt = now };
+
     public static ConfigVersion Create(Guid ownerId, ConfigVersion? previous, DeviceSettings settings, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(settings);

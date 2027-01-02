@@ -32,6 +32,7 @@ import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { Dictate } from '../../core/dictation/dictate';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { Icon } from '../../core/ui/icon';
+import { PageError } from '../../core/ui/page-error';
 
 /** `?paid=` of "back" on Stripe's page, and why such a payment has failed. */
 const CANCELLED = 'cancelled';
@@ -84,6 +85,7 @@ export const OPEN_CHECKOUT = new InjectionToken<(form: CheckoutForm) => void>('O
 @Component({
   selector: 'app-billing-page',
   imports: [
+    PageError,
     Dictate,
     Icon,
     MatButtonModule,
@@ -207,6 +209,15 @@ export class BillingPage implements OnInit {
     this.message.set(null);
     this.busy.set(true);
     try {
+      // One page of payment at a time: an old one would hold the discount and could be paid as well.
+      for (const { id } of this.unfinished()) {
+        const old = await this.api.cancelPayment(id);
+        if (old.status === 'succeeded') {
+          this.message.set(CONFIRMED[old.status]);
+          await this.load();
+          return;
+        }
+      }
       const result = await start();
       if (result.checkout) {
         this.openCheckout(result.checkout);

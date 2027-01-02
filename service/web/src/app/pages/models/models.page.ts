@@ -8,11 +8,20 @@ import { trainingErrorKey } from '../../core/training/training-errors';
 import { MIN_PRECISION, MIN_RECALL, TrainedModel } from '../../core/training/training.models';
 import { QualityMeter } from '../quality/quality-meter';
 import { ModelBadge } from './model-badge';
+import { PageError } from '../../core/ui/page-error';
 
 /** Trained models, the newest first (`/models`). Everything about one of them is on its own page. */
 @Component({
   selector: 'app-models-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe, ModelBadge, QualityMeter],
+  imports: [
+    PageError,
+    RouterLink,
+    MatButtonModule,
+    TranslocoPipe,
+    LocalDatePipe,
+    ModelBadge,
+    QualityMeter,
+  ],
   templateUrl: './models.page.html',
   styleUrl: './models.page.scss',
 })

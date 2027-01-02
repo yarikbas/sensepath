@@ -29,6 +29,8 @@ const KNOWN = new Set([
   'InvalidName',
   'SameClassTwice',
   'InvalidRefusal',
+  'PhotoTaken',
+  'PhotoTakenBack',
 ]);
 
 interface Message {
@@ -45,9 +47,11 @@ export function checkProblem(error: unknown): Message {
   return { key: catalogErrorKey(error) };
 }
 
-/** Somebody else has decided about the photo in the meantime. */
-export const isPhotoTaken = (error: unknown): boolean =>
-  error instanceof HttpErrorResponse && error.error?.code === 'PhotoTaken';
+/** The photo waits for this annotator no longer: another one has decided about it, or its owner took it back. */
+export function lostPhoto(error: unknown): 'taken' | 'takenBack' | null {
+  const code = error instanceof HttpErrorResponse ? error.error?.code : null;
+  return code === 'PhotoTaken' ? 'taken' : code === 'PhotoTakenBack' ? 'takenBack' : null;
+}
 
 /** i18n key of the message to show for a failed catalog call. */
 export function catalogErrorKey(error: unknown): string {

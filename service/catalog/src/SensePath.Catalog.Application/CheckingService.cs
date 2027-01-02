@@ -8,7 +8,24 @@ public sealed record ReviewedImage(DatasetImage Image, Uri? DownloadUrl, IReadOn
 /// <summary>How many of the owner's photos an annotator has decided about.</summary>
 public sealed record CheckProgress(int Done, int Total);
 
-public sealed record NewBox(Guid ClassId, double X, double Y, double Width, double Height);
+public sealed record NewBox(Guid ClassId, double X, double Y, double Width, double Height)
+{
+    /// <summary>The site does not let anybody draw a box under 1 % of the photo; half of that is left for rounding.</summary>
+    internal const double MinSide = 0.005;
+
+    /// <summary>From this share of common area on, two boxes of one class are one thing marked twice.</summary>
+    private const double SameThing = 0.9;
+
+    internal bool ShowsSomething => Width >= MinSide && Height >= MinSide;
+
+    internal bool IsSameAs(NewBox other)
+    {
+        var width = Math.Min(X + Width, other.X + other.Width) - Math.Max(X, other.X);
+        var height = Math.Min(Y + Height, other.Y + other.Height) - Math.Max(Y, other.Y);
+        var common = Math.Max(width, 0) * Math.Max(height, 0);
+        return ClassId == other.ClassId && common >= SameThing * ((Width * Height) + (other.Width * other.Height) - common);
+    }
+}
 
 /// <summary>
 /// From a draft to a dataset a model can learn from. The owner sends it; photos of the catalogue join it; annotators
@@ -205,7 +222,17 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
             throw new DomainException("UnknownLabel", "A box has a class that is not in this dataset.");
         }
 
-        IReadOnlyList<Annotation> drawn = [.. boxes.Select(b => Annotation.Create(dataset.Id, image.Id, b.ClassId, b.X, b.Y, b.Width, b.Height))];
+        // A thing marked twice is still one thing: each box counts for the discount and for the model.
+        var different = new List<NewBox>();
+        foreach (var box in boxes)
+        {
+            if (!different.Exists(box.IsSameAs))
+            {
+                different.Add(box);
+            }
+        }
+
+        IReadOnlyList<Annotation> drawn = [.. different.Select(b => Annotation.Create(dataset.Id, image.Id, b.ClassId, b.X, b.Y, b.Width, b.Height))];
         await store.ReplaceAnnotationsOfAsync(image, drawn, ct);
         return drawn;
     }

@@ -1,4 +1,5 @@
 import { normalizeTranscript } from '../voice/voice-command-matcher';
+import { sameWord } from '../things/same-word';
 import { letterDistance } from './sounds-like';
 
 /** Ukrainian words change their endings: "чашку" must find "Чашка". */
@@ -12,12 +13,17 @@ export function findNames(said: string, names: readonly string[]): number[] {
     return [];
   }
   const all = names.map((name) => normalizeTranscript(name));
+  const together = wanted.replaceAll(' ', '');
+  const words = wanted.split(' ');
   const stems = wanted.split(' ').map(stem);
   const rules: ((name: string) => boolean)[] = [
     (name) => name === wanted,
     (name) => name.startsWith(`${wanted} `),
     (name) => ` ${name} `.includes(` ${wanted} `),
+    // "Речі в дома" is "Речі вдома".
+    (name) => name.replaceAll(' ', '') === together,
     (name) => stems.every((s) => name.split(' ').some((word) => isForm(word, s))),
+    (name) => words.every((w) => name.split(' ').some((word) => sameWord(word, w))),
   ];
   for (const fits of rules) {
     const found = all.flatMap((name, i) => (fits(name) ? [i] : []));

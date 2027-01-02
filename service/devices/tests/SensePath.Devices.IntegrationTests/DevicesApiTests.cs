@@ -196,6 +196,32 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
     }
 
     [Fact]
+    public async Task Settings_changed_in_another_window_are_not_overwritten()
+    {
+        var owner = factory.CreateClientFor();
+        var initial = await ReadAsync<ConfigResponse>(await owner.GetAsync("/config", Ct));
+        initial.Version.ShouldBe(0);
+
+        (await owner.PutAsJsonAsync("/config?replaces=0", initial.Settings with { Volume = 40 }, Json, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var late = await owner.PutAsJsonAsync("/config?replaces=0", initial.Settings with { SpeechRate = 1.5 }, Json, Ct);
+        late.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await late.Content.ReadAsStringAsync(Ct)).ShouldContain("ConfigChanged");
+        (await ReadAsync<ConfigResponse>(await owner.PutAsJsonAsync("/config?replaces=1", initial.Settings with { SpeechRate = 1.5 }, Json, Ct))).Version.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("uk", "robot")]
+    [InlineData("en", "uk_UA-ukrainian_tts-medium")]
+    public async Task A_voice_the_device_does_not_have_is_refused(string language, string voice)
+    {
+        var response = await factory.CreateClientFor().PutAsJsonAsync("/config", DeviceSettings.Default with { Language = language, Voice = voice }, Json, Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidVoice");
+    }
+
+    [Fact]
     public async Task Wrong_settings_are_refused_with_a_code()
     {
         var owner = factory.CreateClientFor();

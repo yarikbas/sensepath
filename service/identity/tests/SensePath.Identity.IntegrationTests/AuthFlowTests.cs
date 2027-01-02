@@ -95,6 +95,18 @@ public class AuthFlowTests(IdentityApiFactory factory)
         body.ShouldContain("UnsupportedLanguage");
     }
 
+    [Theory]
+    [InlineData("olena@gmail")]
+    [InlineData("olena@gmail.c")]
+    [InlineData("Olena <olena@example.com>")]
+    public async Task An_address_nobody_can_write_to_is_refused(string email)
+    {
+        var response = await factory.CreateClient().PostAsJsonAsync("/auth/register", new RegisterRequest(email, "Olena", "Password123"), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldContain("InvalidEmail");
+    }
+
     [Fact]
     public async Task Login_with_wrong_password_is_unauthorized()
     {

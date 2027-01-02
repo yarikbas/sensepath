@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subject, Subscription } from 'rxjs';
@@ -18,8 +18,9 @@ import { SiteLanguage } from '../i18n/site-language';
 import { Narrator } from '../narrator/narrator';
 import { TOUCH_ONLY } from '../ui/touch';
 import { News } from '../news/news.service';
-import { OWN_VOICE, type TextField, workingArea } from '../dictation/fields';
+import { OWN_VOICE, type TextField, buttonsOf, isShown, workingArea } from '../dictation/fields';
 import type { PageVoice } from '../dictation/page-voice';
+import { Back } from '../screens/back';
 import { OpenPage, PAGES, PageId, canSee, modesOf, pageFor, screenOf } from '../site-map/site-map';
 import { SPEECH_INPUT, SPEECH_OUTPUT, speechLang } from './speech';
 import { closestCommand } from './closest-command';
@@ -58,6 +59,14 @@ const ASKED_ABOUT: readonly VoiceCommandId[] = [
   'narrationOn',
   'narrationOff',
 ];
+
+/** Somebody who cannot see must not lose the voice because of a guess by meaning. */
+const NEVER_BY_MEANING: readonly string[] = ['narrationOn', 'narrationOff', 'assistantOff'];
+
+/** A short command that has not changed for so long is over: a browser may say so much later or never. */
+const STEADY_MS = 700;
+/** A phrase that began longer ago has been lost on the way. */
+const UNFINISHED_MS = 4_000;
 
 /** Commands for the fields of the page that may also be said in other words. */
 const PAGE_COMMANDS = ['form', 'where'] as const;
@@ -104,6 +113,7 @@ export class VoiceControlService {
   private readonly announcer = inject(LiveAnnouncer);
   private readonly document = inject(DOCUMENT);
   private readonly openPage = inject(OpenPage);
+  private readonly back = inject(Back);
 
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -129,6 +139,13 @@ export class VoiceControlService {
   private capturing = false;
   private readyPending = false;
   private subscription: Subscription | null = null;
+  /** A phrase that began while the site was silent, so it is the person's. */
+  private begun: { said: string; at: number } | null = null;
+  private steadyTimer?: ReturnType<typeof setTimeout>;
+  /** How many times the recognition was started anew. */
+  private forgets = 0;
+  /** Carried out before the browser has called it finished. */
+  private taken: { said: string; at: number } | null = null;
   private pageHandler: PageVoiceHandler | null = null;
   private lastAnnouncement = '';
 
@@ -144,10 +161,6 @@ export class VoiceControlService {
   readonly notice = this.isNotice.asReadonly();
   /** A long text is being read aloud and can be stopped with {@link silence}. */
   readonly reading = this.isReading.asReadonly();
-
-  private readonly recognitionHints = toObservable(
-    computed(() => (this.isActive() ? (this.pageVoice()?.recognitionHints() ?? []) : [])),
-  );
 
   /** What is said now goes into this field, so its microphone is shown as working. */
   hears(field: TextField): boolean {
@@ -175,6 +188,7 @@ export class VoiceControlService {
         clearTimeout(this.cueTimer);
         this.subscription?.unsubscribe();
         this.subscription = null;
+        this.dropUnfinished();
         interrupt();
       } else if (this.isActive() && !this.subscription) {
         this.listen();
@@ -190,9 +204,16 @@ export class VoiceControlService {
       window?.removeEventListener('focus', comeBack);
     });
     // What the microphone has heard while the site was speaking is the site itself.
-    this.destroyRef.onDestroy(() => clearTimeout(this.cueTimer));
+    this.destroyRef.onDestroy(() => {
+      clearTimeout(this.cueTimer);
+      clearTimeout(this.steadyTimer);
+    });
     this.narrator.ended.pipe(takeUntilDestroyed()).subscribe((ready) => {
-      if (this.isActive()) this.input.forget();
+      if (this.isActive() && !this.hasBegun) {
+        this.dropUnfinished();
+        this.forgets++;
+        this.input.forget();
+      }
       this.readyPending = ready && this.isActive();
       this.scheduleCue();
     });
@@ -209,7 +230,10 @@ export class VoiceControlService {
         void this.tell(this.t('voice.emptySpeech'));
       }
     });
-    this.input.unfinished.pipe(takeUntilDestroyed()).subscribe((text) => this.stopOn(text));
+    this.input.unfinished.pipe(takeUntilDestroyed()).subscribe((text) => {
+      this.stopOn(text);
+      this.noteUnfinished(text);
+    });
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event instanceof NavigationStart && screenOf(event.url) !== screenOf(this.router.url)) {
         this.dropQuestion();
@@ -369,14 +393,13 @@ export class VoiceControlService {
           candidates = alternatives;
           return this.pageVoice()?.selectTranscript(first, alternatives) ?? first;
         },
-        this.recognitionHints,
       )
       .subscribe({
         next: (text) => {
           const field = this.dictating();
           const alternatives = candidates;
           candidates = [];
-          this.handle(text, alternatives);
+          this.hear(text, alternatives);
           if (field && !this.dictating()) this.feedback('finished');
         },
         error: () => {
@@ -393,6 +416,7 @@ export class VoiceControlService {
     this.captured = false;
     this.capturing = false;
     this.readyPending = false;
+    this.dropUnfinished();
     clearTimeout(this.cueTimer);
     this.subscription?.unsubscribe();
     this.subscription = null;
@@ -427,14 +451,104 @@ export class VoiceControlService {
     return page;
   }
 
-  private handle(heard: string, alternatives: string[] = []): void {
+  /** A finished phrase: the person's own, the site's or both together. */
+  private hear(heard: string, alternatives: string[] = []): void {
+    const said = normalizeTranscript(heard);
+    const { taken } = this;
+    const isOwn = this.hasBegun && this.isSame(this.begun!.said, said);
+    this.dropUnfinished();
+    if (taken && Date.now() - taken.at < UNFINISHED_MS && this.isSame(taken.said, said)) {
+      return;
+    }
     if (this.output.isSpeaking()) {
-      this.stopOn(heard);
+      const isHeardAlone = isOwn || (this.isWaiting && !this.isOwnWords(said));
+      if (!this.goesOver(said) && (!isHeardAlone || !this.isExact(said))) {
+        this.stopOn(heard);
+        return;
+      }
+      this.narrator.stop(true);
+    } else if (this.narrator.isEcho(heard)) {
       return;
     }
-    if (this.narrator.isEcho(heard)) {
+    this.handle(heard, alternatives);
+  }
+
+  /** "Далі" goes on at once also over the voice of the site, unless the site has just said it itself. */
+  private goesOver(said: string): boolean {
+    const words = this.i18n.translateObject('dictation.guideWords') as string[];
+    return words.includes(said) && !this.dictating() && !this.narrator.hasJustSaid(said);
+  }
+
+  private get hasBegun(): boolean {
+    return this.begun !== null && Date.now() - this.begun.at < UNFINISHED_MS;
+  }
+
+  /** The site has not finished but is silent: the person hears nothing and may well answer. */
+  private get isWaiting(): boolean {
+    return this.output.isWaiting?.() ?? false;
+  }
+
+  /** One word, such as a digit, is rather an answer than an echo of a whole phrase. */
+  private isOwnWords(said: string): boolean {
+    return said.includes(' ') && this.narrator.isSaying(said);
+  }
+
+  private noteUnfinished(text: string): void {
+    const said = normalizeTranscript(text);
+    if (this.taken || this.begun?.said === said) return;
+    clearTimeout(this.steadyTimer);
+    const isSpoken = this.output.isSpeaking() && !(this.isWaiting && !this.isOwnWords(said));
+    // Words of the site have joined those of the person, or it is an echo from the beginning.
+    if (isSpoken || this.narrator.isEcho(text)) {
+      this.begun = null;
       return;
     }
+    this.begun = { said, at: Date.now() };
+    if (!this.isShort(said)) return;
+    this.steadyTimer = setTimeout(() => {
+      const { forgets } = this;
+      this.hear(text);
+      // Otherwise the browser has thrown the phrase away and will not repeat it.
+      if (forgets === this.forgets) this.taken = { said, at: Date.now() };
+    }, STEADY_MS);
+  }
+
+  private dropUnfinished(): void {
+    clearTimeout(this.steadyTimer);
+    this.begun = this.taken = null;
+  }
+
+  /** The browser writes "два" at first and "2" in the end. */
+  private isSame(first: string, last: string): boolean {
+    const numbers = this.i18n.translateObject('dictation.numbers') as Record<string, number>;
+    const [a, b] = [first, last].map((said) => `${numbers[said] ?? said}`);
+    return a === b || b.startsWith(`${a} `);
+  }
+
+  /** A digit or "далі": nothing that could go on as another command. In a text it is only a word. */
+  private isShort(said: string): boolean {
+    if (this.dictating() || workingArea(this.document).querySelector(OWN_VOICE)) return false;
+    const words = this.i18n.translateObject('dictation.guideWords') as string[];
+    return words.includes(said) || (this.pageVoice()?.isNumber(said) ?? false);
+  }
+
+  /** The very words of a command, an answer or a button, so that no noise interrupts the site. */
+  private isExact(said: string): boolean {
+    const commands = this.i18n.translateObject('voice.commands') as Phrases;
+    const answers = [
+      ...(this.i18n.translateObject('voice.yesPhrases') as string[]),
+      this.t('dictation.no'),
+    ];
+    const joined = (text: string) => normalizeTranscript(text).replaceAll(' ', '');
+    return (
+      this.isShort(said) ||
+      answers.includes(said) ||
+      wholeCommand(this.ofThisMode(commands), said) !== null ||
+      buttonsOf(this.document, 'area').some(({ name }) => joined(name) === joined(said))
+    );
+  }
+
+  private handle(heard: string, alternatives: string[] = []): void {
     const transcript = this.mended(heard);
     const phrases = this.i18n.translateObject('voice.commands') as Phrases;
     const said = normalizeTranscript(transcript);
@@ -525,6 +639,8 @@ export class VoiceControlService {
       this.tellAside(command, transcript, said, phrases, missed + 1);
     } else if (command) {
       this.run(command, said, phrases);
+    } else if (this.suggestHere(said)) {
+      // Asked already.
     } else if (!this.guess(said, rest, phrases)) {
       this.tellOrAsk(transcript, said, phrases, missed + 1);
     }
@@ -552,6 +668,14 @@ export class VoiceControlService {
     }
     if (!isPageCommand(id) && !Object.hasOwn(this.ofThisMode(phrases), id)) {
       return false;
+    }
+    if (!isPageCommand(id)) {
+      this.run(
+        id as VoiceCommandId,
+        isPage(id as VoiceCommandId) ? said : normalizeTranscript(phrases[id as VoiceCommandId][0]),
+        phrases,
+      );
+      return true;
     }
     const answer = this.offerOf(id, phrases).take();
     if (answer) {
@@ -635,9 +759,13 @@ export class VoiceControlService {
       return;
     }
     const turn = this.turn;
-    const commands = this.ofThisMode(phrases);
+    const commands = this.elsewhere(this.ofThisMode(phrases));
     void this.meaning
-      .find(said, (id) => isPageCommand(id) || Object.hasOwn(commands, id))
+      .find(
+        said,
+        (id) =>
+          !NEVER_BY_MEANING.includes(id) && (isPageCommand(id) || Object.hasOwn(commands, id)),
+      )
       .then((ids) => {
         if (turn === this.turn && !this.askWhich(ids, phrases)) {
           giveUp();
@@ -698,9 +826,32 @@ export class VoiceControlService {
     );
   }
 
+  /** The page is open already, so its button is meant rather than the page itself. */
+  private suggestHere(said: string): boolean {
+    const question = this.forField() ? null : this.pageVoice()?.suggestHere(said);
+    if (question) this.tell(question);
+    return !!question;
+  }
+
+  /** Asking "did you mean this page?" about the page that is open leads nowhere. */
+  private elsewhere(phrases: Partial<Phrases>): Partial<Phrases> {
+    return Object.fromEntries(
+      Object.entries(phrases).filter(
+        ([id]) => !isPage(id as VoiceCommandId) || !this.isOpen(PAGES[id as PageId].path),
+      ),
+    );
+  }
+
   /** The phrase was heard not quite right: a harmless command is run at once, others need a yes. */
   private guess(said: string, commands: Partial<Phrases>, phrases: Phrases): boolean {
-    const found = closestCommand<VoiceCommandId>(said, this.ofThisMode(commands));
+    const possible = this.elsewhere(this.ofThisMode(commands));
+    // "Видалити конфігурацію" sounds like "створити конфігурацію", and must never make a new one.
+    const { remove } = this.i18n.translateObject('things.voice') as Record<string, string[]>;
+    if (remove.some((verb) => said.startsWith(`${verb} `))) {
+      delete possible.configurationNew;
+      delete possible.itemNew;
+    }
+    const found = closestCommand<VoiceCommandId>(said, possible);
     if (!found) {
       return false;
     }
@@ -741,7 +892,7 @@ export class VoiceControlService {
 
   private run(command: VoiceCommandId, said: string, phrases: Phrases): void {
     if (isPage(command)) {
-      this.goTo(command);
+      this.goTo(command, said);
       return;
     }
     switch (command) {
@@ -864,11 +1015,17 @@ export class VoiceControlService {
     }
   }
 
-  private goTo(asked: PageId): void {
+  private goTo(asked: PageId, said = ''): void {
     // A guest goes on to the login page and from there to the page.
     const page = pageFor(this.auth, asked) ?? (this.auth.isAuthenticated() ? null : asked);
     if (page) {
-      this.open(PAGES[page].path, this.t(`pages.${page}`));
+      // "Під'єднати пристрій" names the page and, once the person is there, its button.
+      const pressed = this.isOpen(PAGES[page].path) ? this.pageVoice()?.pressHere(said) : null;
+      if (pressed) {
+        this.tell(pressed);
+      } else if (pressed !== '') {
+        this.open(PAGES[page].path, this.t(`pages.${page}`), said);
+      }
       return;
     }
     const { access } = PAGES[asked];
@@ -884,9 +1041,39 @@ export class VoiceControlService {
     );
   }
 
-  private open(path: string, title: string): void {
-    if (pathOf(this.router.url) === path) {
-      this.tell(this.t('voice.alreadyHere', { page: title }));
+  /** "Написати звернення" where a new request is being written already: nobody wants to leave it. */
+  private openPart(said: string): string | null {
+    const titles = this.document.querySelectorAll('#main-content app-parts.open h2');
+    const title = [...titles].find(isShown)?.textContent ?? '';
+    const words = new Set(normalizeTranscript(title).split(' '));
+    const own = normalizeTranscript(
+      this.document.querySelector('#main-content h1')?.textContent ?? '',
+    );
+    return said.split(' ').some((w) => w.length > 3 && words.has(w) && !own.includes(w))
+      ? title.trim()
+      : null;
+  }
+
+  private isOpen(path: string): boolean {
+    return pathOf(this.router.url) === path;
+  }
+
+  private open(path: string, title: string, said = ''): void {
+    if (this.isOpen(path)) {
+      // Inside one of its parts the page itself is the list of them.
+      const way = this.back.way();
+      const part = this.openPart(said);
+      if (part) {
+        this.tell(this.t('voice.alreadyHere', { page: part }));
+        return;
+      }
+      if (way?.title === null && way.part === null) {
+        this.back.go();
+        return;
+      }
+      // "Скасувати підписку" names more than the page, and there may be an answer to that.
+      const { answered, text } = this.assistant.guessAloud(said);
+      this.tell(answered ? text : this.t('voice.alreadyHere', { page: title }));
       return;
     }
     void this.router.navigateByUrl(path).then((opened) => {

@@ -15,6 +15,8 @@ public sealed record UserResponse(
 
 public sealed record DeleteAccountRequest(Guid CodeId = default, string? Code = null);
 
+public sealed record SetLanguageRequest(string? Language);
+
 public sealed record SetRolesRequest(IReadOnlyCollection<string> Roles);
 
 internal static class UserEndpoints
@@ -44,6 +46,14 @@ internal static class UserEndpoints
 
                 return ToResult(await directory.ChooseRolesAsync(id, request.Roles, ct));
             })
+            .RequireAuthorization()
+            .WithTags("Users");
+
+        // The site has changed its language, so the letters follow.
+        app.MapPut("/users/me/language", async (SetLanguageRequest request, ClaimsPrincipal principal, IUserAccounts users, CancellationToken ct) =>
+                !Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) ? Results.Unauthorized()
+                    : !Validation.IsLanguage(request.Language) ? Results.ValidationProblem(new Dictionary<string, string[]> { ["language"] = ["UnsupportedLanguage"] })
+                    : await users.SetLanguageAsync(id, request.Language!, ct) ? Results.NoContent() : Results.NotFound())
             .RequireAuthorization()
             .WithTags("Users");
 
@@ -169,6 +179,7 @@ internal static class UserEndpoints
     {
         AuthError.None => Results.NoContent(),
         AuthError.OwnAccount => Results.ValidationProblem(new Dictionary<string, string[]> { ["user"] = [nameof(AuthError.OwnAccount)] }),
+        AuthError.NotAdmin => Results.Forbid(),
         _ => Results.NotFound(),
     };
 
@@ -177,6 +188,7 @@ internal static class UserEndpoints
         SetRolesOutcome.Updated => Results.NoContent(),
         SetRolesOutcome.UserNotFound => Results.NotFound(),
         SetRolesOutcome.Conflict => Results.Conflict(),
+        SetRolesOutcome.NotAdmin => Results.Forbid(),
         _ => Results.ValidationProblem(new Dictionary<string, string[]> { ["roles"] = [outcome.ToString()] }),
     };
 

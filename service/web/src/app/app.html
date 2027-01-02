@@ -180,6 +180,14 @@
     </button>
   </section>
 }
+@if (lost.url()) {
+  <section class="voice-panel lost-page">
+    <p role="alert">{{ 'app.lostPage' | transloco }}</p>
+    <button mat-stroked-button type="button" (click)="lost.again()">
+      {{ 'common.again' | transloco }}
+    </button>
+  </section>
+}
 @if (narrator.voiceMissing()) {
   <p class="voice-panel voice-missing" role="alert">{{ 'narrator.voiceMissing' | transloco }}</p>
 }
@@ -202,5 +210,8 @@
 }
 
 <main id="main-content" tabindex="-1" [hidden]="welcoming()">
+  @if (!hasHome()) {
+    <app-closed-note />
+  }
   <router-outlet />
 </main>

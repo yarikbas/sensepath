@@ -11,10 +11,11 @@ from sensepath_speech.words import STRESS, number, stressed
 HERE = Path(__file__).parent
 LANGUAGE_FILE = HERE.parents[1] / "public/i18n/uk.json"
 
-# Lists of what people say to the site; the site itself never reads them aloud.
+# What people say to the site; the site itself never reads it aloud. Lists are left out anyway (see _texts), so a
+# name of a key such as code.sayWords says nothing about it.
 SILENT = (
     r"^(voice\.(commands|examples|foreignWords|heard)|dictation\.(commands|email|numbers|marks|capital)|latin|language)\b"
-    r"|(Words|Phrases|English)\b"
+    r"|English$"
 )
 # One consonant is no sound by itself.
 ALONE = {"в": "у", "з": "із", "й": "і", "б": "би"}

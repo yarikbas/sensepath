@@ -12,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { AuthService } from '../../core/auth/auth.service';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
 import { StaffSupportApi } from '../../core/support/staff-support-api';
 import { SupportApi } from '../../core/support/support-api';
@@ -26,7 +27,7 @@ import {
 } from '../../core/support/support.models';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import type { Box } from './support-desk.page';
-import { UnsentReplies } from './unsent-replies';
+import { Unsent } from '../../core/support/unsent';
 
 /** A small form under the reply. One is open at a time. */
 type Panel = 'hand' | 'admin' | 'question';
@@ -45,6 +46,7 @@ export const TICKET_POLL_MS = 30_000;
   styleUrl: './conversation.scss',
 })
 export class Conversation {
+  private readonly auth = inject(AuthService);
   private readonly api = inject(StaffSupportApi);
   private readonly tickets = inject(SupportApi);
   private readonly i18n = inject(TranslocoService);
@@ -73,19 +75,25 @@ export class Conversation {
   protected readonly status = signal<string | null>(null);
   /** The sound that is open: its message and an address for the player. */
   protected readonly sound = signal<{ message: string; url: string } | null>(null);
-  private readonly unsent = inject(UnsentReplies);
+  private readonly unsent = inject(Unsent);
   /** The ticket whose reply is in the field. */
   private opened: string | null = null;
   protected readonly isSaving = signal(false);
 
   protected readonly admin = computed(() => this.box() === 'admin');
+  /** Nobody of the team answers themselves: the server refuses it. */
+  protected readonly own = computed(() => {
+    const ticket = this.ticket();
+    return !!ticket && ticket.ownerId === this.auth.user()?.id;
+  });
   /** Somebody else holds it. An admin only helps, so it does not matter to them. */
   protected readonly taken = computed(() => {
     const staff = this.ticket()?.staff;
     return !this.admin() && !!staff?.assigneeId && !staff.mine;
   });
   protected readonly canReply = computed(
-    () => this.ticket() !== null && this.ticket()!.status !== 'closed' && !this.taken(),
+    () =>
+      this.ticket() !== null && this.ticket()!.status !== 'closed' && !this.taken() && !this.own(),
   );
   /** What the person was told last: a frequent question can be made of it. */
   protected readonly lastAnswer = computed(
@@ -258,6 +266,12 @@ export class Conversation {
     return isNew;
   }
 
+  /** Kept at once: a reload or a session that has ended must not take the reply away. */
+  protected setReply(text: string): void {
+    this.reply.set(text);
+    this.putAside();
+  }
+
   private putAside(): void {
     if (this.opened) {
       this.unsent.keep(this.opened, this.reply());
@@ -295,7 +309,12 @@ export class Conversation {
       () => this.id() === id && this.person.set('unknown'),
     );
     // Who opens a ticket that nobody has answers it; the others see that at once.
-    if (this.box() === 'answer' && ticket.status === 'open' && !ticket.staff?.assigneeId) {
+    if (
+      this.box() === 'answer' &&
+      ticket.status === 'open' &&
+      !ticket.staff?.assigneeId &&
+      !this.own()
+    ) {
       await this.run(ticket, () => this.api.take(id));
     }
   }

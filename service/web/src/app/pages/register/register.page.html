@@ -21,6 +21,8 @@
           <app-dictate matSuffix [for]="nameField" />
           @if (form.controls.displayName.hasError('required')) {
             <mat-error role="alert">{{ 'auth.required' | transloco }}</mat-error>
+          } @else if (form.controls.displayName.hasError('tooLong')) {
+            <mat-error role="alert">{{ 'auth.nameTooLong' | transloco }}</mat-error>
           }
         </mat-form-field>
       </div>
@@ -50,11 +52,13 @@
           <mat-label>{{ 'auth.newPassword' | transloco }}</mat-label>
           <input
             matInput
+            #passwordField
             type="password"
             formControlName="password"
             autocomplete="new-password"
             required
           />
+          <app-show-password matSuffix [for]="passwordField" />
           <mat-hint>{{ 'auth.passwordRules' | transloco }}</mat-hint>
           @if (form.controls.password.hasError('required')) {
             <mat-error role="alert">{{ 'auth.required' | transloco }}</mat-error>

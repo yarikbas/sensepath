@@ -158,12 +158,14 @@ describe('HomePage', () => {
     expect(link.getAttribute('href')).toBe('/items/d1');
   });
 
-  it('keeps configurations first for a new user', async () => {
+  it('leads a new person on, after the list that begins with configurations', async () => {
     const el = await setup([], {
       step: { step: 'configuration', page: 'configurationNew', path: '/configurations/new' },
     });
     expect(el.querySelector('a')?.getAttribute('href')).toBe('/configurations');
-    expect(el.querySelector('.next-step, .usual')).toBeNull();
+    const step = el.querySelector('[data-guide] a')!;
+    expect(step.getAttribute('href')).toBe('/configurations/new');
+    expect(step.textContent?.trim()).toBe('Створити конфігурацію');
   });
 
   it('shows no step when nothing has to be done', async () => {

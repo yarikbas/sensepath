@@ -87,18 +87,24 @@ export class ConfirmPage {
       if (this.assistant.on()) {
         void this.voice.tell(this.i18n.translate('code.welcome'));
       }
-      await this.router.navigateByUrl(
-        safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')),
-      );
+      await this.leave();
     } catch (e) {
       const service = serviceErrorKey(e);
       if (service) {
         this.error.set(service);
+      } else if (await this.auth.joinSession()) {
+        // The words work once: said in another tab, they have let the person in there.
+        await this.leave();
       } else {
         this.words()?.refuse();
       }
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private async leave(): Promise<void> {
+    const wanted = this.route.snapshot.queryParamMap.get('returnUrl');
+    await this.router.navigateByUrl(safeReturnUrl(wanted));
   }
 }

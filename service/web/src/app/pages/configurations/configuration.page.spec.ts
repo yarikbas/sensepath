@@ -5,6 +5,7 @@ import { fakeAuth } from '../../../testing/auth';
 import { CONFIGURATION, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { OWN, fakeCatalog } from '../../../testing/things';
+import { BillingApi } from '../../core/billing/billing-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { ConfigurationDraft } from '../../core/configurations/draft';
@@ -71,6 +72,7 @@ describe('ConfigurationPage', () => {
         { provide: AuthService, useValue: fakeAuth('user') },
         { provide: CatalogApi, useValue: fakeCatalog(own) },
         { provide: DevicesApi, useValue: api },
+        { provide: BillingApi, useValue: { account: async () => ({ status: 'active' }) } },
         { provide: Confirm, useValue: confirm },
         { provide: News, useValue: news },
         {
@@ -238,7 +240,9 @@ describe('ConfigurationPage', () => {
       finishedAt: '2026-12-25T10:00:00Z',
       demo: true,
     };
-    api.configurations.mockResolvedValue([{ ...HOME, training }]);
+    api.configurations.mockResolvedValue([
+      { ...HOME, things: [...HOME.things, 'umbrella'], training },
+    ]);
     await setup();
     expect(el.querySelector('.overview')!.textContent).toContain(
       'Модель завершила навчання: Парасоля. Це демонстрація',
@@ -248,9 +252,9 @@ describe('ConfigurationPage', () => {
 
   it('explains what the selected model finds, with the names in catalogue language', async () => {
     await setup('draft', (draft) => draft.begin('Дача', 'm1', MODEL.labels));
-    expect(el.querySelector('.overview')!.textContent).toContain('Ви вибрали модель «Речі вдома».');
+    expect(el.querySelector('.overview')!.textContent).toContain('В основі модель: «Речі вдома».');
     expect(el.querySelector('.overview')!.textContent).toContain(
-      'Вона розпізнає 3 види предметів. Повний список: ключі, чашка, телефон.',
+      'Видів речей, які вона знає: 3. Повний список: ключі, чашка, телефон.',
     );
   });
 
@@ -259,7 +263,7 @@ describe('ConfigurationPage', () => {
     api.models.mockResolvedValueOnce([{ ...MODEL, labels }]);
     await setup('draft', (draft) => draft.begin('Дача', 'm1', labels));
     const intro = el.querySelector('.overview .intro')!.textContent;
-    expect(intro).toContain('Вона розпізнає 13 видів предметів.');
+    expect(intro).toContain('Видів речей, які вона знає: 13.');
     expect(intro).toContain('ключі, чашка, телефон.');
     expect(intro).not.toContain('other-');
   });
@@ -323,6 +327,7 @@ describe('ConfigurationPage', () => {
     expect(await page.mayLeave('/device')).toBe(true);
     await ask('парасоля');
     expect(await page.mayLeave('/items/new?name=x')).toBe(true);
+    expect(await page.mayLeave('/billing?part=pay')).toBe(true);
     expect(await page.mayLeave('/configurations/c1?part=add')).toBe(true);
 
     confirm.choose.mockResolvedValueOnce(undefined);
@@ -384,8 +389,70 @@ describe('ConfigurationPage', () => {
     expect(hear('додай ще річ')).toBe('');
     await settle();
     expect(shownPart()).toBe('part-add');
-    // The name of the link: it is pressed as any other.
-    expect(hear('додати свій предмет')).toBeNull();
+  });
+
+  it('takes the bare name of a thing where it has asked for one, and saves from any part', async () => {
+    await setup();
+    expect(hear('зберегти конфігурацію')).toContain('Змін немає');
+    hear('додай ще річ');
+    await settle();
+    expect(hear('парасоля')).toBe('');
+    await settle();
+    expect(status()).toContain('Додано: Парасоля.');
+    expect(hear('зберегти конфігурацію')).toBe('');
+    await settle();
+    expect(api.changeConfiguration).toHaveBeenCalled();
+  });
+
+  it('asks for the thing again when a reload has made the page forget it', async () => {
+    await setup();
+    await router.navigate([], { queryParams: { part: 'missing' } });
+    await settle();
+    await settle();
+    expect(shownPart()).toBe('part-add');
+  });
+
+  it('goes to make an own thing by voice as the link does', async () => {
+    await setup();
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    expect(hear('додати свій предмет')).toBe('');
+    expect(navigate).toHaveBeenLastCalledWith(['/items/new'], { queryParams: { for: 'c1' } });
+    hear('додай каструлю');
+    await settle();
+    expect(shownPart()).toBe('part-missing');
+    navigate.mockClear();
+    expect(hear('додати свій предмет')).toBe('');
+    expect(navigate).toHaveBeenLastCalledWith(['/items/new'], {
+      queryParams: { name: 'каструлю', part: 'kind', for: 'c1' },
+    });
+  });
+
+  it('adds and removes several things named at once', async () => {
+    await setup();
+    hear('додай парасолю');
+    await settle();
+    hear('додай парасолю і телефон');
+    await settle();
+    expect(status()).toContain('Додано: Телефон. Уже були: Парасоля.');
+    hear('додай парасолю та телефон');
+    await settle();
+    expect(status()).toBe('Вони вже є в цій конфігурації: Парасоля, Телефон.');
+    hear('прибери парасолю і телефон');
+    await settle();
+    expect(status()).toBe('Прибрано: Парасоля, Телефон.');
+  });
+
+  it('says nothing about the training of what was taken out', async () => {
+    const training = { things: ['phone'], expectedAt: '', finishedAt: '2027-01-01T10:00:00Z' };
+    api.configurations.mockResolvedValue([
+      { ...HOME, things: ['cup', 'phone'], training: { ...training, demo: false } },
+    ]);
+    await setup();
+    const overview = () => el.querySelector('.overview')!.textContent;
+    expect(overview()).toContain('Телефон');
+    hear('прибери телефон');
+    await settle();
+    expect(overview()).not.toContain('Телефон');
   });
 
   it('answers, adds and removes by voice', async () => {

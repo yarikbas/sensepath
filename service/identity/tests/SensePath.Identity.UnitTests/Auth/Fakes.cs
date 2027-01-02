@@ -128,6 +128,10 @@ internal sealed class RecordingIdentityEvents : IIdentityEvents
 
     public void UserRegistered(UserAccount account) => Registered.Add(account);
 
+    public void UserRolesChanged(Guid userId, IReadOnlyCollection<string> roles)
+    {
+    }
+
     public void UserDeleted(Guid userId) => Deleted.Add(userId);
 
     public void UserBlocked(Guid userId, DateTimeOffset blockedAt) => Blocked.Add(userId);
@@ -140,13 +144,13 @@ internal sealed class InMemorySignInCodes : ISignInCodes
 {
     public Dictionary<Guid, (Guid? User, string Code)> Items { get; } = [];
 
-    private readonly Dictionary<Guid, (LetterPurpose Purpose, string? PasswordHash)> _about = [];
+    private readonly Dictionary<Guid, (LetterPurpose Purpose, TypedRegistration? Registration)> _about = [];
 
-    public Task<Guid> KeepAsync(Guid? userId, string code, LetterPurpose purpose, string? passwordHash, CancellationToken cancellationToken)
+    public Task<Guid> KeepAsync(Guid? userId, string code, LetterPurpose purpose, TypedRegistration? registration, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
         Items[id] = (userId, code);
-        _about[id] = (purpose, passwordHash);
+        _about[id] = (purpose, registration);
         return Task.FromResult(id);
     }
 
@@ -174,6 +178,6 @@ internal sealed class InMemorySignInCodes : ISignInCodes
 
     private LetterOwner? Find(Guid id, LetterPurpose purpose) =>
         Items.TryGetValue(id, out var kept) && kept.User is { } user && _about[id].Purpose == purpose
-            ? new LetterOwner(user, _about[id].PasswordHash)
+            ? new LetterOwner(user, _about[id].Registration)
             : null;
 }

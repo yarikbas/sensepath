@@ -49,11 +49,13 @@ describe('ConfigurationsPage', () => {
       finishedAt: null,
       demo: true,
     };
-    const other = { ...CONFIGURATION, id: 'c2', name: 'Дача', training };
+    const other = { ...CONFIGURATION, id: 'c2', name: 'Дача', things: ['vinyk', 'keys'], training };
     const el = await setup([CONFIGURATION, other]);
     const [home, country] = [...el.querySelectorAll('.mine li')];
     expect(home.querySelector('a')!.getAttribute('href')).toBe('/configurations/c1');
-    expect(home.querySelector('p')!.textContent).toBe('Речей:\u00a03. Працює на пристрої Окуляри.');
+    expect(home.querySelector('p')!.textContent).toBe(
+      'Речей у ній: 3. Працює на пристрої Окуляри.',
+    );
     expect(country.textContent).toContain('Модель вчиться знаходити: Віник');
   });
 

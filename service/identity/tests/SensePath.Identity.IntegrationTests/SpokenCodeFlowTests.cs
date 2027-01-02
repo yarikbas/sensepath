@@ -275,6 +275,39 @@ public class SpokenCodeFlowTests(IdentityApiFactory factory)
     }
 
     [Fact]
+    public async Task Who_registers_again_before_reading_the_letter_gets_the_new_name_and_language()
+    {
+        var client = factory.CreateClient();
+        var email = NewEmail();
+        await factory.RegisterOnlyAsync(client, email, "Olnea");
+
+        var again = await IdentityApiFactory.CodeIdAsync(
+            await client.PostAsJsonAsync("/auth/register", new RegisterRequest(email, "Olena", Password, "en"), Ct));
+        var next = await IdentityApiFactory.CodeIdAsync(await client.PostAsJsonAsync("/auth/login/resend", new ResendLoginRequest(again), Ct));
+        var confirmed = await ConfirmAsync(client, next, factory.Mailbox.LastCode(email));
+
+        factory.Mailbox.LastCode(email).ShouldAllBe(c => c < 128, "the letter is in English");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", (await confirmed.Content.ReadFromJsonAsync<TokenResponse>(Ct))!.AccessToken);
+        var me = (await client.GetFromJsonAsync<UserResponse>("/users/me", Ct))!;
+        (me.DisplayName, me.PreferredLanguage).ShouldBe(("Olena", "en"));
+    }
+
+    [Fact]
+    public async Task Letters_follow_the_language_of_the_site()
+    {
+        var client = factory.CreateClient();
+        var email = NewEmail();
+        var tokens = await factory.RegisterAsync(client, email);
+        (await client.PutAsJsonAsync("/users/me/language", new SetLanguageRequest("en"), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", tokens.AccessToken);
+
+        (await client.PutAsJsonAsync("/users/me/language", new SetLanguageRequest("en"), Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await client.PutAsJsonAsync("/users/me/language", new SetLanguageRequest("de"), Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await factory.AskForDeletionAsync(client, email)).Words.ShouldAllBe(c => c < 128);
+    }
+
+    [Fact]
     public async Task Registering_again_changes_nothing_until_the_words_are_said()
     {
         var client = factory.CreateClient();

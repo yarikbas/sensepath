@@ -12,7 +12,12 @@ import { WrongAnswer } from '../../core/ui/wrong-answer';
 import { ConfirmPage } from './confirm.page';
 
 describe('ConfirmPage', () => {
-  const auth = { mode: () => null, confirmCode: vi.fn(), resendLetter: vi.fn() };
+  const auth = {
+    mode: () => null,
+    confirmCode: vi.fn(),
+    resendLetter: vi.fn(),
+    joinSession: vi.fn(),
+  };
   const assistant = { on: signal(false) };
   const tell = vi.fn();
   const LETTER: SentLetter = {
@@ -26,6 +31,7 @@ describe('ConfirmPage', () => {
     tell.mockClear();
     auth.confirmCode.mockReset().mockResolvedValue(undefined);
     auth.resendLetter.mockReset().mockResolvedValue(undefined);
+    auth.joinSession.mockReset().mockResolvedValue(false);
     let say: PageVoiceHandler = () => null;
     TestBed.configureTestingModule({
       imports: [ConfirmPage, translocoTesting()],
@@ -62,6 +68,7 @@ describe('ConfirmPage', () => {
     const el = fixture.nativeElement as HTMLElement;
     const settle = async () => {
       fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 0));
       await fixture.whenStable();
       fixture.detectChanges();
     };
@@ -166,6 +173,15 @@ describe('ConfirmPage', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith('/');
   });
 
+  it('goes on when the words have already let the person in from another tab', async () => {
+    const { el, type, router } = await setup();
+    auth.confirmCode.mockRejectedValueOnce(new HttpErrorResponse({ status: 400 }));
+    auth.joinSession.mockResolvedValue(true);
+    await type('яблуко море літак');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+    expect(el.querySelector('mat-error')).toBeNull();
+  });
+
   it('shows that spoken words were wrong although nobody has touched the page', async () => {
     const { el, fixture, say } = await setup();
     el.querySelector('input')!.focus();
@@ -211,6 +227,25 @@ describe('ConfirmPage', () => {
     const { el } = await setup(null);
     expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('a[href="/login"]')).not.toBeNull();
+  });
+
+  it('goes on with the words by «далі» and never takes it for one of them', async () => {
+    const { el, say, settle } = await setup();
+    expect(say('далі')).toContain('Скажіть три слова');
+    expect(el.querySelector('input')!.value).toBe('');
+    const field = el.querySelector('input')!;
+    field.value = 'яблуко море літак';
+    field.dispatchEvent(new Event('input'));
+    expect(say('далі')).toContain('Перевіряю');
+    await settle();
+    expect(auth.confirmCode).toHaveBeenCalledWith('яблуко море літак');
+  });
+
+  it('leaves the name of a button to the button, though it has three words too', async () => {
+    const { el, say } = await setup();
+    expect(el.textContent).toContain('Ввести іншу пошту');
+    expect(say('ввести іншу пошту')).toBeNull();
+    expect(el.querySelector('input')!.value).toBe('');
   });
 
   it('does not take an ordinary phrase for the words of the letter', async () => {

@@ -150,7 +150,7 @@ describe('PageNarrator', () => {
         page.insertAdjacentHTML('beforeend', dialog);
         $('[role=alertdialog] button').focus();
       }),
-    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Скасувати: 1.']);
+    ).toEqual(['Видалити фото? Цю дію не можна скасувати. Кнопка 1: «Скасувати».']);
   });
 
   it('drops a pending announcement when typing an email or returning from a screenshot', async () => {
@@ -186,6 +186,17 @@ describe('PageNarrator', () => {
       'введено символів: 7',
     ]);
     expect((await said(() => password.focus())).join()).not.toContain('Secret1');
+  });
+
+  it('says no letter of a password that is shown on the screen', async () => {
+    await show('<input type="text" autocomplete="new-password" aria-label="Пароль" value="ab">');
+    const password = page.querySelector('input')!;
+    password.setSelectionRange(0, 0);
+    expect(
+      await said(() =>
+        password.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true })),
+      ),
+    ).toEqual([]);
   });
 
   it('names the letter to which the arrows lead, so that a text can be checked', async () => {
@@ -227,7 +238,13 @@ describe('PageNarrator', () => {
 
   it('reads the screen anew when a pressed button has changed it and leads to its title', async () => {
     await show('<h2 tabindex="-1">Фото</h2><p>Готово.</p><button>Оновити</button>');
-    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Оновити: 1.']);
+    expect(await said(() => $('h2').focus())).toEqual(['Фото. Готово. Кнопка 1: «Оновити».']);
+  });
+
+  it('does not repeat what stands before the title it was led to', async () => {
+    await show(`<h1>Режими</h1><p>Довгий опис.</p><button>Помічник</button>
+      <h2 tabindex="-1">Прохання надіслано</h2><p>Чекайте.</p>`);
+    expect(await said(() => $('h2').focus())).toEqual(['Прохання надіслано. Чекайте.']);
   });
 
   it('leaves messages of a page that is being drawn to the one who tells the page', async () => {
@@ -237,6 +254,22 @@ describe('PageNarrator', () => {
     expect(await said(add)).toEqual([]);
     await settled;
     expect(await said(add)).toEqual(['Збираємо']);
+  });
+
+  it('does not read a page twice when the focus goes to a title while it is being drawn', async () => {
+    await show('<h2 tabindex="-1">Звернення</h2><p>Не працює.</p>');
+    const settled = TestBed.inject(Screen).settled();
+    expect(await said(() => $('h2').focus())).toEqual([]);
+    await settled;
+  });
+
+  it('reads the list that a button has opened', async () => {
+    await show(`<button aria-expanded="false" aria-controls="names">Весь каталог</button>
+      <ul id="names"><li>Ключі</li><li>Чашка</li></ul>`);
+    await said(() => $('button').focus());
+    expect(await said(() => $('button').setAttribute('aria-expanded', 'true'))).toEqual([
+      'розгорнуто. Ключі, Чашка.',
+    ]);
   });
 
   it('says the error before the new focus and the status after it', async () => {

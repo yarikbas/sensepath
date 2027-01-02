@@ -12,14 +12,17 @@ import {
   TitleStrategy,
   provideRouter,
   withComponentInputBinding,
+  withNavigationErrorHandler,
 } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
+import { LetterLanguage } from './core/auth/letter-language';
 import { SessionExit } from './core/auth/session-exit';
 import { libraryNamesInterceptor } from './core/i18n/library-names.interceptor';
+import { LostPage } from './core/ui/lost-page';
 import { WrongAnswer } from './core/ui/wrong-answer';
 import { LANGUAGES, SiteLanguage, chosenLanguage } from './core/i18n/site-language';
 import { NavigationFocus } from './core/narrator/navigation-focus';
@@ -40,7 +43,11 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([authInterceptor, libraryNamesInterceptor])),
-    provideRouter(routes, withComponentInputBinding()),
+    provideRouter(
+      routes,
+      withComponentInputBinding(),
+      withNavigationErrorHandler((e) => inject(LostPage).onError(e)),
+    ),
     { provide: RouteReuseStrategy, useClass: PagePerRecord },
     { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
     { provide: ErrorStateMatcher, useExisting: WrongAnswer },
@@ -75,6 +82,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(AuthService).restoreSession()),
     // Take the person to the login page (and say so) when their session ends on its own.
     provideAppInitializer(() => void inject(SessionExit)),
+    provideAppInitializer(() => void inject(LetterLanguage)),
     // Own-reader users: move the focus to the page content on an in-app navigation (the site stays silent).
     provideAppInitializer(() => void inject(NavigationFocus)),
     provideServiceWorker('ngsw-worker.js', {

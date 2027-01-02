@@ -108,7 +108,8 @@ test.describe('a new user', () => {
     await expect(page.getByRole('navigation')).toHaveCount(0);
     await expect(choices).toHaveText(['Мої конфігурації', 'Мої предмети', 'Мій пристрій', 'Підтримка', 'Профіль']);
 
-    await expect(page.getByRole('link', { name: 'Створити конфігурацію' })).toHaveCount(0);
+    // The next step stands after the list, so it moves nothing in it.
+    await expect(page.getByRole('link', { name: 'Створити конфігурацію' })).toHaveAttribute('href', '/configurations/new');
     await choices.first().click();
     await expect(page).toHaveURL(/\/configurations$/);
     await page.getByRole('link', { name: 'Нова конфігурація' }).click();
@@ -270,18 +271,11 @@ test.describe('a new user', () => {
     await keepTokens(page);
   });
 
-  test('chooses to train on the own computer and gets the command for it', async ({ browser }) => {
+  test('never learns which computer trains the models', async ({ browser }) => {
     const page = await signedIn(browser);
     await page.goto('/settings/training');
-    await page.getByRole('radio', { name: 'Локально' }).check();
-    await expect(page.getByText('Збережено.')).toBeVisible();
-    await page.getByRole('textbox', { name: 'Назва комп’ютера' }).fill('Ноутбук');
-    await page.getByRole('button', { name: 'Під’єднати', exact: true }).click();
-    await expect(page.locator('.command code').first()).toContainText('connect.ps1 -Site http');
-    await expect(page.locator('.computers li')).toContainText('Не на зв’язку');
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page).toHaveURL(/\/\?closed=/);
+    await expect(page.getByText('комп’ютери')).toHaveCount(0);
     await keepTokens(page);
   });
 

@@ -169,6 +169,24 @@ describe('AdminUsersPage', () => {
     expect(confirm.ask).toHaveBeenCalledTimes(2);
   });
 
+  it('does not leave a person without any role', async () => {
+    const { el, press } = await setup();
+    await press('[data-user=u1]');
+    await press(role('user'));
+    await press('button.save');
+    expect(api.setRoles).not.toHaveBeenCalled();
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('хоча б одну роль');
+  });
+
+  it('tells who has lost the admin role meanwhile', async () => {
+    const { el, press } = await setup();
+    await press('[data-user=u1]');
+    api.setRoles.mockRejectedValue(new HttpErrorResponse({ status: 403 }));
+    await press(role('support'));
+    await press('button.save');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('вже не адміністратор');
+  });
+
   it('says when it did not work', async () => {
     const { el, press } = await setup();
     await press('[data-user=u1]');

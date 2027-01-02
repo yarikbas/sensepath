@@ -26,6 +26,7 @@ import { injectFocusAfterRender } from '../../core/ui/focus';
 import { ModelBadge } from '../models/model-badge';
 import { QualityMeter } from '../quality/quality-meter';
 import { QualityWords } from '../quality/quality-words';
+import { PageError } from '../../core/ui/page-error';
 
 /**
  * One trained model (`/models/:id`): how good it is, first in words and then in every number, and what its
@@ -34,6 +35,7 @@ import { QualityWords } from '../quality/quality-words';
 @Component({
   selector: 'app-model-page',
   imports: [
+    PageError,
     FormsModule,
     MatButtonModule,
     MatFormFieldModule,

@@ -242,7 +242,17 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeOf(refused)).ShouldBe("PhotoTaken");
         (await ImagesAsync(s)).Single(i => i.Id == s.Photos[0]).Check.ShouldBe("Accepted");
-        (await CodeOf(await AcceptAsync(late, Guid.NewGuid(), s.Box))).ShouldBe("PhotoTaken");
+        (await CodeOf(await AcceptAsync(late, Guid.NewGuid(), s.Box))).ShouldBe("PhotoTakenBack", "a deleted photo");
+    }
+
+    [Fact]
+    public async Task A_thing_marked_several_times_has_one_box()
+    {
+        var s = await SentAsync();
+
+        (await AcceptAsync(Annotator, s.Photos[0], s.Box, s.Box, s.Box with { X = s.Box.X + 0.001 })).EnsureSuccessStatusCode();
+
+        (await Annotator.GetFromJsonAsync<CheckPhotoResponse>($"/labeling/photos/{s.Photos[0]}", Ct))!.Boxes.ShouldHaveSingleItem().ShouldBe(s.Box);
     }
 
     [Fact]
@@ -475,6 +485,7 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         (await CodeOf(await AcceptAsync(Annotator, s.Photos[0]))).ShouldBe("NoBoxes");
         (await CodeOf(await AcceptAsync(Annotator, s.Photos[0], foreign.Box))).ShouldBe("UnknownLabel");
         (await CodeOf(await AcceptAsync(Annotator, s.Photos[0], s.Box with { Width = 2 }))).ShouldBe("InvalidBox");
+        (await CodeOf(await AcceptAsync(Annotator, s.Photos[0], s.Box with { Width = 0.0001 }))).ShouldBe("InvalidBox");
         (await CodeOf(await AcceptAsync(Annotator, s.Photos[0], [.. Enumerable.Repeat(s.Box, 501)]))).ShouldBe("TooManyBoxes");
         (await CodeOf(await RefuseAsync(Annotator, s.Photos[0], "Ugly"))).ShouldBe("InvalidRefusal");
         (await CodeOf(await RefuseAsync(Annotator, s.Photos[0], "Other"))).ShouldBe("InvalidNote");
@@ -674,7 +685,7 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         var draft = await DraftAsync();
         var sent = await SentAsync();
 
-        (await CodeOf(await AcceptAsync(Annotator, draft.Photos[0], draft.Box))).ShouldBe("PhotoTaken");
+        (await CodeOf(await AcceptAsync(Annotator, draft.Photos[0], draft.Box))).ShouldBe("PhotoTakenBack");
         (await Annotator.GetAsync($"/labeling/photos/{sent.Photos[0]}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await Annotator.GetAsync($"/datasets/{sent.Id}/images", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await AcceptAsync(sent.Owner, sent.Photos[0], sent.Box)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);

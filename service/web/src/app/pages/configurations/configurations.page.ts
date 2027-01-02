@@ -11,17 +11,18 @@ import { More, Paged } from '../../core/screens/more';
 import { ThingList, Things } from '../../core/things/things';
 import { FlashPlace } from '../../core/ui/flash';
 import { Icon } from '../../core/ui/icon';
+import { PageError } from '../../core/ui/page-error';
 
 /** What the device can look for: the configurations of the person (`/configurations`). */
 @Component({
   selector: 'app-configurations-page',
-  imports: [FlashPlace, Icon, More, RouterLink, MatButtonModule, TranslocoPipe],
+  imports: [PageError, FlashPlace, Icon, More, RouterLink, MatButtonModule, TranslocoPipe],
   template: `
     <h1>{{ 'pages.configurations' | transloco }}</h1>
     <p class="intro">{{ 'configurations.intro' | transloco }}</p>
     <app-flash />
     @if (error(); as e) {
-      <p role="alert" class="error">{{ e | transloco }}</p>
+      <app-page-error [error]="e" [loaded]="!!known()" />
     }
     @if (known(); as k) {
       @if (k.configurations.length === 0) {
@@ -98,7 +99,7 @@ export class ConfigurationsPage implements OnInit {
       this.draft.now()?.id === id && this.draft.changed()
         ? this.i18n.translate('configurations.unsaved')
         : '',
-      list && isLearning ? trainingNote(training, list, this.i18n) : '',
+      list && isLearning ? trainingNote(configuration, list, this.i18n) : '',
       this.whereItIs(id, known),
     ]
       .filter(Boolean)

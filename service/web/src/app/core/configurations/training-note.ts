@@ -1,17 +1,26 @@
 import { TranslocoService } from '@jsverse/transloco';
-import { ConfigurationTraining } from '../devices/devices.models';
+import { Configuration } from '../devices/devices.models';
 import { ThingList } from '../things/things';
 
-/** What the person should know about the training of a configuration; empty when there was none. */
+/**
+ * What the person should know about the training of a configuration; empty when there was none, or when
+ * all it was for has been taken out of the configuration since.
+ */
 export function trainingNote(
-  training: ConfigurationTraining | null,
+  { training, things: known, items }: Pick<Configuration, 'training' | 'things' | 'items'>,
   things: ThingList,
   i18n: TranslocoService,
 ): string {
   if (!training) {
     return '';
   }
-  const names = training.things.map((key) => things.nameOf(key)).join(', ');
+  const learned = training.things.filter(
+    (key) => known.includes(key) || items.some((i) => i.classKey === key),
+  );
+  if (learned.length === 0) {
+    return '';
+  }
+  const names = learned.map((key) => things.nameOf(key)).join(', ');
   const note = training.finishedAt
     ? i18n.translate('configurations.learned', { names })
     : i18n.translate('configurations.learning', {

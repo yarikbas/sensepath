@@ -7,7 +7,7 @@ Models are trained on two kinds of machines outside the cluster: a desktop PC wi
 
 ## Decision
 - A computer connects like a self-hosted CI runner. The site gives it a secret key once and keeps only the hash. The program on it (`ml-worker` with `Site__Url`) asks `training` for a job every few seconds and gets the photos, sends progress and uploads the model through the same HTTPS address.
-- Two places: `RemoteServer` (connected by an admin, takes everyone's jobs) and `OwnComputer` (takes only its owner's jobs). Each user chooses one in the settings; the default is the remote server.
+- Two places: `RemoteServer` (connected by an admin, takes everyone's jobs) and `OwnComputer` (takes only its owner's jobs). The default is the remote server. Since 2027-01-01 only an admin connects computers and chooses between the two; everyone else sees training as a cloud service and is not told which computer did it.
 - Jobs for connected computers wait in training's database (`FOR UPDATE SKIP LOCKED`), not in Kafka. `ml-worker` in the cluster keeps the Kafka path; it gets a remote-server job only when no server computer is connected. On Azure it is switched off, because the cluster could only run its fake trainer.
 - The same training loop runs on CUDA and on the CPU, so CI trains for real without a GPU.
 

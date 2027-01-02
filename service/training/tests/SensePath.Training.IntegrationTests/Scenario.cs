@@ -38,7 +38,7 @@ internal sealed class Scenario(TrainingApiFactory factory)
     }
 
     /// <summary>What catalog announces when an admin approves a dataset.</summary>
-    public async Task<(HttpClient Owner, Guid DatasetId)> ReadyDatasetAsync(Guid? ownerId = null)
+    public async Task<(HttpClient Owner, Guid DatasetId)> ReadyDatasetAsync(Guid? ownerId = null, params string[] roles)
     {
         var owner = ownerId ?? Guid.NewGuid();
         var dataset = Guid.NewGuid();
@@ -56,7 +56,7 @@ internal sealed class Scenario(TrainingApiFactory factory)
         ready.Classes.Add(new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = "uah-100", Name = "100 гривень" });
         ready.Classes.Add(new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = "uah-500", Name = "500 гривень" });
         (await DeliverAsync(ready, dataset.ToString())).ShouldBe(InboxResult.Handled);
-        return (factory.CreateClientFor(owner), dataset);
+        return (factory.CreateClientFor(owner, roles), dataset);
     }
 
     public static async Task<JobResponse> StartAsync(HttpClient owner, Guid dataset, int? epochs = 20)

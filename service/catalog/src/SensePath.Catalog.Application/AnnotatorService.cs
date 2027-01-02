@@ -74,6 +74,12 @@ public sealed class AnnotatorService(ICatalogStore store, IBlobStorage blobs, Ca
         RequireBox(boxes.Count > 0);
         var (dataset, image) = await TakenAsync(caller, imageId, ct);
         var others = await store.FindClassesAsync([.. boxes.Select(b => b.ClassId).Except(dataset.ClassIds)], ct);
+        var before = (await store.AnnotationsOfAsync(dataset.Id, ct)).Where(a => a.ImageId == image.Id).ToList();
+        if (boxes.Any(b => !b.ShowsSomething && !before.Exists(a => a.Width <= NewBox.MinSide || a.Height <= NewBox.MinSide)))
+        {
+            throw new DomainException("InvalidBox", "The box is too small to show a thing.");
+        }
+
         image.Accept(caller.UserId, clock.GetUtcNow());
         await checking.DrawAsync(dataset, image, boxes, ct, [.. others.Where(c => c.IsLibrary).Select(c => c.Id)]);
         RequireBox(boxes.Any(b => dataset.ClassIds.Contains(b.ClassId)));
@@ -186,9 +192,14 @@ public sealed class AnnotatorService(ICatalogStore store, IBlobStorage blobs, Ca
         await store.LockDatasetOfAsync(imageId, ct);
         var image = await store.FindImageAsync(imageId, ct);
         var dataset = image is null ? null : await store.FindDatasetAsync(image.DatasetId, ct);
-        if (image is null || dataset is not { Status: DatasetStatus.Labeling, Kind: DatasetKind.Training } || (image.Check != PhotoCheck.Waiting && image.CheckedById != caller.UserId))
+        if (image is null || dataset is null || (dataset.Status == DatasetStatus.Draft && image.Check == PhotoCheck.Waiting))
         {
-            throw new DomainException("PhotoTaken", "Another annotator has decided about this photo, or its owner took it back.");
+            throw new DomainException("PhotoTakenBack", "The owner of the photo took it back.");
+        }
+
+        if (dataset is not { Status: DatasetStatus.Labeling, Kind: DatasetKind.Training } || (image.Check != PhotoCheck.Waiting && image.CheckedById != caller.UserId))
+        {
+            throw new DomainException("PhotoTaken", "Another annotator has decided about this photo.");
         }
 
         if (dataset.OwnerId == caller.UserId)

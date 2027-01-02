@@ -36,7 +36,7 @@ export const NEWS_GAP_MS = new InjectionToken<number>('NEWS_GAP_MS', { factory: 
 /** How often it looks while the person stays on one page. */
 export const NEWS_POLL_MS = new InjectionToken<number>('NEWS_POLL_MS', { factory: () => 60_000 });
 
-/** In a new browser everything is unread, but training that ended long ago is no news. */
+/** In a new browser everything is unread, but what ended long ago is no news. */
 const FRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const READ_KEY = 'sensepath.readAnswers';
 const PAGE = 100;
@@ -75,13 +75,13 @@ export class News {
   readonly all = computed<readonly NewsItem[]>(() => [
     ...this.answers().map((t) => ({
       id: `${t.id} ${t.updatedAt}`,
-      key: 'news.answered',
+      key: t.status === 'closed' && !t.lastFromStaff ? 'news.closed' : 'news.answered',
       params: { subject: t.subject },
       path: `/support/${t.id}`,
     })),
     ...this.learned().map((c) => ({
       id: `${c.id} ${c.training?.finishedAt}`,
-      key: 'news.learned',
+      key: c.training?.demo ? 'news.learnedDemo' : 'news.learned',
       params: { name: c.name },
       path: `/configurations/${c.id}`,
     })),
@@ -146,7 +146,7 @@ export class News {
       return;
     }
     if (tickets.status === 'fulfilled') {
-      this.answered.set(tickets.value.filter((t) => t.status === 'answered'));
+      this.answered.set(tickets.value.filter(hasNews));
     }
     if (datasets.status === 'fulfilled') {
       this.sentBack.set(datasets.value.items.filter((d) => d.returned));
@@ -166,6 +166,13 @@ export class News {
       // Storage may be blocked (private mode); the answer then counts as new after a reload.
     }
   }
+}
+
+/** Support may close a request together with the answer, or without one. */
+function hasNews({ status, updatedAt }: TicketSummary): boolean {
+  return (
+    status === 'answered' || (status === 'closed' && Date.now() - Date.parse(updatedAt) < FRESH_MS)
+  );
 }
 
 function hasJustLearned({ training }: Configuration): boolean {

@@ -44,7 +44,7 @@ export const TOPICS: Record<string, Record<string, readonly PageId[]>> = {
   training: {
     train: ['training'],
     trainingTime: ['training'],
-    trainingPlace: ['trainingPlace'],
+    trainingPlace: ['training'],
     epochs: ['training'],
     metrics: ['models'],
     publish: ['models'],

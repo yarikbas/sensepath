@@ -40,7 +40,8 @@ public class NewsLettersTests
     {
         await Letters(Alice).ModelLearnedAsync(Alice.Id, Home, "Дім", demo: true, CancellationToken.None);
 
-        var text = _email.Sent.ShouldHaveSingleItem().TextBody;
+        _email.Sent.ShouldHaveSingleItem().Subject.ShouldBe("Демонстрація навчання завершилася: «Дім»");
+        var text = _email.Sent[0].TextBody;
         text.ShouldContain("Це демонстрація");
         text.ShouldNotContain("завантажте");
     }

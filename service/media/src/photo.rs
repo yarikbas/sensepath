@@ -102,6 +102,9 @@ impl Photo {
         }
 
         let orientation = decoder.orientation().map_err(|_| Rejection::Unreadable)?;
+        if format == ImageFormat::Jpeg && is_cut_off(bytes) {
+            return Err(Rejection::Unreadable);
+        }
         let mut image = DynamicImage::from_decoder(decoder).map_err(|_| Rejection::Unreadable)?;
         image.apply_orientation(orientation);
         // Transparency is dropped: training pictures are plain RGB.
@@ -239,6 +242,41 @@ impl Photo {
         for y in block.y..block.y + block.height {
             for x in block.x..block.x + block.width {
                 self.image.put_pixel(x, y, avg);
+            }
+        }
+    }
+}
+
+/// A JPEG whose end is missing. The decoder fills what is not there with grey and is content, but such a
+/// photo teaches a model nothing. A file laid out in a way we cannot follow is left to the decoder.
+fn is_cut_off(file: &[u8]) -> bool {
+    const START_OF_SCAN: u8 = 0xDA;
+    const END_OF_IMAGE: u8 = 0xD9;
+
+    let mut at = 2;
+    loop {
+        let Some(&[0xFF, marker]) = file.get(at..at + 2) else {
+            return at + 2 > file.len();
+        };
+        match marker {
+            END_OF_IMAGE => return false,
+            0xFF => at += 1, // fill byte
+            0x01 | 0xD0..=0xD7 => at += 2,
+            _ => {
+                let Some(&[high, low]) = file.get(at + 2..at + 4) else {
+                    return true;
+                };
+                at += 2 + usize::from(u16::from_be_bytes([high, low]));
+                if marker == START_OF_SCAN {
+                    // The picture itself: in it 0xFF is followed by a zero or by a restart marker.
+                    let Some(next) = file.get(at..).and_then(|scan| {
+                        scan.windows(2)
+                            .position(|w| w[0] == 0xFF && !matches!(w[1], 0 | 0xD0..=0xD7))
+                    }) else {
+                        return true;
+                    };
+                    at += next;
+                }
             }
         }
     }

@@ -24,8 +24,11 @@ export class DevicesApi {
     return firstValueFrom(this.http.get<DeviceConfig>(`${DEVICES_API}/config`));
   }
 
-  saveConfig(settings: DeviceSettings): Promise<DeviceConfig> {
-    return firstValueFrom(this.http.put<DeviceConfig>(`${DEVICES_API}/config`, settings));
+  /** `replaces` is the version that was changed: a newer one is not overwritten, the answer is a conflict. */
+  saveConfig(settings: DeviceSettings, replaces: number): Promise<DeviceConfig> {
+    return firstValueFrom(
+      this.http.put<DeviceConfig>(`${DEVICES_API}/config`, settings, { params: { replaces } }),
+    );
   }
 
   /** Devices in the same network that wait for a person to take them. */

@@ -35,6 +35,13 @@ export function piecesOf(root: Element, words: Words): Piece[] {
     }
   };
 
+  const endLine = (parent: HTMLElement) => {
+    const last = pieces.at(-1);
+    if (last && !last.control && last.element.contains(parent) && OPEN_END.test(last.text)) {
+      last.text = `${last.text.trimEnd()}. `;
+    }
+  };
+
   const walk = (el: HTMLElement) => {
     if (isHidden(el)) {
       return;
@@ -64,6 +71,8 @@ export function piecesOf(root: Element, words: Words): Piece[] {
     const isName = el instanceof HTMLLabelElement && el.control !== null;
     for (const child of el.childNodes) {
       if (child instanceof HTMLElement) {
+        // Two things beside each other, such as a name and a time, are not one word.
+        if (isBeside(child) && child.textContent?.trim()) endLine(el);
         walk(child);
       } else if (child.nodeType === Node.TEXT_NODE && !isName && !inFieldLabel(el)) {
         addText(child.textContent ?? '', el);
@@ -73,6 +82,17 @@ export function piecesOf(root: Element, words: Words): Piece[] {
 
   walk(root as HTMLElement);
   return pieces.map((p) => (p.control ? p : { ...p, text: withContext(p, words) }));
+}
+
+/** The last words have no mark that makes a pause after them. */
+const OPEN_END = /[^\s.,:;!?…\u0000]\s*$/;
+
+/** A name and a time in one row are two things, though no space stands between them. */
+function isBeside(el: HTMLElement): boolean {
+  return (
+    !el.matches('p, li, div, h1, h2, h3, h4, h5, h6') &&
+    /^(block|flex|grid)/.test(getComputedStyle(el).display)
+  );
 }
 
 /** Seen but not said by the site: the name of a person, their address, the number of a step. */
@@ -89,6 +109,10 @@ export function textOf(el: Element): string {
       parts.push(node.textContent ?? '');
     } else if (node instanceof HTMLElement && !node.matches(UNSAID)) {
       const label = node.childElementCount === 0 ? node.getAttribute('aria-label') : null;
+      const before = parts.join('');
+      if (isBeside(node) && node.textContent?.trim() && OPEN_END.test(before)) {
+        parts.splice(0, parts.length, `${before.trimEnd()}. `);
+      }
       if (label) {
         parts.push(label);
       } else {

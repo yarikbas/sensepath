@@ -47,6 +47,7 @@
   <p class="unavailable" role="status">{{ 'admin.unavailable' | transloco: { names } }}</p>
 }
 
+<p class="hint">{{ 'admin.failedEventsHint' | transloco }}</p>
 <div class="services">
   @for (v of views(); track v.name) {
     <section [class]="'panel ' + v.name" [attr.aria-labelledby]="'svc-' + v.name">

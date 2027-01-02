@@ -125,8 +125,8 @@ internal static class TrainingEndpoints
         : throw new DomainException("UnknownPurpose", $"Purpose must be one of: {string.Join(", ", Enum.GetNames<ModelPurpose>())}.");
 
     /// <summary>
-    /// The machine's own error text is for the person who runs the machine: an admin, or the owner when the job ran on
-    /// their computer. Everyone else sees only that the training failed.
+    /// The machine, its name and its own error text are for an admin. Everyone else sees only that the training goes on
+    /// or has failed.
     /// </summary>
     private static JobResponse ToResponse(TrainingJob j, ClaimsPrincipal user) => new(
         j.Id,
@@ -138,9 +138,9 @@ internal static class TrainingEndpoints
         j.Epoch,
         j.Epochs,
         j.ProgressFraction,
-        j.Place.ToString(),
-        j.Worker,
-        j.Place == TrainingPlace.OwnComputer || user.IsInRole("admin") || FailureCodes.Contains(j.Error) ? j.Error : null,
+        user.IsInRole("admin") ? j.Place.ToString() : nameof(TrainingPlace.RemoteServer),
+        user.IsInRole("admin") ? j.Worker : null,
+        user.IsInRole("admin") || FailureCodes.Contains(j.Error) ? j.Error : null,
         j.Metrics is null ? null : ToResponse(j.Metrics),
         j.ModelId,
         [.. j.History.Select(p => new EpochResponse(p.Epoch, p.Loss, p.Map50))],

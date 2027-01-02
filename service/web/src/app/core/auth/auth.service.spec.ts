@@ -300,6 +300,8 @@ describe('AuthService', () => {
 
     expect(await refreshing).toBe(false);
     expect(storage.getRefreshToken()).toBe('refresh-1');
+    // Or the person would be asked "do you have an account?".
+    expect(auth.unreachable()).toBe(status !== 409);
   });
 
   it('keeps the session when there is no network', async () => {
@@ -323,6 +325,55 @@ describe('AuthService', () => {
 
     expect(auth.isAuthenticated()).toBe(false);
     expect(storage.getRefreshToken()).toBe('refresh-3');
+  });
+
+  it('signs out together with the other tabs of the browser', async () => {
+    const entered = auth.confirmCode('яблуко море літак');
+    http.expectOne('/api/identity/auth/code/confirm').flush(tokens(1));
+    await flushProfile();
+    await entered;
+    let ended = 0;
+    auth.sessionEnded.subscribe(() => ended++);
+
+    storage.clearElsewhere();
+
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.user()).toBeNull();
+    expect(ended).toBe(1);
+  });
+
+  it('joins the session that another tab has started, and only then', async () => {
+    expect(await auth.joinSession()).toBe(false);
+
+    storage.setRefreshToken('refresh-1');
+    const joined = auth.joinSession();
+    (await nextRequest(http, '/api/identity/auth/refresh')).flush(tokens(2));
+    await flushProfile();
+    expect(await joined).toBe(true);
+
+    // Wrong words of somebody who is signed in already stay wrong.
+    expect(await auth.joinSession()).toBe(false);
+  });
+
+  it('tells the server the language of the letters', async () => {
+    const entered = auth.confirmCode('яблуко море літак');
+    http.expectOne('/api/identity/auth/code/confirm').flush(tokens(1));
+    await flushProfile();
+    await entered;
+
+    const changed = auth.setLanguage('en');
+    const request = http.expectOne('/api/identity/users/me/language');
+    expect(request.request.body).toEqual({ language: 'en' });
+    request.flush(null);
+    await changed;
+    expect(auth.user()?.preferredLanguage).toBe('en');
+
+    const failed = auth.setLanguage('uk');
+    http
+      .expectOne('/api/identity/users/me/language')
+      .flush(null, { status: 503, statusText: 'Down' });
+    await failed;
+    expect(auth.user()?.preferredLanguage).toBe('en');
   });
 
   it('does not erase a session that another tab has started meanwhile', async () => {

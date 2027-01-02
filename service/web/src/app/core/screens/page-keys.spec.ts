@@ -18,6 +18,7 @@ describe('PageKeys', () => {
     handle: vi.fn(),
     stop: vi.fn(),
     willBeAnnounced: vi.fn(),
+    isAnswering: false,
   };
   const back = { go: vi.fn(), way: () => ({}) };
 
@@ -59,6 +60,21 @@ describe('PageKeys', () => {
 
   const three = `<h1>Пакети</h1><button id="a">А</button>
     <button id="b">Б</button><button id="c">В</button>`;
+
+  it('lets the answer to a command be heard before the button that has become the main one', async () => {
+    await show(
+      '<button id="a">Гучність</button><button id="s" class="mat-mdc-unelevated-button" hidden>Зберегти</button>',
+    );
+    document.getElementById('a')!.focus();
+    narrator.isAnswering = true;
+    document.getElementById('s')!.hidden = false;
+    await new Promise((r) => setTimeout(r));
+    narrator.isAnswering = false;
+    await vi.waitFor(() => expect(narrator.say).toHaveBeenCalled());
+    expect(document.activeElement!.id).toBe('s');
+    expect(narrator.handle).toHaveBeenCalled();
+    expect(narrator.say).toHaveBeenCalledWith('Кнопка «Зберегти».', { wait: true });
+  });
 
   it('presses the main button with Enter and the others with digits', async () => {
     await show(three);
@@ -190,7 +206,7 @@ describe('PageKeys', () => {
     page.querySelector('#c')!.classList.add('mat-mdc-unelevated-button');
     page.querySelector('main')!.append('.');
     await new Promise((r) => setTimeout(r, 200));
-    expect(narrator.say.mock.calls).toEqual([['В: 1.', { wait: true }]]);
+    expect(narrator.say.mock.calls).toEqual([['Кнопка 1: «В».', { wait: true }]]);
   });
 
   it('goes on with Enter also from a long text; a new line is Shift and Enter', async () => {

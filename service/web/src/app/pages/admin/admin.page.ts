@@ -13,7 +13,8 @@ import {
 import { periodOf, todayUtc } from '../../core/admin/report';
 import { formatMoney } from '../../core/billing/billing.models';
 import { LocalDatePipe } from '../../core/i18n/local-date.pipe';
-import { isNetworkError } from '../form-utils';
+import { commonErrorKey } from '../form-utils';
+import { PageError } from '../../core/ui/page-error';
 
 /** How many actions are shown before "show more". */
 const JOURNAL_STEP = 8;
@@ -55,7 +56,7 @@ const FAILED_EVENTS = {
 /** Where an admin starts (`/admin`): what waits for them, four numbers and what admins did lately. */
 @Component({
   selector: 'app-admin-page',
-  imports: [RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
+  imports: [PageError, RouterLink, MatButtonModule, TranslocoPipe, LocalDatePipe],
   templateUrl: './admin.page.html',
   styleUrl: './admin.page.scss',
 })
@@ -150,7 +151,7 @@ export class AdminPage implements OnInit {
     try {
       this.stats.set(await this.api.stats(periodOf('days30', todayUtc())));
     } catch (e) {
-      this.error.set(isNetworkError(e) ? 'common.networkError' : 'admin.loadFailed');
+      this.error.set(commonErrorKey(e) ?? 'admin.loadFailed');
     }
   }
 
@@ -158,7 +159,7 @@ export class AdminPage implements OnInit {
     try {
       await this.add(await this.api.journal());
     } catch (e) {
-      this.journalError.set(isNetworkError(e) ? 'common.networkError' : 'admin.journal.failed');
+      this.journalError.set(commonErrorKey(e) ?? 'admin.journal.failed');
     }
   }
 
@@ -181,12 +182,15 @@ export class AdminPage implements OnInit {
     if (kind === 'pricesChanged') {
       const [oldMonth, oldTrial, month, trial] = (details ?? '').split(' ').map(Number);
       const money = (cents: number) => formatMoney(cents, subject, this.i18n.getActiveLang());
-      return this.i18n.translate(key, {
-        oldMonth: money(oldMonth),
-        month: money(month),
-        oldTrial,
-        trial,
-      });
+      const changed = [
+        ...(oldMonth === month
+          ? []
+          : [this.i18n.translate(`${key}Month`, { old: money(oldMonth), now: money(month) })]),
+        ...(oldTrial === trial
+          ? []
+          : [this.i18n.translate(`${key}Trial`, { old: oldTrial, now: trial })]),
+      ];
+      return this.i18n.translate(key, { changes: changed.join(', ') });
     }
     return this.i18n.translate(key, { subject });
   }

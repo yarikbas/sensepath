@@ -22,6 +22,13 @@ describe('commonErrorKey', () => {
       expect(key(conflict)).toBe('common.conflict');
       expect(key(new HttpErrorResponse({ status: 0 }))).toBe('common.networkError');
     });
+
+    it(`tells ${section} that there were too many requests`, () => {
+      const refused = key(new HttpErrorResponse({ status: 429 }));
+      expect(refused).toBe(
+        section === 'billing' ? 'billingErrors.TooManyAttempts' : 'common.tooFast',
+      );
+    });
   }
 });
 

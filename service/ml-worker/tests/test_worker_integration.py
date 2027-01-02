@@ -164,7 +164,7 @@ def test_takes_a_job_trains_uploads_and_reports(kafka, storage, worker):
     done = TrainingSucceeded()
     events[-1].payload.Unpack(done)
     assert done.onnx_key == "jobs/job-ok/model.onnx"
-    assert storage.get("training-artifacts", "jobs/job-ok/model.onnx").startswith(b"not a real model")
+    assert b"not a real model" in storage.get("training-artifacts", "jobs/job-ok/model.onnx")
     assert b"uah-500" in storage.get("training-artifacts", "jobs/job-ok/labels.json")
 
 

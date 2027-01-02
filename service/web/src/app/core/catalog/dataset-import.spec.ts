@@ -73,6 +73,7 @@ describe('DatasetImport', () => {
       classIds: ['c1', 'c2'],
       kind: 'training',
     });
+    expect(api.uploadImage.mock.calls[0][2]).toBe('c2');
     expect(api.saveLabels.mock.calls).toEqual([
       ['d1', 'i-1.jpg', [{ ...box, classId: 'c2' }], null],
       ['d1', 'i-3.jpg', [], credit],

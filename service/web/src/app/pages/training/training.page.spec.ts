@@ -26,26 +26,9 @@ describe('TrainingPage', () => {
     datasets: vi.fn(),
     jobs: vi.fn(),
     start: vi.fn(),
-    place: vi.fn(),
-    choosePlace: vi.fn(),
-    computers: vi.fn(),
   };
 
-  async function setup(
-    datasets: TrainableDataset[],
-    jobs: TrainingJob[],
-    place: TrainingPlace | null = 'RemoteServer',
-    computers: Computer[] = [LAPTOP],
-    from?: string,
-  ) {
-    api.place.mockReset();
-    if (place) {
-      api.place.mockResolvedValue(place);
-    } else {
-      api.place.mockRejectedValue(new Error('boom'));
-    }
-    api.choosePlace.mockReset().mockResolvedValue(undefined);
-    api.computers.mockReset().mockResolvedValue(computers);
+  async function setup(datasets: TrainableDataset[], jobs: TrainingJob[], from?: string) {
     api.datasets.mockReset().mockResolvedValue(datasets);
     api.jobs.mockReset().mockResolvedValue(jobs);
     api.start.mockReset();
@@ -104,7 +87,7 @@ describe('TrainingPage', () => {
   });
 
   it('does not take another dataset instead of the one the person came from', async () => {
-    const { fixture, el } = await setup([READY], [], 'RemoteServer', [LAPTOP], 'd7');
+    const { fixture, el } = await setup([READY], [], 'd7');
     expect(el.querySelector('.not-yet')!.textContent).toContain('ще готується');
     expect(el.querySelector<HTMLInputElement>('input[name=name]')!.value).toBe('');
     el.querySelector<HTMLButtonElement>('button.start')!.click();
@@ -167,31 +150,10 @@ describe('TrainingPage', () => {
     expect(el.textContent).toContain('Немає готових датасетів');
   });
 
-  it('trains where the person chooses, and remembers it', async () => {
-    const { fixture, el } = await setup([READY], []);
-    api.start.mockResolvedValue(JOB);
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    expect(el.querySelector<HTMLInputElement>('input[value=RemoteServer]')!.checked).toBe(true);
-
-    el.querySelector<HTMLInputElement>('input[value=OwnComputer]')!.click();
-    await fixture.whenStable();
-    expect(el.querySelector('.own a')!.getAttribute('href')).toBe('/settings/training');
-    el.querySelector<HTMLButtonElement>('button.start')!.click();
-    await fixture.whenStable();
-    expect(api.choosePlace).toHaveBeenCalledWith('OwnComputer');
-  });
-
-  it('says that no own computer is connected yet', async () => {
-    const { fixture, el } = await setup([READY], [], 'OwnComputer', []);
-    await fixture.whenStable();
-    expect(el.querySelector('.own')!.textContent!.trim().length).toBeGreaterThan(30);
-  });
-
-  it('still lists the datasets when the place cannot be read', async () => {
-    const { el } = await setup([READY], [], null);
-
-    expect(el.textContent).toContain('Гроші');
-    expect(el.querySelector('[role=alert]')).toBeNull();
+  it('trains in the cloud and says nothing about the computers that do it', async () => {
+    const { el } = await setup([READY], []);
+    expect(el.textContent).toContain('Навчання триває у хмарі');
+    expect(el.querySelector('input[type=radio], a[href="/settings/training"]')).toBeNull();
   });
 
   it('keeps the button focusable while the training starts, and starts it once', async () => {

@@ -17,7 +17,8 @@ class FakePlayer implements ClipPlayer {
   load(clip: string): void {
     this.loaded.push(clip);
   }
-  async ready(clips: readonly string[]): Promise<boolean> {
+  async ready(clips: readonly string[], live?: LiveSound): Promise<boolean> {
+    if (live) return (await live().catch(() => null)) !== null;
     await this.readyIn;
     return !clips.some((clip) => this.lost.includes(clip));
   }
@@ -134,6 +135,25 @@ describe('RecordedSpeech', () => {
     player.done();
     await new Promise((r) => setTimeout(r, 200));
     expect(player.played).toEqual(['мої пристрої']);
+  });
+
+  it('makes a pause between two phrases that follow each other, and none before an answer', async () => {
+    vi.useFakeTimers();
+    try {
+      await speech.speak('Кнопка', 'uk-UA');
+      const next = speech.speak('Мої пристрої', 'uk-UA');
+      await vi.advanceTimersByTimeAsync(300);
+      expect(player.played).toEqual(['кнопка']);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(player.played).toEqual(['кнопка', 'мої пристрої']);
+      await next;
+      await vi.advanceTimersByTimeAsync(1_000);
+      void speech.speak('Кнопка', 'uk-UA');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(player.played).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('replaces the phrase that is being read', async () => {
@@ -272,6 +292,55 @@ describe('RecordedSpeech', () => {
       await speech.speak('Кнопка «Аня»', 'uk-UA');
       expect(player.played).toEqual(['кнопка']);
       expect(browser.said).toEqual(['Аня']);
+    });
+
+    it('prepares the next phrase while this one sounds', async () => {
+      player.instant = false;
+      void speech.speak('Кнопка', 'uk-UA');
+      await vi.waitFor(() => expect(player.played).toEqual(['кнопка']));
+      await speech.prepare('Мої пристрої, «Аня».', 'uk-UA');
+      expect(player.loaded).toEqual(['кнопка', 'мої пристрої', '=Аня']);
+      expect(player.played).toEqual(['кнопка']);
+      await speech.prepare('Devices', 'en-US');
+      expect(player.loaded).toHaveLength(3);
+      speech.cancel();
+    });
+
+    it('puts a sentence together from recordings when the live voice keeps the person waiting', async () => {
+      vi.useFakeTimers();
+      try {
+        live.say = () => new Promise(() => undefined);
+        void speech.speak('Кнопка, кнопка, кнопка, кнопка.', 'uk-UA');
+        await vi.advanceTimersByTimeAsync(1_900);
+        expect(player.played).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(player.played.slice(0, 2)).toEqual(['кнопка', 'кнопка']);
+      } finally {
+        speech.cancel();
+        vi.useRealTimers();
+      }
+    });
+
+    it('tells that it is silent while it waits for a sound, though the phrase goes on', async () => {
+      vi.useFakeTimers();
+      try {
+        let answer!: (sound: ArrayBuffer) => void;
+        const sound = new Promise<ArrayBuffer>((resolve) => (answer = resolve));
+        live.say = () => sound;
+        player.instant = false;
+        void speech.speak('«Аня»', 'uk-UA');
+        await vi.advanceTimersByTimeAsync(300);
+        expect([speech.isSpeaking(), speech.isWaiting()]).toEqual([true, false]);
+        await vi.advanceTimersByTimeAsync(800);
+        expect([speech.isSpeaking(), speech.isWaiting()]).toEqual([true, true]);
+        answer(new ArrayBuffer(1));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(player.played).toEqual(['=Аня']);
+        expect(speech.isWaiting()).toBe(false);
+      } finally {
+        speech.cancel();
+        vi.useRealTimers();
+      }
     });
 
     it('is not asked for what is recorded', async () => {

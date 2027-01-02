@@ -29,7 +29,7 @@ export class DatasetImport {
     progress: (done: number, total: number) => void,
     stop: AbortSignal,
   ): Promise<ImportResult> {
-    const { dataset, ids } = await this.draft(archive, kind);
+    const { dataset, ids, own } = await this.draft(archive, kind);
     const failed: ImportResult['failed'] = [];
     let added = 0;
     for (const [index, photo] of archive.photos.entries()) {
@@ -37,7 +37,7 @@ export class DatasetImport {
         break;
       }
       try {
-        await this.add(dataset.id, photo, ids, kind);
+        await this.add(dataset.id, photo, ids, own, kind);
         added++;
       } catch (e) {
         failed.push({ name: photo.name, reason: reasonOf(e) });
@@ -54,10 +54,10 @@ export class DatasetImport {
   private async draft(
     { name, description, classes }: Archive,
     kind: DatasetKind,
-  ): Promise<{ dataset: Dataset; ids: Map<string, string> }> {
-    const known = new Map(
-      (await this.patiently(() => this.api.listClasses())).map((c) => [c.key, c.id]),
-    );
+  ): Promise<{ dataset: Dataset; ids: Map<string, string>; own: ReadonlySet<string> }> {
+    const classesNow = await this.patiently(() => this.api.listClasses());
+    const known = new Map(classesNow.map((c) => [c.key, c.id]));
+    const common = new Set(classesNow.filter((c) => c.library).map((c) => c.key));
     const ids = new Map<string, string>();
     const made: string[] = [];
     try {
@@ -69,8 +69,9 @@ export class DatasetImport {
         }
         ids.set(key, id);
       }
+      const own = new Set(classes.map((c) => c.key).filter((key) => !common.has(key)));
       const body = { name, description, classIds: [...ids.values()], kind };
-      return { dataset: await this.patiently(() => this.api.createDataset(body)), ids };
+      return { dataset: await this.patiently(() => this.api.createDataset(body)), ids, own };
     } catch (e) {
       // Without the dataset its new classes would only litter the list of own things.
       for (const id of made) {
@@ -84,10 +85,14 @@ export class DatasetImport {
     datasetId: string,
     photo: ArchivedPhoto,
     ids: Map<string, string>,
+    own: ReadonlySet<string>,
     kind: DatasetKind,
   ): Promise<void> {
     const file = photo.file();
-    const { id } = await this.patiently(() => this.api.uploadImage(datasetId, file));
+    // An own thing needs a photo that is known to show it; those of the catalogue have them already.
+    const keys = photo.boxes.map((b) => b.classKey);
+    const shown = ids.get(keys.find((key) => own.has(key)) ?? keys[0] ?? '');
+    const { id } = await this.patiently(() => this.api.uploadImage(datasetId, file, shown));
     if (kind === 'personal' || (photo.boxes.length === 0 && !photo.credit)) {
       return;
     }

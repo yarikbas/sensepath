@@ -5,9 +5,11 @@ import {
   RouteReuseStrategy,
   provideRouter,
   withComponentInputBinding,
+  withRouterConfig,
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ConfigurationDraft } from '../configurations/draft';
+import { PageAgain } from '../ui/page-again';
 import { PagePerRecord } from './page-per-record';
 
 let made = 0;
@@ -21,6 +23,7 @@ class RecordPage {
 
 describe('PagePerRecord', () => {
   const now = vi.fn();
+  const again = { isOpening: false };
   let harness: RouterTestingHarness;
 
   beforeEach(async () => {
@@ -28,8 +31,16 @@ describe('PagePerRecord', () => {
     now.mockReset().mockReturnValue(null);
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([{ path: ':kind/:id', component: RecordPage }], withComponentInputBinding()),
+        provideRouter(
+          [
+            { path: 'lazy/:id', loadComponent: () => Promise.resolve(RecordPage) },
+            { path: ':kind/:id', component: RecordPage },
+          ],
+          withComponentInputBinding(),
+          withRouterConfig({ onSameUrlNavigation: 'reload' }),
+        ),
         { provide: RouteReuseStrategy, useClass: PagePerRecord },
+        { provide: PageAgain, useValue: again },
         { provide: ConfigurationDraft, useValue: { now } },
       ],
     });
@@ -45,6 +56,16 @@ describe('PagePerRecord', () => {
     expect(await go('/support/t1')).toBe('t1 1');
     expect(await go('/support/t1?part=reply')).toBe('t1 1');
     expect(await go('/support/t2')).toBe('t2 2');
+  });
+
+  it.each(['lazy', 'support'])('opens a page of /%s once more when it failed', async (kind) => {
+    expect(await go(`/${kind}/t1`)).toBe('t1 1');
+    again.isOpening = true;
+    try {
+      expect(await go(`/${kind}/t1`)).toBe('t1 2');
+    } finally {
+      again.isOpening = false;
+    }
   });
 
   it('keeps the page of a new configuration that has just been saved', async () => {

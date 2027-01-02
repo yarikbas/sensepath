@@ -139,13 +139,13 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
     }
 
     /// <summary>
-    /// The user's choice decides the place. On the remote server a connected computer (the GPU PC) goes first;
+    /// Trainings run on the remote server; only an admin may choose an own computer for an own dataset. On the remote server a connected computer (the GPU PC) goes first;
     /// without one the job goes to the workers' queue, if the cluster has workers. An admin who trains someone else's dataset always uses the
     /// server: other people's photos must not end up on the admin's laptop.
     /// </summary>
     private async Task<(TrainingPlace Place, bool WaitsForComputer)> RouteAsync(Caller caller, TrainableDataset dataset, CancellationToken ct)
     {
-        var preference = dataset.OwnerId == caller.UserId ? await store.FindPreferenceAsync(caller.UserId, ct) : null;
+        var preference = caller.IsAdmin && dataset.OwnerId == caller.UserId ? await store.FindPreferenceAsync(caller.UserId, ct) : null;
         if (preference is not { Place: TrainingPlace.OwnComputer })
         {
             var hasServer = await store.HasServerComputerAsync(ct);

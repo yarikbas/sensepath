@@ -17,7 +17,7 @@ internal sealed class SignInCodes(
 {
     private static readonly ApplicationUser Nobody = new();
 
-    public async Task<Guid> KeepAsync(Guid? userId, string code, LetterPurpose purpose, string? passwordHash, CancellationToken cancellationToken)
+    public async Task<Guid> KeepAsync(Guid? userId, string code, LetterPurpose purpose, TypedRegistration? registration, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
         var hash = hasher.HashPassword(Nobody, code);
@@ -25,7 +25,7 @@ internal sealed class SignInCodes(
         await db.SignInCodes.Where(c => c.ExpiresAt < now).ExecuteDeleteAsync(cancellationToken);
         if (userId is { } owner)
         {
-            db.SignInCodes.Add(SignInCode.Issue(id, owner, hash, now, options.Value.CodeLifetime, purpose, passwordHash));
+            db.SignInCodes.Add(SignInCode.Issue(id, owner, hash, now, options.Value.CodeLifetime, purpose, registration?.PasswordHash, registration?.DisplayName, registration?.PreferredLanguage));
             await db.SaveChangesAsync(cancellationToken);
         }
 
@@ -39,7 +39,7 @@ internal sealed class SignInCodes(
         var now = clock.GetUtcNow();
         return await db.SignInCodes
             .Where(c => c.Id == id && c.Purpose == LetterPurpose.SignIn && c.ExpiresAt > now)
-            .Select(c => new LetterOwner(c.UserId, c.PasswordHash))
+            .Select(c => new LetterOwner(c.UserId, c.PasswordHash == null ? null : new TypedRegistration(c.PasswordHash, c.DisplayName, c.PreferredLanguage)))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -61,7 +61,7 @@ internal sealed class SignInCodes(
 
         // Of two simultaneous requests with the right code only one deletes the row.
         return await db.SignInCodes.Where(c => c.Id == id).ExecuteDeleteAsync(cancellationToken) == 1
-            ? new LetterOwner(kept.UserId, kept.PasswordHash)
+            ? new LetterOwner(kept.UserId, kept.PasswordHash is null ? null : new TypedRegistration(kept.PasswordHash, kept.DisplayName, kept.PreferredLanguage))
             : null;
     }
 }

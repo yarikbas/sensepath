@@ -98,6 +98,16 @@ describe('Narrator', () => {
     expect(speech.said).toEqual(['один', 'два', 'чотири']);
   });
 
+  it('lets the voice prepare the next two phrases while it says this one', async () => {
+    const prepared: string[] = [];
+    Object.assign(speech, { prepare: async (text: string) => void prepared.push(text) });
+    const narrator = create();
+    void narrator.sayParts(['один', 'два', 'три', 'чотири']);
+    expect(prepared).toEqual(['два', 'три']);
+    await speech.finish();
+    expect(prepared).toContain('чотири');
+  });
+
   it('says a firm phrase to its end, whatever comes after it', async () => {
     const narrator = create();
     let ended = false;
@@ -196,6 +206,19 @@ describe('Narrator', () => {
     narrator.repeat();
     await new Promise((r) => setTimeout(r));
     expect(speech.said).toEqual(['один', 'два']);
+  });
+
+  it('repeats the answer to the last command without what was said before it', async () => {
+    const narrator = create();
+    speech.instant = true;
+    await narrator.say('один');
+    narrator.noteCommand();
+    await narrator.say('два', { wait: true });
+    await narrator.say('три', { wait: true });
+    speech.said = [];
+    narrator.repeat();
+    await new Promise((r) => setTimeout(r));
+    expect(speech.said).toEqual(['два', 'три']);
   });
 
   it('resumes at the interrupted item and skips the first-use hint', async () => {

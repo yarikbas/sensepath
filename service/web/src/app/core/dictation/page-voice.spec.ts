@@ -33,6 +33,8 @@ describe('PageVoice', () => {
       ],
     });
     localStorage.clear();
+    // The person has heard the whole guide in this visit, except where a test is about it.
+    sessionStorage.setItem('sensepath.dictationGuide', 'told');
     back.go.mockClear();
     voice = TestBed.inject(PageVoice);
     main = document.createElement('main');
@@ -201,14 +203,16 @@ describe('PageVoice', () => {
     voice.handle('від дому кома з брелоком');
     expect($<HTMLTextAreaElement>('textarea').value).toBe('Від дому, з брелоком');
 
-    expect(voice.handle('далі')).toBe('Пошта. Говоріть.');
+    expect(voice.handle('далі')).toMatch(/^Пошта\. Говоріть\. Знак «@»/);
     expect(voice.handle('олена равлик джимейл крапка ком')).toBe('');
     expect(voice.handle('прочитай по буквах')).toBe(
       'o, l, e, n, a, равлик, g, m, a, i, l, крапка, c, o, m',
     );
 
-    expect(voice.handle('далі')).toContain('«натисни Зберегти»');
-    expect(document.activeElement).toBe($('button'));
+    const pressed = vi.fn((e: Event) => e.preventDefault());
+    $('button').addEventListener('click', pressed);
+    expect(voice.handle('далі')).toBe('');
+    expect(pressed).toHaveBeenCalledOnce();
     expect(voice.field()).toBeNull();
   });
 
@@ -217,7 +221,7 @@ describe('PageVoice', () => {
     voice.handle('ввести в форму');
     expect(['мої ключі', 'від дому'].map((said) => voice.handle(said))).toEqual(['', '']);
     expect(voice.handle('закінчити введення')).toMatch(
-      /^Записано: Мої ключі від дому\. Щоб виправити, скажіть «очистити»/,
+      /^Записано: Мої ключі від дому\. Якщо все правильно, скажіть «далі»/,
     );
     expect(voice.field()).toBeNull();
     // Now the words are not for the field, but the commands still are.
@@ -228,7 +232,7 @@ describe('PageVoice', () => {
     expect(voice.handle('заміни щ на т')).toBe(
       'Я почув «заміни щ на т». Такої літери чи слова в полі немає.',
     );
-    expect(voice.handle('очистити')).toBe('Поле порожнє.');
+    expect(voice.handle('очистити')).toBe('Поле порожнє. Скажіть «ввести в форму» і диктуйте.');
     voice.handle('ввести в форму');
     expect(voice.field()).toBe($('input'));
     voice.handle('сумка');
@@ -238,7 +242,7 @@ describe('PageVoice', () => {
   it('asks about the field of a new screen and waits for the wish to write', () => {
     show(FORM);
     expect(voice.begin($<HTMLElement>('input') as TextField)).toBe(
-      'Назва. Скажіть «ввести в форму» і диктуйте або напишіть на клавіатурі.',
+      'Назва. Щоб диктувати, скажіть «ввести в форму», або пишіть на клавіатурі. Enter натискає кнопку: «Зберегти».',
     );
     expect(voice.field()).toBeNull();
     expect(voice.handle('мої ключі')).toBeNull();
@@ -248,7 +252,7 @@ describe('PageVoice', () => {
     expect(voice.begin($<HTMLElement>('input') as TextField)).toContain(
       'Назва: Ключі. Якщо все правильно',
     );
-    expect(voice.handle('далі')).toContain('Опис. Скажіть «ввести в форму»');
+    expect(voice.handle('далі')).toContain('Опис. Щоб диктувати, скажіть «ввести в форму»');
   });
 
   it('asks which occurrence to change and protects subsequent keyboard edits', () => {
@@ -428,16 +432,14 @@ describe('PageVoice', () => {
     const first = voice.handle('поле пароль');
     expect(first).toContain('Щонайменше 8 символів.');
     expect(first).toContain('частинами');
-    expect(voice.handle('ввести в форму')).toBe(
-      'Новий пароль. Говоріть. Щоб закінчити, скажіть «готово».',
-    );
+    expect(voice.handle('ввести в форму')).toBe('Новий пароль. Говоріть.');
   });
 
   it('writes a dictated password and never says it unless asked to spell it', () => {
     show('<label>Пароль <input type="password"></label>');
 
     const asked = voice.handle('поле пароль')!;
-    expect(asked).toContain('Скажіть пароль частинами');
+    expect(asked).toContain('Говоріть частинами');
     const written = voice.handle("велика сонце море п'ять")!;
 
     expect($('input').value).toBe('Sontsemore5');
@@ -706,7 +708,7 @@ describe('PageVoice', () => {
   it('tells where the person is and what is there', () => {
     document.title = 'Пакети — SensePath';
     show(FORM);
-    expect(voice.handle('де я')).toBe('Сторінка: Пакети — SensePath.');
+    expect(voice.handle('де я')).toBe('Сторінка: Пакети.');
     const here = voice.handle('що тут є');
     expect(here).toContain('Поля: Назва, Опис, Пошта.');
     expect(here).toContain('Кнопки й посилання: Зберегти.');
@@ -726,7 +728,7 @@ describe('PageVoice', () => {
       <label>Гучність: 50% <input type="range" value="50" aria-valuetext="50%"></label>`);
     expect(voice.handle('заповни форму')).toContain('Що сталося? Говоріть.');
     voice.handle('як увімкнути знак питання');
-    expect(voice.handle('прочитай')).toBe('Що сталося?: Як увімкнути?');
+    expect(voice.handle('прочитай')).toBe('Що сталося? Як увімкнути?');
     expect(voice.handle('далі')).toMatch(/^Гучність: 50%\. Скажіть число\./);
   });
 
@@ -783,6 +785,55 @@ describe('PageVoice', () => {
     voice.handle('так');
     voice.handle('ні');
     expect(pressed).toEqual(['yes', 'no']);
+  });
+
+  it('asks no second time when the button itself is the answer to a warning', () => {
+    TestBed.inject(Narrator).set(true);
+    const pressed = vi.fn();
+    for (const said of ['так', 'так видалити', 'натисни так видалити']) {
+      show(`<p id="w">Це назавжди.</p>
+        <button data-voice-confirm aria-describedby="w">Так, видалити</button><button>Ні, залишити</button>`);
+      $('button').addEventListener('click', pressed);
+      expect(voice.handle(said)).toBe('Так, видалити.');
+    }
+    expect(pressed).toHaveBeenCalledTimes(3);
+    // Only a part of the name is not an answer.
+    expect(voice.handle('натисни видалити')).toContain('Скажіть «так»');
+    voice.handle('ні');
+    expect(pressed).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['так', 'натисни так видалити назавжди'])(
+    'warns again after «%s» when the person was away since the warning',
+    (said) => {
+      TestBed.inject(Narrator).set(true);
+      const pressed = vi.fn();
+      show(`<h1>Видалити «Дім»?</h1><p id="w">Це назавжди.</p>
+        <button data-voice-confirm aria-describedby="w">Так, видалити назавжди</button>`);
+      $('button').addEventListener('click', pressed);
+      voice.interrupt();
+      expect(voice.handle(said)).toContain('Це назавжди.');
+      expect(pressed).not.toHaveBeenCalled();
+      voice.handle('так');
+      expect(pressed).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('finds the button of the open page in the words that also name the page', () => {
+    show(
+      '<button data-voice-confirm>Оплатити 15,00 USD</button><button>Скасувати підписку</button>',
+    );
+    expect(voice.pressHere('підписка')).toBeNull();
+    expect(voice.pressHere('оплатити підписку')).toContain('Натиснути «Оплатити 15,00 USD»?');
+    expect(voice.suggestHere('оплатити')).toContain('Натиснути «Оплатити 15,00 USD»?');
+    expect(voice.suggestHere('опл')).toBeNull();
+  });
+
+  it('writes the sign of an address also when it is called a dog, and tells how to say it', () => {
+    show('<label>Пошта <input type="email"></label>');
+    expect(voice.begin($('input'), true)).toContain('«равлик» або «собака»');
+    voice.handle('іван собака приклад крапка тест');
+    expect($('input').value).toBe('ivan@pryklad.test');
   });
 
   it('spells the address when the command was heard not quite right', () => {
@@ -864,6 +915,78 @@ describe('PageVoice', () => {
     expect(back.go).not.toHaveBeenCalled();
   });
 
+  it('chooses a number in a list by its word', () => {
+    show('<label>Скільки місяців <select><option>1</option><option>3</option></select></label>');
+    voice.handle('ввести в форму');
+    expect(voice.takes('три')).toBe(true);
+    expect(voice.handle('три')).toContain('3');
+    expect($<HTMLSelectElement & HTMLInputElement>('select').value).toBe('3');
+    voice.handle('ввести в форму');
+    voice.handle('один місяць');
+    expect($<HTMLSelectElement & HTMLInputElement>('select').value).toBe('1');
+  });
+
+  it('offers the button that is named while a list is open', () => {
+    show(`<label>Скільки місяців <select><option>1</option><option>3</option></select></label>
+      <button>Оплатити 5,00 USD</button>`);
+    voice.handle('ввести в форму');
+    expect(voice.insist('десять')).toContain('Немає варіанта');
+    expect(voice.insist('оплатити')).toContain('Оплатити 5,00 USD');
+  });
+
+  it('chooses one of several by the beginning of its name, and says so', () => {
+    show(`<fieldset><legend>Як читати</legend>
+      <label><input type="radio" name="r" checked> Детально, з поясненнями</label>
+      <label><input type="radio" name="r" id="b"> Стисло, без вступних пояснень</label></fieldset>
+      <label><input type="checkbox" id="c"> Показати всі</label>`);
+    expect(voice.insist('стисло')).toBe('Вибрано: Стисло, без вступних пояснень.');
+    expect($('#b').checked).toBe(true);
+    TestBed.inject(Narrator).set(true);
+    expect(voice.handle('номер три')).toBe('Вибрано: Показати всі.');
+  });
+
+  it('chooses in the only list of a page without opening it first', () => {
+    const list = `<label>Мова пристрою <select><option>українська</option>
+      <option>англійська</option></select></label>`;
+    show(list);
+    expect(voice.insist('англійська')).toBe('Вибрано: англійська.');
+    expect($('select').value).toBe('англійська');
+    show(`${list}<label>Назва <input></label>`);
+    expect(voice.insist('українська')).toBeNull();
+  });
+
+  it('presses a button by its name without what only tells about it', () => {
+    show('<button>Показати ще, лишилося: 8</button><button>Оплатити 5,00 USD</button>');
+    const pressed = vi.fn();
+    $('button').addEventListener('click', pressed);
+    TestBed.inject(Narrator).set(true);
+    voice.handle('показати ще');
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(voice.handle('оплатити 5')).toBeNull();
+  });
+
+  it('takes «скасувати» for the way out of a window or a button', () => {
+    back.closeWindow.mockReturnValueOnce(true);
+    expect(voice.insist('скасувати')).toBe('Вікно закрито.');
+    show('<button>Скасувати незавершену оплату</button>');
+    expect(voice.insist('скасувати')).toContain('Скасувати незавершену оплату');
+    show('<p></p>');
+    expect(voice.insist('скасувати')).toBe('Тут нічого скасовувати. Щоб вийти, скажіть «назад».');
+    expect(back.go).not.toHaveBeenCalled();
+  });
+
+  it('tells what can be chosen when nothing leads further by itself', () => {
+    show('<button>Речі вдома</button><button>Весь дім</button>');
+    TestBed.inject(Narrator).set(true);
+    expect(voice.handle('далі') ?? voice.insist('далі')).toContain('Речі вдома, Весь дім');
+  });
+
+  it('knows a button by its words when one is left out, and asks', () => {
+    show('<button>Переглянути або прибрати речі</button><button>Додати річ</button>');
+    expect(voice.suggestHere('переглянути речі')).toContain('Переглянути або прибрати речі');
+    expect(voice.suggestHere('прибрати')).toBeNull();
+  });
+
   it('writes a share said in percent', () => {
     show('<label>Поріг: 50% <input type="range" min="0.3" max="0.95" step="0.05"></label>');
     expect(voice.handle('поле поріг')).not.toContain('0.5');
@@ -916,5 +1039,193 @@ describe('PageVoice', () => {
     expect($('input').value).toBe('');
     show('<label>А <input value="1"></label><label>Б <input value="2"></label>');
     expect(voice.handle('очисти поле')).toBeNull();
+  });
+
+  describe('before dictation', () => {
+    const say = (input: HTMLElement) => voice.begin(input as TextField);
+    beforeEach(() => sessionStorage.removeItem('sensepath.dictationGuide'));
+    afterEach(() => sessionStorage.removeItem('sensepath.dictationGuide'));
+
+    it('tells all that can be said about a field once in a visit, then only one sentence', () => {
+      show(
+        '<form><label>Назва <input></label><label>Опис <textarea></textarea></label><button type="submit" data-next>Далі</button></form>',
+      );
+      const first = say($('input'));
+      const order = [
+        'Назва.',
+        '«ввести в форму»',
+        '«закінчити введення»',
+        '«прочитай по буквах»',
+        '«видали останнє»',
+        '«очистити»',
+        '«заміни першу літеру о на а»',
+        '«далі»',
+        '«допомога»',
+      ].map((words) => first.indexOf(words));
+      expect(order).not.toContain(-1);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(first).not.toContain('равлик');
+      expect(say($<HTMLTextAreaElement>('textarea'))).toBe(
+        'Опис. Щоб диктувати, скажіть «ввести в форму», або пишіть на клавіатурі. Щоб перейти далі, натисніть Enter.',
+      );
+    });
+
+    it('tells how to say the signs of an address, and keeps what is in the field', () => {
+      show('<label>Пошта <input type="email"></label>');
+      expect(say($('input'))).toContain('«равлик»');
+      sessionStorage.removeItem('sensepath.dictationGuide');
+      show('<label>Назва <input value="Дім"></label>');
+      const said = say($('input'));
+      expect(said).toMatch(/^Назва: Дім\. Якщо все правильно/);
+      expect(said).toContain('«прочитай по буквах»');
+      expect(said.match(/скажіть «далі»/g)).toHaveLength(1);
+    });
+
+    it('repeats it on «допомога», also while the person writes', () => {
+      show('<label>Назва <input></label>');
+      say($('input'));
+      expect(voice.takes('допомога')).toBe(true);
+      expect(voice.handle('допомога')).toContain('«прочитай по буквах»');
+      voice.handle('ввести в форму');
+      expect(voice.handle('допомога')).toContain('«прочитай по буквах»');
+      expect($('input').value).toBe('');
+      show('<label>Стан <select><option>А</option><option>Б</option></select></label>');
+      voice.handle('заповни форму');
+      expect(voice.takes('допомога')).toBe(false);
+    });
+
+    it('helps in the field where the person is, and nowhere else', () => {
+      show('<label>Назва <input></label><button>Далі</button>');
+      expect(voice.help()).toBeNull();
+      $('input').focus();
+      expect(voice.help()).toContain('«прочитай по буквах»');
+    });
+
+    it('says that a password needs the command first, and then how to say it', () => {
+      show('<label>Пароль <input type="password"></label>');
+      const asked = say($('input'));
+      expect(asked).toContain('на клавіатурі');
+      expect(asked).toContain('«ввести в форму»');
+      expect(asked).not.toContain('частинами');
+      expect(voice.handle('допомога')).toContain('«ввести в форму»');
+      expect(voice.handle('ввести в форму')).toContain('частинами');
+    });
+  });
+
+  it.each([
+    'очисти будь ласка',
+    'видали все',
+    'зітри все',
+    'прибери останнє',
+    'я закінчив',
+    'все готово',
+    'давай далі',
+    'ну далі',
+    'далі будь ласка',
+    'продовжити',
+    'готово далі',
+    'що я сказав',
+    'прочитай по літерам',
+    'пиши',
+    'записуй',
+  ])('takes «%s» for a command and writes nothing', (said) => {
+    show(FORM);
+    voice.handle('поле назва');
+    voice.handle('сумка');
+    voice.handle(said);
+    expect($('input').value).toMatch(/^(Сумка)?$/);
+  });
+
+  it('starts to write when the person says so in other words', () => {
+    for (const said of ['давай писати', 'диктую', 'записуй', 'ввести назву']) {
+      show(FORM);
+      voice.handle(said);
+      expect([said, voice.field()]).toEqual([said, $('input')]);
+      voice.end();
+    }
+    expect(voice.handle('пиши в підтримку')).toBeNull();
+  });
+
+  it('presses the main button with «далі» after the last filled field, unless it cannot be taken back', () => {
+    const pressed = vi.fn((e: Event) => e.preventDefault());
+    for (const [attribute, times] of [
+      ['', 1],
+      ['data-voice-confirm', 0],
+    ] as const) {
+      pressed.mockClear();
+      show(
+        `<form><label>Річ <input value="чашка"></label><button type="submit" ${attribute}>Додати</button></form>`,
+      );
+      $('form').addEventListener('submit', pressed);
+      voice.begin($('input'));
+      const said = voice.handle('далі');
+      expect(pressed).toHaveBeenCalledTimes(times);
+      if (times) expect(said).toBe('');
+      else expect(said).toContain('назву кнопки: «Додати»');
+    }
+    show('<form><label>Річ <input></label><button type="submit">Додати</button></form>');
+    voice.begin($('input'));
+    expect(voice.handle('далі')).toContain('назву кнопки: «Додати»');
+  });
+
+  it('puts no colon after a question', () => {
+    show('<label>Що сталося? <textarea>мовчить</textarea></label>');
+    const field = $<HTMLTextAreaElement>('textarea');
+    expect(voice.begin(field)).toMatch(/^Що сталося\? мовчить\./);
+    expect(voice.handle('прочитай')).toBe('Що сталося? мовчить');
+  });
+
+  describe('choosing where the site reads itself', () => {
+    const pressed = vi.fn();
+    beforeEach(() => {
+      pressed.mockClear();
+      TestBed.inject(Narrator).set(true);
+      show('<button id="a">Речі вдома</button><button id="b">Весь дім</button>');
+      main.querySelectorAll('button').forEach((b) => (b.onclick = () => pressed(b.id)));
+    });
+
+    it.each([
+      ['речі в дома', 'a'],
+      ['речей вдома', 'a'],
+      ['перша кнопка', 'a'],
+      ['давай першу', 'a'],
+      ['беру перший', 'a'],
+      ['оце перше', 'a'],
+      ['вибери речі вдома', 'a'],
+      ['кнопка номер два', 'b'],
+      ['другий варіант', 'b'],
+      ['варіант два', 'b'],
+      ['другу', 'b'],
+    ])('presses the button for «%s»', (said, id) => {
+      voice.handle(said);
+      expect(pressed.mock.calls).toEqual([[id]]);
+    });
+
+    it('never offers to delete what the person wants to save', () => {
+      show('<button id="s">Зберегти</button><button id="d">Видалити конфігурацію</button>');
+      const save = vi.fn();
+      $('#s').addEventListener('click', save);
+      expect(voice.handle('зберегти конфігурацію') ?? '').not.toContain('Видалити');
+      voice.handle('стоп');
+      voice.handle('натисни зберегти конфігурацію');
+      expect(save).toHaveBeenCalled();
+    });
+
+    it.each(['речі дома', 'увесь дім'])('asks about «%s»', (said) => {
+      expect(voice.handle(said)).toContain('Ця кнопка називається');
+      expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it('leaves what is like none of them to others', () => {
+      expect(voice.handle('яка погода')).toBeNull();
+    });
+  });
+
+  it('takes «номер два» for a button while an address is dictated', () => {
+    TestBed.inject(Narrator).set(true);
+    show('<label>Пошта <input type="email"></label><button>Далі</button><button>Назад</button>');
+    voice.begin($('input'), true);
+    voice.handle('номер два');
+    expect($('input').value).toBe('');
   });
 });

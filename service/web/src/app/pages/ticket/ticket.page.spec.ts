@@ -14,6 +14,7 @@ import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 import { openPart } from '../../../testing/steps';
 import { TICKET } from '../../../testing/support';
+import { Unsent } from '../../core/support/unsent';
 import { TICKET_POLL_MS, TicketPage } from './ticket.page';
 
 const [MINE, STAFF] = TICKET.messages;
@@ -92,15 +93,21 @@ describe('TicketPage', () => {
     vi.useRealTimers();
   });
 
-  it('knows about a reply that would be lost', async () => {
-    const { el, fixture, reply } = await setup();
+  it('brings a begun reply back after a reload, until it is sent', async () => {
+    const { el, reply } = await setup();
     const field = el.querySelector<HTMLTextAreaElement>('#reply')!;
     field.value = 'Ще';
     field.dispatchEvent(new Event('input'));
-    expect(fixture.componentInstance.hasUnsaved()).toBe(true);
+    const unsent = TestBed.inject(Unsent);
+    expect(unsent.of('t1')).toBe('Ще');
     api.reply.mockResolvedValue(TICKET);
     await reply('Ще одне');
-    expect(fixture.componentInstance.hasUnsaved()).toBe(false);
+    expect(unsent.of('t1')).toBe('');
+    unsent.keep('t1', 'Після перерви');
+    TestBed.resetTestingModule();
+    const again = await setup();
+    expect(again.el.querySelector<HTMLTextAreaElement>('#reply')!.value).toBe('Після перерви');
+    sessionStorage.clear();
   });
 
   it('starts with the state and the last answer, all of it', async () => {

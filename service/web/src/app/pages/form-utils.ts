@@ -19,6 +19,9 @@ export function commonErrorKey(error: unknown): string | null {
   if (isNetworkError(error)) {
     return 'common.networkError';
   }
+  if (error instanceof HttpErrorResponse && error.status === 429) {
+    return 'common.tooFast';
+  }
   const code =
     error instanceof HttpErrorResponse ? (error.error as { code?: unknown } | null)?.code : null;
   return code === 'Conflict' ? 'common.conflict' : null;

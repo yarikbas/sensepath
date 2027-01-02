@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { fakeAuth } from '../../../testing/auth';
@@ -49,7 +49,10 @@ describe('SupportDeskPage', () => {
         provideRouter([{ path: '**', component: Anywhere }]),
         { provide: StaffSupportApi, useValue: staff },
         { provide: SupportApi, useValue: support },
-        { provide: AuthService, useValue: fakeAuth('support') },
+        {
+          provide: AuthService,
+          useValue: { ...fakeAuth('support'), user: signal({ id: 's1', displayName: 'Марія' }) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(SupportDeskPage);
@@ -66,6 +69,7 @@ describe('SupportDeskPage', () => {
   }
 
   afterEach(() => vi.useRealTimers());
+  beforeEach(() => sessionStorage.clear());
 
   it('lists what waits, and says what is urgent and who answers', async () => {
     const { el } = await setup('answer', undefined, [
@@ -126,18 +130,35 @@ describe('SupportDeskPage', () => {
     expect(staff.history).toHaveBeenLastCalledWith({ everybody: true, search: 'заряд', page: 1 });
   });
 
-  it('goes to the next free ticket when one is closed', async () => {
+  it('goes to the next own ticket when one is closed', async () => {
     const { el, settle } = await setup('answer', 't1', [
       row('t1', { mine: true, assigneeId: 's1' }),
       row('t2', { assigneeId: 's2' }),
       row('t3'),
+      row('t4', { mine: true, assigneeId: 's1' }),
     ]);
     await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
     el.querySelector<HTMLButtonElement>('.send-close')!.click();
     await settle();
     expect(support.close).toHaveBeenCalledWith('t1');
-    expect(TestBed.inject(Router).url).toBe('/support-queue/answer?ticket=t3');
+    expect(TestBed.inject(Router).url).toBe('/support-queue/answer?ticket=t4');
     expect(el.querySelector('.flash')?.textContent).toBe('Звернення закрито.');
+  });
+
+  it('does not have the whole list told again while a ticket is open', async () => {
+    const list = async (ticket?: string) =>
+      (await setup('answer', ticket, [row('t1')])).el.querySelector('nav.list')!;
+    expect((await list()).hasAttribute('data-unsaid')).toBe(false);
+    TestBed.resetTestingModule();
+    expect((await list('t1')).hasAttribute('data-unsaid')).toBe(true);
+  });
+
+  it('leaves a free ticket to whoever opens it', async () => {
+    const { el, settle } = await setup('answer', 't1', [row('t1', { mine: true }), row('t2')]);
+    await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
+    el.querySelector<HTMLButtonElement>('.send-close')!.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/support-queue/answer');
   });
 
   it('says once that the last ticket is closed and starts from the top of the page', async () => {

@@ -117,7 +117,7 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
     public async Task Model_file_uploaded_while_the_dataset_was_being_deleted_does_not_stay()
     {
         var user = Guid.NewGuid();
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync(user);
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(user, "admin");
         var key = await ConnectAsync(owner, "OwnComputer");
         (await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct)).EnsureSuccessStatusCode();
         var job = await Scenario.StartAsync(owner, dataset);
@@ -125,7 +125,7 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
         (await computer.PostAsync("/computer/jobs/next", null, Ct)).EnsureSuccessStatusCode();
         _api.Files.WhileSaving = () => DeleteDatasetAsync(dataset); // a slow upload
 
-        using var body = new ByteArrayContent([1, 2, 3]);
+        using var body = new ByteArrayContent([0x08, 0x08, 0x3A, 0x03, 0x12, 0x01, 0x67]);
         var answer = await computer.PutAsync($"/computer/jobs/{job.Id}/files/model.onnx", body, Ct);
 
         answer.StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -159,8 +159,8 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
     public async Task Deleted_account_leaves_no_datasets_models_computers_or_choices()
     {
         var user = Guid.NewGuid();
-        var (owner, dataset) = await _scenario.ReadyDatasetAsync(user);
-        var (_, second) = await _scenario.ReadyDatasetAsync(user);
+        var (owner, dataset) = await _scenario.ReadyDatasetAsync(user, "admin");
+        var (_, second) = await _scenario.ReadyDatasetAsync(user, "admin");
         var done = await Scenario.StartAsync(owner, dataset);
         await SucceedAsync(done.Id);
         await Scenario.StartAsync(owner, second);
@@ -168,7 +168,7 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
         (await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct)).EnsureSuccessStatusCode();
 
         (await DeleteUserAsync(user)).ShouldBe(InboxResult.Handled);
-        await _scenario.ReadyDatasetAsync(user); // was on its way
+        await _scenario.ReadyDatasetAsync(user, "admin"); // was on its way
 
         (await owner.GetAsync("/datasets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         HasFilesOf(done.Id).ShouldBeFalse();

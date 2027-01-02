@@ -78,16 +78,17 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
     public Task<TicketRecording?> FindRecordingAsync(Guid messageId, CancellationToken cancellationToken) =>
         db.Recordings.AsNoTracking().SingleOrDefaultAsync(r => r.MessageId == messageId, cancellationToken);
 
-    public Task<Colleague?> FindColleagueAsync(Guid id, CancellationToken cancellationToken) => db.Colleagues.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+    public Task<Colleague?> FindColleagueAsync(Guid id, CancellationToken cancellationToken) => db.Colleagues.SingleOrDefaultAsync(c => c.Id == id && c.LeftAt == null, cancellationToken);
 
     public async Task<IReadOnlyList<Colleague>> ColleaguesAsync(DateTimeOffset seenSince, CancellationToken cancellationToken) =>
-        await db.Colleagues.AsNoTracking().Where(c => c.SeenAt >= seenSince).OrderBy(c => c.Name).ToListAsync(cancellationToken);
+        await db.Colleagues.AsNoTracking().Where(c => c.SeenAt >= seenSince && c.LeftAt == null).OrderBy(c => c.Name).ToListAsync(cancellationToken);
 
     public async Task SeenAsync(Guid id, string name, DateTimeOffset now, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO colleagues ("Id", "Name", "SeenAt") VALUES ({id}, {name}, {now})
-            ON CONFLICT ("Id") DO UPDATE SET "Name" = excluded."Name", "SeenAt" = excluded."SeenAt"
+            ON CONFLICT ("Id") DO UPDATE SET "Name" = excluded."Name", "SeenAt" = excluded."SeenAt",
+                "LeftAt" = CASE WHEN colleagues."LeftAt" < {now - Colleague.TokenOutlivesRole} THEN NULL ELSE colleagues."LeftAt" END
             """,
             cancellationToken);
 
@@ -114,10 +115,22 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
         await db.RememberDeletedAsync(userId, now, cancellationToken);
         await db.Tickets.Where(t => t.OwnerId == userId).ExecuteDeleteAsync(cancellationToken); // messages go with them
         await db.Messages.Where(m => m.AuthorId == userId).ExecuteUpdateAsync(s => s.SetProperty(m => m.AuthorName, string.Empty), cancellationToken);
-        await db.Tickets.Where(t => t.AssigneeId == userId)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.AssigneeId, (Guid?)null).SetProperty(t => t.AssignedAt, (DateTimeOffset?)null), cancellationToken);
+        await FreeTicketsOfAsync(userId, cancellationToken);
         await db.Colleagues.Where(c => c.Id == userId).ExecuteDeleteAsync(cancellationToken);
     }
+
+    public async Task LeftTeamAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await db.Colleagues.Where(c => c.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(c => c.LeftAt, now), cancellationToken);
+        await FreeTicketsOfAsync(userId, cancellationToken);
+    }
+
+    public Task JoinedTeamAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.Colleagues.Where(c => c.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(c => c.LeftAt, (DateTimeOffset?)null), cancellationToken);
+
+    private Task<int> FreeTicketsOfAsync(Guid staffId, CancellationToken cancellationToken) =>
+        db.Tickets.Where(t => t.AssigneeId == staffId)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.AssigneeId, (Guid?)null).SetProperty(t => t.AssignedAt, (DateTimeOffset?)null), cancellationToken);
 
     public async Task SaveAsync(CancellationToken cancellationToken)
     {

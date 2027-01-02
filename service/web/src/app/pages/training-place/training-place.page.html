@@ -11,7 +11,7 @@
   }
 </div>
 @if (error(); as e) {
-  <p role="alert" class="error">{{ e | transloco }}</p>
+  <app-page-error [error]="e" [loaded]="!!place()" />
 }
 
 @if (place(); as current) {
@@ -96,21 +96,26 @@
           maxlength="50"
           autocomplete="off"
           [value]="name()"
-          (input)="name.set($any($event.target).value)"
+          (input)="name.set($any($event.target).value); nameError.set(false)"
+          [attr.aria-invalid]="nameError()"
+          [attr.aria-describedby]="nameError() ? 'computer-name-error' : null"
         />
         <mat-hint>{{ 'trainingPlace.nameHint' | transloco }}</mat-hint>
       </mat-form-field>
-      @if (isAdmin) {
-        <label class="server">
-          <input
-            type="checkbox"
-            name="server"
-            [checked]="server()"
-            (change)="server.set($any($event.target).checked)"
-          />
-          {{ 'trainingPlace.server' | transloco }}
-        </label>
+      @if (nameError()) {
+        <p id="computer-name-error" class="form-error" role="alert">
+          {{ 'trainingErrors.InvalidComputerName' | transloco }}
+        </p>
       }
+      <label class="server">
+        <input
+          type="checkbox"
+          name="server"
+          [checked]="server()"
+          (change)="server.set($any($event.target).checked)"
+        />
+        {{ 'trainingPlace.server' | transloco }}
+      </label>
       <button mat-flat-button type="submit" [disabled]="busy()" disabledInteractive>
         {{ 'trainingPlace.connect' | transloco }}
       </button>

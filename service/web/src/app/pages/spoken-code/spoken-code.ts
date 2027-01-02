@@ -1,5 +1,6 @@
 import {
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   booleanAttribute,
@@ -19,7 +20,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
 import { Dictate } from '../../core/dictation/dictate';
 import { VoiceCommandMatcher, normalizeTranscript } from '../../core/voice/voice-command-matcher';
-import { nameOf } from '../../core/dictation/fields';
+import { buttonsOf, nameOf } from '../../core/dictation/fields';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 
 const WORDS = 3;
@@ -86,6 +87,11 @@ type CodeCommand = 'again' | 'clear';
     </p>
   `,
   styles: `
+    /* The button of the form follows at once, as far as buttons stand from each other. */
+    :host {
+      display: block;
+      margin-bottom: 0.625rem;
+    }
     mat-form-field {
       width: 100%;
     }
@@ -95,6 +101,7 @@ type CodeCommand = 'again' | 'clear';
   `,
 })
 export class SpokenCode {
+  private readonly document = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(TranslocoService);
   private readonly voice = inject(VoiceControlService);
@@ -162,9 +169,21 @@ export class SpokenCode {
       void this.sendAgain();
       return '';
     }
+    // «Ввести іншу пошту» is three words as well, and it is what a button of this page says.
+    if (buttonsOf(this.document, 'area').some((b) => normalizeTranscript(b.name) === said)) {
+      return null;
+    }
     if (phrases.clear.includes(said)) {
       this.empty();
       return this.i18n.translate('code.cleared');
+    }
+    // «Далі» is no word of a letter: it goes on with the words that are there or asks for them.
+    const next = this.i18n.translateObject('dictation.inField.next') as string[];
+    if (next.includes(said)) {
+      if (!this.control().value.trim()) return this.i18n.translate('code.sayNow');
+      if (this.fillOnly()) return null;
+      this.complete.emit();
+      return this.i18n.translate('code.checking');
     }
     const form = this.i18n.translateObject('dictation.commands.form') as string[];
     if (form.includes(said)) {
