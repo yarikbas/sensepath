@@ -83,6 +83,23 @@ public sealed class S3BlobStorage : IBlobStorage, IDisposable
     public async Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         await _internal.DeleteObjectAsync(_bucket, key, cancellationToken);
 
+    public async Task DeleteFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        var request = new ListObjectsV2Request { BucketName = _bucket, Prefix = folder };
+        ListObjectsV2Response page;
+        do
+        {
+            page = await _internal.ListObjectsV2Async(request, cancellationToken);
+            foreach (var file in page.S3Objects ?? [])
+            {
+                await DeleteAsync(file.Key, cancellationToken);
+            }
+
+            request.ContinuationToken = page.NextContinuationToken;
+        }
+        while (page.IsTruncated == true);
+    }
+
     public async Task PutAsync(string key, byte[] content, string contentType, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream(content);

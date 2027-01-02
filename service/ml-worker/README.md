@@ -11,7 +11,7 @@ training ──TrainingRequested──▶ training.job-requests ──▶ ml-wor
 
 Outside the cluster the same worker talks only to the site ("Connected computer" below). One job at a time:
 
-1. Read `exports/<dataset>/manifest.json` (written by catalog when an admin approves the dataset)
+1. Read the manifest the job names, `exports/<dataset>/<version>/manifest.json` (written by catalog when the dataset is ready)
    and check its classes match the job's labels.
 2. Download the cleaned photos and write a COCO folder; about 20 % of photos (chosen by a hash of
    their id, so always the same ones) go to validation.

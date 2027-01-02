@@ -20,7 +20,7 @@ public sealed class Leftovers(ICatalogStore store, IBlobStorage blobs, TimeProvi
             {
                 try
                 {
-                    await blobs.DeleteAsync(leftover.Key, ct);
+                    await (leftover.IsFolder ? blobs.DeleteFolderAsync(leftover.Key, ct) : blobs.DeleteAsync(leftover.Key, ct));
                     await store.SetNextTryAsync(leftover, leftover.AfterDeletion(clock.GetUtcNow()), ct);
                 }
 #pragma warning disable CA1031 // One file must not hold up the others, whatever is wrong with it.

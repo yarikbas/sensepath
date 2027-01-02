@@ -42,6 +42,13 @@ internal sealed class Scenario(TrainingApiFactory factory)
     {
         var owner = ownerId ?? Guid.NewGuid();
         var dataset = Guid.NewGuid();
+        await AnnounceAsync(owner, dataset, $"exports/{dataset}/manifest.json", "uah-100", "uah-500");
+        return (factory.CreateClientFor(owner, roles), dataset);
+    }
+
+    /// <summary>The dataset is ready, for the first time or again after its owner has changed it.</summary>
+    public async Task AnnounceAsync(Guid owner, Guid dataset, string manifestKey, params string[] labels)
+    {
         var ready = new DatasetReady
         {
             DatasetId = dataset.ToString(),
@@ -51,12 +58,10 @@ internal sealed class Scenario(TrainingApiFactory factory)
             AnnotationCount = 90,
             ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
             Bucket = "catalog-images",
-            ManifestKey = $"exports/{dataset}/manifest.json",
+            ManifestKey = manifestKey,
         };
-        ready.Classes.Add(new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = "uah-100", Name = "100 гривень" });
-        ready.Classes.Add(new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = "uah-500", Name = "500 гривень" });
+        ready.Classes.AddRange(labels.Select(l => new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = l, Name = l }));
         (await DeliverAsync(ready, dataset.ToString())).ShouldBe(InboxResult.Handled);
-        return (factory.CreateClientFor(owner, roles), dataset);
     }
 
     public static async Task<JobResponse> StartAsync(HttpClient owner, Guid dataset, int? epochs = 20)

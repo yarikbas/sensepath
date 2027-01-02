@@ -34,6 +34,12 @@ public sealed class TrainingJob
 
     public IReadOnlyList<string> Labels { get; private set; } = [];
 
+    /// <summary>
+    /// The description of the version of the dataset the job was asked for; the owner may change the dataset meanwhile.
+    /// <c>null</c> for jobs of a release that did not keep it.
+    /// </summary>
+    public string? ManifestKey { get; private set; }
+
     public JobStatus Status { get; private set; }
 
     public int Epochs { get; private set; }
@@ -96,6 +102,7 @@ public sealed class TrainingJob
             ModelName = string.IsNullOrWhiteSpace(modelName) ? DefaultName(dataset.Name) : ModelCard.Name(modelName),
             Purpose = purpose,
             Labels = [.. dataset.Labels],
+            ManifestKey = dataset.ManifestKey,
             Epochs = epochs,
             Place = place,
             WaitsForComputer = waitsForComputer,
@@ -111,6 +118,12 @@ public sealed class TrainingJob
         var job = Queue(starter, epochs, now);
         job.Id = id;
         return job;
+    }
+
+    public string ManifestKeyIn(TrainableDataset dataset)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+        return ManifestKey ?? dataset.ManifestKey;
     }
 
     public bool Start(string worker, DateTimeOffset now)

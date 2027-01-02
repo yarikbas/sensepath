@@ -38,6 +38,7 @@ public sealed class TrainingDb(DbContextOptions<TrainingDb> options) : DbContext
             j.ToTable("training_jobs");
             j.HasKey(x => x.Id);
             j.Property(x => x.DatasetName).HasMaxLength(100);
+            j.Property(x => x.ManifestKey).HasMaxLength(200);
             // Of a cancel and a worker report at the same moment only the first is saved.
             j.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             j.Property(x => x.ModelName).HasMaxLength(ModelCard.MaxNameLength);

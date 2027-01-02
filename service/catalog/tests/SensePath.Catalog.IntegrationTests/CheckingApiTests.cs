@@ -116,11 +116,14 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
     private async Task<int[]> EarnedAsync(Guid dataset) =>
         [.. (await EventsAsync<PhotosChecked>(dataset)).Select(e => e.CheckedBy.ShouldHaveSingleItem().BoxCount)];
 
-    private async Task<JsonElement> ManifestAsync(Guid dataset)
+    /// <summary>What a trainer reads: the description of the version announced last.</summary>
+    private async Task<JsonElement> ManifestAsync(Guid dataset) => await ManifestAsync((await AnnouncedAsync(dataset))[^1].ManifestKey);
+
+    private async Task<JsonElement> ManifestAsync(string key)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         using var http = new HttpClient();
-        var url = scope.ServiceProvider.GetRequiredService<IBlobStorage>().CreateDownloadUrl($"exports/{dataset}/manifest.json", TimeSpan.FromMinutes(1));
+        var url = scope.ServiceProvider.GetRequiredService<IBlobStorage>().CreateDownloadUrl(key, TimeSpan.FromMinutes(1));
         return await http.GetFromJsonAsync<JsonElement>(url, Ct);
     }
 
@@ -170,7 +173,7 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
         (ready.ImageCount, ready.AnnotationCount, ready.LabeledImageCount).ShouldBe((2, 2, 2));
         var share = ready.CheckedBy.ShouldHaveSingleItem();
         (share.AnnotatorId, share.BoxCount, ready.ChecksAnnounced).ShouldBe((_annotatorId.ToString(), 2, true));
-        ready.ManifestKey.ShouldBe($"exports/{s.Id}/manifest.json");
+        ready.ManifestKey.ShouldStartWith($"exports/{s.Id}/");
     }
 
     [Fact]
@@ -376,15 +379,29 @@ public sealed class CheckingApiTests(CatalogApiFactory factory)
     }
 
     [Fact]
+    public async Task A_changed_dataset_leaves_the_description_a_training_has_started_with_as_it_was()
+    {
+        var s = await SentAsync(photos: 2);
+        await FinishAsync(s);
+        await ReopenAsync(s);
+        (await s.Owner.DeleteAsync($"/datasets/{s.Id}/images/{s.Photos[1]}", Ct)).EnsureSuccessStatusCode();
+        (await SendAsync(s)).ShouldBe("Ready");
+
+        var announced = await AnnouncedAsync(s.Id);
+
+        announced.Count.ShouldBe(2);
+        (await ManifestAsync(announced[0].ManifestKey)).GetProperty("images").GetArrayLength().ShouldBe(2);
+        (await ManifestAsync(announced[1].ManifestKey)).GetProperty("images").GetArrayLength().ShouldBe(1);
+    }
+
+    [Fact]
     public async Task The_trainer_gets_accepted_photos_with_their_boxes_and_no_refused_ones()
     {
         var s = await SentAsync(photos: 2);
         (await RefuseAsync(Annotator, s.Photos[1], "NotThere")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await FinishAsync(s with { Photos = [s.Photos[0]] });
 
-        var blobs = factory.Services.GetRequiredService<IBlobStorage>();
-        using var http = new HttpClient();
-        var manifest = await http.GetFromJsonAsync<JsonElement>(blobs.CreateDownloadUrl($"exports/{s.Id}/manifest.json", TimeSpan.FromMinutes(1)), Ct);
+        var manifest = await ManifestAsync(s.Id);
         manifest.GetProperty("datasetId").GetGuid().ShouldBe(s.Id);
         manifest.GetProperty("classes").EnumerateArray().ShouldHaveSingleItem().GetProperty("name").GetString().ShouldBe("Ключі");
         var photo = manifest.GetProperty("images").EnumerateArray().ShouldHaveSingleItem();

@@ -19,7 +19,11 @@ public sealed record DatasetManifest(Guid DatasetId, string Name, IReadOnlyList<
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static string KeyFor(Guid datasetId) => $"exports/{datasetId}/manifest.json";
+    /// <summary>Everything ever written for the dataset.</summary>
+    public static string FolderOf(Guid datasetId) => $"exports/{datasetId}/";
+
+    /// <summary>A key nothing is stored under yet: a training keeps reading the manifest it was started with.</summary>
+    public static string NewKey(Guid datasetId) => $"{FolderOf(datasetId)}{Guid.NewGuid()}/manifest.json";
 
     /// <param name="classes">In label order.</param>
     public static DatasetManifest Build(Dataset dataset, IReadOnlyList<ObjectClass> classes, IReadOnlyList<DatasetImage> images, IReadOnlyList<Annotation> annotations)

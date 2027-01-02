@@ -35,7 +35,7 @@ internal sealed class LocalWorkerCompute(IEventOutbox outbox, IOptions<ComputeOp
             DatasetId = job.DatasetId.ToString(),
             OwnerId = job.OwnerId.ToString(),
             Bucket = dataset.Bucket,
-            ManifestKey = dataset.ManifestKey,
+            ManifestKey = job.ManifestKeyIn(dataset),
             Epochs = job.Epochs,
             RequestedAt = Timestamp.FromDateTimeOffset(job.CreatedAt),
             ArtifactPrefix = job.ArtifactPrefix,
