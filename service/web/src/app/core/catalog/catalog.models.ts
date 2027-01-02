@@ -122,6 +122,12 @@ export interface StarterPhoto extends PhotoCredit {
   classIds: string[];
 }
 
+/** A page of them: the catalogue has thousands. */
+export interface StarterPhotos {
+  items: StarterPhoto[];
+  total: number;
+}
+
 export interface PhotoConsent {
   givenAt: string | null;
 }

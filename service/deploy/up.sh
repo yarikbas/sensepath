@@ -2,6 +2,7 @@
 # Starts the whole SensePath service on a local kind cluster without Tilt.
 # Usage: service/deploy/up.sh            (from the repository root)
 # Needs: docker, kind, kubectl, helm.
+# Optional: SENSEPATH_HELM_ARGS, e.g. "--set catalog.env.CataloguePacks__Url=" to go without the photos from the internet.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -36,7 +37,7 @@ done
 installed=$(helm status sensepath -n "$NAMESPACE" >/dev/null 2>&1 && echo yes || echo no)
 
 helm upgrade --install sensepath service/deploy/helm/sensepath \
-  --namespace "$NAMESPACE" --create-namespace --wait --timeout 10m
+  --namespace "$NAMESPACE" --create-namespace --wait --timeout 10m ${SENSEPATH_HELM_ARGS:-}
 
 if [[ $installed == yes ]]; then
   # Pods keep the same image tag (dev); restart them so freshly built images are picked up.

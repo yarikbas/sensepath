@@ -40,6 +40,12 @@ public sealed class StarterTests
         copy.Check.ShouldBe(PhotoCheck.Accepted, "the catalogue was checked before the release");
     }
 
+    [Theory]
+    [InlineData("cup.jpg", "image/jpeg")]
+    [InlineData("cup.webp", "image/webp")]
+    public void A_ready_photo_keeps_its_format(string file, string type) =>
+        DatasetImage.ForStarter(Starter(ready: false), Guid.NewGuid(), file, 100, Credit, Now).ContentType.ShouldBe(type);
+
     [Fact]
     public void Release_has_enough_credited_photos_of_every_class()
     {

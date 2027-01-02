@@ -19,7 +19,7 @@ import {
   PhotoCredit,
   SaveDataset,
   Starter,
-  StarterPhoto,
+  StarterPhotos,
   UploadTicket,
 } from './catalog.models';
 
@@ -73,8 +73,10 @@ export class CatalogApi {
   }
 
   /** Every photo of the ready-made dataset with its author and licence. */
-  starterPhotos(): Promise<StarterPhoto[]> {
-    return firstValueFrom(this.http.get<StarterPhoto[]>(`${CATALOG_API}/starter/photos`));
+  starterPhotos(page: number): Promise<StarterPhotos> {
+    return firstValueFrom(
+      this.http.get<StarterPhotos>(`${CATALOG_API}/starter/photos`, { params: { page } }),
+    );
   }
 
   listImages(datasetId: string): Promise<ImageItem[]> {

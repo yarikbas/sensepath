@@ -20,6 +20,8 @@ export class StarterPage implements OnInit {
 
   protected readonly starter = signal<Starter | null>(null);
   protected readonly credits = signal<StarterPhoto[] | null>(null);
+  protected readonly more = signal(false);
+  private page = 0;
   protected readonly busy = signal(false);
   protected readonly loadError = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -41,7 +43,11 @@ export class StarterPage implements OnInit {
     this.error.set(null);
     this.busy.set(true);
     try {
-      this.credits.set(await this.api.starterPhotos());
+      const { items, total } = await this.api.starterPhotos(this.page + 1);
+      this.page++;
+      const shown = [...(this.credits() ?? []), ...items];
+      this.credits.set(shown);
+      this.more.set(items.length > 0 && shown.length < total);
     } catch (e) {
       this.error.set(catalogErrorKey(e));
     } finally {

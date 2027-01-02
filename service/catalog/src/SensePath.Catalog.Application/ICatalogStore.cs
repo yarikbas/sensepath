@@ -91,6 +91,12 @@ public interface ICatalogStore
     /// <summary>Removes the photos of other datasets that point at the files of these ones.</summary>
     Task RemoveCopiesAsync(IReadOnlyCollection<DatasetImage> originals, CancellationToken cancellationToken);
 
+    /// <summary>The ready-made dataset and the packs (<see cref="StarterLibrary"/>).</summary>
+    Task<IReadOnlyList<Dataset>> ReadyMadeDatasetsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Cleaned photos of these datasets with their boxes, oldest first; only to look at.</summary>
+    Task<(IReadOnlyList<DatasetImage> Images, IReadOnlyList<Annotation> Boxes)> CleanedAsync(IReadOnlyCollection<Guid> datasetIds, CancellationToken cancellationToken);
+
     /// <summary>All photos of a dataset (any status), oldest first.</summary>
     Task<IReadOnlyList<DatasetImage>> ImagesOfAsync(Guid datasetId, CancellationToken cancellationToken);
 

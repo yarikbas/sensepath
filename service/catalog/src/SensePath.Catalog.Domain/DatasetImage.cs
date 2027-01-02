@@ -220,7 +220,8 @@ public sealed class DatasetImage
     /// <summary>A photo that came with a release; media cleans it like any other.</summary>
     public static DatasetImage ForStarter(Dataset starter, Guid id, string fileName, long sizeBytes, PhotoCredit credit, DateTimeOffset now)
     {
-        var image = Start(starter, "image/jpeg", fileName, now);
+        ArgumentNullException.ThrowIfNull(fileName);
+        var image = Start(starter, fileName.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) ? "image/webp" : "image/jpeg", fileName, now);
         image.Id = id;
         image.ObjectKey = StarterKey(starter.Id, id);
         image.SharesFiles = true;
