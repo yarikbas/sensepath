@@ -1,4 +1,5 @@
 import { Injectable, Injector, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { AuthService } from '../auth/auth.service';
 import { NextStep } from '../next-step/next-step';
@@ -49,6 +50,7 @@ export class Assistant {
   private readonly i18n = inject(TranslocoService);
   private readonly openPage = inject(OpenPage);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly steps = inject(NextStep);
   private readonly injector = inject(Injector);
   private readonly screen = inject(Screen);
@@ -85,7 +87,10 @@ export class Assistant {
   }
 
   hint(): string {
-    return this.t(`hints.${this.openPage.id()}`);
+    const id = this.auth.isAuthenticated() ? this.openPage.id() : `${this.openPage.id()}Guest`;
+    const part = this.router.parseUrl(this.router.url).queryParams['part'];
+    const hints = this.i18n.translateObject('assistant.hints') as Record<string, string>;
+    return hints[`${id}_${part}`] ?? hints[id] ?? hints[this.openPage.id()];
   }
 
   pageQuestions(): Question[] {
@@ -160,7 +165,8 @@ export class Assistant {
 
   private aloud({ answer, page }: Answer): string {
     this.offered = page;
-    return page ? `${answer} ${this.t('sayGo', { page: page.title })}` : answer;
+    const isHere = page?.path === this.router.url.split(/[?#]/)[0];
+    return page && !isHere ? `${answer} ${this.t('sayGo', { page: page.title })}` : answer;
   }
 
   private titles(questions: Question[]): string {

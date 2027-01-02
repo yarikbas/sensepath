@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<Deletion>();
         services.AddScoped<Blocking>();
         services.AddScoped<ComputersService>();
+        services.AddScoped<WaitingJobs>();
         services.AddScoped<ComputerJobs>();
         services.Configure<ComputeOptions>(configuration.GetSection(ComputeOptions.SectionName));
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));

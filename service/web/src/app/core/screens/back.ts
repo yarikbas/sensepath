@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
@@ -9,6 +9,8 @@ export interface Inside {
   /** Undefined when there is nothing to go back to inside the page. */
   earlier(): string | null | undefined;
 }
+
+const WINDOWS = '[role=dialog], [role=alertdialog]';
 
 export interface Way {
   /** Translation key of the page it leads to, or null inside the same page. */
@@ -23,11 +25,14 @@ export class Back {
   private readonly page = inject(OpenPage);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
 
   private readonly inside = signal<Inside | null>(null);
   /** The part of each page the person was in last: a thing is opened from there. */
   private readonly left = new Map<string, string>();
   private readonly path = signal('/');
+  /** The configuration a new thing is made for: the way up leads back to it. */
+  private readonly madeFor = signal<string | null>(null);
 
   readonly way = computed<Way | null>(() => {
     const id = this.page.id();
@@ -37,6 +42,10 @@ export class Back {
     }
     if (id === 'home') {
       return null;
+    }
+    const made = this.madeFor();
+    if (made && (id === 'itemNew' || id === 'item')) {
+      return { title: 'pages.configuration', path: `/configurations/${made}`, part: null };
     }
     const parent: PageId = parentOf(this.auth, id) ?? 'home';
     const { path } = PAGES[parent];
@@ -53,6 +62,7 @@ export class Back {
         this.left.delete(path);
       }
       this.path.set(path);
+      this.madeFor.set(this.router.parseUrl(this.router.url).queryParams['for'] ?? null);
     });
   }
 
@@ -62,10 +72,28 @@ export class Back {
     return () => this.inside.update((now) => (now === inside ? null : now));
   }
 
+  /** A window over the page is what the person goes back from; true when there was one. */
+  closeWindow(): boolean {
+    const windows = this.document.querySelectorAll(WINDOWS);
+    const last = windows[windows.length - 1];
+    // Every window closes with Escape and knows itself what that means.
+    last?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+    );
+    return last !== undefined;
+  }
+
   go(): void {
+    if (this.closeWindow()) {
+      return;
+    }
     const way = this.way();
     if (way) {
-      void this.router.navigate([way.path], { queryParams: { [PART]: way.part } });
+      // A step inside the page keeps the rest of its address: what was typed and what it is for.
+      void this.router.navigate([way.path], {
+        queryParams: { [PART]: way.part },
+        queryParamsHandling: way.title === null ? 'merge' : null,
+      });
     }
   }
 }

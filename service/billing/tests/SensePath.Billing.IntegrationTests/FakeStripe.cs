@@ -67,7 +67,19 @@ internal sealed class FakeStripe : HttpMessageHandler
                 : Json(HttpStatusCode.NotFound, new JsonObject { ["error"] = new JsonObject { ["type"] = "invalid_request_error", ["code"] = "resource_missing", ["message"] = "No such session" } });
         }
 
-        request.RequestUri!.AbsolutePath.ShouldBe("/v1/checkout/sessions");
+        if (request.RequestUri!.Segments is [.., var closing, "expire"])
+        {
+            var session = _sessions[closing.TrimEnd('/')];
+            if (session["status"]!.GetValue<string>() != "open")
+            {
+                return Json(HttpStatusCode.BadRequest, new JsonObject { ["error"] = new JsonObject { ["type"] = "invalid_request_error", ["message"] = "Only Checkout Sessions with a status in [\"open\"] can be expired." } });
+            }
+
+            session["status"] = "expired";
+            return Json(HttpStatusCode.OK, session);
+        }
+
+        request.RequestUri.AbsolutePath.ShouldBe("/v1/checkout/sessions");
         Asked = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken)).ToDictionary(f => f.Key, f => f.Value.ToString());
         IdempotencyKey = request.Headers.GetValues("Idempotency-Key").Single();
         var id = $"cs_test_{_sessions.Count + 1}";

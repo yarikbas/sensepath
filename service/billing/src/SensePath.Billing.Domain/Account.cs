@@ -49,11 +49,26 @@ public sealed class Account
 
     public bool IsActiveAt(DateTimeOffset now) => StatusAt(now) != SubscriptionStatus.Expired;
 
-    /// <summary>Paid months follow whatever is still running (trial or earlier payment), so nothing is lost.</summary>
-    public void Extend(int months, DateTimeOffset now)
+    /// <summary>
+    /// The paid period from everything that was paid for and not given back: months and when they were paid for. Paid
+    /// months follow whatever is still running (trial or earlier payment), so nothing is lost.
+    /// </summary>
+    public void PaidBy(IEnumerable<(int Months, DateTimeOffset At)> payments)
     {
-        var start = ActiveUntil > now ? ActiveUntil : now;
-        PaidUntil = start.AddMonths(months);
+        ArgumentNullException.ThrowIfNull(payments);
+        PaidUntil = null;
+        var (start, months) = (TrialEndsAt, 0);
+        foreach (var payment in payments.OrderBy(p => p.At))
+        {
+            if (ActiveUntil <= payment.At)
+            {
+                (start, months) = (payment.At, 0);
+            }
+
+            // Counted from the start: 31 January and two single months end on 31 March, not on the 28th.
+            months += payment.Months;
+            PaidUntil = start.AddMonths(months);
+        }
     }
 
     /// <summary>For an account opened before its registration event arrived.</summary>
@@ -73,6 +88,6 @@ public sealed class Account
         return taken;
     }
 
-    /// <summary>Gives back credits reserved for a payment that failed.</summary>
+    /// <summary>Gives back the credits of a payment that failed or was refunded.</summary>
     public void ReturnCredits(long cents) => Earn(cents);
 }

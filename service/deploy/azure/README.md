@@ -114,7 +114,7 @@ kubectl -n sensepath exec -i postgres-0 -- psql -U postgres identity -v ON_ERROR
 
 ## Training models
 
-The cloud has no GPU and no pretend trainer: trainings wait for a connected computer. As an admin open
+The cloud has no GPU and no pretend trainer: nobody can train on the server until a computer is connected. As an admin open
 Settings → "Where to train models", connect the GPU PC as a server and run the shown command on it
 ([ml-worker](../../ml-worker/README.md#connected-computer)).
 

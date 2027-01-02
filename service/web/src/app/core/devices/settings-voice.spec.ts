@@ -19,7 +19,9 @@ const PHRASES: SettingsPhrases = {
   read: ['прочитай налаштування'],
 };
 
-const parse = (text: string, settings = SETTINGS) => parseSettingsCommand(text, settings, PHRASES);
+const NUMBERS = { один: 1, два: 2, "п'ять": 5, шістдесят: 60, сімдесят: 70, півтора: 1.5 };
+const parse = (text: string, settings = SETTINGS) =>
+  parseSettingsCommand(text, settings, PHRASES, NUMBERS);
 
 describe('parseSettingsCommand', () => {
   it('sets the volume to a spoken number, within 20..100', () => {
@@ -28,9 +30,11 @@ describe('parseSettingsCommand', () => {
       field: 'volume',
       settings: { ...SETTINGS, volume: 60 },
     });
-    expect(parse('Гучність 150')).toMatchObject({ settings: { volume: 100 } });
+    expect(parse('Гучність 150')).toMatchObject({ settings: { volume: 100 }, edge: 'most' });
+    expect(parse('гучність 100')).not.toHaveProperty('edge');
     // The device is never quieter: speech is the only way out of silence.
-    expect(parse('Гучність 0')).toMatchObject({ settings: { volume: 20 } });
+    expect(parse('Гучність 0')).toMatchObject({ settings: { volume: 20 }, edge: 'least' });
+    expect(parse('поріг 1')).toMatchObject({ edge: 'least' });
   });
 
   it('turns the volume up and down in steps of 10', () => {
@@ -59,6 +63,24 @@ describe('parseSettingsCommand', () => {
     });
     expect(parse('поріг 0.4')).toMatchObject({ settings: { confidenceThreshold: 0.4 } });
     expect(parse('поріг 5')).toMatchObject({ settings: { confidenceThreshold: 0.2 } });
+  });
+
+  it('takes a whole number for the threshold as percent, even one', () => {
+    expect(parse('поріг 1')).toMatchObject({ settings: { confidenceThreshold: 0.2 } });
+  });
+
+  it('rounds the speech rate to the steps the device has', () => {
+    expect(parse('швидкість 1.13')).toMatchObject({ settings: { speechRate: 1.25 } });
+    expect(parse('швидкість 1,1')).toMatchObject({ settings: { speechRate: 1 } });
+  });
+
+  it('understands numbers said as words', () => {
+    expect(parse('гучність шістдесят')).toMatchObject({ settings: { volume: 60 } });
+    expect(parse('поріг сімдесят п’ять')).toMatchObject({
+      settings: { confidenceThreshold: 0.75 },
+    });
+    expect(parse('швидкість півтора')).toMatchObject({ settings: { speechRate: 1.5 } });
+    expect(parse('швидкість два')).toMatchObject({ settings: { speechRate: 2 } });
   });
 
   it('switches language together with a matching voice', () => {

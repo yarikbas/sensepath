@@ -225,12 +225,14 @@ export const routes: Routes = [
     path: 'support',
     title: 'pages.support',
     canActivate: [areaGuard('support')],
+    canDeactivate: [unsavedGuard],
     loadComponent: () => import('./pages/support/support.page').then((m) => m.SupportPage),
   },
   {
     path: 'support/:id',
     title: 'pages.ticket',
     canActivate: [authGuard],
+    canDeactivate: [unsavedGuard],
     loadComponent: () => import('./pages/ticket/ticket.page').then((m) => m.TicketPage),
   },
   {

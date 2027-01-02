@@ -10,16 +10,18 @@ website: "Connect SensePath" ─────▶ GET  /device/visible → paired
 sensepath-agent watch ──▶ GET  /device/package         (204 = nothing yet)
                       ──▶ GET  /device/packages/<id>/file
                           check SHA-256 → report "downloaded" → verify signature and every file → install → report "installed"
+                          damaged on the way → tried again, after three times in a row with longer and longer pauses
                           anything wrong → report "failed" with the reason; the current package keeps running
                           a lost "installed" report → sent again by the next check
 ```
 
 `watch` hears the button through a file: the [runtime](../runtime/README.md) writes `connect-request.json`, the agent answers in
-`connection.json`, and the runtime says it aloud. A paired device stays with its owner until somebody else takes it. Why there is no
+`connection.json`, and the runtime says it aloud. A download does not hold the button up: it is put off and starts over later. A paired device stays with its owner until somebody else takes it. Why there is no
 code: [ADR-0012](../../docs/adr/0012-pairing-by-network.md).
 
 Offline: download the zip on the website (Packages page), copy it to the device by cable or USB stick,
-then `sensepath-agent import <file>`. The same checks apply. To go back to an older package, add `--older`.
+then `sensepath-agent import <file>`. The same checks apply. To go back to an older package, add `--older`: the newer one
+then does not come back by itself, only the next one made on the website does.
 
 ## What "verified" means
 
@@ -43,7 +45,8 @@ then `sensepath-agent import <file>`. The same checks apply. To go back to an ol
 | `current.json` | the package the runtime uses (switched with an atomic rename) |
 | `running.json` | written by the runtime: the package it has loaded, which is never removed, and one that did not start: the website hears of it |
 | `connect-request.json` | written by the runtime when the person presses "connect"; a request older than a minute is ignored |
-| `connection.json` | the answer: `visible` with the name on the website, `paired`, `expired` or `offline` |
+| `connection.json` | the answer: `visible` with the name on the website, `paired`, `expired`, `offline` (no network) or `refused` (the website said no) |
+| `held.json` | newer packages the person went back from with `import --older` |
 | `refusal.json` | the package that did not start, once the website knows about it |
 
 ## Commands

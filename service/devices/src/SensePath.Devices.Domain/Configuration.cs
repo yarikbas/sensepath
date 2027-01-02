@@ -36,11 +36,15 @@ public sealed partial class Configuration
 
     public IReadOnlyList<ConfigurationItem> Items { get; private set; } = [];
 
-    /// <summary>Grows with every change, so a page can tell what a device has from what is saved here.</summary>
+    /// <summary>
+    /// Grows when a device has to get the configuration again: another model or other things. A page tells by it what a
+    /// device has from what is saved here.
+    /// </summary>
     public int Revision { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Changes with every change, also of the name: a page that saves tells by it what it has changed.</summary>
     public DateTimeOffset UpdatedAt { get; private set; }
 
     public ConfigurationTraining? Training { get; private set; }
@@ -55,6 +59,7 @@ public sealed partial class Configuration
         Guid ownerId, string name, PublishedModel model, IReadOnlyList<string> things, IReadOnlyList<ConfigurationItem> items, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(model);
+        now = Stored(now);
         return new Configuration
         {
             Id = Guid.CreateVersion7(now),
@@ -73,7 +78,13 @@ public sealed partial class Configuration
     {
         ArgumentNullException.ThrowIfNull(model);
         var (newName, newThings) = (ValidName(name), ValidThings(things, items));
-        if (newName == Name && model.ModelId == ModelId && newThings.SequenceEqual(Things) && items.SequenceEqual(Items))
+        if (newName != Name)
+        {
+            (Name, UpdatedAt) = (newName, Stored(now));
+        }
+
+        // The order in which things were added means nothing.
+        if (model.ModelId == ModelId && newThings.ToHashSet().SetEquals(Things) && items.ToHashSet().SetEquals(Items))
         {
             return;
         }
@@ -84,15 +95,22 @@ public sealed partial class Configuration
             EndTraining();
         }
 
-        (Name, Things, Items) = (newName, newThings, [.. items]);
+        (Things, Items) = (newThings, [.. items]);
         Changed(now);
+    }
+
+    /// <summary>Class keys of the things that a device cannot look for with this model, however long it has pretended to learn them.</summary>
+    public IReadOnlyList<string> UnknownTo(PublishedModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return [.. Classes.Except(model.Labels)];
     }
 
     /// <summary>Class keys the model neither knows nor is learning.</summary>
     public IReadOnlyList<string> ToLearn(PublishedModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return [.. Classes.Except(model.Labels).Except(Learned).Except(Training is { FinishedAt: null } running ? running.Things : [])];
+        return [.. UnknownTo(model).Except(Learned).Except(Training is { FinishedAt: null } running ? running.Things : [])];
     }
 
     /// <summary>What was being learned is learned together with the new things.</summary>
@@ -128,6 +146,26 @@ public sealed partial class Configuration
         return true;
     }
 
+    /// <summary>
+    /// Photos of a thing the person wanted are in the catalogue now: it is a thing of the catalogue here too, with what
+    /// the model has learned of it.
+    /// </summary>
+    /// <returns><c>false</c> when it is not here.</returns>
+    public bool TakeFromCatalogue(Guid itemId, string classKey, DateTimeOffset now)
+    {
+        if (Items.FirstOrDefault(i => i.ItemId == itemId) is not { } wanted)
+        {
+            return false;
+        }
+
+        IReadOnlyList<string> Renamed(IReadOnlyList<string> keys) => [.. keys.Select(k => k == wanted.ClassKey ? classKey : k).Distinct()];
+        (Things, Learned) = ([.. Things.Union([classKey])], Renamed(Learned));
+        Items = [.. Items.Where(i => i.ItemId != itemId)];
+        Training = Training is { } t ? t with { Things = Renamed(t.Things) } : null;
+        Changed(now);
+        return true;
+    }
+
     /// <summary>The settings of the device with the classes it calls out.</summary>
     /// <param name="itemClasses">Classes of the own things that go to the device.</param>
     public DeviceSettings Settings(DeviceSettings settings, PublishedModel model, IReadOnlyCollection<string> itemClasses)
@@ -149,12 +187,15 @@ public sealed partial class Configuration
     private void Changed(DateTimeOffset now)
     {
         Revision++;
-        UpdatedAt = now;
+        UpdatedAt = Stored(now);
         if (Training is { FinishedAt: null } running && !running.Things.Any(Classes.Contains))
         {
             EndTraining();
         }
     }
+
+    /// <summary>The database keeps microseconds, and a page sends back the time it was given.</summary>
+    private static DateTimeOffset Stored(DateTimeOffset now) => new(now.Ticks - (now.Ticks % TimeSpan.TicksPerMicrosecond), now.Offset);
 
     private void EndTraining() => (Training, TrainingDueAt) = (null, null);
 

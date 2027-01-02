@@ -54,6 +54,8 @@ export class SetFormPage implements OnInit {
   private readonly router = inject(Router);
   private readonly keyOf = injectClassKey();
   private readonly formRef = viewChild<ElementRef<HTMLFormElement>>('formEl');
+  private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
+  private readonly thingField = viewChild<ElementRef<HTMLInputElement>>('thingField');
 
   /** Route parameter; empty for a new dataset. */
   readonly id = input<string>();
@@ -97,7 +99,7 @@ export class SetFormPage implements OnInit {
   protected readonly added = signal<Message | null>(null);
   protected readonly addError = signal<string | null>(null);
   /** "Create" pressed right after "Add" has to count the new thing. */
-  private adding: Promise<void> = Promise.resolve();
+  private adding: Promise<boolean> = Promise.resolve(true);
 
   async ngOnInit(): Promise<void> {
     try {
@@ -127,14 +129,20 @@ export class SetFormPage implements OnInit {
       next.add(id);
     }
     this.selected.set(next);
+    if (next.size) this.clearChoiceError();
+  }
+
+  private clearChoiceError(): void {
+    if (this.error()?.startsWith('sets.form.chooseThing')) this.error.set(null);
   }
 
   /** A thing that is in the catalogue already is chosen there: it has photos. */
-  protected add(field: HTMLInputElement): Promise<void> {
+  protected add(field: HTMLInputElement): Promise<boolean> {
     return (this.adding = this.addThing(field));
   }
 
-  private async addThing(field: HTMLInputElement): Promise<void> {
+  /** False when the thing could not be added; its name is then still in the field. */
+  private async addThing(field: HTMLInputElement): Promise<boolean> {
     this.added.set(null);
     this.addError.set(null);
     const name = field.value.trim();
@@ -142,7 +150,7 @@ export class SetFormPage implements OnInit {
     if (!key) {
       this.addError.set('sets.form.nameThing');
       field.focus();
-      return;
+      return false;
     }
     const known = this.classes().find((c) => sameName(c.name, name));
     try {
@@ -151,14 +159,17 @@ export class SetFormPage implements OnInit {
         this.classes.update((all) => [...all, thing]);
       }
       this.selected.update((ids) => new Set([...ids, thing.id]));
+      this.clearChoiceError();
       this.added.set({
         key: thing.library ? 'sets.form.inCatalogue' : 'sets.form.added',
         params: { name: thing.name },
       });
       field.value = '';
       field.focus();
+      return true;
     } catch (e) {
       this.addError.set(catalogErrorKey(e));
+      return false;
     }
   }
 
@@ -173,18 +184,40 @@ export class SetFormPage implements OnInit {
   }
 
   protected async save(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
     this.error.set(null);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       focusFirstInvalid(this.formRef()!.nativeElement);
       return;
     }
+    this.busy.set(true);
+    try {
+      await this.saveForm();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async saveForm(): Promise<void> {
+    const form = this.formRef()!.nativeElement;
+    const focus = form.ownerDocument.activeElement;
     await this.adding;
-    if (this.chosen().length === 0) {
-      this.error.set('sets.form.chooseThing');
+    // A name that was written but not added is meant to be a part of the dataset too.
+    const written = this.thingField()?.nativeElement;
+    if (written?.value.trim() && !(await this.add(written))) {
+      written.focus();
       return;
     }
-    if (this.busy()) {
+    if (!form.isConnected) return;
+    if (this.chosen().length === 0) {
+      this.error.set(this.id() ? 'sets.form.chooseThingEdit' : 'sets.form.chooseThing');
+      // A pending addition may have finished after the person moved on to another control.
+      if (form.ownerDocument.activeElement === focus) {
+        (this.searchField() ?? this.thingField())?.nativeElement.focus();
+      }
       return;
     }
     const body = {
@@ -193,7 +226,6 @@ export class SetFormPage implements OnInit {
       classIds: this.chosen().map((c) => c.id),
     };
     const id = this.id();
-    this.busy.set(true);
     try {
       const saved = id
         ? await this.api.updateDataset(id, body)
@@ -201,8 +233,6 @@ export class SetFormPage implements OnInit {
       await this.router.navigate(['/datasets', saved.id]);
     } catch (e) {
       this.error.set(catalogErrorKey(e));
-    } finally {
-      this.busy.set(false);
     }
   }
 }

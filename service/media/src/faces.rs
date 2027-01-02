@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use image::{RgbImage, imageops};
+use image::{GenericImageView, RgbImage, imageops};
 use tract_onnx::prelude::*;
 
 use crate::photo::Rect;
@@ -23,7 +23,19 @@ const SIZE: u32 = 640;
 const STRIDES: [u32; 3] = [8, 16, 32];
 /// Lower than OpenCV's 0.9 on purpose: missing a face is worse than blurring a fist.
 const SCORE_THRESHOLD: f32 = 0.6;
+/// For the closer and turned looks: they are many, so a cup or a door would be taken for a face too often.
+const CLOSER_SCORE_THRESHOLD: f32 = 0.75;
 const OVERLAP_THRESHOLD: f32 = 0.3;
+
+/// The model misses faces narrower than about 10 of its pixels, and a photo from a phone is shrunk six times to fit it.
+/// So parts of the photo are looked at too: squares of this side, which are not shrunk at all...
+const PART_SIDE: u32 = SIZE;
+/// ...or of this share of the longer side, so that the number of parts does not grow with the camera.
+const PART_SHARE: f32 = 0.24;
+/// How much neighbouring parts overlap: a face cut by one border is whole in the next part.
+const PART_OVERLAP: f32 = 0.2;
+/// A face that takes more of a part than this is seen in the whole photo as well, so here it is a mistake.
+const PART_FACE_SHARE: f32 = 0.25;
 
 type Runnable = Arc<TypedRunnableModel>;
 
@@ -50,32 +62,18 @@ impl YuNet {
         Ok(Self { model })
     }
 
-    /// The picture is scaled to fit 640x640 without stretching and placed in the top-left
-    /// corner, so a model coordinate divided by `scale` is a picture coordinate.
-    fn prepare(image: &RgbImage) -> (Tensor, f32) {
-        let scale = SIZE as f32 / image.width().max(image.height()) as f32;
-        let w = ((image.width() as f32 * scale).round() as u32).clamp(1, SIZE);
-        let h = ((image.height() as f32 * scale).round() as u32).clamp(1, SIZE);
-        let small = imageops::resize(image, w, h, imageops::FilterType::Triangle);
+    /// Looks at one picture of at most 640x640, placed in the top-left corner of the input.
+    fn look(&self, small: &RgbImage, threshold: f32) -> Result<Vec<Candidate>, DetectError> {
         // YuNet wants BGR channel order and raw 0..255 values.
         let input = tract_ndarray::Array4::<f32>::from_shape_fn(
             (1, 3, SIZE as usize, SIZE as usize),
             |(_, c, y, x)| {
-                let (x, y) = (x as u32, y as u32);
-                if x < w && y < h {
-                    small.get_pixel(x, y)[2 - c] as f32
-                } else {
-                    0.0
-                }
+                small
+                    .get_pixel_checked(x as u32, y as u32)
+                    .map_or(0.0, |pixel| f32::from(pixel[2 - c]))
             },
         );
-        (input.into(), scale)
-    }
-}
-
-impl FaceDetector for YuNet {
-    fn detect(&self, image: &RgbImage) -> Result<Vec<Rect>, DetectError> {
-        let (input, scale) = Self::prepare(image);
+        let input: Tensor = input.into();
         let outputs = self
             .model
             .run(tvec!(input.into()))
@@ -96,7 +94,7 @@ impl FaceDetector for YuNet {
             let cols = SIZE / stride;
             for (cell, (c, o)) in cls.iter().zip(&obj).enumerate() {
                 let score = (c.clamp(0.0, 1.0) * o.clamp(0.0, 1.0)).sqrt();
-                if score < SCORE_THRESHOLD {
+                if score < threshold {
                     continue;
                 }
                 let b = bbox
@@ -109,18 +107,106 @@ impl FaceDetector for YuNet {
                 let (bw, bh) = (b[2].exp() * s, b[3].exp() * s);
                 found.push(Candidate {
                     score,
-                    x0: (cx - bw / 2.0) / scale,
-                    y0: (cy - bh / 2.0) / scale,
-                    x1: (cx + bw / 2.0) / scale,
-                    y1: (cy + bh / 2.0) / scale,
+                    x0: cx - bw / 2.0,
+                    y0: cy - bh / 2.0,
+                    x1: cx + bw / 2.0,
+                    y1: cy + bh / 2.0,
                 });
             }
         }
+        Ok(found)
+    }
+
+    /// Looks at one part of the picture four times, each time turned by a quarter: the model knows
+    /// only faces that are more or less upright.
+    fn look_around(
+        &self,
+        image: &RgbImage,
+        part: Rect,
+        upright: f32,
+    ) -> Result<Vec<Candidate>, DetectError> {
+        // Scaled to fit without stretching, so a model coordinate divided by `scale` is one of the part.
+        let scale = SIZE as f32 / part.width.max(part.height) as f32;
+        let fit = |side: u32| ((side as f32 * scale).round() as u32).clamp(1, SIZE);
+        let view = image.view(part.x, part.y, part.width, part.height);
+        let mut small = imageops::resize(
+            &*view,
+            fit(part.width),
+            fit(part.height),
+            imageops::FilterType::Triangle,
+        );
+        let mut found = Vec::new();
+        for turn in 0..4 {
+            let threshold = if turn == 0 {
+                upright
+            } else {
+                CLOSER_SCORE_THRESHOLD
+            };
+            for mut face in self.look(&small, threshold)? {
+                // Back by as many quarters as the picture was turned.
+                let (mut width, mut height) = small.dimensions();
+                for _ in 0..turn {
+                    (width, height) = (height, width);
+                    face = face.turned_back(height as f32);
+                }
+                found.push(face.placed(scale, part.x as f32, part.y as f32));
+            }
+            small = imageops::rotate90(&small);
+        }
+        Ok(found)
+    }
+}
+
+impl FaceDetector for YuNet {
+    fn detect(&self, image: &RgbImage) -> Result<Vec<Rect>, DetectError> {
+        let (width, height) = image.dimensions();
+        let whole = Rect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        };
+        let mut found = self.look_around(image, whole, SCORE_THRESHOLD)?;
+        for part in parts(width, height) {
+            let largest = part.width.max(part.height) as f32 * PART_FACE_SHARE;
+            let faces = self.look_around(image, part, CLOSER_SCORE_THRESHOLD)?;
+            found.extend(faces.into_iter().filter(|f| f.x1 - f.x0 <= largest));
+        }
         Ok(suppress_overlaps(found)
             .into_iter()
-            .filter_map(|c| c.to_rect(image.width(), image.height()))
+            .filter_map(|c| c.to_rect(width, height))
             .collect())
     }
+}
+
+/// Overlapping squares that cover the picture; none when the picture itself is not larger than one.
+fn parts(width: u32, height: u32) -> Vec<Rect> {
+    let longer = width.max(height);
+    let side = PART_SIDE.max((longer as f32 * PART_SHARE).round() as u32);
+    if longer <= side {
+        return Vec::new();
+    }
+    let starts = |length: u32| -> Vec<u32> {
+        let Some(rest) = length.checked_sub(side).filter(|rest| *rest > 0) else {
+            return vec![0];
+        };
+        let steps = (rest as f32 / (side as f32 * (1.0 - PART_OVERLAP))).ceil() as u32;
+        (0..=steps)
+            .map(|i| (u64::from(rest) * u64::from(i) / u64::from(steps)) as u32)
+            .collect()
+    };
+    let columns = starts(width);
+    starts(height)
+        .into_iter()
+        .flat_map(|y| {
+            columns.iter().map(move |&x| Rect {
+                x,
+                y,
+                width: side.min(width - x),
+                height: side.min(height - y),
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -133,6 +219,29 @@ struct Candidate {
 }
 
 impl Candidate {
+    /// The same face before the picture was turned clockwise by a quarter: a point (x, y) had
+    /// become (`height` - y, x). `height` is the one before the turn.
+    fn turned_back(self, height: f32) -> Self {
+        Self {
+            score: self.score,
+            x0: self.y0,
+            y0: height - self.x1,
+            x1: self.y1,
+            y1: height - self.x0,
+        }
+    }
+
+    /// From the coordinates of a shrunk part to those of the picture.
+    fn placed(self, scale: f32, x: f32, y: f32) -> Self {
+        Self {
+            score: self.score,
+            x0: self.x0 / scale + x,
+            y0: self.y0 / scale + y,
+            x1: self.x1 / scale + x,
+            y1: self.y1 / scale + y,
+        }
+    }
+
     fn area(&self) -> f32 {
         (self.x1 - self.x0).max(0.0) * (self.y1 - self.y0).max(0.0)
     }
@@ -168,4 +277,34 @@ fn suppress_overlaps(mut candidates: Vec<Candidate>) -> Vec<Candidate> {
         }
     }
     kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_the_model_sees_well_has_no_parts() {
+        assert!(parts(640, 480).is_empty());
+    }
+
+    #[test]
+    fn parts_overlap_and_reach_every_border() {
+        for (width, height) in [(4000, 3000), (3000, 4000), (961, 20), (8660, 5773)] {
+            let parts = parts(width, height);
+            assert!(parts.len() <= 30, "{width}x{height}: {}", parts.len());
+            for part in &parts {
+                assert!(part.x + part.width <= width && part.y + part.height <= height);
+            }
+            let covered = |x: u32, y: u32| {
+                parts.iter().any(|p| {
+                    (p.x..p.x + p.width).contains(&x) && (p.y..p.y + p.height).contains(&y)
+                })
+            };
+            for (x, y) in (0..=40).flat_map(|i| (0..=40).map(move |j| (i, j))) {
+                let at = |i: u32, side: u32| (side - 1) * i / 40;
+                assert!(covered(at(x, width), at(y, height)), "{width}x{height}");
+            }
+        }
+    }
 }

@@ -50,7 +50,8 @@ export class WebSoundRecorder implements SoundRecorder {
     }
     this.isWanted = true;
     if (this.recorder) {
-      this.recorder.resume();
+      // It has stopped by itself when the microphone is gone; what it has is kept for the end.
+      if (this.recorder.state !== 'inactive') this.recorder.resume();
       return;
     }
     let stream: MediaStream;
@@ -87,10 +88,13 @@ export class WebSoundRecorder implements SoundRecorder {
       return null;
     }
     this.recorder = null;
-    await new Promise<void>((resolve) => {
-      recorder.addEventListener('stop', () => resolve(), { once: true });
-      recorder.stop();
-    });
+    // A recorder that has stopped by itself never says so again.
+    if (recorder.state !== 'inactive') {
+      await new Promise<void>((resolve) => {
+        recorder.addEventListener('stop', () => resolve(), { once: true });
+        recorder.stop();
+      });
+    }
     release(recorder.stream);
     const sound = new Blob(this.pieces, { type: this.format!.split(';')[0] });
     this.pieces = [];

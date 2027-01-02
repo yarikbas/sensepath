@@ -137,7 +137,10 @@
     </app-parts>
 
     <!-- What was changed in one part is saved together with the rest. -->
-    <div class="save-row" [hidden]="parts.now() === null && !hasUnsaved() && !status() && !error()">
+    <div
+      class="save-row"
+      [hidden]="parts.now() === null && !hasUnsaved() && !busy() && !status() && !error()"
+    >
       <button
         [matButton]="isSaved() ? 'outlined' : 'filled'"
         type="submit"

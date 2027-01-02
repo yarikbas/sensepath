@@ -1,6 +1,8 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { fakeAuth } from '../../../testing/auth';
+import { AuthService } from '../../core/auth/auth.service';
 import { SupportApi } from '../../core/support/support-api';
 import { StaffSupportApi } from '../../core/support/staff-support-api';
 import { StaffTicket } from '../../core/support/support.models';
@@ -47,6 +49,7 @@ describe('SupportDeskPage', () => {
         provideRouter([{ path: '**', component: Anywhere }]),
         { provide: StaffSupportApi, useValue: staff },
         { provide: SupportApi, useValue: support },
+        { provide: AuthService, useValue: fakeAuth('support') },
       ],
     });
     const fixture = TestBed.createComponent(SupportDeskPage);
@@ -98,6 +101,16 @@ describe('SupportDeskPage', () => {
     expect(staff.waiting).toHaveBeenCalledTimes(1);
   });
 
+  it('stays on the open page of the history when it asks again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { el, settle } = await setup('history');
+    el.querySelector<HTMLButtonElement>('.mat-mdc-paginator-navigation-next')!.click();
+    await settle();
+    staff.history.mockClear();
+    vi.advanceTimersByTime(LIST_POLL_MS);
+    expect(staff.history).toHaveBeenCalledWith({ everybody: false, search: '', page: 2 });
+  });
+
   it('searches the history, of the whole team if asked, page by page', async () => {
     const { el, settle } = await setup('history');
     expect(staff.history).toHaveBeenLastCalledWith({ everybody: false, search: '', page: 1 });
@@ -119,10 +132,24 @@ describe('SupportDeskPage', () => {
       row('t2', { assigneeId: 's2' }),
       row('t3'),
     ]);
+    await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
     el.querySelector<HTMLButtonElement>('.send-close')!.click();
     await settle();
     expect(support.close).toHaveBeenCalledWith('t1');
     expect(TestBed.inject(Router).url).toBe('/support-queue/answer?ticket=t3');
+    expect(el.querySelector('.flash')?.textContent).toBe('Звернення закрито.');
+  });
+
+  it('says once that the last ticket is closed and starts from the top of the page', async () => {
+    const { el, settle } = await setup('answer', 't1', [row('t1', { mine: true })]);
+    document.body.append(el);
+    await TestBed.inject(Router).navigateByUrl('/support-queue/answer?ticket=t1');
+    el.querySelector<HTMLButtonElement>('.send-close')!.click();
+    await settle();
+    const statuses = [...el.querySelectorAll('[role=status]')].map((s) => s.textContent?.trim());
+    expect(statuses.filter((text) => text === 'Звернення закрито.')).toHaveLength(1);
+    expect(document.activeElement).toBe(el.querySelector('h1'));
+    el.remove();
   });
 
   it('shows an admin only what support asked about', async () => {

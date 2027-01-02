@@ -30,10 +30,13 @@ export class SpokenNote {
   }
 
   /** The sound to send, if there is one and the person has left it in. */
-  async take(): Promise<Blob | null> {
+  async take(): Promise<Blob | 'tooLong' | null> {
     const isWanted = this.keep();
     const sound = await this.finish();
-    return isWanted && sound !== null && sound.size <= MAX_BYTES ? sound : null;
+    if (!isWanted || sound === null) {
+      return null;
+    }
+    return sound.size <= MAX_BYTES ? sound : 'tooLong';
   }
 
   /** The text was thrown away, and the sound goes with it. */

@@ -3,7 +3,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { isShown, isUnavailable, nameOf, workingArea } from '../dictation/fields';
 import { Words, sentence, valueOf } from '../narrator/describe';
 import { TOUCH_ONLY } from '../ui/touch';
-import { Narrator } from '../narrator/narrator';
+import { Narrator, squeeze } from '../narrator/narrator';
 import { piecesOf, textOf } from '../narrator/reading-order';
 
 const CONTROLS = 'a[href], button, [role=button], input:not([type=hidden]), select, textarea';
@@ -20,8 +20,13 @@ const QUESTIONS = 'app-parts.steps';
 
 /** The content is on its place when nothing has moved for this long. */
 const QUIET_MS = 150;
-/** A slow server must not leave the person in silence. */
+/** A page that never stops moving must not leave the person in silence. */
 const PATIENCE_MS = 2000;
+/** A slow server is waited for, so that the page is not read empty, but not for ever. */
+const LOADING_MS = 15_000;
+
+/** A longer list is not remembered by ear. */
+const MOST_OPTIONS = 6;
 
 /** The digits from one to nine. */
 export const MOST_KEYS = 9;
@@ -41,6 +46,8 @@ export class Screen {
 
   private readonly isTouch = inject(TOUCH_ONLY);
   private waiting = 0;
+  /** Introductions are told once in a visit: whoever comes back to a page knows them. */
+  private readonly introduced = new Set<string>();
 
   private readonly words: Words = (key, params) => this.i18n.translate(`narrator.${key}`, params);
 
@@ -72,29 +79,56 @@ export class Screen {
     return all[0] && isDial(all[0]) ? all[0] : all.find(isTextField);
   }
 
-  /**
-   * The screen in words. Explanations (`.intro`) are only for those who are here for the first time.
-   * The field that is asked about goes last, so that its name is fresh in the memory.
-   */
+  /** A full description on request. */
   read(explain: boolean, prompt = (field: Control) => this.prompt(field)): string {
+    return sentence(...this.parts(explain, prompt));
+  }
+
+  /** On arrival, name the task and the field that already has focus before other options. */
+  opening(explain: boolean, prompt = (field: Control) => this.prompt(field)): string[] {
+    const parts = this.parts(explain, prompt, true).filter(Boolean);
+    // A field can contain the page title in its label, e.g. "Spoken password, three words".
+    if (parts[0] && parts[1]?.startsWith(`${parts[0]},`)) parts.shift();
+    // An irreversible action and its consequences must be repeated together.
+    if (this.controls().some((el) => el.hasAttribute('data-voice-confirm'))) {
+      return [sentence(...parts)];
+    }
+    return parts.map((part) => sentence(part));
+  }
+
+  private parts(explain: boolean, prompt: (field: Control) => string, opening = false): string[] {
     const area = workingArea(this.document);
     const keyed = this.keyed();
     const asked = this.asked();
+    const lead: string[] = [];
     const said: string[] = [];
     let actionsStarted = false;
-    // A digit goes into the field, so Alt with a digit activates a button.
     const isWriting = asked !== undefined && isTextField(asked);
+    const question = asked ? prompt(asked) : '';
     let last: Element | null = null;
     for (const { element, control } of piecesOf(area, this.words)) {
       if (
         element === last ||
         element.closest('app-dictate') ||
-        isLeftOut(element, explain) ||
-        (element.tagName === 'H1' && this.isKnown(element))
+        isLeftOut(element, explain, opening) ||
+        (opening && element.closest('[data-on-request]')) ||
+        (element.tagName === 'H1' && !opening && this.isKnown(element))
       ) {
         continue;
       }
       last = element;
+      if (opening && element.closest('.intro') && !this.introduce(textOf(element))) {
+        continue;
+      }
+      // The name of the part goes before its question, unless the question begins with it.
+      if (opening && asked && element.tagName === 'H2' && said.length === 0) {
+        if (!question.startsWith(textOf(element))) lead.push(this.text(element));
+        continue;
+      }
+      if (opening && (element.tagName === 'H1' || element.matches('[role=alert]'))) {
+        lead.push(this.text(element));
+        continue;
+      }
       const key = keyed.indexOf(element);
       // Enter in the field is the main button, and the words about the field say so.
       const isSubmit =
@@ -105,6 +139,7 @@ export class Screen {
         continue;
       }
       if (
+        !opening &&
         !actionsStarted &&
         control &&
         !asked &&
@@ -118,7 +153,14 @@ export class Screen {
       } else if (this.isTouch && !isTextField(element)) {
         said.push(this.nameWithState(element));
       } else if (key >= 0 && asked && takesDigits(asked)) {
-        said.push(`${this.nameWithState(element)}: Alt+${keyName(key)}`);
+        // A digit goes into the field, so Alt with a digit activates a button.
+        said.push(
+          opening
+            ? `Alt+${keyName(key)}. ${this.nameWithState(element)}`
+            : `${this.nameWithState(element)}: Alt+${keyName(key)}`,
+        );
+      } else if (opening && key >= 0) {
+        said.push(`${keyName(key)}. ${this.nameWithState(element)}`);
       } else if (key >= 0) {
         said.push(`${this.nameWithState(element)}: ${keyName(key)}`);
       } else if (isTextField(element)) {
@@ -129,10 +171,35 @@ export class Screen {
     if (rest > 0 && !this.isTouch) {
       said.push(this.i18n.translate('keys.rest', { count: rest }));
     }
-    if (area.querySelector('app-choices .intro')) {
-      said.push(this.i18n.translate('keys.choiceDetails'));
+    const details = this.i18n.translate('keys.choiceDetails');
+    if (area.querySelector('app-choices .intro') && (!opening || this.introduce(details))) {
+      said.push(details);
     }
-    return sentence(...said, asked ? prompt(asked) : '');
+    return opening ? [...lead, question, ...said] : [...said, question];
+  }
+
+  /** True when it has not been told yet. */
+  private introduce(text: string): boolean {
+    const isNew = !this.introduced.has(text);
+    this.introduced.add(text);
+    return isNew;
+  }
+
+  /** What can be chosen in a list, or how far a slider goes. */
+  private limits(dial: Control, value: string): string {
+    if (dial instanceof HTMLSelectElement) {
+      const names = [...dial.options].filter((o) => !o.disabled).map((o) => squeeze(o.text));
+      if (names.length < 2) return '';
+      // A long list is read when the person opens the field.
+      const key = names.length > MOST_OPTIONS ? 'keys.manyOptions' : 'keys.options';
+      return ` ${this.i18n.translate(key, { names: names.join(', '), count: names.length })}`;
+    }
+    const { min, max } = dial as HTMLInputElement;
+    if (!min || !max) return '';
+    const shown = (limit: string) =>
+      Number(max) > 1 ? limit : `${Math.round(Number(limit) * 100)}`;
+    const unit = value.endsWith('%') ? '%' : '';
+    return ` ${this.i18n.translate('keys.limits', { min: shown(min), max: shown(max) + unit })}`;
   }
 
   /** The name of the field and what to do with it. */
@@ -145,7 +212,14 @@ export class Screen {
       }
       const [main] = this.keyed();
       const key = name.includes(value) ? 'keys.changeNamed' : 'keys.change';
-      return this.i18n.translate(key, { name, value, main: nameOf(main) });
+      return this.i18n.translate(this.narrator.isListening ? `${key}Voice` : key, {
+        name,
+        value,
+        // "Гучність: 70%" is the volume.
+        field: name.split(':')[0],
+        main: nameOf(main),
+        limits: this.limits(field, value),
+      });
     }
     const value = (field as HTMLInputElement).value;
     if (this.isTouch) {
@@ -176,13 +250,15 @@ export class Screen {
         observer.disconnect();
         clearTimeout(quiet);
         clearTimeout(patience);
+        clearTimeout(limit);
         resolve();
       };
       const ready = () => {
         if (!this.document.querySelector('main [data-loading]')) done();
       };
       let quiet = setTimeout(ready, QUIET_MS);
-      const patience = setTimeout(done, PATIENCE_MS);
+      const patience = setTimeout(ready, PATIENCE_MS);
+      const limit = setTimeout(done, LOADING_MS);
       const observer = new MutationObserver(() => {
         clearTimeout(quiet);
         quiet = setTimeout(ready, QUIET_MS);
@@ -248,10 +324,12 @@ export function keyName(index: number): string {
 }
 
 /** With a part open, the name of the page is only a small line above it. */
-function isLeftOut(element: Element, explain: boolean): boolean {
+function isLeftOut(element: Element, explain: boolean, opening = false): boolean {
   return (
     element.closest('app-choices .intro') !== null ||
     (!explain && element.closest('.intro') !== null) ||
-    (element.tagName === 'H1' && element.closest('main')?.querySelector(OPEN_PART) != null)
+    (!opening &&
+      element.tagName === 'H1' &&
+      element.closest('main')?.querySelector(OPEN_PART) != null)
   );
 }

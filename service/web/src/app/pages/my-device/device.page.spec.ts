@@ -1,9 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, provideRouter, ActivatedRoute, convertToParamMap } from '@angular/router';
 import { CONFIG, CONFIGURATION, DEVICE, PACKAGE } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
 import { openPart } from '../../../testing/steps';
+import { fakeCatalog } from '../../../testing/things';
+import { CatalogApi } from '../../core/catalog/catalog-api';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { Configuration, Device, DevicePackage } from '../../core/devices/devices.models';
 import { Confirm } from '../../core/ui/confirm';
@@ -65,12 +67,23 @@ describe('DevicePage', () => {
     fixture.detectChanges();
   }
 
-  async function setup() {
+  async function setup(configuration?: string) {
     TestBed.configureTestingModule({
       imports: [DevicePage, translocoTesting()],
       providers: [
         provideRouter([]),
+        ...(configuration
+          ? [
+              {
+                provide: ActivatedRoute,
+                useValue: {
+                  snapshot: { queryParamMap: convertToParamMap({ configuration }) },
+                },
+              },
+            ]
+          : []),
         { provide: DevicesApi, useValue: api },
+        { provide: CatalogApi, useValue: fakeCatalog() },
         { provide: Confirm, useValue: confirm },
         { provide: SAVE_FILE, useValue: saveFile },
         { provide: DEVICE_POLL_MS, useValue: 5 },
@@ -102,6 +115,15 @@ describe('DevicePage', () => {
     expect(el.querySelector('.again')).toBeNull();
   });
 
+  it('says before and after loading what the device cannot look for yet', async () => {
+    configurations = [{ ...CONFIGURATION, unknown: ['vinyk', 'umbrella'] }];
+    await setup();
+    const unknown = 'Пристрій ще не вміє шукати: Віник, Парасоля.';
+    expect(el.querySelector('.configurations p')!.textContent).toContain(unknown);
+    await press('.configurations button');
+    expect(el.querySelector('.done')!.textContent).toBe(unknown);
+  });
+
   it('starts with connecting when there is no device', async () => {
     devices = [];
     await setup();
@@ -129,6 +151,34 @@ describe('DevicePage', () => {
     expect(el.querySelector('.done')!.textContent).toBe('SensePath під’єднано.');
     // It is silent without a configuration, so the next step is open already.
     expect(el.querySelector('#part-load')!.hasAttribute('hidden')).toBe(false);
+  });
+
+  it('does not ask to load what is on its way already when it came from a configuration', async () => {
+    devices = [];
+    packages = [{ ...packages[0], configurationId: 'c1' }];
+    await setup('c1');
+    await openPart(fixture, 'connect');
+    api.visibleDevices.mockResolvedValue([seen]);
+    await settle(20);
+    api.pair.mockImplementation(async () => {
+      devices = [{ ...DEVICE, name: 'SensePath' }];
+      return devices[0];
+    });
+    await press('.found button');
+
+    expect(el.querySelector('#part-load')!.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('says that there is no connection instead of blaming the device', async () => {
+    devices = [];
+    await setup();
+    api.visibleDevices.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+    await openPart(fixture, 'connect');
+    await settle(100);
+    expect(el.querySelector('.search')!.textContent).toContain('Немає зв’язку');
+    api.visibleDevices.mockResolvedValue([seen]);
+    await settle(20);
+    expect(el.querySelector('.search')!.textContent).toContain('SensePath');
   });
 
   it('tells what to check when nothing is found for long, and lets choose one of several', async () => {

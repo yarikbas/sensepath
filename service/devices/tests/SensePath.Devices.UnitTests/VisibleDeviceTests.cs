@@ -34,6 +34,8 @@ public sealed class VisibleDeviceTests
 
         var longest = new string('a', Device.MaxNameLength);
         Show(longest, longest).Name.ShouldBe(longest[..^2] + " 2");
+        var smiling = new string('a', Device.MaxNameLength - 3) + "😀" + "a";
+        Show(smiling, smiling).Name.ShouldBe(smiling[..^3] + " 2", "half an emoji cannot be stored");
     }
 
     [Fact]

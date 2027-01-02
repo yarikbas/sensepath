@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 from test_runtime import FakeListener, FakeSpeaker, make
@@ -82,7 +83,7 @@ def test_a_device_with_a_package_is_connected_from_its_menu_or_by_voice(tmp_path
     assert speaker.said[-1] == "Під’єднуюся, зачекайте."
     speaker.is_speaking = False
     runtime.tick()
-    assert "Моє ім’я: SensePath." in speaker.said[-1]
+    assert "виберіть «SensePath»." in speaker.said[-1]
     answer(tmp_path, "paired")
     runtime.tick()
     assert speaker.said[-1] == "Під’єднано до сайту."
@@ -101,9 +102,40 @@ def test_a_full_disk_is_said(tmp_path, monkeypatch):
 
 def first_start(home, clock=None):
     speaker = FakeSpeaker()
-    device = FirstStart(speaker, Connection(home), lambda: False, lambda: None, lambda _: None, clock or Clock())
+    device = FirstStart(speaker, Connection(home), lambda: "", lambda: None, lambda _: None, clock or Clock())
     device.start()
     return device, speaker
+
+
+def test_a_refusal_of_the_website_is_not_blamed_on_the_internet(tmp_path):
+    runtime, _, speaker = make(tmp_path)
+    runtime.action("connect")
+    answer(tmp_path, "refused")
+    runtime.tick()
+    assert speaker.said[-1].startswith("Сайт не зміг під’єднати пристрій.")
+
+
+def test_after_a_package_that_does_not_start_the_next_one_is_tried(tmp_path):
+    (tmp_path / "device.json").write_text(json.dumps({"deviceId": "d", "ownerId": "o"}), encoding="utf-8")
+    installed, opened, begun = "bad", [], []
+    speaker = FakeSpeaker()
+
+    def open_runtime():
+        opened.append(installed)
+        return SimpleNamespace(stopped=False) if installed == "good" else None
+
+    device = FirstStart(speaker, Connection(tmp_path), lambda: installed, open_runtime, begun.append)
+    for _ in range(3):
+        device.tick()
+    assert opened == ["bad"]
+    assert not device.stopped
+    assert speaker.said[-1].startswith("Ця конфігурація не запускається.")
+    device.gesture("down")
+    assert speaker.said[-1].startswith("Ця конфігурація не запускається.")
+
+    installed = "good"
+    device.tick()
+    assert begun == [device.runtime]
 
 
 def test_a_new_device_tells_what_to_press_whatever_is_pressed(tmp_path):

@@ -2,13 +2,23 @@ import { DOCUMENT, Injectable, effect, inject } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { Subscription, filter } from 'rxjs';
-import { Words, describe, describeGroup, groupsOf, sentence, signNames, valueOf } from './describe';
+import {
+  Words,
+  describe,
+  describeGroup,
+  groupsOf,
+  openState,
+  sentence,
+  signNames,
+  valueOf,
+} from './describe';
+import { nameOf } from '../dictation/fields';
 import { Screen, isTextField } from '../screens/screen';
 import { screenOf } from '../site-map/site-map';
 import { NarrationMode, Narrator } from './narrator';
 import { piecesOf, textOf } from './reading-order';
 
-/** Lets the page redraw itself and joins what happens at once: the new focus goes first, then messages. */
+/** Lets the page redraw itself and joins what happens at once. */
 const SETTLE_MS = 60;
 
 const LIVE = '[role=alert], [role=status], [aria-live=polite], [aria-live=assertive]';
@@ -36,15 +46,18 @@ export class PageNarrator {
 
   private focused: Element | null = null;
   private changed: Element | null = null;
+  /** The control under the person's focus has opened or closed what it holds. */
+  private toggled: Element | null = null;
   private readonly messages = new Set<Element>();
   private groups: Element[] = [];
   /** Where reading with Alt+arrows is now. */
   private place: { element: Element; text: string; nth: number } | null = null;
   private urgentBefore = 0;
-  private lastFocusText = '';
   /** The first key press lets the site speak, and the assistant greets the person then. */
   private greeting = false;
   private polite = false;
+  /** Messages that are being said or wait for it: the next one does not cut them. */
+  private telling = 0;
   private movingTo: Element | null = null;
   private beforeBlur: Element | null = null;
 
@@ -77,6 +90,15 @@ export class PageNarrator {
       { signal },
     );
     listen('focusin', (e) => this.onFocus(e.target as Element));
+    listen('submit', (e) => {
+      // A second failed submission can leave the same alert in the DOM, with no mutation.
+      const field = this.document.activeElement?.closest('mat-form-field');
+      const error = field?.querySelector('[role=alert]');
+      if (error && e.target instanceof HTMLFormElement && e.target.contains(error)) {
+        this.addMessage(error);
+        this.settle();
+      }
+    });
     if (mode === 'all') {
       listen('input', (e) => this.onInput(e as InputEvent));
       listen('keydown', (e) => this.onKey(e));
@@ -86,6 +108,7 @@ export class PageNarrator {
       subtree: true,
       childList: true,
       characterData: true,
+      attributeFilter: ['aria-expanded', 'open'],
     });
     // The first page opens as usual, with its menu ahead; only later ones start from their content.
     let path = this.router.navigated ? this.path() : null;
@@ -130,6 +153,7 @@ export class PageNarrator {
     if (this.narrator.isHandled(element) || !(this.narrator.on() || this.narrator.isAnswering)) {
       return;
     }
+    if (!this.greeting && !this.polite) this.narrator.interrupt();
     this.focused = element;
     this.urgentBefore = this.narrator.urgentCount;
     this.changed = null;
@@ -144,13 +168,14 @@ export class PageNarrator {
     const typing =
       el instanceof HTMLTextAreaElement ||
       (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range'].includes(el.type));
-    if (el.matches('input[type=email]')) {
+    if (typing && event.inputType?.startsWith('delete')) {
+      void this.narrator.say(this.words('deleted'));
+    } else if (el.matches('input[type=email]')) {
       this.clearPending();
       this.narrator.stop();
-    } else if (typing && event.inputType?.startsWith('delete')) {
-      void this.narrator.say(this.words('deleted'));
     } else if (typing && event.data) {
       // The person knows what they type; the arrows and "spell" check it letter by letter.
+      this.focused = this.changed = null;
       this.narrator.stop();
     } else {
       this.changed = el;
@@ -198,7 +223,7 @@ export class PageNarrator {
   private clearPending(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.focused = this.changed = null;
+    this.focused = this.changed = this.toggled = null;
     this.messages.clear();
     this.polite = false;
   }
@@ -206,6 +231,10 @@ export class PageNarrator {
   private onMutations(changes: MutationRecord[]): void {
     for (const change of changes) {
       const target = change.target instanceof Element ? change.target : change.target.parentElement;
+      if (change.type === 'attributes') {
+        this.onToggle(target!, change.attributeName!);
+        continue;
+      }
       this.addMessage(target?.closest(LIVE));
       for (const node of change.addedNodes) {
         if (node instanceof Element) {
@@ -221,12 +250,15 @@ export class PageNarrator {
     }
   }
 
+  private onToggle(element: Element, attribute: string): void {
+    const control = attribute === 'open' ? element.querySelector(':scope > summary') : element;
+    if (control && control === this.document.activeElement) {
+      this.toggled = control;
+      this.settle();
+    }
+  }
+
   private addMessage(message: Element | null | undefined): void {
-    if (
-      message?.closest('mat-form-field')?.contains(this.document.activeElement) &&
-      this.document.activeElement?.matches('input[type=email]')
-    )
-      return;
     if (message && !(this.screen.isSettling() && message.closest('main'))) {
       this.messages.add(message);
     }
@@ -241,9 +273,18 @@ export class PageNarrator {
   }
 
   private flush(): void {
-    const { focused, changed, polite } = this;
-    this.focused = this.changed = null;
+    const { focused, changed, toggled, polite } = this;
+    this.focused = this.changed = this.toggled = null;
     this.polite = false;
+    const messages = [...this.messages].filter(
+      (m) => m.isConnected && !m.closest('[aria-hidden=true]'),
+    );
+    this.messages.clear();
+    const alerts = messages.filter((m) => m.matches('[role=alert], [aria-live=assertive]'));
+    // Material wraps a field error in an aria-live region. Read the innermost alert only.
+    const statuses = messages.filter((m) => !alerts.some((alert) => m.contains(alert)));
+    let focusText = '';
+    let wait = polite || this.narrator.urgentCount !== this.urgentBefore;
 
     if (focused?.isConnected) {
       const dialog = focused.closest(DIALOGS);
@@ -252,39 +293,61 @@ export class PageNarrator {
       // A dialog is told whole, with the keys of its answers.
       // The focus on a title means that a pressed button has changed what is below it.
       const isTitle = focused.matches('h1, h2') && this.narrator.mode() === 'all';
-      this.lastFocusText =
+      focusText =
         isNewDialog || isTitle
           ? this.screen.read(isNewDialog)
-          : sentence(entered, describe(focused, this.words));
-      // A click moves the focus and is answered at once: the answer must not be cut.
-      const answered = this.narrator.urgentCount !== this.urgentBefore;
-      void this.narrator.say(this.lastFocusText, { wait: polite || answered });
+          : this.focusDescription(focused, entered);
     } else if (changed?.isConnected) {
       // A box marked with its digit is not where the person is, so it is named as well.
       const isElsewhere = changed.matches(BOXES) && changed !== this.document.activeElement;
-      void this.narrator.say((isElsewhere ? describe : valueOf)(changed, this.words));
+      focusText = (isElsewhere ? describe : valueOf)(changed, this.words);
+    } else if (toggled?.isConnected) {
+      focusText = sentence(openState(toggled, this.words));
     }
 
-    const messages = [...this.messages].filter(
-      (m) => m.isConnected && !m.closest('[aria-hidden=true]'),
-    );
-    this.messages.clear();
-    const urgency = (m: Element) => (m.matches('[role=alert], [aria-live=assertive]') ? 0 : 1);
-    for (const message of messages.sort((a, b) => urgency(a) - urgency(b))) {
+    // An error explains why an action failed. The focus tells the person where to fix it.
+    for (const message of alerts) {
       const text = textOf(message);
-      if (text && !this.isKnown(message, text)) {
-        void this.narrator.say(text, { wait: true, key: message });
+      if (text && !this.isKnown(message, text, focusText)) {
+        this.narrator.rememberError(message, text);
+        this.tellMessage(text, (!!focusText && wait) || this.telling > 0, message);
+        wait = true;
+        const field = message.closest('mat-form-field');
+        if (
+          !focusText &&
+          field?.contains(this.document.activeElement) &&
+          !message.hasAttribute('data-field-action')
+        ) {
+          focusText = nameOf(this.document.activeElement!);
+        }
+      }
+    }
+    if (focusText) void this.narrator.say(focusText, { wait });
+    for (const message of statuses) {
+      const text = textOf(message);
+      if (text && !this.isKnown(message, text, focusText)) {
+        this.tellMessage(text, true, message);
       }
     }
   }
 
+  private tellMessage(text: string, wait: boolean, key: Element): void {
+    this.telling++;
+    void this.narrator.say(text, { wait, key }).then(() => this.telling--);
+  }
+
+  private focusDescription(element: Element, entered: string): string {
+    if (element.matches('[data-thing-search]')) {
+      const hint = this.narrator.isListening ? 'searchVoice' : 'searchKeys';
+      return sentence(nameOf(element), this.words(hint));
+    }
+    return sentence(entered, describe(element, this.words));
+  }
+
   /** Errors of fields are said with their field; the answer to a voice command has been said already. */
-  private isKnown(message: Element, text: string): boolean {
+  private isKnown(message: Element, text: string, focusText: string): boolean {
     const field = message.closest('mat-form-field');
-    if (
-      field &&
-      (!field.contains(this.document.activeElement) || this.lastFocusText.includes(text))
-    ) {
+    if (focusText.includes(text) || (field && !field.contains(this.document.activeElement))) {
       return true;
     }
     return this.narrator.wasSaid(text);

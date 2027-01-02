@@ -88,6 +88,7 @@ const CONFIGURATION = {
   revision: 1,
   updatedAt: NOW,
   training: null,
+  unknown: [],
 };
 
 const ANSWERED = {
@@ -132,14 +133,17 @@ export function startSite(folder, port = 0) {
   let state = newState();
 
   const answers = {
+    'POST /identity/auth/login': () => ({ codeId: 'l1' }),
+    'POST /identity/auth/login/resend': () => ({ codeId: 'l2' }),
     'POST /identity/auth/register': () => ({ codeId: 'l1' }),
     'POST /identity/auth/code': () => ({ codeId: 'l1' }),
     'POST /identity/auth/code/confirm': () => TOKENS,
-    'POST /identity/auth/set-password': () => TOKENS,
+    'POST /identity/auth/set-password': () => null,
     'POST /identity/auth/refresh': () => TOKENS,
     'POST /identity/auth/logout': () => ({}),
     'GET /identity/users/me': () => ({ id: 'u1', email: 'olena@example.com', displayName: 'Олена', preferredLanguage: 'uk', roles: ['user'] }),
     'POST /identity/users/me/delete': () => ({}),
+    'POST /identity/users/me/delete/code': () => ({ codeId: 'l1' }),
     'GET /billing/account': () => ({ status: 'trial', trialEndsAt: LATER, paidUntil: null, activeUntil: LATER, creditCents: 0, prices: { monthlyCents: 500, trialDays: 30, currency: 'EUR', minimumCents: 0, provider: 'Fake' } }),
     'POST /billing/subscription': () => ({ payment: null, checkout: { url: '/billing/test-payment', fields: { order_id: 'o1', amount: '5.00', currency: 'EUR', description: 'SensePath' } } }),
     'POST /billing/test-payment': () => ({}),

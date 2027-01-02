@@ -75,5 +75,13 @@ describe('AdminModelsPage', () => {
     await press('button.give-back');
     expect(api.publish).toHaveBeenCalledWith('m1');
     expect(el.querySelector('button.take-down')).not.toBeNull();
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('знову доступна всім');
+  });
+
+  it('does not say that people have a model which its author took back', async () => {
+    const { el, press } = await setup([DOWN]);
+    api.publish.mockResolvedValue({ ...DOWN, takenDownReason: null });
+    await press('button.give-back');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Заборону знято');
   });
 });

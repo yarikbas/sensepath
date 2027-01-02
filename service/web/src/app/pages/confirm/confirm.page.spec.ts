@@ -10,15 +10,20 @@ import { translocoTesting } from '../../../testing/i18n';
 import { ConfirmPage } from './confirm.page';
 
 describe('ConfirmPage', () => {
-  const auth = { mode: () => null, confirmCode: vi.fn(), askForCode: vi.fn() };
+  const auth = { mode: () => null, confirmCode: vi.fn(), resendLetter: vi.fn() };
   const assistant = { on: signal(false) };
   const tell = vi.fn();
-  const LETTER: SentLetter = { codeId: 'c1', email: 'olena@example.com', sentAt: 0 };
+  const LETTER: SentLetter = {
+    codeId: 'c1',
+    email: 'olena@example.com',
+    sentAt: 0,
+    purpose: 'login' as const,
+  };
 
   async function setup(letter: SentLetter | null = LETTER, returnUrl?: string) {
     tell.mockClear();
     auth.confirmCode.mockReset().mockResolvedValue(undefined);
-    auth.askForCode.mockReset().mockResolvedValue(undefined);
+    auth.resendLetter.mockReset().mockResolvedValue(undefined);
     let say: PageVoiceHandler = () => null;
     TestBed.configureTestingModule({
       imports: [ConfirmPage, translocoTesting()],
@@ -26,7 +31,7 @@ describe('ConfirmPage', () => {
         provideRouter([]),
         { provide: AuthService, useValue: auth },
         { provide: AssistantSwitch, useValue: assistant },
-        { provide: Letter, useValue: { sent: signal(letter) } },
+        { provide: Letter, useValue: { sent: signal(letter), expired: signal(false) } },
         {
           provide: VoiceControlService,
           useValue: {
@@ -76,14 +81,18 @@ describe('ConfirmPage', () => {
     expect(tell).not.toHaveBeenCalled();
   });
 
-  it('leads to the registration where the letter may never come', async () => {
-    const known = await setup({ ...LETTER, isNew: true });
-    expect(known.el.querySelector('a[href="/register"]')).toBeNull();
-    expect(known.el.textContent).not.toContain('Лист надходить лише на зареєстровану пошту');
-    TestBed.resetTestingModule();
-    const { el } = await setup();
-    expect(el.querySelector('a[href="/register"]')).not.toBeNull();
-    expect(el.textContent).toContain('Лист надходить лише на зареєстровану пошту');
+  it('does not offer sign-in on a recovery letter', async () => {
+    const { el } = await setup({ ...LETTER, purpose: 'password' as const });
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('a[href="/login"]')).not.toBeNull();
+  });
+
+  it('does not count the form command as words from the letter', async () => {
+    const { say, el } = await setup();
+    expect(say('ввести форму')).toContain('Скажіть три слова');
+    expect(say('ввести в форму')).toContain('Скажіть три слова');
+    expect(el.querySelector('input')!.value).toBe('');
+    expect(auth.confirmCode).not.toHaveBeenCalled();
   });
 
   it('says thanks aloud when the assistant is on', async () => {
@@ -165,18 +174,43 @@ describe('ConfirmPage', () => {
     const { el, say, settle } = await setup();
     el.querySelector<HTMLButtonElement>('button.again')!.click();
     await settle();
-    expect(auth.askForCode).toHaveBeenCalledWith('olena@example.com');
+    expect(auth.resendLetter).toHaveBeenCalledWith();
     expect(el.querySelector('[role="status"]')?.textContent).toContain(
       'Запит на новий лист прийнято',
     );
     say('надішли новий лист');
     await settle();
-    expect(auth.askForCode).toHaveBeenCalledTimes(2);
+    expect(auth.resendLetter).toHaveBeenCalledTimes(2);
   });
 
   it('leads to the login page when this browser has asked for no letter', async () => {
     const { el } = await setup(null);
     expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('a[href="/login"]')).not.toBeNull();
+  });
+
+  it('does not take an ordinary phrase for the words of the letter', async () => {
+    const { say, settle } = await setup();
+    for (const phrase of ['я не знаю', 'що це таке', 'ще раз будь ласка не треба']) {
+      expect(say(phrase)).toBeNull();
+    }
+    await settle();
+    expect(auth.confirmCode).not.toHaveBeenCalled();
+  });
+
+  it('keeps the words that were typed when a new letter could not be sent', async () => {
+    const { el, settle } = await setup();
+    auth.resendLetter.mockRejectedValue(
+      new HttpErrorResponse({ status: 429, error: { code: 'LetterLimit' } }),
+    );
+    const input = el.querySelector('input')!;
+    input.value = 'яблуко море літак';
+    input.dispatchEvent(new Event('input'));
+
+    el.querySelector<HTMLButtonElement>('button.again')!.click();
+    await settle();
+
+    expect(input.value).toBe('яблуко море літак');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('останнього листа');
   });
 });

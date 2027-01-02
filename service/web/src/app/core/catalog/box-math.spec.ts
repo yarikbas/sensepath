@@ -34,4 +34,9 @@ describe('box math', () => {
     // Past the opposite corner: as small as a box can be, not inside out.
     near(stretched(box, 'ne', { x: 0, y: 0.9 }), { x: 0.2, width: MIN_SIDE, height: MIN_SIDE });
   });
+
+  it('keeps a tiny box in the corner on the photo', () => {
+    const tiny = { x: 0, y: 0, width: 0.004, height: 0.004 };
+    near(stretched(tiny, 'nw', { x: -1, y: -1 }), tiny);
+  });
 });

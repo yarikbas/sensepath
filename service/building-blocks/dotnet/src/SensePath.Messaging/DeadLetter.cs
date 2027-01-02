@@ -49,7 +49,9 @@ public sealed class DeadLetter
         FailedAt = now,
     };
 
-    internal static string Shorten(string error) => error.Length > MaxErrorLength ? error[..MaxErrorLength] : error;
+    /// <summary>Never half an emoji: the database refuses such a text, and the event would be tried for ever.</summary>
+    internal static string Shorten(string error) =>
+        error.Length > MaxErrorLength ? error[..(char.IsHighSurrogate(error[MaxErrorLength - 1]) ? MaxErrorLength - 1 : MaxErrorLength)] : error;
 
     private static string TypeOf(byte[] payload)
     {
@@ -61,6 +63,19 @@ public sealed class DeadLetter
         {
             return string.Empty;
         }
+    }
+}
+
+/// <summary>For the admin report of a service: somebody has to look at what was set aside before it is deleted.</summary>
+public static class DeadLetters
+{
+    /// <summary>What the counter is called in the report.</summary>
+    public const string Counter = "failedEvents";
+
+    public static Task<int> DeadLettersAsync(this DbContext db, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Set<DeadLetter>().CountAsync(cancellationToken);
     }
 }
 

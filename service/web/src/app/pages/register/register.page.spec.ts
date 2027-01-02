@@ -28,6 +28,7 @@ describe('RegisterPage', () => {
     const fillValid = () => {
       fill('displayName', 'Олена');
       fill('email', 'olena@example.com');
+      fill('password', 'Secret123');
     };
     const submit = () => sendForm(fixture);
     const settled = async () => {
@@ -76,21 +77,32 @@ describe('RegisterPage', () => {
       displayName: 'Олена',
       email: 'olena@example.com',
       preferredLanguage: 'uk',
+      password: 'Secret123',
     });
     expect(router.navigateByUrl).toHaveBeenCalledWith('/confirm');
   });
 
-  it('shows the reasons the server gave', async () => {
+  const refused = (errors: Record<string, string[]>) =>
+    new HttpErrorResponse({ status: 400, error: { errors } });
+
+  it('names the password rule that the server found broken, not all of them', async () => {
     const { el, fillValid, submit } = await setup();
-    auth.register.mockRejectedValue(
-      new HttpErrorResponse({
-        status: 400,
-        error: { errors: { registration: ['InvalidUserName'] } },
-      }),
-    );
+    auth.register.mockRejectedValue(refused({ registration: ['PasswordRequiresDigit'] }));
     fillValid();
     await submit();
-    expect(el.querySelector('[role="alert"]')?.textContent).toContain('InvalidUserName');
+    const said = el.querySelector('.form-error')?.textContent;
+    expect(said).toContain('цифра');
+    expect(said).not.toContain('8 символів');
+  });
+
+  it('never reads out the codes of the server', async () => {
+    const { el, fillValid, submit } = await setup();
+    auth.register.mockRejectedValue(refused({ registration: ['SomethingElse'] }));
+    fillValid();
+    await submit();
+    const said = el.querySelector('.form-error')?.textContent;
+    expect(said).toContain('Не вдалося зареєструватися');
+    expect(said).not.toContain('SomethingElse');
   });
 
   it('keeps the button focusable while it waits, and registers once', async () => {

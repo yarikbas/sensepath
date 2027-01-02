@@ -69,6 +69,12 @@ describe('CatalogApi', () => {
     expect(post.request.body).toEqual({ key: 'my-keys', name: 'Мої ключі' });
     post.flush({ id: 'c2', key: 'my-keys', name: 'Мої ключі', library: false });
     expect((await created).id).toBe('c2');
+
+    const removed = api.deleteClass('c2');
+    const del = http.expectOne('/api/catalog/classes/c2');
+    expect(del.request.method).toBe('DELETE');
+    del.flush(null);
+    await removed;
   });
 
   it('asks for the consent to process photos and gives it', async () => {

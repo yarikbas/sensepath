@@ -39,10 +39,17 @@ public sealed class S3PackageFiles : IPackageFiles, IDisposable
             });
     }
 
-    public async Task<Stream> OpenAsync(string bucket, string key, CancellationToken cancellationToken)
+    public async Task<Stream?> OpenAsync(string bucket, string key, CancellationToken cancellationToken)
     {
-        var response = await _client.GetObjectAsync(bucket, key, cancellationToken);
-        return response.ResponseStream;
+        try
+        {
+            var response = await _client.GetObjectAsync(bucket, key, cancellationToken);
+            return response.ResponseStream;
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 
     public async Task DeleteAsync(string bucket, string key, CancellationToken cancellationToken)

@@ -12,6 +12,7 @@ const WORDS = [
   'dictation.edit.places',
   'latin',
   'voice.examples',
+  'voice.heard',
 ];
 
 type Texts = Record<string, unknown>;

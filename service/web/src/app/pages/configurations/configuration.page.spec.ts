@@ -4,7 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { fakeAuth } from '../../../testing/auth';
 import { CONFIGURATION, PUBLISHED } from '../../../testing/devices';
 import { translocoTesting } from '../../../testing/i18n';
-import { fakeCatalog } from '../../../testing/things';
+import { OWN, fakeCatalog } from '../../../testing/things';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { ConfigurationDraft } from '../../core/configurations/draft';
@@ -37,12 +37,14 @@ describe('ConfigurationPage', () => {
   let el: HTMLElement;
   let router: Router;
   let hear: PageVoiceHandler;
+  let own = OWN;
   const setPageHandler = vi.fn((handler: PageVoiceHandler) => {
     hear = handler;
     return () => undefined;
   });
 
   beforeEach(() => {
+    own = OWN;
     sessionStorage.clear();
     api.configurations.mockReset().mockResolvedValue([HOME]);
     api.createConfiguration.mockReset().mockResolvedValue({ ...HOME, id: 'c9' });
@@ -67,7 +69,7 @@ describe('ConfigurationPage', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: fakeAuth('user') },
-        { provide: CatalogApi, useValue: fakeCatalog() },
+        { provide: CatalogApi, useValue: fakeCatalog(own) },
         { provide: DevicesApi, useValue: api },
         { provide: Confirm, useValue: confirm },
         { provide: News, useValue: news },
@@ -107,6 +109,41 @@ describe('ConfigurationPage', () => {
     await settle();
   }
 
+  it('names what the device cannot look for yet, but not what the model is learning', async () => {
+    api.configurations.mockResolvedValue([
+      {
+        ...HOME,
+        things: ['cup', 'umbrella', 'phone'],
+        unknown: ['umbrella', 'phone'],
+        training: {
+          things: ['phone'],
+          expectedAt: '2027-01-01T10:00:00Z',
+          finishedAt: null,
+          demo: false,
+        },
+      },
+    ]);
+    await setup();
+    const overview = () => el.querySelector('.overview')!.textContent;
+    expect(overview()).toContain('Модель вчиться знаходити: Телефон.');
+    expect(overview()).toContain('Пристрій ще не вміє шукати: Парасоля.');
+    hear('прибери парасолю');
+    await settle();
+    expect(overview()).not.toContain('не вміє шукати');
+  });
+
+  it('puts the thing of the catalogue in the place of the one that was only wanted', async () => {
+    api.configurations.mockResolvedValue([
+      { ...HOME, things: ['cup'], items: [{ itemId: 'd2', classKey: 'vinyk' }] },
+    ]);
+    own = OWN.map((d) =>
+      d.id === 'd2' ? { ...d, classIds: ['k2'], status: 'Ready' as const } : d,
+    );
+    await setup();
+    expect(names('.inside')).toEqual(['Парасоля', 'Чашка']);
+    expect(el.querySelector('.overview')!.textContent).not.toContain('незбережені зміни');
+  });
+
   it('says what is inside, the own things first', async () => {
     await setup();
     expect(el.querySelector('h1')!.textContent).toBe('Дім');
@@ -136,9 +173,20 @@ describe('ConfigurationPage', () => {
       modelId: 'm1',
       things: ['keys', 'cup', 'umbrella'],
       items: [{ itemId: 'd1', classKey: 'keys' }],
+      changedFrom: HOME.updatedAt,
     });
     expect(el.querySelector('.flash')!.textContent).toContain('Збережено.');
     expect(el.querySelector('.save')).toBeNull();
+  });
+
+  it('writes the same answer anew, so that it is said again', async () => {
+    await setup();
+    const words = () => el.querySelector('.done > span')!;
+    await ask('ключі');
+    const first = words();
+    await ask('ключі');
+    expect(words()).not.toBe(first);
+    expect(words().textContent).toBe(first.textContent);
   });
 
   it('asks which one when several fit, and offers an own item when none does', async () => {
@@ -250,6 +298,9 @@ describe('ConfigurationPage', () => {
     expect(el.querySelector('[role=alert]')!.textContent).toContain(
       'Конфігурація з такою назвою вже є',
     );
+    // The name the server has refused is not shown as the name.
+    expect(el.querySelector('h1')!.textContent).toBe('Дім');
+    field.value = 'Дача';
     field.closest('form')!.dispatchEvent(new Event('submit'));
     await settle();
     expect(api.changeConfiguration).toHaveBeenLastCalledWith(
@@ -272,6 +323,7 @@ describe('ConfigurationPage', () => {
     expect(await page.mayLeave('/device')).toBe(true);
     await ask('парасоля');
     expect(await page.mayLeave('/items/new?name=x')).toBe(true);
+    expect(await page.mayLeave('/configurations/c1?part=add')).toBe(true);
 
     confirm.choose.mockResolvedValueOnce(undefined);
     expect(await page.mayLeave('/device')).toBe(false);
@@ -283,6 +335,57 @@ describe('ConfigurationPage', () => {
     confirm.choose.mockResolvedValueOnce(false);
     expect(await page.mayLeave('/device')).toBe(true);
     expect(api.changeConfiguration).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about the unsaved changes of another configuration before opening this one', async () => {
+    confirm.choose.mockResolvedValueOnce(true);
+    await setup('c1', (draft) => {
+      draft.open({ ...HOME, id: 'c2', name: 'Офіс' });
+      draft.rename('Офіс 2');
+    });
+
+    expect(api.changeConfiguration).toHaveBeenCalledWith(
+      'c2',
+      expect.objectContaining({ name: 'Офіс 2' }),
+    );
+    expect(el.querySelector('h1')!.textContent).toBe('Дім');
+  });
+
+  it('goes back to the other configuration when the person closes the question', async () => {
+    confirm.choose.mockResolvedValueOnce(undefined);
+    const navigate = vi.fn(async () => true);
+    await setup('c1', (draft) => {
+      draft.open({ ...HOME, id: 'c2', name: 'Офіс' });
+      draft.rename('Офіс 2');
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
+    });
+
+    expect(navigate).toHaveBeenCalledWith(['/configurations', 'c2'], { replaceUrl: true });
+    expect(TestBed.inject(ConfigurationDraft).now()?.name).toBe('Офіс 2');
+  });
+
+  it('keeps the changes of another configuration when this one is not found', async () => {
+    await setup('gone', (draft) => {
+      draft.open({ ...HOME, id: 'c2' });
+      draft.rename('Офіс 2');
+    });
+
+    expect(TestBed.inject(ConfigurationDraft).now()?.name).toBe('Офіс 2');
+  });
+
+  it('opens the deletion by voice instead of looking for a thing called so', async () => {
+    await setup();
+    for (const said of ['видалити конфігурацію', 'прибери цю конфігурацію', 'видали дім']) {
+      expect(hear(said)).toBe('');
+      await settle();
+      expect(shownPart()).toBe('part-delete');
+    }
+    expect(api.deleteConfiguration).not.toHaveBeenCalled();
+    expect(hear('додай ще річ')).toBe('');
+    await settle();
+    expect(shownPart()).toBe('part-add');
+    // The name of the link: it is pressed as any other.
+    expect(hear('додати свій предмет')).toBeNull();
   });
 
   it('answers, adds and removes by voice', async () => {

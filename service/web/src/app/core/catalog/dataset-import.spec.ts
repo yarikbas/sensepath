@@ -39,6 +39,7 @@ describe('DatasetImport', () => {
     uploadImage: vi.fn(),
     saveLabels: vi.fn(),
     deleteImage: vi.fn(),
+    deleteClass: vi.fn(),
   };
   const progress = vi.fn();
   let importer: DatasetImport;
@@ -123,6 +124,32 @@ describe('DatasetImport', () => {
     api.uploadImage.mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
     expect((await run()).added).toBe(3);
     expect(api.uploadImage).toHaveBeenCalledTimes(4);
+  });
+
+  it('waits also with the classes and the dataset itself', async () => {
+    const busy = new HttpErrorResponse({ status: 429 });
+    api.listClasses.mockRejectedValueOnce(busy);
+    api.createClass.mockRejectedValueOnce(busy);
+    api.createDataset.mockRejectedValueOnce(busy);
+    expect((await run()).added).toBe(3);
+  });
+
+  it('leaves no classes behind when there is no dataset', async () => {
+    const down = new HttpErrorResponse({ status: 503 });
+    api.createDataset.mockRejectedValue(down);
+    api.deleteClass.mockRejectedValue(down);
+    await expect(run()).rejects.toBe(down);
+    expect(api.deleteClass.mock.calls).toEqual([['c2']]);
+  });
+
+  it('leaves no classes behind when one of them could not be made', async () => {
+    const down = new HttpErrorResponse({ status: 503 });
+    api.deleteClass.mockResolvedValue(undefined);
+    api.createClass.mockResolvedValueOnce({ id: 'c5' }).mockRejectedValueOnce(down);
+    const classes = [...kitchen.classes, { key: 'lid', name: 'Кришка' }];
+    await expect(run({ ...kitchen, classes })).rejects.toBe(down);
+    expect(api.createDataset).not.toHaveBeenCalled();
+    expect(api.deleteClass.mock.calls).toEqual([['c5']]);
   });
 
   it('stops when the page is left', async () => {

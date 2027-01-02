@@ -148,6 +148,9 @@ public sealed class DatasetImage
 
     public DateTimeOffset? CheckedAt { get; private set; }
 
+    /// <summary>The discount for this decision has been announced (<see cref="SettleCheck"/>).</summary>
+    public bool CheckSettled { get; private set; }
+
     /// <summary>An annotator is looking at the photo; until <see cref="HeldUntil"/> nobody else gets it.</summary>
     public Guid? HeldById { get; private set; }
 
@@ -251,6 +254,7 @@ public sealed class DatasetImage
         image.Check = PhotoCheck.Accepted;
         image.SharesFiles = true;
         (image.FileName, image.ClassId, image.CheckedById, image.CheckedAt, image.PublishedAt) = (null, null, null, null, null);
+        image.CheckSettled = false;
         return image;
     }
 
@@ -318,6 +322,25 @@ public sealed class DatasetImage
         var words = reason == PhotoRefusal.Other ? Text.Required(note, MaxRefusalNoteLength, "InvalidNote") : null;
         Decide(annotatorId, now);
         (Check, Refusal, RefusalNote) = (PhotoCheck.Refused, reason, words);
+    }
+
+    /// <summary>Its boxes are not those an annotator has agreed to, so somebody looks at the photo again.</summary>
+    public void CheckAgain()
+    {
+        (Check, Refusal, RefusalNote, CheckedById, CheckedAt) = (PhotoCheck.Waiting, null, null, null, null);
+        (PublishedAt, CheckSettled) = (null, false);
+    }
+
+    /// <summary>An annotator earns for a decision once, whatever happens to the dataset later.</summary>
+    /// <returns><c>false</c> when nobody has decided or it is settled already.</returns>
+    public bool SettleCheck()
+    {
+        if (CheckedById is null || CheckSettled)
+        {
+            return false;
+        }
+
+        return CheckSettled = true;
     }
 
     /// <summary>Everybody may take the photo into a dataset from now on.</summary>

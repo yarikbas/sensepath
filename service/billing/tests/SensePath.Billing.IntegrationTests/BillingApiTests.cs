@@ -8,6 +8,7 @@ using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SensePath.Billing.Api.Endpoints;
+using SensePath.Billing.Application;
 using SensePath.Billing.Infrastructure.Persistence;
 using SensePath.Contracts.Billing.V1;
 using SensePath.Contracts.Common.V1;
@@ -17,6 +18,8 @@ using SensePath.ServiceDefaults;
 
 namespace SensePath.Billing.IntegrationTests;
 
+// One at a time: the books they count are of the whole database.
+[Collection("books")]
 public sealed class BillingApiTests(BillingApiFactory factory)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -266,6 +269,119 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         (await RefundedAsync()).ShouldBe(before + 1_500);
     }
 
+    [Fact]
+    public async Task A_refund_ends_the_paid_term_at_once_and_returns_the_discount()
+    {
+        var friend = Guid.NewGuid();
+        await RegisteredAsync(friend, $"gift-{friend:N}@example.com");
+        var payer = await ContributorAsync(200);
+        var first = await ReadAsync<CheckoutResponse>(await SubscribeAsync(payer, useCredits: true, $"gift-{friend:N}@example.com"));
+        await CallbackAsync(payer, first.Payment.Id, "success");
+        var second = await ReadAsync<CheckoutResponse>(await SubscribeAsync(payer, useCredits: false, $"gift-{friend:N}@example.com"));
+        await CallbackAsync(payer, second.Payment.Id, "success");
+        (await AccountAsync(payer)).CreditCents.ShouldBe(0);
+
+        (await CallbackAsync(payer, first.Payment.Id, "reversed")).EnsureSuccessStatusCode();
+
+        (await AccountAsync(payer)).CreditCents.ShouldBe(200);
+        var left = await AccountAsync(factory.CreateClientFor(friend));
+        left.PaidUntil.ShouldNotBeNull().ShouldBe(left.TrialEndsAt.AddMonths(1), TimeSpan.FromSeconds(1), "the second payment stands");
+
+        (await CallbackAsync(payer, first.Payment.Id, "reversed")).EnsureSuccessStatusCode(); // told twice
+        (await CallbackAsync(payer, second.Payment.Id, "reversed")).EnsureSuccessStatusCode();
+
+        (await AccountAsync(payer)).CreditCents.ShouldBe(200);
+        (await AccountAsync(factory.CreateClientFor(friend))).PaidUntil.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_part_of_the_money_given_back_is_in_the_books_and_the_subscription_stays()
+    {
+        var admin = factory.CreateClientFor(null, "admin");
+        async Task<(long Revenue, long Refunded)> BooksAsync()
+        {
+            var counters = (await ReadAsync<StatsResponse>(await admin.GetAsync("/admin/stats", Ct))).Counters;
+            return (counters["revenueCents"], counters["refundedCents"]);
+        }
+
+        var before = await BooksAsync();
+        var me = factory.CreateClientFor();
+        var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, useCredits: false));
+        await CallbackAsync(me, checkout.Payment.Id, "success");
+
+        (await CallbackAsync(me, checkout.Payment.Id, "partly-reversed", "2.00")).EnsureSuccessStatusCode();
+
+        var payment = (await ReadAsync<List<PaymentResponse>>(await me.GetAsync("/payments", Ct))).Single();
+        payment.Status.ShouldBe("succeeded");
+        payment.RefundedCents.ShouldBe(200);
+        (await AccountAsync(me)).PaidUntil.ShouldNotBeNull();
+        (await BooksAsync()).ShouldBe((before.Revenue + 300, before.Refunded + 200));
+    }
+
+    [Fact]
+    public async Task A_payer_who_changes_their_mind_gets_the_discount_back_at_once()
+    {
+        var me = await ContributorAsync(300);
+        var id = (await ReadAsync<CheckoutResponse>(await SubscribeAsync(me, useCredits: true))).Payment.Id;
+        Task<HttpResponseMessage> CancelAsync(HttpClient who) => who.PostAsync($"/payments/{id}/cancel", null, Ct);
+
+        (await CancelAsync(factory.CreateClientFor())).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var cancelled = await ReadAsync<PaymentResponse>(await CancelAsync(me));
+
+        (cancelled.Status, cancelled.FailureReason).ShouldBe(("failed", "cancelled"));
+        (await AccountAsync(me)).CreditCents.ShouldBe(300);
+        (await CancelAsync(me)).EnsureSuccessStatusCode();
+        (await AccountAsync(me)).CreditCents.ShouldBe(300, "it comes back once");
+    }
+
+    [Fact]
+    public async Task Abandoned_checkouts_are_closed_although_nobody_opens_the_page()
+    {
+        var userId = Guid.NewGuid();
+        await DatasetApprovedAsync(Guid.NewGuid(), userId, 300, Guid.NewGuid(), boxes: 1);
+        var checkout = await ReadAsync<CheckoutResponse>(await SubscribeAsync(factory.CreateClientFor(userId), useCredits: true));
+        await MakeOlderAsync(checkout.Payment.Id, TimeSpan.FromHours(25));
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BillingService>().CloseAbandonedAsync(payerId: null, Ct);
+
+        var db = scope.ServiceProvider.GetRequiredService<BillingDb>();
+        (await db.Accounts.AsNoTracking().SingleAsync(a => a.UserId == userId, Ct)).CreditCents.ShouldBe(300);
+        (await db.Payments.AsNoTracking().SingleAsync(p => p.Id == checkout.Payment.Id, Ct)).FailureReason.ShouldBe("notPaid");
+    }
+
+    [Theory]
+    [InlineData(null, 1, "Підписка SensePath, 1 міс.")]
+    [InlineData("uk", 3, "Підписка SensePath, 3 міс.")]
+    [InlineData("en", 1, "SensePath subscription, 1 month")]
+    [InlineData("en", 3, "SensePath subscription, 3 months")]
+    public async Task The_payment_page_speaks_the_language_of_the_site(string? language, int months, string description)
+    {
+        var checkout = await ReadAsync<CheckoutResponse>(
+            await factory.CreateClientFor().PostAsJsonAsync("/subscription", new SubscribeRequest(months, false, null, language), Ct));
+
+        checkout.Checkout.ShouldNotBeNull().Fields["description"].ShouldBe(description);
+    }
+
+    [Fact]
+    public async Task The_person_somebody_paid_for_does_not_see_how_the_payer_did_it()
+    {
+        var friend = Guid.NewGuid();
+        await RegisteredAsync(friend, $"friend-{friend:N}@example.com");
+        var payer = await ContributorAsync(200);
+        var failed = await ReadAsync<CheckoutResponse>(await SubscribeAsync(payer, useCredits: false, $"friend-{friend:N}@example.com"));
+        await CallbackAsync(payer, failed.Payment.Id, "failure");
+        await SubscribeAsync(payer, useCredits: false, $"friend-{friend:N}@example.com"); // the page is still open
+        var paid = await ReadAsync<CheckoutResponse>(await SubscribeAsync(payer, useCredits: true, $"friend-{friend:N}@example.com"));
+        await CallbackAsync(payer, paid.Payment.Id, "success");
+
+        var seen = (await ReadAsync<List<PaymentResponse>>(await factory.CreateClientFor(friend).GetAsync("/payments", Ct))).ShouldHaveSingleItem();
+
+        (seen.Id, seen.Sponsored, seen.PaidByMe).ShouldBe((paid.Payment.Id, true, false));
+        (seen.PriceCents, seen.CreditCents, seen.AmountCents).ShouldBe((500, 0, 500));
+        (await ReadAsync<List<PaymentResponse>>(await payer.GetAsync("/payments", Ct))).Count.ShouldBe(3);
+    }
+
     private async Task MakeOlderAsync(Guid paymentId, TimeSpan age)
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -358,7 +474,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         await admin.PutAsJsonAsync("/admin/prices", new ChangePricesRequest(500, 30), Ct); // restore for other tests
     }
 
-    private Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid adminId, int boxes) => DeliverAsync(
+    private Task DatasetApprovedAsync(Guid datasetId, Guid ownerId, int labeledPhotos, Guid adminId, int boxes, DateTimeOffset? at = null) => DeliverAsync(
         new SensePath.Contracts.Catalog.V1.DatasetReady
         {
             DatasetId = datasetId.ToString(),
@@ -367,7 +483,7 @@ public sealed class BillingApiTests(BillingApiFactory factory)
             ImageCount = labeledPhotos + 1,
             AnnotationCount = boxes + 100, // the catalogue had these ready
             CheckedBy = { new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = adminId.ToString(), BoxCount = boxes } },
-            ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            ApprovedAt = Timestamp.FromDateTimeOffset(at ?? DateTimeOffset.UtcNow),
         },
         datasetId);
 
@@ -382,14 +498,77 @@ public sealed class BillingApiTests(BillingApiFactory factory)
     }
 
     [Fact]
+    public async Task An_owner_among_the_checkers_does_not_cost_the_others_their_discount()
+    {
+        var (owner, other) = (Guid.NewGuid(), Guid.NewGuid());
+        await DeliverAsync(
+            new SensePath.Contracts.Catalog.V1.DatasetReady
+            {
+                DatasetId = Guid.NewGuid().ToString(),
+                OwnerId = owner.ToString(),
+                LabeledImageCount = 4,
+                CheckedBy =
+                {
+                    new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = owner.ToString(), BoxCount = 9 },
+                    new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = other.ToString(), BoxCount = 2 },
+                },
+                ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            },
+            Guid.NewGuid());
+
+        (await AccountAsync(factory.CreateClientFor(owner))).CreditCents.ShouldBe(4);
+        (await AccountAsync(factory.CreateClientFor(other))).CreditCents.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Annotators_earn_for_each_round_of_checking_and_a_round_told_twice_counts_once()
+    {
+        var (datasetId, ownerId, annotator) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var first = DateTimeOffset.UtcNow.AddHours(-1);
+        Task CheckedAsync(int count, DateTimeOffset at) => DeliverAsync(
+            new SensePath.Contracts.Catalog.V1.PhotosChecked
+            {
+                DatasetId = datasetId.ToString(),
+                CheckedBy = { new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = annotator.ToString(), BoxCount = count } },
+                CheckedAt = Timestamp.FromDateTimeOffset(at),
+            },
+            datasetId);
+        Task ReadyAsync(int newPhotos, DateTimeOffset at) => DeliverAsync(
+            new SensePath.Contracts.Catalog.V1.DatasetReady
+            {
+                DatasetId = datasetId.ToString(),
+                OwnerId = ownerId.ToString(),
+                LabeledImageCount = newPhotos,
+                ChecksAnnounced = true,
+                CheckedBy = { new SensePath.Contracts.Catalog.V1.CheckedBoxes { AnnotatorId = annotator.ToString(), BoxCount = 50 } },
+                ApprovedAt = Timestamp.FromDateTimeOffset(at),
+            },
+            datasetId);
+
+        await CheckedAsync(5, first);
+        await CheckedAsync(5, first);
+        await ReadyAsync(3, first);
+        await ReadyAsync(3, first);
+        (await AccountAsync(factory.CreateClientFor(annotator))).CreditCents.ShouldBe(5);
+        (await AccountAsync(factory.CreateClientFor(ownerId))).CreditCents.ShouldBe(3);
+
+        // The owner added photos and sent the dataset again.
+        await CheckedAsync(2, first.AddMinutes(30));
+        await ReadyAsync(1, first.AddMinutes(30));
+        (await AccountAsync(factory.CreateClientFor(annotator))).CreditCents.ShouldBe(7);
+        (await AccountAsync(factory.CreateClientFor(ownerId))).CreditCents.ShouldBe(4);
+    }
+
+    [Fact]
     public async Task Verified_labels_earn_credits_for_the_uploader_and_the_reviewer_once_and_lower_the_price()
     {
         var ownerId = Guid.NewGuid();
         var adminId = Guid.NewGuid();
         var datasetId = Guid.NewGuid();
 
-        await DatasetApprovedAsync(datasetId, ownerId, labeledPhotos: 120, adminId, boxes: 300);
-        await DatasetApprovedAsync(datasetId, ownerId, labeledPhotos: 120, adminId, boxes: 300); // the same approval resent
+        var at = DateTimeOffset.UtcNow;
+        await DatasetApprovedAsync(datasetId, ownerId, labeledPhotos: 120, adminId, boxes: 300, at);
+        await DatasetApprovedAsync(datasetId, ownerId, labeledPhotos: 120, adminId, boxes: 300, at); // the same approval resent
 
         var owner = factory.CreateClientFor(ownerId);
         (await ReadAsync<AccountResponse>(await owner.GetAsync("/account", Ct))).CreditCents.ShouldBe(120);
@@ -449,5 +628,11 @@ public sealed class BillingApiTests(BillingApiFactory factory)
         (await db.Accounts.CountAsync(a => a.UserId == userId || a.Email == email, Ct)).ShouldBe(0);
         (await db.Contributions.CountAsync(c => c.UserId == userId, Ct)).ShouldBe(0);
         (await db.Payments.Where(p => p.Id == paid || p.Id == unpaid).Select(p => p.Id).ToListAsync(Ct)).ShouldBe([paid]);
+
+        // The token of another tab works for some minutes more, and a check of the person's photos may still be on its way.
+        (await user.GetAsync("/account", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await DatasetApprovedAsync(Guid.NewGuid(), userId, 40, userId, boxes: 1);
+        await DatasetApprovedAsync(Guid.NewGuid(), userId, 40, Guid.NewGuid(), boxes: 1);
+        (await db.Accounts.CountAsync(a => a.UserId == userId, Ct)).ShouldBe(0);
     }
 }

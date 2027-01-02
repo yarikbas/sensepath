@@ -124,7 +124,7 @@ export class TrainingPlacePage implements OnInit {
       this.copied.set(null);
       this.name.set('');
       this.status.set('trainingPlace.connected');
-      this.computers.set(await this.api.computers());
+      await this.refresh();
     });
   }
 
@@ -143,8 +143,17 @@ export class TrainingPlacePage implements OnInit {
       if (this.connected()?.id === computer.id) {
         this.connected.set(null);
       }
-      this.computers.set(await this.api.computers());
+      this.computers.update((all) => all.filter((c) => c.id !== computer.id));
+      await this.refresh();
     });
+  }
+
+  /** The action is done already, and the next refresh brings the list if this one does not. */
+  private async refresh(): Promise<void> {
+    const computers = await this.api.computers().catch(() => null);
+    if (computers) {
+      this.computers.set(computers);
+    }
   }
 
   protected copy(command: { system: string; text: string }): void {
@@ -152,6 +161,10 @@ export class TrainingPlacePage implements OnInit {
   }
 
   private async run(action: () => Promise<void>): Promise<boolean> {
+    // The buttons stay focusable while they wait, so they still get clicks.
+    if (this.busy()) {
+      return false;
+    }
     this.busy.set(true);
     this.error.set(null);
     this.status.set(null);

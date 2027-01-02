@@ -54,7 +54,8 @@ describe('Assistant', () => {
     await TestBed.inject(Router).navigateByUrl('/device');
   });
 
-  it('answers a spoken question and offers to open the page', () => {
+  it('answers a spoken question and offers to open the page', async () => {
+    await TestBed.inject(Router).navigateByUrl('/statistics');
     const answer = assistant.answerAloud('як прив’язати пристрій')!;
     expect(answer).toContain('натисніть на ньому центральну кнопку');
     expect(answer).toContain('скажіть «перейти»');
@@ -152,11 +153,22 @@ describe('Assistant', () => {
     expect(assistant.hintAloud()).toBe(assistant.hint());
   });
 
+  it('gives the hint of the open part and does not offer the page that is open', async () => {
+    await TestBed.inject(Router).navigateByUrl('/device?part=connect');
+    expect(assistant.hint()).toContain('центральну кнопку');
+    expect(assistant.moreAloud('мій пристрій')).not.toContain('перейти');
+    await TestBed.inject(Router).navigateByUrl('/device?part=disconnect');
+    expect(assistant.hint()).toContain('від вашого акаунта');
+    await TestBed.inject(Router).navigateByUrl('/device?part=unknown');
+    expect(assistant.hint()).toContain('що зараз на пристрої');
+  });
+
   it('tells a guest about the pages for guests', async () => {
     auth.isAuthenticated.set(false);
     auth.mode.set(null);
     await TestBed.inject(Router).navigateByUrl('/');
     expect(assistant.options()).toBe('Можна вибрати: Реєстрація, Вхід.');
+    expect(assistant.hint()).toContain('зареєструватися');
     expect(assistant.moreAloud('реєстрацію')).toMatch(/^Реєстрація\. Створити акаунт.*«перейти»/);
   });
 

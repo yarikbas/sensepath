@@ -98,6 +98,8 @@ export interface SaveConfiguration {
   /** Class keys of the catalogue. */
   things: string[];
   items: ConfigurationItem[];
+  /** `updatedAt` of the version that was changed: the service refuses when there is a newer one. */
+  changedFrom?: string;
 }
 
 /** What a device of the person recognises, under a name they gave. */
@@ -109,6 +111,8 @@ export interface Configuration extends SaveConfiguration {
   revision: number;
   updatedAt: string;
   training: ConfigurationTraining | null;
+  /** Class keys of the things that the ready model does not know: a device cannot look for them yet. */
+  unknown: string[];
 }
 
 /** A device in the same network whose button was pressed a moment ago. */

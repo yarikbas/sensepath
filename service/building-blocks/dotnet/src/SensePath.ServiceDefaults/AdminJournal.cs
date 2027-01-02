@@ -26,8 +26,8 @@ public sealed record AdminActionResponse(DateTimeOffset At, Guid AdminId, string
 
 public static class AdminJournalExtensions
 {
-    /// <summary>The newest actions are what an admin looks for; older ones stay in the database.</summary>
-    public const int MostActions = 100;
+    /// <summary>One answer has so many; the page asks for older ones with <c>before</c>.</summary>
+    public const int PageSize = 100;
 
     public static ModelBuilder AddAdminJournal(this ModelBuilder model)
     {
@@ -44,13 +44,17 @@ public static class AdminJournalExtensions
         });
     }
 
-    /// <summary><c>GET /admin/journal</c>: the newest actions first.</summary>
+    /// <summary><c>GET /admin/journal?before=</c>: the newest actions first, or the newest of those done before a moment.</summary>
     public static IEndpointConventionBuilder MapAdminJournal<TDb>(this IEndpointRouteBuilder app)
         where TDb : DbContext
     {
-        var answer = async ([FromServices] TDb db, CancellationToken ct) =>
-            await db.Set<AdminAction>().AsNoTracking().OrderByDescending(a => a.At).Take(MostActions)
+        var answer = async (DateTimeOffset? before, [FromServices] TDb db, CancellationToken ct) =>
+        {
+            // Postgres takes times only in UTC.
+            var end = before?.ToUniversalTime();
+            return await db.Set<AdminAction>().AsNoTracking().Where(a => end == null || a.At < end).OrderByDescending(a => a.At).Take(PageSize)
                 .Select(a => new AdminActionResponse(a.At, a.AdminId, a.Kind, a.Subject, a.Details)).ToListAsync(ct);
+        };
         return app.MapGet("/admin/journal", answer).RequireAnyRole(SiteRoles.Admin).WithTags("Admin");
     }
 }

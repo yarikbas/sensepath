@@ -13,6 +13,8 @@ public sealed class ReadyDatasets(IBlobStorage blobs, ICatalogEvents events, Cat
         ArgumentNullException.ThrowIfNull(dataset);
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(annotations);
+        // What else annotators have marked is for the catalogue: a model learns the classes of its dataset.
+        annotations = [.. annotations.Where(a => dataset.ClassIds.Contains(a.ClassId))];
         var classes = (await catalog.ClassesOfAsync(dataset, ct)).OrderBy(c => c.Key, StringComparer.Ordinal).ToList();
 
         // The manifest goes first: if the commit then fails, a stale file is simply overwritten next time.

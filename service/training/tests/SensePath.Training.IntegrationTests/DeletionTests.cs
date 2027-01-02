@@ -40,6 +40,12 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
             {
                 JobId = job.ToString(),
                 Metrics = new ModelMetrics { Map50 = 0.9, Map5095 = 0.6, Precision = 0.9, Recall = 0.9 },
+                Evaluation = new ModelEvaluation
+                {
+                    Threshold = 0.5,
+                    Photos = 8,
+                    Classes = { new ClassQuality { Label = "uah-100", Objects = 5, Found = 5, Named = 5 }, new ClassQuality { Label = "uah-500" } },
+                },
                 OnnxKey = $"jobs/{job}/model.onnx",
                 FinishedAt = Now,
             },
@@ -51,8 +57,7 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
     private async Task<Guid> PublishedModelAsync(HttpClient owner)
     {
         var model = (await owner.GetFromJsonAsync<List<ModelResponse>>("/models", Ct))![0].Id;
-        using var admin = _api.CreateClientFor(roles: "admin");
-        (await admin.PostAsync($"/models/{model}/publish", null, Ct)).EnsureSuccessStatusCode();
+        (await owner.PostAsJsonAsync($"/models/{model}/share", new ShareModelRequest("Олена"), Ct)).EnsureSuccessStatusCode();
         return model;
     }
 
@@ -163,13 +168,17 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
         (await owner.PutAsJsonAsync("/preferences", new PreferencesRequest("OwnComputer"), Ct)).EnsureSuccessStatusCode();
 
         (await DeleteUserAsync(user)).ShouldBe(InboxResult.Handled);
+        await _scenario.ReadyDatasetAsync(user); // was on its way
 
-        await ShouldSeeNothingAsync(owner);
+        (await owner.GetAsync("/datasets", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         HasFilesOf(done.Id).ShouldBeFalse();
         using var computer = _api.CreateClientForComputer(key);
         (await computer.PostAsync("/computer/jobs/next", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         await using var scope = _api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TrainingDb>();
+        (await db.Datasets.AnyAsync(d => d.OwnerId == user, Ct)).ShouldBeFalse();
+        (await db.Jobs.AnyAsync(j => j.OwnerId == user, Ct)).ShouldBeFalse();
+        (await db.Models.AnyAsync(m => m.OwnerId == user, Ct)).ShouldBeFalse();
         (await db.Computers.AnyAsync(c => c.OwnerId == user, Ct)).ShouldBeFalse();
         (await db.Preferences.AnyAsync(p => p.UserId == user, Ct)).ShouldBeFalse();
     }
@@ -184,8 +193,12 @@ public sealed class DeletionTests(ComputersFixture fixture) : IClassFixture<Comp
         var job = await Scenario.StartAsync(owner, dataset);
         using var computer = _api.CreateClientForComputer(key);
         (await computer.PostAsync("/computer/jobs/next", null, Ct)).EnsureSuccessStatusCode();
+        var (other, waitingDataset) = await _scenario.ReadyDatasetAsync();
+        var waiting = await Scenario.StartAsync(other, waitingDataset);
 
         await DeleteUserAsync(adminId);
+
+        await _scenario.OutboxAsync<TrainingRequested>("training.job-requests", waiting.Id.ToString());
 
         var failed = (await owner.GetFromJsonAsync<JobResponse>($"/jobs/{job.Id}", Ct))!;
         (failed.Status, failed.Error).ShouldBe(("Failed", "ComputerDisconnected"));

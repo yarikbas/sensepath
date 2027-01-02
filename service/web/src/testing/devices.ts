@@ -93,4 +93,5 @@ export const CONFIGURATION: Configuration = {
   revision: 2,
   updatedAt: '2026-12-25T10:00:00Z',
   training: null,
+  unknown: [],
 };

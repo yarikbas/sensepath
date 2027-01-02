@@ -92,6 +92,46 @@ describe('PageNarrator', () => {
     ).toEqual(['Прибрано.']);
   });
 
+  it('says a second message after the first one, not over it', async () => {
+    await show('<p role="alert"></p><p role="alert"></p>');
+    const [first, second] = page.querySelectorAll('p');
+    speech.instant = false;
+
+    expect(await said(() => (first.textContent = 'Файл завеликий.'))).toEqual(['Файл завеликий.']);
+    expect(await said(() => (second.textContent = 'Немає мережі.'))).toEqual([]);
+
+    speech.done();
+    await settled();
+    expect(speech.said).toEqual(['Немає мережі.']);
+  });
+
+  it('says whether a question or a section is open, and again when it changes', async () => {
+    await show(`<button aria-expanded="false">Як додати річ</button>
+      <details><summary>Перейменувати</summary>Текст</details>`);
+    expect(await said(() => $('button').focus())).toEqual(['Кнопка «Як додати річ», згорнуто.']);
+    expect(await said(() => $('button').setAttribute('aria-expanded', 'true'))).toEqual([
+      'розгорнуто.',
+    ]);
+    expect((await said(() => $('summary').focus())).join(' ')).toContain('згорнуто');
+    expect(await said(() => $<HTMLDetailsElement>('details').setAttribute('open', ''))).toEqual([
+      'розгорнуто.',
+    ]);
+  });
+
+  it('says that a letter of an address has been erased', async () => {
+    await show('<input type="email" aria-label="Пошта" value="ab">');
+    $('input').focus();
+    await settled();
+
+    expect(
+      await said(() =>
+        $('input').dispatchEvent(
+          new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true }),
+        ),
+      ),
+    ).toEqual(['видалено']);
+  });
+
   it('names a group once, on the way in', async () => {
     await show(`<fieldset><legend>Напрямок</legend>
       <label><input type="radio" name="d" checked> сторони</label>
@@ -199,7 +239,7 @@ describe('PageNarrator', () => {
     expect(await said(add)).toEqual(['Збираємо']);
   });
 
-  it('says messages after the new focus, errors first, and codes by digits', async () => {
+  it('says the error before the new focus and the status after it', async () => {
     await show('<p role="status" class="s"></p><button>Увійти</button>');
     expect(
       await said(() => {
@@ -207,7 +247,7 @@ describe('PageNarrator', () => {
         $('main').insertAdjacentHTML('beforeend', '<p role="alert">Неправильний пароль</p>');
         $('button').focus();
       }),
-    ).toEqual(['Кнопка «Увійти».', 'Неправильний пароль', 'Код 4 8 2']);
+    ).toEqual(['Неправильний пароль', 'Кнопка «Увійти».', 'Код 4 8 2']);
   });
 
   it('does not cut an answer that came right after the focus', async () => {
@@ -220,6 +260,66 @@ describe('PageNarrator', () => {
     expect(heard).toEqual(['Слухаю']);
     await speech.finish();
     expect(heard).toEqual(['Слухаю', 'Кнопка «Голосове керування».']);
+  });
+
+  it('keeps an unresolved error on repeat without returning to the old focus', async () => {
+    await show('<input data-thing-search aria-label="Знайти річ"><button>Далі</button>');
+    const error = document.createElement('p');
+    error.setAttribute('role', 'alert');
+    error.textContent = 'Виберіть річ.';
+    expect(
+      await said(() => {
+        $('main').append(error);
+        $('input').focus();
+      }),
+    ).toEqual([
+      'Виберіть річ.',
+      'Знайти річ. Введіть назву й натисніть стрілку вниз, щоб перейти до першого результату.',
+    ]);
+    await said(() => $('button').focus());
+    const narrator = TestBed.inject(Narrator);
+    expect(await said(() => narrator.repeat())).toEqual(['Виберіть річ.', 'Кнопка «Далі».']);
+    error.remove();
+    await said(() => $('input').focus());
+    expect(await said(() => narrator.repeat())).toEqual([
+      'Знайти річ. Введіть назву й натисніть стрілку вниз, щоб перейти до першого результату.',
+    ]);
+  });
+
+  it('reads the same validation error only once on each failed submission', async () => {
+    await show(`<form><mat-form-field><input type="email" aria-label="Пошта">
+      <div aria-live="polite"></div></mat-form-field></form>`);
+    const input = $('input');
+    const error = 'Введіть коректну адресу пошти';
+    await said(() => input.focus());
+    const submit = () => $('form').dispatchEvent(new Event('submit', { bubbles: true }));
+    expect(
+      await said(() => {
+        $('[aria-live]').innerHTML =
+          `<mat-error role="alert" data-field-action>${error}</mat-error>`;
+        submit();
+      }),
+    ).toEqual([error]);
+    expect(await said(submit)).toEqual([error]);
+  });
+
+  it('repeats the whole warning after stopping a confirmation dialog', async () => {
+    await show('');
+    speech.instant = false;
+    const heard = await said(() => {
+      page.insertAdjacentHTML(
+        'beforeend',
+        `<div role="alertdialog">
+        <h2>Видалити «Кухня»?</h2><p>Цю дію не можна скасувати.</p>
+        <button cdkFocusInitial>Скасувати</button><button>Видалити</button></div>`,
+      );
+      $('[role=alertdialog] button').focus();
+    });
+    const narrator = TestBed.inject(Narrator);
+    narrator.stop(true);
+    expect(heard[0]).toContain('Видалити «Кухня»? Цю дію не можна скасувати.');
+    expect(await said(() => narrator.repeat())).toEqual([heard[0]]);
+    expect(document.activeElement?.textContent).toBe('Скасувати');
   });
 
   it('says a value once when the label has it too', async () => {

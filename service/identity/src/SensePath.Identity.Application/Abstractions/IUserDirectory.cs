@@ -3,7 +3,7 @@ namespace SensePath.Identity.Application.Abstractions;
 public sealed record UserPage(IReadOnlyList<UserAccount> Items, int Total, int Page, int PageSize);
 
 /// <summary>User numbers for the admin dashboard.</summary>
-public sealed record UserStats(int Users, int Confirmed, IReadOnlyDictionary<string, int> ByRole, IReadOnlyList<DateTimeOffset> RegisteredSince, int Blocked = 0, int AnnotatorRequests = 0);
+public sealed record UserStats(int Users, int Confirmed, IReadOnlyDictionary<string, int> ByRole, IReadOnlyList<DateTimeOffset> RegisteredSince, int Blocked = 0, int AnnotatorRequests = 0, int FailedEvents = 0);
 
 public enum SetRolesOutcome
 {
@@ -25,6 +25,9 @@ public interface IUserDirectory
     /// <param name="role">Only people with this role.</param>
     /// <param name="annotatorRequests">Only people who wait for an answer to their request to become an annotator.</param>
     Task<UserPage> ListAsync(string? search, string? role, bool annotatorRequests, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>What these people are called, by id. Who is not there any more is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>Replaces the roles and writes the difference into the admin journal. The role of an annotator answers the request for it.</summary>
     Task<SetRolesOutcome> SetRolesAsync(Guid adminId, Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken);

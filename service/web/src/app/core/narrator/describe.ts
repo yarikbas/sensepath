@@ -46,6 +46,7 @@ export function describe(el: Element, words: Words): string {
     el.matches('[type=range]') && name.includes(value) ? '' : value,
     el.getAttribute('aria-current') === 'page' ? words('currentPage') : '',
     el.getAttribute('aria-pressed') === 'true' ? words('pressed') : '',
+    openState(el, words),
     (el as HTMLInputElement).required || el.getAttribute('aria-required') === 'true'
       ? words('required')
       : '',
@@ -55,6 +56,14 @@ export function describe(el: Element, words: Words): string {
       : '',
   ];
   return sentence(parts.filter(Boolean).join(', '), squeeze(computeAccessibleDescription(el)));
+}
+
+/** Whether a question, a list or a section is open; empty for a control that holds none. */
+export function openState(el: Element, words: Words): string {
+  const state = el.matches('summary')
+    ? String((el.parentElement as HTMLDetailsElement).open)
+    : el.getAttribute('aria-expanded');
+  return state === null ? '' : words(state === 'true' ? 'expanded' : 'collapsed');
 }
 
 /** The part that changes while the person works with the control. */

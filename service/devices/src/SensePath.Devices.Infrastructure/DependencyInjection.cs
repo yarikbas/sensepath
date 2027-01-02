@@ -45,6 +45,7 @@ public static class DependencyInjection
             .Handle<DatasetReady, DatasetEventsHandler>()
             .Handle<PersonalItemReady, DatasetEventsHandler>()
             .Handle<PersonalItemRemoved, DatasetEventsHandler>()
+            .Handle<WantedThingCollected, DatasetEventsHandler>()
             .Handle<DatasetDeleted, DeletionHandler>()
             .Handle<UserDeleted, DeletionHandler>()
             .Handle<UserBlocked, BlockHandler>()

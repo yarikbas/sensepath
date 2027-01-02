@@ -95,6 +95,9 @@ same transaction. A background job deletes them within a minute and tries again 
 is down. An upload link works for 15 minutes, also after the photo was cleaned or deleted, so the
 original is deleted once more an hour after the photo was started.
 
+A wanted thing (`kind: wanted`) waits until the catalogue has photos of it. Then the thing becomes `Ready` with the class of
+the catalogue, and `WantedThingCollected` (`catalog.dataset-events`) tells the configurations it is in.
+
 Every deleted dataset emits `DatasetDeleted` (`catalog.dataset-events`), so other services delete what they made of it.
 `UserDeleted` (`identity.user-events`) deletes the person's datasets the same way, their own classes and photo consent.
 

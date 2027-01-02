@@ -19,9 +19,12 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Letter } from '../../core/auth/letter';
 import { Dictate } from '../../core/dictation/dictate';
 import { VoiceCommandMatcher, normalizeTranscript } from '../../core/voice/voice-command-matcher';
+import { nameOf } from '../../core/dictation/fields';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
 
 const WORDS = 3;
+/** No word of a spoken password is shorter. */
+const SHORTEST = 4;
 /** "Мій голосовий пароль …" and the like; a longer phrase is about something else. */
 const MOST_WORDS = 7;
 
@@ -61,9 +64,9 @@ type CodeCommand = 'again' | 'clear';
       />
       <app-dictate matSuffix [for]="field" />
       @if (control().hasError('required')) {
-        <mat-error>{{ 'auth.required' | transloco }}</mat-error>
+        <mat-error role="alert">{{ 'auth.required' | transloco }}</mat-error>
       } @else if (control().hasError('wrong')) {
-        <mat-error>{{ 'code.wrong' | transloco }}</mat-error>
+        <mat-error role="alert" data-field-action>{{ 'code.wrong' | transloco }}</mat-error>
       }
     </mat-form-field>
     <button
@@ -132,19 +135,19 @@ export class SpokenCode {
   }
 
   protected async sendAgain(): Promise<void> {
-    const email = this.letter.sent()?.email;
     // The button stays focusable while it waits, so it still gets clicks.
-    if (!email || this.sending()) {
+    if (!this.letter.sent() || this.sending()) {
       return;
     }
     this.sending.set(true);
     this.resent.set(null);
-    this.empty();
     try {
-      await this.auth.askForCode(email);
+      await this.auth.resendLetter();
+      // Only now: until the new letter is on its way the old words still work.
+      this.empty();
       this.resent.set('code.resent');
     } catch (e) {
-      this.resent.set(serviceErrorKey(e) ?? 'auth.networkError');
+      this.resent.set(serviceErrorKey(e) ?? 'code.stale');
     } finally {
       this.sending.set(false);
     }
@@ -161,9 +164,21 @@ export class SpokenCode {
       this.empty();
       return this.i18n.translate('code.cleared');
     }
-    const words = said.split(' ').filter(Boolean);
+    const form = this.i18n.translateObject('dictation.commands.form') as string[];
+    if (form.includes(said)) {
+      return this.i18n.translate('code.sayNow');
+    }
+    const all = said.split(' ').filter(Boolean);
+    const filler = this.i18n.translateObject('code.fillerWords') as string[];
+    const words = all.filter((word) => !filler.includes(word));
     const commands = this.i18n.translateObject('voice.commands') as Record<string, string[]>;
-    if (words.length > MOST_WORDS || new VoiceCommandMatcher(commands).match(said) !== null) {
+    // "I do not know" is a phrase, not three words of a letter, and it must not cost a try.
+    if (
+      all.length > MOST_WORDS ||
+      words.length === 0 ||
+      words.some((word) => word.length < SHORTEST) ||
+      new VoiceCommandMatcher(commands).match(said) !== null
+    ) {
       return null;
     }
     clearTimeout(this.pause);
@@ -176,7 +191,12 @@ export class SpokenCode {
     }
     this.heard = [];
     if (this.fillOnly()) {
-      return this.i18n.translate('code.filled', { words: this.control().value });
+      const form = this.field().nativeElement.closest('form');
+      const submit = form?.querySelector('button[type=submit]');
+      return this.i18n.translate('code.filled', {
+        words: this.control().value,
+        button: submit ? nameOf(submit) : '',
+      });
     }
     this.complete.emit();
     return this.i18n.translate('code.checking');

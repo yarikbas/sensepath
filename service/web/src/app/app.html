@@ -13,13 +13,7 @@
     <h1 id="welcome-title">{{ 'assistantSwitch.welcome' | transloco }}</h1>
     <p id="welcome-about">{{ 'assistantSwitch.about' | transloco }}</p>
     <p id="welcome-how">{{ 'assistantSwitch.' + assistant.howToChoose | transloco }}</p>
-    <button
-      mat-flat-button
-      type="button"
-      class="with"
-      data-key="1"
-      (click)="assistant.readWith(false)"
-    >
+    <button mat-flat-button type="button" class="with" data-key="1" (click)="assistant.accept()">
       {{ 'assistantSwitch.withAssistant' | transloco }}
     </button>
     <button
@@ -124,6 +118,7 @@
       class="back"
       [routerLink]="way.path"
       [queryParams]="{ part: way.part }"
+      [queryParamsHandling]="way.title ? null : 'merge'"
       [attr.aria-label]="name"
     >
       <mat-icon aria-hidden="true">
@@ -149,7 +144,7 @@
     @if (assistant.mute()) {
       <p class="press-key">{{ 'assistantSwitch.' + assistant.howToWake | transloco }}</p>
     }
-    <p>{{ 'assistantSwitch.askMicrophone' | transloco }}</p>
+    <p>{{ 'assistantSwitch.' + assistant.howToAllow | transloco }}</p>
     <button mat-flat-button type="button" class="allow" (click)="assistant.readWith(false)">
       {{ 'assistantSwitch.allow' | transloco }}
     </button>
@@ -160,6 +155,26 @@
 }
 @if (assistant.blocked()) {
   <p class="voice-panel" role="alert">{{ 'assistantSwitch.denied' | transloco }}</p>
+}
+@if (!welcoming() && auth.unreachable()) {
+  <section class="voice-panel unreachable">
+    <p role="alert">{{ 'auth.unreachable' | transloco }}</p>
+    <p role="status">
+      @if (stillDown()) {
+        {{ 'auth.stillUnreachable' | transloco }}
+      }
+    </p>
+    <button
+      mat-stroked-button
+      type="button"
+      class="retry"
+      [disabled]="retrying()"
+      disabledInteractive
+      (click)="restore()"
+    >
+      {{ 'auth.retry' | transloco }}
+    </button>
+  </section>
 }
 @if (narrator.voiceMissing()) {
   <p class="voice-panel voice-missing" role="alert">{{ 'narrator.voiceMissing' | transloco }}</p>

@@ -26,7 +26,7 @@ import { Icon } from '../../core/ui/icon';
       <ul class="choices own">
         @for (t of shown.shown(); track t.id) {
           <li>
-            <app-icon [name]="t.state === 'any' ? 'group' : 'thing'" />
+            <app-icon [name]="t.state === 'any' || t.state === 'collected' ? 'group' : 'thing'" />
             <a [routerLink]="['/items', t.id]">{{ t.name }}</a>
             <p>{{ 'items.state.' + t.state | transloco }}</p>
           </li>

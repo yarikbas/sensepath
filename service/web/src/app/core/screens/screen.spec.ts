@@ -49,7 +49,7 @@ describe('Screen', () => {
     expect(screen.beginning()!.id).toBe('f');
     expect(texts(screen.keyed())).toEqual(['s']);
     expect(texts(screen.controls())).toEqual(['f', 's']);
-    expect(screen.read(true)).toBe('Код. Напишіть і натисніть Enter.');
+    expect(screen.read(true)).toBe('Код. Заповніть поле й натисніть Enter.');
     page.querySelector('input')!.value = '15';
     expect(screen.read(true)).toMatch(/^Код: 15\. .*Enter\.$/);
   });
@@ -63,6 +63,27 @@ describe('Screen', () => {
       'Мої предмети. Тут усе, що знає пристрій. Предметів: 2. Ключі, позначено: 1. Додати предмети: 2.';
     expect(screen.read(true)).toBe(all);
     expect(screen.read(false)).toBe(all.replace('Тут усе, що знає пристрій. ', ''));
+  });
+
+  it('opens with the current task, then the field, leaving optional instructions on request', () => {
+    show(`<h1>Вхід</h1><p class="intro" data-on-request>Про лист.</p>
+      <form><label>Пошта <input></label><button class="mat-mdc-unelevated-button">Далі</button></form>
+      <button>Інший спосіб</button>`);
+    expect(screen.opening(true)).toEqual([
+      'Вхід.',
+      'Пошта. Заповніть поле й натисніть Enter.',
+      'Alt+2. Інший спосіб.',
+    ]);
+    expect(screen.read(true)).toContain('Про лист.');
+  });
+
+  it('speaks the password title and instructions only once on arrival', () => {
+    show(`<h1>Голосовий пароль</h1><p data-on-request>Про лист.</p>
+      <form><label>Голосовий пароль, три слова з листа <input data-words-only></label>
+      <button class="mat-mdc-unelevated-button">Увійти</button></form>`);
+    expect(screen.opening(true)).toEqual([
+      'Голосовий пароль, три слова з листа. Заповніть поле й натисніть Enter.',
+    ]);
   });
 
   it('names only what has a key and counts the rest', () => {
@@ -96,6 +117,52 @@ describe('Screen', () => {
     await settled;
   });
 
+  it('goes on waiting for a page that is still loading when a slow server takes its time', async () => {
+    show('<p data-loading>Завантаження</p>');
+    let isSettled = false;
+    const settled = screen.settled().then(() => (isSettled = true));
+    await new Promise((r) => setTimeout(r, 2300));
+    expect(isSettled).toBe(false);
+
+    show('<h1>Пакети</h1>');
+    await settled;
+  }, 10_000);
+
+  it('tells an introduction once, and again only when it is asked for', () => {
+    show(
+      `<h1>Конфігурації</h1><p class="intro">Що шукає пристрій.</p><p>Речей: 5</p><button>Дім</button>`,
+    );
+    expect(screen.opening(true)).toContain('Що шукає пристрій.');
+    expect(screen.opening(true)).toEqual(['Конфігурації.', 'Речей: 5.', '1. Дім.']);
+    expect(screen.read(true)).toContain('Що шукає пристрій.');
+  });
+
+  it('names the part before its question, and only once', () => {
+    show(`<h1>Підписка</h1><h2>Оплатити</h2><label>Місяців <select><option>1</option><option>2</option></select></label>
+      <button class="mat-mdc-unelevated-button">Далі</button>`);
+    expect(screen.opening(true).slice(0, 2)).toEqual(['Підписка.', 'Оплатити.']);
+    show(`<h1>Голос</h1><h2>Гучність</h2><label>Гучність: 80% <input type="range" value="80" min="20" max="100" aria-valuetext="80%"></label>
+      <button class="mat-mdc-unelevated-button">Зберегти</button>`);
+    const said = screen.opening(true);
+    expect(said).toHaveLength(2);
+    expect(said[1]).toMatch(/^Гучність: 80%\. Від 20 до 100%\./);
+  });
+
+  it('says what can be chosen in a list and the limits of a share', () => {
+    show(
+      '<label>Мова <select><option>українська</option><option>англійська</option></select></label><button>Так</button>',
+    );
+    expect(screen.read(true)).toContain('Можна вибрати: українська, англійська.');
+    show(
+      `<label>Рух <select>${'<option>вгору</option>'.repeat(12)}</select></label><button>Так</button>`,
+    );
+    expect(screen.read(true)).toContain('Варіантів: 12.');
+    show(
+      '<label>Поріг: 50% <input type="range" min="0.2" max="0.95" step="0.05" value="0.5" aria-valuetext="50%"></label><button>Так</button>',
+    );
+    expect(screen.read(true)).toContain('Від 20 до 95%.');
+  });
+
   it('starts with a slider or a list and says how to change it and what Enter does', () => {
     show(`<h2>Гучність</h2><form><label>Гучність: 80% <input type="range" value="80" aria-valuetext="80%" id="r"></label>
       <label>Мова <select id="s"><option>українська</option></select></label>
@@ -103,7 +170,7 @@ describe('Screen', () => {
     expect(screen.beginning()!.id).toBe('r');
     expect(texts(screen.keyed())).toEqual(['b', 'r', 's']);
     expect(screen.read(true)).toBe(
-      'Гучність. Мова, українська: 3. Гучність: 80%. Стрілки вправо і вліво змінюють. Зберегти: 1.',
+      'Гучність. Мова, українська: 3. Гучність: 80%. Щоб змінити значення, натискайте стрілку вліво або вправо. Зберегти: кнопка 1.',
     );
   });
 
@@ -117,12 +184,12 @@ describe('Screen', () => {
   it('does not say the name of the field twice when it is the question as well', () => {
     show(`<h1>Реєстрація</h1><p class="step" data-unsaid>Крок 1 із 2</p><h2 class="question">Код</h2>
       <form><label>Код <input></label><button class="mat-mdc-unelevated-button">Далі</button></form>`);
-    expect(screen.read(true)).toMatch(/^Реєстрація\. Код\. Напишіть/);
+    expect(screen.read(true)).toMatch(/^Реєстрація\. Код\. Заповніть/);
     // A form of questions does not say its own name.
     page
       .querySelector('main')!
       .append(Object.assign(document.createElement('app-parts'), { className: 'steps' }));
-    expect(screen.read(true)).toBe('Код. Напишіть і натисніть Enter.');
+    expect(screen.read(true)).toBe('Код. Заповніть поле й натисніть Enter.');
   });
 
   it('does not say the name of the page after the button with the same name', () => {
@@ -141,7 +208,7 @@ describe('Screen', () => {
     show(`<form><label>Пошта <input></label><button class="mat-mdc-unelevated-button">Далі</button>
       <button>Скасувати</button></form><a href="/x">Реєстрація</a>`);
     expect(screen.read(true)).toBe(
-      'Скасувати: Alt+2. Реєстрація: Alt+3. Пошта. Напишіть і натисніть Enter.',
+      'Скасувати: Alt+2. Реєстрація: Alt+3. Пошта. Заповніть поле й натисніть Enter.',
     );
   });
 

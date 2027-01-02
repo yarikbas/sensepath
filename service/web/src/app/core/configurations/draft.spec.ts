@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { fakeAuth } from '../../../testing/auth';
 import { CONFIGURATION } from '../../../testing/devices';
@@ -11,7 +12,11 @@ const phone: Thing = { id: null, key: 'phone', name: 'Телефон', state: 'c
 const mine: Thing = { id: 'i9', key: 'keys', name: 'Мої ключі', state: 'ready' };
 
 describe('ConfigurationDraft', () => {
-  const api = { createConfiguration: vi.fn(), changeConfiguration: vi.fn() };
+  const api = {
+    createConfiguration: vi.fn(),
+    changeConfiguration: vi.fn(),
+    configurations: vi.fn(),
+  };
   let auth: ReturnType<typeof fakeAuth>;
 
   function setup() {
@@ -30,6 +35,41 @@ describe('ConfigurationDraft', () => {
     sessionStorage.clear();
     api.createConfiguration.mockReset().mockResolvedValue(CONFIGURATION);
     api.changeConfiguration.mockReset().mockResolvedValue({ ...CONFIGURATION, revision: 3 });
+  });
+
+  it('keeps what was changed while it was being saved', async () => {
+    const draft = setup();
+    draft.begin('Дім', 'm1', ['keys']);
+    let answer!: (saved: unknown) => void;
+    api.createConfiguration.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const saving = draft.save();
+
+    draft.add(phone);
+    answer({ ...CONFIGURATION, name: 'Дім', things: ['keys'], items: [] });
+    await saving;
+
+    expect(draft.now()).toMatchObject({ id: 'c1', things: ['keys', 'phone'] });
+    expect(draft.changed()).toBe(true);
+  });
+
+  it('saves what was changed during a save on top of that save', async () => {
+    const draft = setup();
+    draft.open(CONFIGURATION);
+    draft.add(phone);
+    const updatedAt = '2026-12-26T10:00:00Z';
+    let answer!: (saved: unknown) => void;
+    api.changeConfiguration.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const saving = draft.save();
+    draft.rename('Дача');
+    answer({ ...CONFIGURATION, updatedAt });
+    await saving;
+
+    await draft.save();
+
+    expect(api.changeConfiguration.mock.lastCall![1]).toMatchObject({
+      name: 'Дача',
+      changedFrom: updatedAt,
+    });
   });
 
   it('starts a new one and saves it once it is complete', async () => {
@@ -82,6 +122,75 @@ describe('ConfigurationDraft', () => {
     expect([draft.now(), draft.changed()]).toEqual([null, false]);
     draft.drop();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  const stale = () =>
+    new HttpErrorResponse({ status: 409, error: { code: 'ConfigurationChanged' } });
+
+  it('puts its changes into what another window has saved meanwhile', async () => {
+    const draft = setup();
+    draft.open({ ...CONFIGURATION, things: ['keys', 'cup'], items: [] });
+    draft.add(phone);
+    draft.remove(cup);
+    draft.add(mine);
+    const theirs = {
+      ...CONFIGURATION,
+      name: 'Дача',
+      things: ['cup', 'umbrella'],
+      items: [{ itemId: 'i5', classKey: 'bag' }],
+      updatedAt: '2026-12-26T10:00:00Z',
+    };
+    api.changeConfiguration.mockRejectedValueOnce(stale());
+    api.configurations.mockResolvedValue([theirs]);
+
+    await draft.save();
+
+    expect(api.changeConfiguration.mock.calls[0][1].changedFrom).toBe(CONFIGURATION.updatedAt);
+    expect(api.changeConfiguration).toHaveBeenLastCalledWith('c1', {
+      name: 'Дача',
+      modelId: 'm1',
+      things: ['umbrella', 'phone'],
+      items: [
+        { itemId: 'i5', classKey: 'bag' },
+        { itemId: 'i9', classKey: 'keys' },
+      ],
+      changedFrom: theirs.updatedAt,
+    });
+  });
+
+  it('tries only once more, and says when the configuration is gone', async () => {
+    const draft = setup();
+    draft.open(CONFIGURATION);
+    draft.add(phone);
+    api.changeConfiguration.mockRejectedValue(stale());
+    api.configurations.mockResolvedValue([CONFIGURATION]);
+    await expect(draft.save()).rejects.toMatchObject({ status: 409 });
+    expect(api.changeConfiguration).toHaveBeenCalledTimes(2);
+
+    api.configurations.mockResolvedValue([]);
+    await expect(draft.save()).rejects.toMatchObject({ status: 409 });
+    expect(draft.has(phone)).toBe(true);
+  });
+
+  it('takes the newer version when it opens, together with the changes', () => {
+    const draft = setup();
+    draft.open(CONFIGURATION);
+    draft.add(phone);
+    draft.open({ ...CONFIGURATION, things: ['cup'], updatedAt: '2026-12-26T10:00:00Z' });
+    expect(draft.now()).toMatchObject({
+      things: ['cup', 'phone'],
+      changedFrom: '2026-12-26T10:00:00Z',
+    });
+  });
+
+  it('is found by its address', () => {
+    const draft = setup();
+    draft.begin('Дім', 'm1', []);
+    expect([draft.at('draft')?.name, draft.at('c1'), draft.at(undefined)]).toEqual([
+      'Дім',
+      null,
+      null,
+    ]);
   });
 
   it('keeps the changes when they could not be saved', async () => {

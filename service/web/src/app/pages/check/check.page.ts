@@ -59,19 +59,44 @@ export class CheckPage implements OnInit {
   protected readonly status = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
 
-  /** What the owner took the photo for comes first. */
+  /** What the owner took the photo for comes first, things that only the annotator sees there come last. */
   protected readonly classes = computed(() => {
     const photo = this.photo();
-    return [...(photo?.classes ?? [])].sort(
+    const asked = [...(photo?.classes ?? [])].sort(
       (a, b) => Number(b.id === photo?.classId) - Number(a.id === photo?.classId),
     );
+    const known = new Set(asked.map((c) => c.id));
+    return [...asked, ...this.others().filter((c) => !known.has(c.id))];
   });
   protected readonly main = computed(() => this.classes()[0]);
+  /** Things of the catalogue that are on the photo too. */
+  private readonly others = signal<DatasetClass[]>([]);
+  private readonly catalogue = signal<DatasetClass[]>([]);
+  /** What can still be added to the list. */
+  protected readonly more = computed(() => {
+    const listed = new Set(this.classes().map((c) => c.id));
+    return this.catalogue()
+      .filter((c) => !listed.has(c.id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+  /** One of the things that the photo is for has a box. */
+  protected readonly outlined = computed(() => {
+    const asked = new Set(this.photo()?.classes.map((c) => c.id));
+    return this.boxes().some((b) => asked.has(b.classId));
+  });
   protected readonly canRefuse = computed(
     () => this.refusal() !== null && (this.refusal() !== 'Other' || this.note().trim() !== ''),
   );
 
-  ngOnInit(): Promise<void> {
+  async ngOnInit(): Promise<void> {
+    void this.api.checkCatalogue().then(
+      (all) => this.catalogue.set(all ?? []),
+      () => undefined, // the photo can be checked without it
+    );
+    await this.open();
+  }
+
+  private open(): Promise<void> {
     const id = this.id();
     return id ? this.load(() => this.api.checkedPhoto(id)) : this.next();
   }
@@ -81,7 +106,17 @@ export class CheckPage implements OnInit {
   }
 
   protected colour(classId: string): number {
-    return this.photo()!.classes.findIndex((c) => c.id === classId) % 6;
+    return this.classes().findIndex((c) => c.id === classId) % 6;
+  }
+
+  /** Another thing is on the photo too: the next box will be of it. */
+  protected addThing(list: HTMLSelectElement): void {
+    const thing = this.more().find((c) => c.id === list.value);
+    list.value = '';
+    if (thing) {
+      this.others.update((all) => [...all, thing]);
+      this.classId.set(thing.id);
+    }
   }
 
   protected rename(classId: string, name: string): void {
@@ -110,7 +145,7 @@ export class CheckPage implements OnInit {
   }
 
   protected async send(): Promise<void> {
-    if (this.boxes().length === 0) {
+    if (!this.outlined()) {
       this.error.set('catalogErrors.NoBoxes');
       return;
     }
@@ -150,18 +185,34 @@ export class CheckPage implements OnInit {
         await this.router.navigate(['/labeling/history']);
         return;
       }
-      this.status.set('check.sent');
-      await this.next();
+      await this.nextAfter('check.sent', 'check.saved');
     } catch (e) {
       if (isPhotoTaken(e) && !this.id()) {
-        this.status.set('check.taken');
-        await this.next();
+        await this.nextAfter('check.taken', 'check.takenOnly');
       } else {
         this.error.set(catalogErrorKey(e));
       }
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** This photo is done with: it must not stay with its buttons when the next one does not come. */
+  private async nextAfter(done: string, doneAlone: string): Promise<void> {
+    this.status.set(done);
+    await this.next();
+    if (this.error()) {
+      this.photo.set(null);
+      this.focus('button.retry');
+    }
+    if (!this.photo()) {
+      this.status.set(doneAlone);
+    }
+  }
+
+  protected retry(): Promise<void> {
+    this.status.set(null);
+    return this.open();
   }
 
   /** The class may turn out to be one of the catalogue: then the boxes are of that one. */
@@ -212,6 +263,7 @@ export class CheckPage implements OnInit {
   private show(photo: CheckPhoto | null): void {
     this.photo.set(photo);
     this.boxes.set(photo?.boxes ?? []);
+    this.others.set(photo?.others ?? []);
     this.names.set(Object.fromEntries((photo?.classes ?? []).map((c) => [c.id, c.name])));
     this.classId.set(this.main()?.id ?? '');
     this.refusal.set(photo?.refusal ?? null);

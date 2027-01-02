@@ -1,4 +1,5 @@
 @if (loadError(); as e) {
+  <h1>{{ 'pages.dataset' | transloco }}</h1>
   <p role="alert" class="error">{{ e | transloco }}</p>
 } @else if (dataset(); as d) {
   <header class="page-head">

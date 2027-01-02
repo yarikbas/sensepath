@@ -20,7 +20,7 @@ public sealed class AdminStatsTests(CatalogApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
-        counters.Keys.ShouldBe(["datasets", "readyDatasets", "images", "annotations", "classes"], ignoreOrder: true);
+        counters.Keys.ShouldBe(["datasets", "readyDatasets", "images", "annotations", "classes", "failedEvents"], ignoreOrder: true);
         stats.Daily["uploads"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["uploads"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
         counters["datasets"].ShouldBeGreaterThanOrEqualTo(1);

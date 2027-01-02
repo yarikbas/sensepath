@@ -136,6 +136,27 @@ describe('TrainingPlacePage', () => {
     expect(copied[1]!.trim()).toBe('');
   });
 
+  it('shows the key also when only the list could not be refreshed', async () => {
+    const { el, settle } = await setup({ computers: [LAPTOP] });
+    api.computers.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    connect(el, 'Ноутбук');
+    await settle();
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(el.querySelectorAll('.command code').length).toBe(2);
+    expect(el.querySelectorAll('.computers li').length).toBe(1);
+  });
+
+  it('takes a disconnected computer away also when the list could not be refreshed', async () => {
+    const { el, settle } = await setup({ computers: [LAPTOP] });
+    api.computers.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+    el.querySelector<HTMLButtonElement>('.computers li button')!.click();
+    await settle();
+    await settle();
+    expect(api.disconnectComputer).toHaveBeenCalledWith(LAPTOP.id);
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(el.querySelector('.computers li')).toBeNull();
+  });
+
   it('lets only an admin connect a server for everyone', async () => {
     const user = await setup();
     expect(user.el.querySelector('input[name=server]')).toBeNull();

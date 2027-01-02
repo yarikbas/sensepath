@@ -7,9 +7,10 @@ import { sameWord } from './same-word';
 
 /**
  * `catalogue`: the site has photos of it already. The others belong to the person: `any` thing of a
- * kind, one thing whose photos are `unfinished`, or one that is `ready`.
+ * kind, one thing whose photos are `unfinished`, one that is `ready`, or any thing of a kind that the
+ * catalogue has `collected` since: the one from the catalogue has taken its place.
  */
-export type ThingState = 'catalogue' | 'any' | 'unfinished' | 'ready';
+export type ThingState = 'catalogue' | 'any' | 'unfinished' | 'ready' | 'collected';
 
 /** What a device can look for. */
 export interface Thing {
@@ -57,6 +58,11 @@ export class ThingList {
     return new ThingList([...this.catalogue, ...more], this.own, this.words, names);
   }
 
+  /** The own things that can go to a configuration. */
+  get usable(): Thing[] {
+    return this.own.filter((t) => t.state !== 'collected');
+  }
+
   /** An unknown key (somebody else's class) stays as it is. */
   nameOf(key: string): string {
     return this.names.get(key) ?? key;
@@ -83,7 +89,7 @@ export class ThingList {
   /** Own things that are called almost the same: "ключі від авто" and "мої ключі від дачі". */
   like(name: string): Thing[] {
     const head = this.headOf(name).filter((w) => !this.words.mine.includes(w));
-    return this.own.filter((t) => isIn(head, this.headOf(t.name)));
+    return this.usable.filter((t) => isIn(head, this.headOf(t.name)));
   }
 
   /** The class of the catalogue to which a thing belongs by its name: "мої ключі від дачі" are keys. */
@@ -98,7 +104,7 @@ export class ThingList {
   private inOwn(said: string): Thing[] {
     const all = this.wordsOf(said);
     const wanted = all.filter((w) => !this.words.mine.includes(w));
-    const found = (words: string[]) => this.own.filter((t) => isIn(words, this.split(t.name)));
+    const found = (words: string[]) => this.usable.filter((t) => isIn(words, this.split(t.name)));
     const exact = found(all);
     return exact.length > 0 ? exact : found(wanted);
   }
@@ -149,8 +155,8 @@ export class Things {
   async load(): Promise<ThingList> {
     const [classes, personal, wanted] = await Promise.all([
       this.api.listClasses(),
-      this.api.listDatasets({ kind: 'personal', pageSize: MOST }),
-      this.api.listDatasets({ kind: 'wanted', pageSize: MOST }),
+      this.every('personal'),
+      this.every('wanted'),
     ]);
     const lang = this.i18n.getActiveLang();
     const byName = (a: Thing, b: Thing) => a.name.localeCompare(b.name, lang, { numeric: true });
@@ -158,7 +164,7 @@ export class Things {
       .filter((c) => c.library)
       .map(({ key, name }): Thing => ({ key, name, id: null, state: 'catalogue' }));
     const keys = new Map(classes.map((c) => [c.id, c.key]));
-    const own = [...personal.items, ...wanted.items].map((d) => ownThing(d, keys));
+    const own = [...personal, ...wanted].map((d) => ownThing(d, keys));
     return new ThingList(
       catalogue.sort(byName),
       own.sort(byName),
@@ -185,12 +191,32 @@ export class Things {
     return { id, name, key: ofIt.key, state: any ? 'any' : 'unfinished' };
   }
 
+  /** The service gives them a page at a time. */
+  private async every(kind: 'personal' | 'wanted'): Promise<DatasetSummary[]> {
+    const items: DatasetSummary[] = [];
+    for (let page = 1; ; page++) {
+      const got = await this.api.listDatasets({ kind, page, pageSize: MOST });
+      items.push(...got.items);
+      if (got.items.length < MOST || items.length >= got.total) {
+        return items;
+      }
+    }
+  }
+
   private async ownClass(name: string, classes: readonly ObjectClass[]): Promise<ObjectClass> {
-    const key = this.keyOf(name, classes);
-    return (
-      classes.find((c) => !c.library && c.key === key) ??
-      (await this.api.createClass({ key, name }))
-    );
+    const base = this.keyOf(name, classes);
+    // Two names may be written alike in latin letters; each thing still has a class of its own.
+    for (let number = 1; ; number++) {
+      const tail = number === 1 ? '' : `-${number}`;
+      const key = base.slice(0, MAX_KEY - tail.length) + tail;
+      const taken = classes.find((c) => c.key === key);
+      if (!taken) {
+        return this.api.createClass({ key, name });
+      }
+      if (!taken.library && normalizeTranscript(taken.name) === normalizeTranscript(name)) {
+        return taken;
+      }
+    }
   }
 
   /** "Мій гаманець" → "mii-hamanets": people do not have to invent it. */
@@ -213,10 +239,11 @@ const OWN = '-own';
 
 function ownThing(dataset: DatasetSummary, keys: ReadonlyMap<string, string>): Thing {
   const { id, name, kind, status, classIds } = dataset;
+  const isReady = status === 'Ready';
   return {
     id,
     name,
     key: keys.get(classIds?.[0] ?? '') ?? '',
-    state: kind === 'wanted' ? 'any' : status === 'Ready' ? 'ready' : 'unfinished',
+    state: kind === 'wanted' ? (isReady ? 'collected' : 'any') : isReady ? 'ready' : 'unfinished',
   };
 }

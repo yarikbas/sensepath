@@ -39,6 +39,7 @@
               matInput
               type="search"
               #searchField
+              data-thing-search
               autocomplete="off"
               (input)="search.set(searchField.value)"
               (keydown.enter)="$event.preventDefault()"
@@ -56,6 +57,7 @@
                   [checked]="selected().has(c.id)"
                   (change)="toggle(c.id)"
                   [attr.data-class]="c.key"
+                  [attr.aria-label]="c.name"
                 />
                 @if (c.previewUrl; as url) {
                   <img [src]="url" alt="" loading="lazy" />
@@ -71,7 +73,7 @@
           }
         </ul>
       } @else {
-        <p class="nothing">
+        <p class="nothing" role="status">
           {{
             (catalogue().length ? 'sets.form.notFound' : 'sets.form.noCatalogue')
               | transloco: { name: search().trim() }

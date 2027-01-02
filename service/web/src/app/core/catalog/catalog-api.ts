@@ -64,6 +64,10 @@ export class CatalogApi {
     return firstValueFrom(this.http.post<ObjectClass>(`${CATALOG_API}/classes`, body));
   }
 
+  async deleteClass(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${CATALOG_API}/classes/${id}`));
+  }
+
   starter(): Promise<Starter> {
     return firstValueFrom(this.http.get<Starter>(`${CATALOG_API}/starter`));
   }
@@ -185,6 +189,11 @@ export class CatalogApi {
         params: insteadOf ? { insteadOf } : {},
       }),
     );
+  }
+
+  /** What else can be marked on a photo: everything the catalogue has. */
+  checkCatalogue(): Promise<ObjectClass[]> {
+    return firstValueFrom(this.http.get<ObjectClass[]>(`${CHECKING}/classes`));
   }
 
   checkHistory(page: number): Promise<CheckHistory> {

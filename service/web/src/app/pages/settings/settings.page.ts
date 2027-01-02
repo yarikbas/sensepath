@@ -1,4 +1,14 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -55,6 +65,7 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   protected readonly loadError = signal<string | null>(null);
   protected readonly error = signal<Message | null>(null);
   protected readonly status = signal<Message | null>(null);
+  private readonly inside = viewChild(Parts);
   protected readonly busy = signal(false);
   protected readonly clashes = computed(() => {
     const s = this.settings();
@@ -62,6 +73,14 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   });
 
   constructor() {
+    // What was saved in one part is not said once more in the next one.
+    let before: string | null | undefined;
+    effect(() => {
+      const parts = this.inside();
+      const part = parts?.now()?.id() ?? null;
+      if (before !== undefined && before !== part) untracked(() => this.status.set(null));
+      before = parts && part;
+    });
     const remove = inject(VoiceControlService).setPageHandler((text) => this.onVoice(text));
     inject(DestroyRef).onDestroy(remove);
   }
@@ -186,7 +205,8 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
       return null;
     }
     const phrases = this.i18n.translateObject('settingsVoice.commands') as SettingsPhrases;
-    const command = parseSettingsCommand(text, current, phrases);
+    const numbers = this.i18n.translateObject('dictation.numbers') as Record<string, number>;
+    const command = parseSettingsCommand(text, current, phrases, numbers);
     if (command === null) {
       return null;
     }
@@ -196,15 +216,20 @@ export class SettingsPage implements OnInit, MayHaveUnsaved {
   private apply(command: SettingsCommand): string {
     const t = (key: string, params?: Record<string, unknown>) => this.i18n.translate(key, params);
     switch (command.kind) {
-      case 'save':
+      case 'save': {
+        // It does not say it is saving when nothing is being saved.
+        const busy = this.busy();
         void this.save();
-        return t('settingsVoice.saving');
+        if (busy) return t('settingsVoice.stillSaving');
+        return t(this.clashes().size > 0 ? 'settings.joystickClash' : 'settingsVoice.saving');
+      }
       case 'read':
         return t('settingsVoice.summary', this.spoken(this.settings()!));
       case 'change': {
         this.patch(command.settings);
         const said = this.spoken(command.settings);
-        return `${t(`settingsVoice.changed.${command.field}`, said)} ${t('settingsVoice.sayToSave')}`;
+        const edge = command.edge ? `${t(`dictation.${command.edge}`)} ` : '';
+        return `${t(`settingsVoice.changed.${command.field}`, said)} ${edge}${t('settingsVoice.sayToSave')}`;
       }
     }
   }

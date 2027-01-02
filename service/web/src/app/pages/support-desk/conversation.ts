@@ -26,12 +26,16 @@ import {
 } from '../../core/support/support.models';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import type { Box } from './support-desk.page';
+import { UnsentReplies } from './unsent-replies';
 
 /** A small form under the reply. One is open at a time. */
 type Panel = 'hand' | 'admin' | 'question';
 
 /** A request about the ticket with this number, which answers with the ticket as it is now. */
 type Action = (id: string) => Promise<SupportTicket>;
+
+/** How often the open ticket is asked for: the person may write again. */
+export const TICKET_POLL_MS = 30_000;
 
 /** One ticket for the team: the messages, the reply and what is known about the person. */
 @Component({
@@ -69,8 +73,10 @@ export class Conversation {
   protected readonly status = signal<string | null>(null);
   /** The sound that is open: its message and an address for the player. */
   protected readonly sound = signal<{ message: string; url: string } | null>(null);
-  /** Replies that did not go, by ticket: they are in the field again when the ticket is opened. */
-  private readonly unsent = new Map<string, string>();
+  private readonly unsent = inject(UnsentReplies);
+  /** The ticket whose reply is in the field. */
+  private opened: string | null = null;
+  protected readonly isSaving = signal(false);
 
   protected readonly admin = computed(() => this.box() === 'admin');
   /** Somebody else holds it. An admin only helps, so it does not matter to them. */
@@ -94,7 +100,13 @@ export class Conversation {
       const id = this.id();
       untracked(() => void this.open(id));
     });
-    inject(DestroyRef).onDestroy(() => this.silence());
+    // The person may write again while their ticket is open.
+    const timer = setInterval(() => document.hidden || void this.refresh(), TICKET_POLL_MS);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      this.silence();
+      this.putAside();
+    });
     // Without them support still answers, only by hand.
     this.api.quickReplies().then(
       (all) => this.quickReplies.set(all),
@@ -123,7 +135,12 @@ export class Conversation {
   }
 
   protected async close(ticket = this.ticket()!): Promise<void> {
-    const closed = await this.run(ticket, (id) => this.tickets.close(id), 'desk.closed');
+    // Nobody closes a ticket over a message they have not seen.
+    if (this.id() === ticket.id && (await this.refresh())) {
+      return;
+    }
+    // The page says that it is closed: this conversation goes away.
+    const closed = await this.run(ticket, (id) => this.tickets.close(id));
     if (closed && this.id() === ticket.id) {
       this.finished.emit();
     }
@@ -178,7 +195,11 @@ export class Conversation {
       question: question.trim(),
       answer: answer.trim(),
     };
+    if (this.isSaving()) {
+      return;
+    }
     const id = this.id();
+    this.isSaving.set(true);
     try {
       await this.api.addQuestion(body);
       if (this.id() === id) {
@@ -188,6 +209,8 @@ export class Conversation {
       this.status.set('desk.questionSaved');
     } catch (e) {
       this.error.set(supportErrorKey(e));
+    } finally {
+      this.isSaving.set(false);
     }
   }
 
@@ -214,13 +237,41 @@ export class Conversation {
     }
   }
 
+  /** The ticket as it is now. True when the person has written something new meanwhile. */
+  private async refresh(): Promise<boolean> {
+    const shown = this.ticket();
+    if (!shown || this.pending().has(shown.id)) {
+      return false;
+    }
+    const fresh = await this.tickets.get(shown.id).catch(() => null);
+    if (!fresh || this.ticket() !== shown || this.pending().has(shown.id)) {
+      return false;
+    }
+    const seen = new Set(shown.messages.map((m) => m.id));
+    const isNew = fresh.messages.some((m) => !m.fromStaff && !seen.has(m.id));
+    if (fresh.messages.length !== shown.messages.length || fresh.status !== shown.status) {
+      this.ticket.set(fresh);
+    }
+    if (isNew) {
+      this.status.set('desk.newMessage');
+    }
+    return isNew;
+  }
+
+  private putAside(): void {
+    if (this.opened) {
+      this.unsent.keep(this.opened, this.reply());
+    }
+  }
+
   private async open(id: string): Promise<void> {
+    this.putAside();
+    this.opened = id;
     this.silence();
     this.ticket.set(null);
     this.person.set(null);
     this.panel.set(null);
-    this.reply.set(this.unsent.get(id) ?? '');
-    this.unsent.delete(id);
+    this.reply.set(this.unsent.of(id));
     this.status.set(null);
     this.error.set(null);
     this.missed.set(null);
@@ -237,6 +288,8 @@ export class Conversation {
       return;
     }
     this.ticket.set(ticket);
+    // The person came here to read what is asked, not to the button under it.
+    this.focus('.talk h2');
     void this.api.person(ticket.ownerId).then(
       (p) => this.id() === id && this.person.set(p),
       () => this.id() === id && this.person.set('unknown'),
@@ -254,8 +307,10 @@ export class Conversation {
     const sent = await this.run(ticket, call, done);
     if (sent && this.id() === ticket.id) {
       this.reply.set('');
-    } else if (!sent && this.id() !== ticket.id) {
-      this.unsent.set(ticket.id, text);
+    } else if (sent) {
+      this.unsent.forget(ticket.id);
+    } else if (this.id() !== ticket.id) {
+      this.unsent.keep(ticket.id, text);
     }
     return sent;
   }

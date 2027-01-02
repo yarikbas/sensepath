@@ -19,8 +19,11 @@ public sealed record AccountResponse(
     PricesResponse Prices);
 
 /// <param name="BeneficiaryEmail">Pay for someone else (a sponsor); empty to pay for yourself.</param>
-public sealed record SubscribeRequest(int Months, bool UseCredits, string? BeneficiaryEmail = null);
+/// <param name="Language">Of the site, for the words on the payment page: "uk" or "en".</param>
+public sealed record SubscribeRequest(int Months, bool UseCredits, string? BeneficiaryEmail = null, string? Language = null);
 
+/// <param name="FailureReason">A stable word: declined, wrongSum, pageFailed, notPaid or cancelled.</param>
+/// <param name="RefundedCents">What the payer got back so far: a part of the sum or all of it.</param>
 public sealed record PaymentResponse(
     Guid Id,
     string Kind,
@@ -34,7 +37,8 @@ public sealed record PaymentResponse(
     bool PaidByMe,
     string? FailureReason,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    long RefundedCents = 0);
 
 public sealed record CheckoutFormResponse(string Url, IReadOnlyDictionary<string, string> Fields);
 
@@ -72,8 +76,14 @@ internal static class BillingEndpoints
         api.MapPost("/subscription", async (SubscribeRequest request, ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
         {
             var caller = user.ToCaller();
-            return ToResponse(caller, await billing.SubscribeAsync(caller, request.Months, request.UseCredits, request.BeneficiaryEmail, ct));
+            return ToResponse(caller, await billing.SubscribeAsync(caller, request.Months, request.UseCredits, request.BeneficiaryEmail, request.Language, ct));
         }).RequireRateLimiting(CheckoutRateLimit);
+
+        api.MapPost("/payments/{id:guid}/cancel", async (Guid id, ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
+        {
+            var caller = user.ToCaller();
+            return ToResponse(caller, await billing.CancelAsync(caller, id, ct));
+        });
 
         api.MapPost("/payments/confirm", async (ConfirmPaymentRequest request, ClaimsPrincipal user, BillingService billing, CancellationToken ct) =>
         {
@@ -134,18 +144,24 @@ internal static class BillingEndpoints
         ToResponse(caller, result.Payment),
         result.Form is { } f ? new CheckoutFormResponse(f.Url, f.Fields) : null);
 
-    private static PaymentResponse ToResponse(Caller caller, Payment p) => new(
-        p.Id,
-        p.Kind.ToString().ToLowerInvariant(),
-        p.Months,
-        p.PriceCents,
-        p.CreditCents,
-        p.AmountCents,
-        p.Currency,
-        p.Status.ToString().ToLowerInvariant(),
-        p.IsSponsored,
-        p.PayerId == caller.UserId,
-        p.FailureReason,
-        p.CreatedAt,
-        p.CompletedAt);
+    /// <summary>The person somebody paid for learns the price of the gift, not how the payer covered it.</summary>
+    private static PaymentResponse ToResponse(Caller caller, Payment p)
+    {
+        var isMine = p.PayerId == caller.UserId;
+        return new(
+            p.Id,
+            p.Kind.ToString().ToLowerInvariant(),
+            p.Months,
+            p.PriceCents,
+            isMine ? p.CreditCents : 0,
+            isMine ? p.AmountCents : p.PriceCents,
+            p.Currency,
+            p.Status.ToString().ToLowerInvariant(),
+            p.IsSponsored,
+            isMine,
+            isMine ? p.FailureReason : null,
+            p.CreatedAt,
+            p.CompletedAt,
+            isMine ? p.RefundedCents : 0);
+    }
 }

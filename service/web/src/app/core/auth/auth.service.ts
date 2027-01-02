@@ -49,6 +49,8 @@ export class AuthService {
   readonly accessToken = this.token.asReadonly();
   readonly user = this.profile.asReadonly();
   readonly isAuthenticated = computed(() => this.token() !== null);
+  /** A session is stored, but the server did not answer: the person looks signed out and is not. */
+  readonly unreachable = signal(false);
   readonly roles = computed<readonly Role[]>(() => this.profile()?.roles ?? []);
 
   private readonly chosenMode = signal<Role | null>(null);
@@ -68,11 +70,37 @@ export class AuthService {
   }
 
   async login(email: string, password: string): Promise<void> {
-    const tokens = await firstValueFrom(
-      this.http.post<TokenResponse>(`${IDENTITY_API}/auth/login`, { email, password }),
+    await this.askForLetter('login', { email, password });
+  }
+
+  /**
+   * Another letter in place of the last one, for the same thing. After a login or a registration the server ties it
+   * to what was typed then, so the password is not asked again.
+   */
+  async resendLetter(): Promise<void> {
+    const sent = this.letter.sent();
+    if (!sent) return;
+    if (sent.purpose === 'deletion') {
+      await this.askForDeletionCode();
+    } else if (sent.purpose === 'login') {
+      const { codeId } = await firstValueFrom(
+        this.http.post<LetterResponse>(`${IDENTITY_API}/auth/login/resend`, {
+          codeId: sent.codeId,
+        }),
+      );
+      this.letter.keep(codeId, sent.email, sent.isNew, 'login');
+    } else {
+      await this.askForCode(sent.email);
+    }
+  }
+
+  /** The letter whose words delete the own account. */
+  async askForDeletionCode(): Promise<void> {
+    const email = this.profile()?.email ?? this.letter.sent()?.email ?? '';
+    const { codeId } = await firstValueFrom(
+      this.http.post<LetterResponse>(`${IDENTITY_API}/users/me/delete/code`, null),
     );
-    this.accept(tokens);
-    await this.loadProfile();
+    this.letter.keep(codeId, email, true, 'deletion');
   }
 
   /** Creates the account; the identity service then emails three words that confirm this device. */
@@ -90,9 +118,14 @@ export class AuthService {
     await this.enterWithLetter('code/confirm', { code });
   }
 
-  /** A password is optional. The words from a letter set it, so a forgotten one is replaced the same way. */
+  /** Recovery ends the current session. Signing in requires a new letter. */
   async setPassword(code: string, password: string): Promise<void> {
-    await this.enterWithLetter('set-password', { code, password });
+    const codeId = this.letter.sent()?.codeId;
+    await firstValueFrom(
+      this.http.post<void>(`${IDENTITY_API}/auth/set-password`, { codeId, code, password }),
+    );
+    this.letter.forget();
+    this.forget();
   }
 
   /**
@@ -106,13 +139,17 @@ export class AuthService {
     return this.refreshInFlight;
   }
 
-  /** Called once at start-up: silently signs the person back in if a refresh token is stored. */
+  /**
+   * Silently signs the person back in if a refresh token is stored: at start-up, and again when the person asks after
+   * the server did not answer.
+   */
   async restoreSession(): Promise<void> {
     if (await this.refresh()) {
       try {
         await this.loadProfile();
       } catch (error) {
         this.forget(isRefusal(error));
+        this.unreachable.set(!isRefusal(error));
       }
     }
   }
@@ -172,13 +209,16 @@ export class AuthService {
     this.forget();
   }
 
-  private async askForLetter(path: string, request: { email: string }): Promise<void> {
+  private async askForLetter(
+    path: string,
+    request: { email: string; password?: string },
+  ): Promise<void> {
     const { codeId } = await firstValueFrom(
       this.http.post<LetterResponse>(`${IDENTITY_API}/auth/${path}`, request),
     );
     const last = this.letter.sent();
     const isNew = path === 'register' || (last?.email === request.email && last.isNew);
-    this.letter.keep(codeId, request.email, isNew);
+    this.letter.keep(codeId, request.email, isNew, path === 'code' ? 'password' : 'login');
   }
 
   private async enterWithLetter(path: string, words: Record<string, string>): Promise<void> {
@@ -188,7 +228,14 @@ export class AuthService {
     );
     this.letter.forget();
     this.accept(tokens);
-    await this.loadProfile();
+    try {
+      await this.loadProfile();
+    } catch (error) {
+      // Not half signed in: without the profile the site knows nothing about the person. The stored session stays.
+      this.token.set(null);
+      this.unreachable.set(!isRefusal(error));
+      throw error;
+    }
   }
 
   private async inTurn(action: () => Promise<boolean>): Promise<boolean> {
@@ -225,6 +272,8 @@ export class AuthService {
       if (isRefusal(error)) {
         this.forget(this.storage.getRefreshToken() === refreshToken);
         this.endSession(wasActive);
+      } else if (!wasActive && isOutage(error)) {
+        this.unreachable.set(true);
       }
       return false;
     }
@@ -247,6 +296,7 @@ export class AuthService {
     const account = subjectOf(tokens.accessToken);
     this.sessionAccount = account;
     this.token.set(tokens.accessToken);
+    this.unreachable.set(false);
     // Token and owner are stored as one record, so a delayed response never relabels a token
     // another tab has since replaced.
     this.storage.setRefreshToken(tokens.refreshToken, account);
@@ -259,8 +309,14 @@ export class AuthService {
       // A full sign-out (explicit logout, or a dead session): this tab no longer belongs to the account.
       this.sessionAccount = null;
       this.storage.clear();
+      this.unreachable.set(false);
     }
   }
+}
+
+/** No answer at all, or a failure of the server itself. */
+function isOutage(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500);
 }
 
 /** The account id from a JWT access token's `sub` claim, or null when it cannot be read. */

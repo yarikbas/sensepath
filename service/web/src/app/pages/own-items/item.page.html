@@ -1,4 +1,7 @@
 @if (error(); as e) {
+  @if (!item()) {
+    <h1>{{ 'pages.item' | transloco }}</h1>
+  }
   <p role="alert" class="error">{{ e | transloco }}</p>
 }
 
@@ -7,7 +10,7 @@
   <app-parts>
     <div appOverview class="overview">
       @if (isAny()) {
-        <p>{{ 'items.anyText' | transloco }}</p>
+        <p>{{ (isCollected() ? 'items.collectedText' : 'items.anyText') | transloco }}</p>
         <ng-container [ngTemplateOutlet]="next" />
       } @else if (isReady()) {
         @if (isJustSaved()) {
@@ -130,12 +133,13 @@
       aria-labelledby="delete-title"
     >
       <h2 id="delete-title">{{ 'items.delete' | transloco }}</h2>
-      <p>{{ 'items.deleteText' | transloco }}</p>
+      <p id="delete-warning">{{ 'items.deleteText' | transloco }}</p>
       <button
         mat-flat-button
         type="button"
         class="delete"
         data-voice-confirm
+        aria-describedby="delete-warning"
         [disabled]="busy()"
         disabledInteractive
         (click)="delete()"

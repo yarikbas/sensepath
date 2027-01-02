@@ -5,7 +5,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { DRAFT } from '../../core/configurations/address';
 import { ConfigurationDraft } from '../../core/configurations/draft';
+import { UnsavedChanges } from '../../core/configurations/unsaved';
 import { ReadyModelList, ReadyModels } from '../../core/configurations/ready-models';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
@@ -15,7 +17,6 @@ import { More, Paged } from '../../core/screens/more';
 import { Part, Parts } from '../../core/screens/parts';
 import { MAX_NAME, ThingList, Things } from '../../core/things/things';
 import { Icon } from '../../core/ui/icon';
-import { DRAFT } from './configuration.page';
 
 /** A new configuration: its name and the ready model it starts from (`/configurations/new`). */
 @Component({
@@ -94,6 +95,7 @@ export class ConfigurationNewPage implements OnInit {
   private readonly thingsOf = inject(Things);
   private readonly modelsOf = inject(ReadyModels);
   private readonly draft = inject(ConfigurationDraft);
+  private readonly unsaved = inject(UnsavedChanges);
   private readonly router = inject(Router);
   private readonly i18n = inject(TranslocoService);
 
@@ -138,6 +140,14 @@ export class ConfigurationNewPage implements OnInit {
 
   /** It starts with everything the model knows: to take away is easier than to remember what there is. */
   protected async begin(model: PublishedModel): Promise<void> {
+    if (this.draft.changed()) {
+      try {
+        if (!(await this.unsaved.settle())) return;
+      } catch (e) {
+        this.error.set(devicesErrorKey(e));
+        return;
+      }
+    }
     this.draft.begin(this.name.value.trim(), model.id, model.labels);
     await this.router.navigate(['/configurations', DRAFT], { replaceUrl: true });
   }

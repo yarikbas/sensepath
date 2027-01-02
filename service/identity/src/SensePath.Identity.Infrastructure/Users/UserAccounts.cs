@@ -21,7 +21,7 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
             RegisteredAt = clock.GetUtcNow(),
         };
 
-        var created = await userManager.CreateAsync(entity);
+        var created = await userManager.CreateAsync(entity, user.Password);
         if (!created.Succeeded)
         {
             return AccountResult.Failure([.. created.Errors.Select(e => e.Code)]);
@@ -40,21 +40,15 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
     public async Task<UserAccount?> FindByCredentialsAsync(string email, string password, CancellationToken cancellationToken)
     {
         var user = await userManager.FindByEmailAsync(email);
-        if (user?.PasswordHash is null || await userManager.IsLockedOutAsync(user))
+        if (user?.PasswordHash is null)
         {
             // The same slow work as a real check: the time of the answer must not tell which addresses exist.
             userManager.PasswordHasher.HashPassword(new ApplicationUser(), password);
             return null;
         }
 
-        if (!await userManager.CheckPasswordAsync(user, password))
-        {
-            await userManager.AccessFailedAsync(user);
-            return null;
-        }
-
-        await userManager.ResetAccessFailedCountAsync(user);
-        return await ToAccountAsync(user);
+        // Guesses are limited by ILoginAttempts, not by a lockout of the account: anybody could lock the owner out.
+        return await userManager.CheckPasswordAsync(user, password) ? await ToAccountAsync(user) : null;
     }
 
     public async Task<UserAccount?> FindByIdAsync(Guid userId, CancellationToken cancellationToken)
@@ -97,12 +91,28 @@ internal sealed class UserAccounts(UserManager<ApplicationUser> userManager, Ide
 
         // ResetPasswordAsync saves these changes together with the new password.
         user.EmailConfirmed = true;
-        user.LockoutEnd = null;
-        user.AccessFailedCount = 0;
         var result = await userManager.ResetPasswordAsync(user, await userManager.GeneratePasswordResetTokenAsync(user), password);
-        return result.Succeeded
-            ? await ToAccountAsync(user)
-            : throw new InvalidOperationException($"The password of user {userId} was not set: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"The password of user {userId} was not set: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
+        }
+
+        await db.SignInCodes.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        return await ToAccountAsync(user);
+    }
+
+    public async Task<UserAccount?> AcceptRegistrationAsync(Guid userId, string passwordHash, CancellationToken cancellationToken)
+    {
+        var stamp = Guid.NewGuid().ToString("N");
+        var updated = await userManager.Users.Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(u => u.PasswordHash, passwordHash)
+                    .SetProperty(u => u.SecurityStamp, stamp)
+                    .SetProperty(u => u.EmailConfirmed, true),
+                cancellationToken);
+        await db.SignInCodes.Where(c => c.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        return updated == 1 ? await FindByIdAsync(userId, cancellationToken) : null;
     }
 
     public async Task<bool> LockForTransitionAsync(Guid userId, CancellationToken cancellationToken) =>

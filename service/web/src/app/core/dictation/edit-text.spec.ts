@@ -6,6 +6,13 @@ const say = (value: string, said: string, latin = false) =>
   replaceSaid(value, said, uk.dictation.edit, latin ? uk.latin : null);
 
 describe('replaceSaid', () => {
+  it('requires the complete old word when the word marker is uncertain', () => {
+    const phrase = 'replace the whole blue with green';
+    expect(replaceSaid('blue', phrase, en.dictation.edit, null)).toBe('green');
+    expect(replaceSaid('blue sky', phrase, en.dictation.edit, null)).toBe(false);
+    expect(replaceSaid('ivan', 'replace i with wine', en.dictation.edit, en.latin)).toBe(false);
+  });
+
   it('edits spoken addresses', () => {
     expect(say('olena', 'заміни о на а', true)).toBe('alena');
     expect(say('olena', 'видали останню літеру', true)).toBe('olen');

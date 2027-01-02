@@ -18,7 +18,7 @@ public sealed class AdminStatsTests(TrainingApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var stats = (await response.Content.ReadFromJsonAsync<StatsResponse>(Ct))!;
         var counters = stats.Counters;
-        counters.Keys.ShouldBe(["jobs", "succeededJobs", "failedJobs", "models", "publishedModels"], ignoreOrder: true);
+        counters.Keys.ShouldBe(["jobs", "succeededJobs", "failedJobs", "models", "publishedModels", "failedEvents"], ignoreOrder: true);
         stats.Daily["jobs"].Count.ShouldBe(AdminStatsExtensions.DefaultDays);
         stats.Daily["jobs"][^1].Day.ShouldBe(DateOnly.FromDateTime(DateTime.UtcNow));
 

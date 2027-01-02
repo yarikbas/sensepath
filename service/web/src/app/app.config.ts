@@ -7,7 +7,12 @@ import {
 } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
+import {
+  RouteReuseStrategy,
+  TitleStrategy,
+  provideRouter,
+  withComponentInputBinding,
+} from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { routes } from './app.routes';
@@ -20,6 +25,7 @@ import { LANGUAGES, SiteLanguage, chosenLanguage } from './core/i18n/site-langua
 import { NavigationFocus } from './core/narrator/navigation-focus';
 import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
 import { TranslatedTitleStrategy } from './core/i18n/translated-title.strategy';
+import { PagePerRecord } from './core/screens/page-per-record';
 import { CanvasPhotoCheck } from './core/photos/canvas-photo-check';
 import { PHOTO_CHECK } from './core/photos/photo-check';
 import { PHRASE_VECTORS } from './core/voice/meaning/phrase-vectors';
@@ -35,6 +41,7 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([authInterceptor, libraryNamesInterceptor])),
     provideRouter(routes, withComponentInputBinding()),
+    { provide: RouteReuseStrategy, useClass: PagePerRecord },
     { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
     { provide: ErrorStateMatcher, useExisting: WrongAnswer },
     provideTransloco({

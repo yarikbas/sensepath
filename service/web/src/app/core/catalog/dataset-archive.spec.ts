@@ -12,7 +12,9 @@ const zipOf = (files: Record<string, unknown>, name = 'kitchen.zip'): File => {
       ? content
       : strToU8(typeof content === 'string' ? content : JSON.stringify(content)),
   ]);
-  return new File([zipSync(Object.fromEntries(packed)) as Uint8Array<ArrayBuffer>], name);
+  // Hardly packed: the best packing of the big ones takes seconds.
+  const zip = zipSync(Object.fromEntries(packed), { level: 1 });
+  return new File([zip as Uint8Array<ArrayBuffer>], name);
 };
 
 const image = (id: number, file_name: string) => ({ id, file_name, width: 200, height: 100 });
@@ -23,6 +25,7 @@ const drawn = (image_id: number, category_id: number, bbox: number[]) => ({
 });
 
 describe('openArchive', () => {
+  const coco = (images: unknown[]) => ({ images, categories: [], annotations: [] });
   const problemOf = (file: File) =>
     openArchive(file).then(
       () => null,
@@ -159,10 +162,12 @@ describe('openArchive', () => {
   });
 
   it('says what is wrong with an archive', async () => {
-    const coco = (images: unknown[]) => ({ images, categories: [], annotations: [] });
     expect(await problemOf(new File(['not a zip'], 'a.zip'))).toBe('NotArchive');
     expect(await problemOf(zipOf({ 'a.jpg': 'photo' }))).toBe('NoAnnotations');
     expect(await problemOf(zipOf({ 'a.json': coco([image(1, 'gone.jpg')]) }))).toBe('NoPhotos');
+  });
+
+  it('refuses more photos than a dataset can have', async () => {
     const many = Array.from({ length: MAX_ARCHIVE_PHOTOS + 1 }, (_, i) => `${i}.jpg`);
     const photos = Object.fromEntries(many.map((name) => [name, 'x']));
     const list = coco(many.map((name, i) => image(i, name)));
@@ -173,8 +178,11 @@ describe('openArchive', () => {
     const huge = new File([], 'a.zip');
     Object.defineProperty(huge, 'size', { value: 2 ** 31 });
     expect(await problemOf(huge)).toBe('TooLarge');
+    expect(await problemOf(zipOf({ 'a.json': new Uint8Array(51 * 1024 * 1024) }))).toBe('TooLarge');
+  });
+
+  it('refuses a photo that would fill the memory', async () => {
     const zeros = new Uint8Array(51 * 1024 * 1024);
-    expect(await problemOf(zipOf({ 'a.json': zeros }))).toBe('TooLarge');
     const archive = await openArchive(
       zipOf({
         'a.json': { images: [image(1, 'a.jpg')], categories: [], annotations: [] },

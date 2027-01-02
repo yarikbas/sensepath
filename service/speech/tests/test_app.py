@@ -128,3 +128,21 @@ def test_it_is_alive_before_the_voice_is_loaded(speaker: FakeSpeaker) -> None:
         assert client.get("/health/ready").status_code == 503
         assert client.post("/say", json={"text": "Чашка"}, headers=token()).status_code == 503
         loaded.set()
+
+
+def test_the_voice_is_loaded_again_when_it_could_not_be(speaker: FakeSpeaker) -> None:
+    tries = []
+
+    def load() -> FakeSpeaker:
+        tries.append(1)
+        if len(tries) < 3:
+            raise OSError("the disk is not there yet")
+        return speaker
+
+    tokens = Tokens(lambda _: KEY.public_key(), "sensepath-identity", "sensepath")
+    with TestClient(create_app(load, tokens, again=0.01)) as client:
+        deadline = time.time() + 5
+        while client.get("/health/ready").status_code != 200:
+            assert time.time() < deadline
+        assert client.post("/say", json={"text": "Чашка"}, headers=token()).status_code == 200
+    assert len(tries) == 3

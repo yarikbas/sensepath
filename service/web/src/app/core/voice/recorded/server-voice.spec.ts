@@ -70,6 +70,20 @@ describe('ServerVoice', () => {
     expect(isCancelled()).toBe(true);
   });
 
+  it('tries again after one slow answer, and rests only when the next one is slow too', async () => {
+    const first = voice.say('Ключі');
+    open();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await first).toBeNull();
+
+    const second = voice.say('Чашка');
+    open();
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await second).toBeNull();
+
+    expect(await voice.say('Сумка')).toBeNull();
+  });
+
   function open() {
     const call = backend.expectOne('/api/speech/say');
     return {

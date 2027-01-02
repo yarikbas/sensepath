@@ -8,10 +8,12 @@ STRESS = {word.replace("+", ""): word for word in (Path(__file__).parent / "stre
 
 # What is not written with Ukrainian letters, as it is said.
 SAID = {
-    "control": "контро+л",
-    "sensepath": "се+нсПас", "tab": "таб", "alt": "альт", "alt+v": "альт ві", "alt+g": "альт джі",
-    "alt+q": "альт к'ю", "enter": "е+нтер", "escape": "еске+йп", "microsoft edge": "ма+йкрософт едж",
-    "microsoft": "ма+йкрософт", "edge": "едж", "chrome": "хром", "google": "ґу+ґл", "windows": "ві+ндовс", "linux": "лі+нукс",
+    "wi-fi": "вай фай", "vpn": "ві пі ен", "shift": "шифт", "delete": "ділі+т",
+    "backspace": "бе+кспейс", "ctrl": "контро+л",
+    "control": "контро+л", "sensepath": "се+нсПас", "tab": "таб", "alt": "альт", "enter": "е+нтер",
+    "escape": "еске+йп",
+    "microsoft edge": "ма+йкрософт едж", "microsoft": "ма+йкрософт", "edge": "едж", "chrome": "хром",
+    "google": "ґу+ґл", "windows": "ві+ндовс", "linux": "лі+нукс",
     "macos": "мак о ес", "english": "і+нґліш", "zip-файл": "зіп файл", "zip-файлу": "зіп фа+йлу",
     "zip": "зіп", "label studio": "лейбл сту+діо", "coco": "ко+ко", "gmail.com": "джиме+йл кра+пка ком",
     "ukr.net": "укр кра+пка нет", "gmail": "джиме+йл", "jpeg": "джей пег", "png": "пе ен ге",
@@ -144,10 +146,123 @@ def dates(text: str) -> str:
     """Days, years and times the way people say them."""
     text = re.sub(r"(?<=\d)[\u00a0\u202f](?=\d{3}(?!\d))", "", text)
     text = re.sub("[\u00a0\u202f]", " ", text)
+    text = ISO_DATE.sub(lambda m: f"{int(m[3])} {MONTH_NAMES[int(m[2]) - 1]} {m[1]} року", text)
     text = DAY.sub(lambda m: f"{ordinal(int(m[1]))} {MONTHS[m[2]]}", text)
     text = YEAR.sub(lambda m: f"дві ти+сячі {ordinal(int(m[1]))} ро+ку", text)
     text = HOUR.sub(lambda m: _at(int(m[1]), m[2]), text)
-    return TIME.sub(r"\1 \2", text)
+    text = TIME.sub(r"\1 \2", text)
+    text = CHAIN.sub(_chain, text)
+    return MEASURE.sub(_measure, text)
+
+
+ISO_DATE = re.compile(r"\b(20\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\w-])")
+MONTH_NAMES = list(MONTHS)[:12]
+# Numbers joined by hyphens: a range, a code or a telephone.
+CHAIN = re.compile(r"(?<![\d–-])\d+(?:[–-]\d+)+(?![\d])")
+CODE = re.compile(r"(?:\b[Кк]од|\b[Нн]омер|№)\s*:?\s*$")
+
+
+def _chain(found: re.Match[str]) -> str:
+    """Two rising numbers are a range; other numbers with hyphens are said one after another."""
+    parts = re.split("[–-]", found[0])
+    before = found.string[: found.start()]
+    padded = any(len(part) > 1 and part.startswith("0") for part in parts)
+    if len(parts) == 2 and not padded and int(parts[0]) < int(parts[1]) and not CODE.search(before):
+        return f"{parts[0]} до {parts[1]}" if re.search(r"\b[Вв]ід $", before) else f"від {parts[0]} до {parts[1]}"
+    return ", ".join(parts)
+
+
+# Genitive of the numbers, for "from" and "to".
+OF_ONES = [
+    "нуля+", "одного+", "двох", "трьох", "чотирьо+х", "п'яти+", "шести+", "семи+", "восьми+", "дев'яти+",
+    "десяти+", "одинадцяти+", "дванадцяти+", "тринадцяти+", "чотирнадцяти+", "п'ятнадцяти+", "шістнадцяти+",
+    "сімнадцяти+", "вісімнадцяти+", "дев'ятнадцяти+",
+]  # fmt: skip
+OF_TENS = [
+    "_", "_", "двадцяти+", "тридцяти+", "сорока+", "п'ятдесяти+", "шістдесяти+", "сімдесяти+", "вісімдесяти+",
+    "дев'яно+ста",
+]  # fmt: skip
+OF_HUNDREDS = [
+    "_", "ста", "двохсо+т", "трьохсо+т", "чотирьохсо+т", "п'ятисо+т", "шестисо+т", "семисо+т", "восьмисо+т",
+    "дев'ятисо+т",
+]  # fmt: skip
+
+
+def genitive(value: int, feminine: bool = False) -> str:
+    if value >= 1000:
+        thousands, rest = divmod(value, 1000)
+        if thousands == 1:
+            head = "ти+сячі"
+        elif thousands % 10 == 1 and thousands % 100 != 11:
+            head = f"{genitive(thousands, True)} ти+сячі"
+        else:
+            head = f"{genitive(thousands)} ти+сяч"
+        return f"{head} {genitive(rest, feminine)}" if rest else head
+    if value >= 100:
+        hundreds, rest = divmod(value, 100)
+        return f"{OF_HUNDREDS[hundreds]} {genitive(rest, feminine)}" if rest else OF_HUNDREDS[hundreds]
+    if value >= 20:
+        tens, rest = divmod(value, 10)
+        return f"{OF_TENS[tens]} {genitive(rest, feminine)}" if rest else OF_TENS[tens]
+    return "одніє+ї" if value == 1 and feminine else OF_ONES[value]
+
+
+# A measure after a number: with one, with a few, with many, "of one", and whether it is feminine.
+UNITS = {
+    "м": ("метр", "ме+три", "ме+трів", "ме+тра", False),
+    "км": ("кіломе+тр", "кіломе+три", "кіломе+трів", "кіломе+тра", False),
+    "см": ("сантиме+тр", "сантиме+три", "сантиме+трів", "сантиме+тра", False),
+    "мм": ("міліме+тр", "міліме+три", "міліме+трів", "міліме+тра", False),
+    "кг": ("кілогра+м", "кілогра+ми", "кілогра+мів", "кілогра+ма", False),
+    "г": ("грам", "гра+ми", "гра+мів", "гра+ма", False),
+    "хв": ("хвили+на", "хвили+ни", "хвили+н", "хвили+ни", True),
+    "год": ("годи+на", "годи+ни", "годи+н", "годи+ни", True),
+    "грн": ("гри+вня", "гри+вні", "гри+вень", "гри+вні", True),
+    "мб": ("мегаба+йт", "мегаба+йти", "мегаба+йтів", "мегаба+йта", False),
+    "гб": ("гігаба+йт", "гігаба+йти", "гігаба+йтів", "гігаба+йта", False),
+    "кб": ("кілоба+йт", "кілоба+йти", "кілоба+йтів", "кілоба+йта", False),
+}  # fmt: skip
+# A dot after a shortened word goes with it unless a new sentence follows.
+MEASURE = re.compile(
+    r"(?:\b([Вв]ід|[Дд]о|[Пп]ротягом) )?(?<![\d.,])(\d{1,6}(?:[.,]\d{1,2})?) ?"
+    r"(м|км|см|мм|кг|г|хв|год|грн|МБ|мб|ГБ|гб|КБ|кб)(?![\w'/])(?:\.(?=\s+[\dа-яіїєґ]))?"
+)
+
+
+def _form(value: int, one: str, few: str, many: str) -> str:
+    if value % 10 == 1 and value % 100 != 11:
+        return one
+    return few if value % 10 in (2, 3, 4) and value % 100 not in (12, 13, 14) else many
+
+
+def _counted(value: int, feminine: bool) -> str:
+    said = number(value)
+    return re.sub("два$", "дві", re.sub("оди\\+н$", "одна+", said)) if feminine else said
+
+
+def decimal(whole: str, mark: str, part: str) -> str:
+    """A comma, and a dot before one digit, part the tenths; other dots are said as they are written."""
+    return f"{digits(whole)} {'ко+ма' if mark == ',' or len(part) == 1 else 'кра+пка'} {digits(part)}"
+
+
+def _measure(found: re.Match[str]) -> str:
+    bound, written, unit = found[1], found[2].replace(".", ","), found[3].lower()
+    one, few, many, of_one, feminine = UNITS[unit]
+    whole, _, part = written.partition(",")
+    value = int(whole)
+    if unit == "грн" and part and not bound:
+        coins = int(part.ljust(2, "0"))
+        said = f"{_counted(value, True)} {_form(value, one, few, many)}"
+        change = f"{_counted(coins, True)} {_form(coins, 'копі+йка', 'копі+йки', 'копі+йок')}"
+        return f"{said} {change}" if coins else said
+    if part:
+        amount = (BOUNDS if bound else SAID).get(written) or decimal(whole, ",", part)
+        amount, noun = ("півтори+" if written == "1,5" and feminine else amount), of_one
+    elif bound:
+        amount, noun = genitive(value, feminine), _form(value, of_one, many, many)
+    else:
+        amount, noun = _counted(value, feminine), _form(value, one, few, many)
+    return f"{bound} {amount} {noun}" if bound else f"{amount} {noun}"
 
 
 # The same letters with another stress, by the words around them.
@@ -166,6 +281,33 @@ CONTEXT = [
 ]  # fmt: skip
 
 
+# Bounds in form hints take the genitive. Never change an isolated button number or code.
+BOUNDS = {
+    "0": "нуля+", "0,01": "одніє+ї со+тої", "0,5": "полови+ни", "1": "одного+",
+    "2": "двох", "10": "десяти+", "12": "дванадцяти+", "15": "п'ятнадцяти+",
+    "20": "двадцяти+", "50": "п'ятдесяти+", "60": "шістдесяти+", "95": "дев'яно+ста п'яти+",
+    "100": "ста", "150": "ста п'ятдесяти+", "200": "двохсо+т", "300": "трьохсо+т",
+    "1000": "ти+сячі", "4000": "чотирьо+х ти+сяч",
+}  # fmt: skip
+
+
+# Letters of the keys, as they are named.
+LETTERS = dict(zip(
+    "abcdefghijklmnopqrstuvwxyz",
+    ["ей", "бі", "сі", "ді", "і", "еф", "джі", "ейч", "ай", "джей", "кей", "ел", "ем", "ен", "о", "пі", "к'ю", "ар",
+     "ес", "ті", "ю", "ві", "да+блю", "екс", "уа+й", "зед"],
+    strict=True,
+))  # fmt: skip
+
+
+def _bound(found: re.Match[str]) -> str:
+    word, written = found[1], found[2]
+    said = BOUNDS.get(written)
+    if said is None and "," not in written and len(written) <= MOST_DIGITS and not re.match(r"0\d", written):
+        said = genitive(int(written))
+    return f"{word} {said or written}"
+
+
 def stressed(text: str, guess: Callable[[str], str] | None = None) -> str:
     """
     The text as it is said, with the stress in every word of two syllables and more. A word that is not in our own
@@ -174,12 +316,15 @@ def stressed(text: str, guess: Callable[[str], str] | None = None) -> str:
     text = re.sub("[’ʼ`]", "'", dates(text).lower())
     text = re.sub('[«»"“”„]', "", text)
     text = re.sub(r"\s*[(;]\s*|\s+[–—-]\s+|\s*·\s*", ", ", text).replace(")", "")
-    text = re.sub(r"(\d+)[–-](\d+)", r"від \1 до \2", text)
-    text = re.sub(r"\balt\+(?=[1-9]\b)", "альт ", text)
+    text = re.sub(r"\b(alt|shift|ctrl|control)\+([a-z])\b", lambda m: f"{SAID[m[1]]} {LETTERS[m[2]]}", text)
+    text = re.sub(r"\b(alt|shift|ctrl|control)\+(?=\w)", lambda m: f"{SAID[m[1]]} ", text)
+    # A clock time after "to" is not a count.
+    text = re.sub(r"\b(від|до|протягом) (\d+(?:,\d+)?)(?![\w:]|[.,]\d| \d\d\b)", _bound, text)
     for written in sorted(SAID, key=len, reverse=True):
         edge = r"(?<![\w@])" if written[0].isalnum() else ""
         end = r"(?![\w@+])" if written[-1].isalnum() else ""
         text = re.sub(edge + re.escape(written) + end, f" {SAID[written]} ", text)
+    text = re.sub(r"(?<![\d.,])(\d+)([.,])(\d+)(?!\d|[.,]\d)", lambda m: decimal(m[1], m[2], m[3]), text)
     text = re.sub(r"\d+", lambda m: digits(m[0]), text)
     if guess:
         text = re.sub("|".join(LATIN), lambda m: LATIN[m[0]], text)

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SensePath.Devices.Domain;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 
 namespace SensePath.Devices.Infrastructure.Persistence;
 
@@ -172,5 +173,6 @@ public sealed class DevicesDb(DbContextOptions<DevicesDb> options) : DbContext(o
 
         modelBuilder.AddOutbox();
         modelBuilder.AddInbox();
+        modelBuilder.AddDeletedPeople();
     }
 }

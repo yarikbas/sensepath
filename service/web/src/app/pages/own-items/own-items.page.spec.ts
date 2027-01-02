@@ -31,6 +31,11 @@ describe('OwnItemsPage', () => {
     ]);
   });
 
+  it('says when the catalogue has got such a thing', async () => {
+    const el = await setup([{ ...OWN[1], status: 'Ready' }]);
+    expect(el.querySelector('.own li p')!.textContent).toBe('Така вже є в каталозі.');
+  });
+
   it('explains what they are for when there are none', async () => {
     const el = await setup([]);
     expect(el.querySelector('.empty')!.textContent).toContain('Своїх предметів ще немає');

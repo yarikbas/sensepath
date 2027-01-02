@@ -14,7 +14,7 @@ import { fakeAuth } from '../../../testing/auth';
 import { translocoTesting } from '../../../testing/i18n';
 import { openPart } from '../../../testing/steps';
 import { TICKET } from '../../../testing/support';
-import { TicketPage } from './ticket.page';
+import { TICKET_POLL_MS, TicketPage } from './ticket.page';
 
 const [MINE, STAFF] = TICKET.messages;
 const CLOSED: SupportTicket = { ...TICKET, status: 'closed', closedAt: '2026-12-10T12:00:00Z' };
@@ -73,6 +73,32 @@ describe('TicketPage', () => {
       },
     };
   }
+
+  it('shows an answer that comes while the page is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const before = { status: 'open' as const, updatedAt: MINE.sentAt, messages: [MINE] };
+    const { el, settle, text } = await setup({ ...TICKET, ...before });
+    api.get.mockResolvedValue(TICKET);
+    news.read.mockClear();
+    vi.advanceTimersByTime(TICKET_POLL_MS);
+    await new Promise((r) => setTimeout(r));
+    await settle();
+    expect(text('.said')).toBe('Підтримка відповіла.');
+    expect(el.querySelector('blockquote')!.textContent).toContain(STAFF.text);
+    expect(news.read).toHaveBeenCalledWith('t1', TICKET.updatedAt);
+    vi.useRealTimers();
+  });
+
+  it('knows about a reply that would be lost', async () => {
+    const { el, fixture, reply } = await setup();
+    const field = el.querySelector<HTMLTextAreaElement>('#reply')!;
+    field.value = 'Ще';
+    field.dispatchEvent(new Event('input'));
+    expect(fixture.componentInstance.hasUnsaved()).toBe(true);
+    api.reply.mockResolvedValue(TICKET);
+    await reply('Ще одне');
+    expect(fixture.componentInstance.hasUnsaved()).toBe(false);
+  });
 
   it('starts with the state and the last answer, all of it', async () => {
     const more = { ...STAFF, id: 'm3', text: 'І перевірте гучність.' };

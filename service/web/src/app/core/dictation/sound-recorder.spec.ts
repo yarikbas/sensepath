@@ -59,6 +59,25 @@ describe('WebSoundRecorder', () => {
     expect(await recorder.finish()).toBeNull();
   });
 
+  it('keeps what was said when the microphone is unplugged in the middle', async () => {
+    let plugged: Recorder | undefined;
+    class Unplugged extends Recorder {
+      constructor(stream: MediaStream, options: MediaRecorderOptions) {
+        super(stream, options);
+        plugged = this;
+      }
+    }
+    const recorder = create(Unplugged);
+    await recorder.record();
+    // A browser stops the recorder itself when its microphone is gone, and tells about it once.
+    plugged!.stop();
+    plugged!.stop = () => undefined;
+
+    await expect(recorder.record()).resolves.toBeUndefined();
+    expect(await (await recorder.finish())?.text()).toBe('sound');
+    expect(stopTrack).toHaveBeenCalledTimes(1);
+  });
+
   it('gives the microphone back when the person has finished before it was opened', async () => {
     const recorder = create();
     const opening = recorder.record();

@@ -31,6 +31,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.UseDeletedPeople<BillingDb>();
 app.UseAuthorization();
 app.UseRateLimiter();
 

@@ -21,6 +21,7 @@ describe('BillingPage', () => {
     contributions: vi.fn(),
     subscribe: vi.fn(),
     confirmPayment: vi.fn(),
+    cancelPayment: vi.fn(),
   };
   const openCheckout = vi.fn();
 
@@ -30,8 +31,10 @@ describe('BillingPage', () => {
     payment = PAYMENT,
     confirm: () => Promise<Payment> = () => Promise.reject(new Error('nothing to confirm')),
     mode: Role = 'user',
+    cancel: () => Promise<Payment> = () => Promise.reject(new Error('nothing to cancel')),
   ) {
     Object.values(api).forEach((f) => f.mockReset());
+    api.cancelPayment.mockImplementation(cancel);
     api.confirmPayment.mockImplementation(confirm);
     openCheckout.mockReset();
     api.account.mockResolvedValue(account);
@@ -96,6 +99,64 @@ describe('BillingPage', () => {
     expect(el.textContent).toContain(intro);
   });
 
+  it('cancels an unfinished payment that holds the discount', async () => {
+    const pending: Payment = { ...PAYMENT, status: 'pending' };
+    const { fixture, el } = await setup({ ...ACCOUNT, creditCents: 0 }, {}, pending);
+    expect(el.querySelector('.unfinished')?.textContent).toContain(usd(120));
+    const cancelled: Payment = { ...pending, status: 'failed', failureReason: 'cancelled' };
+    api.cancelPayment.mockResolvedValue(cancelled);
+    api.payments.mockResolvedValue([cancelled]);
+    api.account.mockResolvedValue(ACCOUNT);
+
+    el.querySelector<HTMLButtonElement>('.unfinished button')!.click();
+    await settle(fixture);
+
+    expect(api.cancelPayment).toHaveBeenCalledWith('pay1');
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Оплату скасовано');
+    expect(el.querySelector('.unfinished')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.state'));
+    expect(el.querySelector('.credits')?.textContent).toContain(usd(120));
+    expect(el.querySelector('ul.payments li')?.textContent).toContain('Ви скасували цю оплату.');
+  });
+
+  it('does not offer to cancel what somebody else pays', async () => {
+    const { el } = await setup(ACCOUNT, {}, { ...PAYMENT, status: 'pending', paidByMe: false });
+    expect(el.querySelector('.unfinished')).toBeNull();
+  });
+
+  it.each([
+    ['cancelled', 'failed' as PaymentStatus, 'Оплату скасовано'],
+    [null, 'succeeded' as PaymentStatus, 'Оплата пройшла'],
+  ])('settles the payment left on the page of Stripe (%s)', async (failureReason, status, said) => {
+    const answer = { ...PAYMENT, status, failureReason };
+    const { el, navigate } = await setup(
+      ACCOUNT,
+      { paid: 'cancelled', payment: 'pay1' },
+      answer,
+      undefined,
+      'user',
+      () => Promise.resolve(answer),
+    );
+
+    expect(api.cancelPayment).toHaveBeenCalledWith('pay1');
+    expect(el.querySelector('[role=status]')?.textContent).toContain(said);
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: {}, replaceUrl: true });
+  });
+
+  it('tells why a payment did not go through and how much came back', async () => {
+    const failed: Payment = { ...PAYMENT, status: 'failed', failureReason: 'wrongSum' };
+    const first = await setup(ACCOUNT, {}, failed);
+    expect(first.el.querySelector('ul.payments li')?.textContent).toContain('Надійшла інша сума');
+    TestBed.resetTestingModule();
+
+    const { el } = await setup(ACCOUNT, {}, { ...failed, failureReason: 'something new' });
+    expect(el.querySelector('ul.payments li')?.textContent).not.toContain('something new');
+    TestBed.resetTestingModule();
+
+    const part = await setup(ACCOUNT, {}, { ...PAYMENT, refundedCents: 200 });
+    expect(part.el.querySelector('ul.payments li')?.textContent).toContain(usd(200));
+  });
+
   it('says that the money was returned', async () => {
     const { el } = await setup(ACCOUNT, {}, { ...PAYMENT, status: 'refunded' });
 
@@ -129,6 +190,7 @@ describe('BillingPage', () => {
       months: 3,
       useCredits: true,
       beneficiaryEmail: null,
+      language: 'uk',
     });
     expect(openCheckout).toHaveBeenCalledWith(form);
   });
@@ -149,6 +211,7 @@ describe('BillingPage', () => {
       months: 1,
       useCredits: true,
       beneficiaryEmail: 'friend@example.com',
+      language: 'uk',
     });
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('немає користувача');
   });
@@ -209,10 +272,11 @@ describe('BillingPage', () => {
   });
 
   it('says that nothing was charged when the payer turned back', async () => {
-    const { el } = await setup(ACCOUNT, { paid: 'cancelled' });
+    const { el } = await setup(ACCOUNT, { paid: 'cancelled' }, { ...PAYMENT, status: 'pending' });
 
-    expect(el.querySelector('[role="status"]')?.textContent).toContain('не завершено');
+    expect(el.querySelector('.unfinished')?.textContent).toContain('не завершили');
     expect(api.confirmPayment).not.toHaveBeenCalled();
+    expect(api.cancelPayment).not.toHaveBeenCalled();
   });
 
   it('tells which card to type only when Stripe is in test mode', async () => {

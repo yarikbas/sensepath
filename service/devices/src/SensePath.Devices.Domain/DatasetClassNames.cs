@@ -17,8 +17,18 @@ public sealed class DatasetClassNames
     /// <summary>Class key → name.</summary>
     public IReadOnlyDictionary<string, string> Names { get; private set; } = new Dictionary<string, string>();
 
-    public static DatasetClassNames Of(Guid datasetId, Guid ownerId, IReadOnlyDictionary<string, string> names) =>
-        new() { DatasetId = datasetId, OwnerId = ownerId, Names = names };
+    /// <summary>When the dataset with these names got ready.</summary>
+    public DateTimeOffset ChangedAt { get; private set; }
 
-    public void Replace(IReadOnlyDictionary<string, string> names) => Names = names;
+    public static DatasetClassNames Of(Guid datasetId, Guid ownerId, IReadOnlyDictionary<string, string> names, DateTimeOffset at) =>
+        new() { DatasetId = datasetId, OwnerId = ownerId, Names = names, ChangedAt = at };
+
+    /// <summary>An event that comes late, after a newer one, changes nothing.</summary>
+    public void Replace(IReadOnlyDictionary<string, string> names, DateTimeOffset at)
+    {
+        if (at >= ChangedAt)
+        {
+            (Names, ChangedAt) = (names, at);
+        }
+    }
 }

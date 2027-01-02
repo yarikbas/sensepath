@@ -7,7 +7,7 @@ from helpers import OWNER, Key, package, sha256
 from test_agent import FakeApi
 
 from sensepath_agent import cli
-from sensepath_agent.api import RemotePackage, Showing
+from sensepath_agent.api import RemotePackage, ServiceError, Showing
 from sensepath_agent.cli import main
 from sensepath_agent.store import AgentStore, Pairing
 
@@ -192,6 +192,48 @@ def test_the_person_hears_that_there_is_no_network(tmp_path, monkeypatch):
     run(tmp_path, api, "watch")
 
     assert answer(home)["state"] == "offline"
+
+
+def test_a_refusal_of_the_website_is_not_called_a_missing_network(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    api = FakeApi()
+
+    def too_often(_name):
+        raise ServiceError("POST /device/visible -> 429", answered=True)
+
+    api.show = too_often
+    AgentStore(home)
+    press(home)
+    stop_after(monkeypatch, waits=1)
+
+    run(tmp_path, api, "watch")
+
+    assert answer(home)["state"] == "refused"
+
+
+def test_the_button_does_not_wait_for_the_end_of_a_download(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    api = FakeApi()
+    paired(tmp_path, api)
+    data = package(KEY, "p1")
+    api.files["p1"] = data
+    api.latest_package = RemotePackage("p1", sha256(data), len(data), False)
+    api.keys = {KEY.key_id: KEY.pem}
+    slow = api.download
+
+    def download(package_id, give_up):
+        if api.downloads == 0:
+            press(home)
+        return slow(package_id, give_up)
+
+    api.download = download
+    api.answers = [TAKEN]
+    stop_after(monkeypatch, waits=3)
+
+    run(tmp_path, api, "watch")
+
+    assert answer(home)["state"] == "paired"
+    assert AgentStore(home).current().package_id == "p1"
 
 
 @pytest.mark.parametrize("damage", [lambda home: press(home, at=0), lambda home: (home / "connect-request.json").write_text("{")])

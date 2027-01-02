@@ -144,6 +144,22 @@ describe('DatasetsPage', () => {
     });
   });
 
+  it('goes to the last page there is when this one has become empty', async () => {
+    const first = later<DatasetPage>();
+    const { fixture, el, router } = await setup({ page: '3' }, first.promise);
+    api.listDatasets.mockResolvedValue({ ...twoDatasets, total: 40, page: 2 });
+    first.resolve({ items: [], total: 40, page: 3, pageSize: 20 });
+    await fixture.whenStable();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.listDatasets).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    expect(router.navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: expect.objectContaining({ page: 2 }) }),
+    );
+    expect(el.querySelector('.empty')).toBeNull();
+  });
+
   it('explains when there is nothing yet', async () => {
     const { el } = await setup({}, Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 }));
     expect(el.textContent).toContain('Тут будуть ваші датасети');

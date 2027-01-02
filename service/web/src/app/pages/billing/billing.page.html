@@ -12,11 +12,12 @@
 <app-parts [whole]="!usesDevice">
   @if (account(); as a) {
     <section appOverview aria-labelledby="state-heading">
-      <h2 id="state-heading" [class.cdk-visually-hidden]="usesDevice">
+      <h2 id="state-heading" data-on-request [class.cdk-visually-hidden]="usesDevice">
         {{ 'billing.stateTitle' | transloco }}
       </h2>
       <p
         class="status state"
+        tabindex="-1"
         [class.good]="a.status !== 'expired'"
         [class.bad]="a.status === 'expired'"
       >
@@ -32,6 +33,26 @@
             {{ 'billing.creditsHow' | transloco }}
           }
         </p>
+      }
+      @if (unfinished().length > 0) {
+        <div class="unfinished">
+          <p>
+            {{ 'billing.unfinished' | transloco }}
+            @if (heldCents() > 0) {
+              {{ 'billing.unfinishedDiscount' | transloco: { amount: money(heldCents()) } }}
+            }
+          </p>
+          <button
+            mat-stroked-button
+            type="button"
+            class="cancel"
+            [disabled]="busy()"
+            disabledInteractive
+            (click)="cancelUnfinished()"
+          >
+            {{ 'billing.cancelUnfinished' | transloco }}
+          </button>
+        </div>
       }
     </section>
 
@@ -86,6 +107,7 @@
           class="pay"
           data-voice-confirm
           [disabled]="busy()"
+          disabledInteractive
           (click)="pay()"
         >
           {{ 'billing.pay' | transloco: { amount: money(c.amount) } }}
@@ -124,6 +146,12 @@
               }
               · {{ p.createdAt | localDate }}
             </p>
+            @if (why(p); as reason) {
+              <p>{{ reason | transloco }}</p>
+            }
+            @if (p.refundedCents > 0 && p.status === 'succeeded') {
+              <p>{{ 'billing.partRefunded' | transloco: { amount: money(p.refundedCents) } }}</p>
+            }
           </li>
         }
       </ul>

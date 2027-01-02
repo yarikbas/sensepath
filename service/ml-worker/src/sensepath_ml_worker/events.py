@@ -81,7 +81,8 @@ class EventFactory:
     """Builds report events for one attempt at a job.
 
     ``attempt`` is new every time a worker picks the job up, so a job that is run again after a
-    crash produces new events, while a resend within one attempt keeps the same ids.
+    crash produces new events, while a resend within one attempt keeps the same ids. ``run`` counts how
+    many times the trainer started over within the attempt.
     """
 
     def __init__(self, attempt: str, traceparent: str = "") -> None:
@@ -91,7 +92,7 @@ class EventFactory:
     def started(self, job_id: str, worker: str) -> OutgoingMessage:
         return self._wrap(job_id, "started", TrainingStarted(job_id=job_id, worker=worker, started_at=_now()))
 
-    def progress(self, job_id: str, report: EpochReport) -> OutgoingMessage:
+    def progress(self, job_id: str, report: EpochReport, run: int = 1) -> OutgoingMessage:
         event = TrainingProgress(
             job_id=job_id,
             epoch=report.epoch,
@@ -100,7 +101,7 @@ class EventFactory:
             map50=report.map50,
             reported_at=_now(),
         )
-        return self._wrap(job_id, f"progress/{report.epoch}", event)
+        return self._wrap(job_id, f"progress/{run}/{report.epoch}", event)
 
     def succeeded(self, job_id: str, metrics: Metrics, onnx_key: str, blob_key: str) -> OutgoingMessage:
         event = TrainingSucceeded(

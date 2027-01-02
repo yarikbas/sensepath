@@ -78,6 +78,7 @@ def test_event_ids_are_stable_for_a_retry_and_unique_per_step():
 
     assert event_id_of(first) == event_id_of(a.progress("j1", EpochReport(1, 10, 1.0, 0.1)))
     assert event_id_of(first) != event_id_of(a.progress("j1", EpochReport(2, 10, 1.0, 0.1)))
+    assert event_id_of(first) != event_id_of(a.progress("j1", EpochReport(1, 10, 1.0, 0.1), run=2))
     assert event_id_of(first) != event_id_of(EventFactory(attempt="a2").progress("j1", EpochReport(1, 10, 1.0, 0.1)))
 
 

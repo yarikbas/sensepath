@@ -86,6 +86,7 @@ one it has.
 ## Failures
 
 * Model file missing or config not a JSON object: `PackageFailed` with the reason (the request itself is wrong).
+* A photo of a personal item missing: the package is built without it, and the log says which one.
 * Storage or Kafka down: the request is not committed and is tried again after 5 seconds.
 * Anything else that breaks the build: `PackageFailed` too, so one odd request does not hold up the others.
 

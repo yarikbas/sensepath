@@ -92,6 +92,31 @@ describe('JobPage', () => {
     expect(el.textContent).toContain('Скасовано');
   });
 
+  it('stays cancelled when an older answer comes late, and keeps the focus on the button', async () => {
+    const { fixture, el } = await setup(JOB);
+    let answerLate!: (job: TrainingJob) => void;
+    api.job.mockReturnValue(new Promise<TrainingJob>((r) => (answerLate = r)));
+    await vi.waitFor(() => expect(api.job).toHaveBeenCalledTimes(2));
+    let cancelled!: (job: TrainingJob) => void;
+    api.cancel.mockReturnValue(new Promise<TrainingJob>((r) => (cancelled = r)));
+
+    const button = el.querySelector<HTMLButtonElement>('button.cancel')!;
+    button.click();
+    await vi.waitFor(() => expect(api.cancel).toHaveBeenCalledOnce());
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    cancelled({ ...JOB, status: 'Cancelled' });
+    await fixture.whenStable();
+    answerLate(JOB);
+    await new Promise((r) => setTimeout(r, 30));
+    fixture.detectChanges();
+
+    expect(el.querySelector('.badge')!.textContent).toContain('Скасовано');
+    expect(api.cancel).toHaveBeenCalledOnce();
+  });
+
   it('keeps training when the second question is answered with no', async () => {
     const { fixture, el } = await setup(JOB);
     confirm.ask.mockResolvedValue(false);

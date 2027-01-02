@@ -27,7 +27,13 @@ export function commonErrorKey(error: unknown): string | null {
 /** Message for failures that say nothing about what the person typed, or null. */
 export function serviceErrorKey(error: unknown): string | null {
   if (error instanceof HttpErrorResponse && error.status === 429) {
-    return 'auth.tooManyAttempts';
+    const code = (error.error as { code?: unknown } | null)?.code;
+    // Without a code it is the gateway: too many requests from one address within a minute.
+    return code === 'LetterLimit'
+      ? 'auth.letterLimit'
+      : code === 'TooManyAttempts'
+        ? 'auth.locked'
+        : 'auth.tooManyAttempts';
   }
   return isNetworkError(error) ? 'auth.networkError' : null;
 }

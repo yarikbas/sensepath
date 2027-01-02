@@ -55,7 +55,7 @@ def test_a_new_package_the_camera_cannot_run_is_refused(tmp_path, press, capsys,
     assert cli.main(["--home", str(tmp_path), "--camera", "oak"]) == 0
 
     said = capsys.readouterr().out
-    assert "Оновлення не запустилося" in said
+    assert "Не вдалося запустити оновлення" in said
     assert "Чашка" not in said
     assert said.count("Ключі ліворуч") == 2
 
@@ -92,8 +92,8 @@ def test_after_a_restart_a_package_that_does_not_start_is_left_for_the_one_that_
     assert cli.main(["--home", str(tmp_path)]) == 0
 
     said = capsys.readouterr().out
-    assert "Оновлення не запустилося. Працюю з попереднім. Готово." in said  # in one go
-    assert said.count("Оновлення не запустилося") == 1
+    assert "Не вдалося запустити оновлення. Працюю з попередньою версією. Готово." in said  # in one go
+    assert said.count("Не вдалося запустити оновлення") == 1
     assert said.count("Ключі ліворуч") == 3
     assert "Чашка" not in said
 
@@ -167,9 +167,9 @@ def test_a_new_device_connects_and_starts_when_its_package_comes(tmp_path, press
         heard("натисніть центральну кнопку"),
         "center",
         agent("visible", "SensePath 2"),
-        heard("Моє ім’я: SensePath 2."),
+        heard("виберіть «SensePath 2»."),
         agent("paired"),
-        heard("Під’єднано до сайту. Тепер завантажте"),
+        heard("Під’єднано до сайту. На сайті відкрийте"),
         lambda: install_package(tmp_path, labels=("keys",)),
         heard("Готово. Режим: пошук речей."),
         "center",
@@ -184,9 +184,11 @@ def test_a_first_package_that_does_not_start_says_why(tmp_path, press, capsys, m
     monkeypatch.setattr(cli, "_camera", refuse(cli.NoCameraError()))
     press(lambda: install_package(tmp_path), lambda: time.sleep(0.3), "center")
 
-    assert cli.main(["--home", str(tmp_path)]) == 0
+    assert cli.main(["--home", str(tmp_path)]) == 2  # nobody is left to press anything
 
-    assert "Камера не вмикається" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert said.count("Камера не вмикається") == 1
+    assert "Завантажте іншу" in said
 
 
 def test_without_a_package_and_without_anybody_to_press_the_button_the_program_ends(tmp_path, press):

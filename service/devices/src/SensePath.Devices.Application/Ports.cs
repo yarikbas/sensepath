@@ -22,6 +22,12 @@ public interface IDevicesStore
     /// <summary>Configurations of all people whose model should have learned everything by <paramref name="now"/>.</summary>
     Task<IReadOnlyList<Configuration>> TrainedByAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Runs <paramref name="change"/> of the owner's configurations when nothing else changes them, and commits what it has
+    /// saved. It runs again if something else (a training that has finished) was faster.
+    /// </summary>
+    Task<T> InTurnAsync<T>(Guid ownerId, Func<Task<T>> change, CancellationToken cancellationToken);
+
     void Add(Configuration configuration);
 
     void Remove(Configuration configuration);
@@ -64,6 +70,9 @@ public interface IDevicesStore
     /// <summary>An item including a removed one (its tombstone).</summary>
     Task<PersonalItem?> FindPersonalItemAsync(Guid itemId, CancellationToken cancellationToken);
 
+    /// <summary>Is one of these things somebody else's?</summary>
+    Task<bool> AnyOfOthersAsync(IReadOnlyCollection<Guid> itemIds, Guid ownerId, CancellationToken cancellationToken);
+
     void Add(PersonalItem item);
 
     Task<DatasetClassNames?> FindClassNamesAsync(Guid datasetId, CancellationToken cancellationToken);
@@ -98,8 +107,11 @@ public interface IDevicesStore
 
     void Add(Delivery delivery);
 
-    /// <summary>Deletes every row that belongs to the user.</summary>
-    Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken);
+    /// <summary>Deletes every row that belongs to the user, and remembers that the account is gone.</summary>
+    Task DeleteUserAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>An event about a person may come after they have deleted the account; it must not bring anything back.</summary>
+    Task<bool> IsDeletedAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Whether an admin has blocked the owner; then their devices are refused.</summary>
     Task<bool> IsOwnerBlockedAsync(Guid ownerId, CancellationToken cancellationToken);
@@ -174,7 +186,8 @@ public interface ISigningKeys
 /// <summary>Built package files in storage.</summary>
 public interface IPackageFiles
 {
-    Task<Stream> OpenAsync(string bucket, string key, CancellationToken cancellationToken);
+    /// <summary><c>null</c> when there is no such file.</summary>
+    Task<Stream?> OpenAsync(string bucket, string key, CancellationToken cancellationToken);
 
     /// <summary>Deletes the file; one that is already gone is fine too.</summary>
     /// <exception cref="HttpRequestException">Storage does not answer; try again later.</exception>

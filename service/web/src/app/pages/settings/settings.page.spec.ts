@@ -82,6 +82,19 @@ describe('SettingsPage', () => {
     expect(fixture.componentInstance.hasUnsaved()).toBe(false);
   });
 
+  it('keeps the pressed button on the page until the device has got the changes', async () => {
+    const { fixture, el } = await setup();
+    choose(el, 'input[name=volume]', '50');
+    const sending = later<unknown[]>();
+    api.packages.mockReturnValue(sending.promise);
+
+    el.querySelector<HTMLButtonElement>('.save')!.click();
+    await vi.waitFor(() => expect(api.packages).toHaveBeenCalled());
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLElement>('.save-row')!.hidden).toBe(false);
+    sending.resolve([]);
+  });
+
   it('saves what the user changed', async () => {
     const { fixture, el } = await setup();
 
@@ -227,6 +240,29 @@ describe('SettingsPage', () => {
 
     expect(handler!('прочитай налаштування')).toContain('гучність 60%');
     expect(handler!('мій профіль')).toBeNull();
+  });
+
+  it('does not say it is saving when it cannot', async () => {
+    const { fixture } = await setup();
+    const saving = later<void>();
+    api.saveConfig.mockImplementation(async (settings) => {
+      await saving.promise;
+      return { ...CONFIG, version: 2, settings };
+    });
+
+    handler!('гучність 60');
+    expect(handler!('зберегти')).toBe('Зберігаю…');
+    handler!('гучність 70');
+    expect(handler!('зберегти')).toContain('ще триває');
+    saving.resolve();
+    await fixture.whenStable();
+
+    (fixture.componentInstance as unknown as { patch(c: object): void }).patch({
+      joystick: { ...SETTINGS.joystick, repeat: 'up' },
+    });
+    api.saveConfig.mockClear();
+    expect(handler!('зберегти')).toContain('однаковий рух');
+    expect(api.saveConfig).not.toHaveBeenCalled();
   });
 
   it('stops listening for its phrases when closed', async () => {

@@ -55,7 +55,7 @@ describe('SpokenNote', () => {
     expect(await note.take()).toBeNull();
     expect(note.keep()).toBe(true);
     recorder.finish.mockResolvedValue(new Blob([new Uint8Array(2 * 1024 * 1024 + 1)]));
-    expect(await note.take()).toBeNull();
+    expect(await note.take()).toBe('tooLong');
   });
 
   it('offers nothing where the browser cannot record, and lets go with the page', () => {

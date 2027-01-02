@@ -1,4 +1,4 @@
-import { SpeechOutput } from '../speech';
+import { SpeechOutput, VoiceCue } from '../speech';
 import { Clips, Step, Whole, Words, isLatin, liveStepsOf, stepsOf } from './clips';
 
 /** A sound that is made for these words now. Fails when it cannot be had. */
@@ -24,6 +24,7 @@ export interface ClipPlayer {
   ready(clips: readonly string[]): Promise<boolean>;
   /** Resolves when the recording has ended or been stopped. */
   play(clip: string, live?: LiveSound): Promise<Played>;
+  cue?(kind: VoiceCue): void;
   stop(): void;
 }
 
@@ -80,12 +81,16 @@ export class RecordedSpeech implements SpeechOutput {
   }
 
   cancel(): void {
-    this.end?.();
+    this.stopPlayback();
     this.browser.cancel();
   }
 
+  cue(kind: VoiceCue): void {
+    this.player.cue?.(kind);
+  }
+
   speak(text: string, lang: string): Promise<void> {
-    this.end?.();
+    this.stopPlayback();
     if (!this.player.supported || !LANGUAGE.test(lang)) {
       return this.browser.speak(text, lang);
     }
@@ -101,6 +106,11 @@ export class RecordedSpeech implements SpeechOutput {
       this.end = end;
       void this.read(text, lang, () => this.end === end).then(end, end);
     });
+  }
+
+  private stopPlayback(): void {
+    if (this.end) this.end();
+    else this.player.stop();
   }
 
   private async read(text: string, lang: string, goesOn: () => boolean): Promise<void> {
@@ -171,17 +181,25 @@ export class RecordedSpeech implements SpeechOutput {
     goesOn: () => boolean,
   ): Promise<Played> {
     const voice = isLatin(text) ? LATIN_VOICE : lang;
-    if (voice !== LATIN_VOICE || !(await this.browser.hasVoice(voice))) {
+    const useEnglish = voice === LATIN_VOICE && (await this.browser.hasVoice(voice));
+    if (!goesOn()) return 'missing';
+    if (!useEnglish) {
       const result = await this.player.play(LIVE + text, this.soundOf(text));
       if (result !== 'missing' || !goesOn()) {
         return result;
       }
     }
-    if (otherwise) {
+    // Check the complete set of recordings for a number before trying another voice.
+    if (otherwise?.some((step) => 'whole' in step)) {
       return this.readSteps(otherwise, lang, goesOn);
     }
-    if (await this.browser.hasVoice(voice)) {
+    // Let the browser say the entire sentence before falling back to single-word recordings.
+    const canSpeak = useEnglish || (await this.browser.hasVoice(voice));
+    if (!goesOn()) return 'missing';
+    if (canSpeak) {
       await this.browser.speak(text, voice);
+    } else if (otherwise) {
+      return this.readSteps(otherwise, lang, goesOn);
     }
     return 'missing';
   }
@@ -203,7 +221,9 @@ export class RecordedSpeech implements SpeechOutput {
     if (result !== 'missing' || !goesOn()) {
       return result;
     }
-    if (await this.browser.hasVoice(lang)) {
+    const canSpeak = await this.browser.hasVoice(lang);
+    if (!goesOn()) return 'missing';
+    if (canSpeak) {
       await this.browser.speak(whole, lang);
       return 'missing';
     }

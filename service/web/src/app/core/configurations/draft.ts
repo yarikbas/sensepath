@@ -1,8 +1,10 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { DevicesApi } from '../devices/devices-api';
 import { Configuration, SaveConfiguration } from '../devices/devices.models';
-import { Thing } from '../things/things';
+import { Thing, ThingList } from '../things/things';
+import { DRAFT } from './address';
 
 /** A configuration as the person is changing it. */
 export interface Draft extends SaveConfiguration {
@@ -42,17 +44,35 @@ export class ConfigurationDraft {
     return kept !== null && (!kept.saved || !isSame(kept.draft, kept.saved));
   });
 
+  /** The configuration with this address, if it is the one that is open. */
+  at(address: string | undefined): Draft | null {
+    const draft = this.now();
+    return draft && (draft.id ?? DRAFT) === address ? draft : null;
+  }
+
   begin(name: string, modelId: string, things: readonly string[]): void {
     this.keep({ id: null, name, modelId, things: [...things], items: [] }, null);
   }
 
   /** What has been changed here and not saved yet stays. */
   open(configuration: Configuration): void {
-    if (this.now()?.id === configuration.id && this.changed()) {
+    const theirs = savedOf(configuration);
+    const kept = this.mine();
+    if (kept?.saved && kept.draft.id === configuration.id && this.changed()) {
+      if (kept.saved.changedFrom !== theirs.changedFrom) {
+        this.keep({ id: configuration.id, ...merged(kept.draft, kept.saved, theirs) }, theirs);
+      }
       return;
     }
-    const { id, name, modelId, things, items } = configuration;
-    this.keep({ id, name, modelId, things, items }, { name, modelId, things, items });
+    this.keep({ id: configuration.id, ...theirs }, theirs);
+  }
+
+  /** By now the catalogue may have what the person only wanted, and a thing may have been deleted elsewhere. */
+  settle(list: ThingList): void {
+    const kept = this.mine();
+    if (kept) {
+      this.keep(settled(kept.draft, list), kept.saved && settled(kept.saved, list));
+    }
   }
 
   has(thing: Thing): boolean {
@@ -85,13 +105,30 @@ export class ConfigurationDraft {
     this.change((d) => ({ ...d, name }));
   }
 
-  async save(): Promise<Configuration> {
-    const { id, ...body } = this.now()!;
-    const saved = await (id
-      ? this.api.changeConfiguration(id, body)
-      : this.api.createConfiguration(body));
+  async save(again = true): Promise<Configuration> {
+    const sent = this.now()!;
+    const { id, ...body } = sent;
+    let saved: Configuration;
+    try {
+      saved = await (id
+        ? this.api.changeConfiguration(id, body)
+        : this.api.createConfiguration(body));
+    } catch (e) {
+      // Another window or the site itself has changed it meanwhile: both changes are wanted.
+      const theirs =
+        again && isStale(e) && (await this.api.configurations()).find((c) => c.id === id);
+      if (!theirs) throw e;
+      this.open(theirs);
+      return this.save(false);
+    }
+    const now = this.now();
     this.kept.set(null);
     this.open(saved);
+    // What the person has changed while it was on its way is not lost.
+    if (now && now !== sent && now.id === id) {
+      const base = this.mine()!.saved;
+      this.keep({ ...now, id: saved.id, changedFrom: base?.changedFrom }, base);
+    }
     return saved;
   }
 
@@ -112,6 +149,52 @@ export class ConfigurationDraft {
     this.kept.set(kept);
     store(kept);
   }
+}
+
+function savedOf({ name, modelId, things, items, updatedAt }: Configuration): SaveConfiguration {
+  return { name, modelId, things, items, changedFrom: updatedAt };
+}
+
+/** What the person has changed in `base` is changed in `theirs` too. */
+function merged(
+  mine: SaveConfiguration,
+  base: SaveConfiguration,
+  theirs: SaveConfiguration,
+): SaveConfiguration {
+  const both = <T>(of: (c: SaveConfiguration) => readonly T[], key: (t: T) => string): T[] => {
+    const [now, before] = [mine, base].map((c) => new Set(of(c).map(key)));
+    const stay = of(theirs).filter((t) => now.has(key(t)) || !before.has(key(t)));
+    const there = new Set(stay.map(key));
+    return [...stay, ...of(mine).filter((t) => !before.has(key(t)) && !there.has(key(t)))];
+  };
+  return {
+    ...theirs,
+    name: mine.name === base.name ? theirs.name : mine.name,
+    modelId: mine.modelId === base.modelId ? theirs.modelId : mine.modelId,
+    things: both(
+      (c) => c.things,
+      (key) => key,
+    ),
+    items: both(
+      (c) => c.items,
+      (i) => i.itemId,
+    ),
+  };
+}
+
+function settled<T extends SaveConfiguration>(configuration: T, { own }: ThingList): T {
+  const stateOf = new Map(own.map((t) => [t.id, t]));
+  const items = configuration.items.map((i) => ({ i, thing: stateOf.get(i.itemId) }));
+  const collected = items.flatMap(({ thing }) => (thing?.state === 'collected' ? thing.key : []));
+  return {
+    ...configuration,
+    things: [...new Set([...configuration.things, ...collected])],
+    items: items.filter(({ thing }) => thing && thing.state !== 'collected').map(({ i }) => i),
+  };
+}
+
+function isStale(e: unknown): boolean {
+  return e instanceof HttpErrorResponse && e.error?.code === 'ConfigurationChanged';
 }
 
 /** The order in which things were added means nothing. */

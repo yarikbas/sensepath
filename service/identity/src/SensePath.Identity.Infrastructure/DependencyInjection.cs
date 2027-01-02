@@ -42,8 +42,6 @@ public static class DependencyInjection
                 options.User.AllowedUserNameCharacters += "!#$%&'*/=?^`{|}~"; // the user name is the email: o'neil@…
                 options.Password.RequiredLength = 8;
                 options.Password.RequireNonAlphanumeric = false;
-                options.Lockout.MaxFailedAccessAttempts = 5;
-                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<IdentityDb>()
@@ -64,6 +62,7 @@ public static class DependencyInjection
         services.AddHostedService(sp => sp.GetRequiredService<EmailQueue>());
         services.AddSingleton<IRecordedVoice, RecordedVoice>();
         services.AddSingleton<ILetterQuota, LetterQuota>();
+        services.AddSingleton<ILoginAttempts, LoginAttempts>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IIdentityEvents, IdentityEvents>();
         services.AddScoped<BlockBackfill>();

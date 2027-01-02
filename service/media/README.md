@@ -7,7 +7,7 @@ catalog ──ImageUploaded──► Kafka catalog.image-events ──► media
 media:  read upload from storage
         → decode (JPEG/PNG/WebP), refuse broken, tiny (<32 px) or huge (>50 MP) pictures
         → turn upright using the EXIF orientation
-        → find faces (YuNet) and pixelate them
+        → find faces (YuNet, in the whole photo and in its parts, turned four ways) and pixelate them
         → write a clean copy without any metadata (EXIF, GPS, camera)   <key>.clean
         → write a 256 px JPEG preview                                   <key>.thumb
         → dHash: 64-bit perceptual hash for spotting duplicates

@@ -16,7 +16,7 @@ from .ports import BlobCompiler, EpochReport, Reporter, Storage, Trainer
 
 log = logging.getLogger(__name__)
 
-Outcome = Literal["succeeded", "failed", "cancelled"]
+Outcome = Literal["succeeded", "failed", "cancelled", "stopped"]
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,14 @@ class Job:
 
 class JobCancelled(Exception):
     """Raised from the epoch callback to stop a trainer when the job was cancelled."""
+
+
+class JobFailure(Exception):
+    """A failure that the site can explain to the owner of the dataset: ``code`` is one of its FailureCodes."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 class JobRunner:
@@ -69,6 +77,10 @@ class JobRunner:
         except JobCancelled:
             log.info("Job %s cancelled during training", job.job_id)
             return "cancelled"
+        except JobFailure as failure:
+            log.warning("Job %s failed: %s", job.job_id, failure.code)
+            self._reporter.failed(job.job_id, failure.code)
+            return "failed"
         except Exception as error:  # noqa: BLE001 - every failure is reported to the training service
             log.exception("Job %s failed", job.job_id)
             self._reporter.failed(job.job_id, f"{type(error).__name__}: {error}")
@@ -83,6 +95,9 @@ class JobRunner:
 
         dataset = prepare_coco(manifest, lambda key: self._storage.get(job.bucket, key), work / "data")
         log.info("Job %s: %d training and %d validation photos", job.job_id, dataset.train_count, dataset.val_count)
+
+        if dataset.val_count == 0:
+            raise JobFailure("TooFewPhotos")  # nothing to check the model on: nobody would know how good it is
 
         def on_epoch(report: EpochReport) -> None:
             if self._is_cancelled(job.job_id):

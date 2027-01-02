@@ -35,8 +35,8 @@ export function stretched(r: Rect, corner: Corner, to: Point): Rect {
   const [right, bottom] = [r.x + r.width, r.y + r.height];
   const west = corner.endsWith('w');
   const north = corner.startsWith('n');
-  const x = west ? within(to.x, 0, right - MIN_SIDE) : r.x;
-  const y = north ? within(to.y, 0, bottom - MIN_SIDE) : r.y;
+  const x = west ? within(to.x, 0, Math.max(0, right - MIN_SIDE)) : r.x;
+  const y = north ? within(to.y, 0, Math.max(0, bottom - MIN_SIDE)) : r.y;
   return {
     x,
     y,

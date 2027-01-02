@@ -100,6 +100,10 @@ export class JobPage implements OnInit {
   }
 
   protected async cancel(): Promise<void> {
+    // The button stays focusable while it waits, so it still gets clicks.
+    if (this.busy()) {
+      return;
+    }
     const sure = await this.confirm.ask({
       title: 'training.confirmCancel',
       text: 'training.confirmCancelText',
@@ -128,11 +132,12 @@ export class JobPage implements OnInit {
     this.pollTimer = setTimeout(async () => {
       try {
         const fresh = await this.api.job(this.id());
-        if (!this.destroyed) {
+        // What was asked before a cancel may come after it.
+        if (!this.destroyed && this.job() === job) {
           this.show(fresh);
         }
       } catch {
-        if (!this.destroyed) {
+        if (!this.destroyed && this.job() === job) {
           this.show(job);
         }
       }

@@ -24,6 +24,7 @@ class FakeApi:
         self.answers: list[Showing | Exception] = [Showing()]
         self.shown: list[tuple[str, str | None]] = []
         self.hidden = 0
+        self.downloads = 0
 
     def show(self, name: str) -> Shown:
         if "show" in self.lost:
@@ -54,7 +55,10 @@ class FakeApi:
     def latest(self) -> RemotePackage | None:
         return self.latest_package
 
-    def download(self, package_id: str) -> bytes:
+    def download(self, package_id: str, give_up=lambda: False) -> bytes:
+        self.downloads += 1
+        if give_up():
+            raise ServiceError("put off")
         return self.files[package_id]
 
     def report(self, package_id: str, kind: str, detail: str | None = None) -> None:
@@ -192,6 +196,48 @@ def test_a_damaged_download_is_tried_again(agent, api):
 
     api.files["p1"] = data
     assert agent.sync() == Installed("p1")
+
+
+def test_a_package_that_always_comes_damaged_is_downloaded_less_and_less(agent, api, monkeypatch):
+    now = 1000.0
+    monkeypatch.setattr("sensepath_agent.agent.time.monotonic", lambda: now)
+    offer(api, "p1", package(KEY, "p1"), digest="00" * 32)
+
+    for _ in range(24 * 60 * 2):  # a day of checks every 30 seconds
+        agent.sync()
+        now += 30
+    assert api.downloads < 15
+
+    offer(api, "p2", package(KEY, "p2"))
+    assert agent.sync() == Installed("p2")
+
+
+def test_a_package_the_person_went_back_from_does_not_come_by_itself(agent, api, tmp_path):
+    offer(api, "new", package(KEY, "new", created_at="2026-12-20T10:00:00Z"))
+    agent.sync()
+    old = tmp_path / "old.zip"
+    old.write_bytes(package(KEY, "old", created_at="2026-12-10T10:00:00Z"))
+    assert agent.import_file(old, allow_older=True) == Installed("old")
+    api.reports.clear()
+
+    assert agent.sync() == agent.sync() == NothingNew()
+
+    assert agent.store.current().package_id == "old"
+    assert api.reports == [("old", "installed", None)]  # the website shows what is really there
+    offer(api, "newest", package(KEY, "newest", created_at="2026-12-21T10:00:00Z"))
+    assert agent.sync() == Installed("newest")
+
+
+def test_after_going_back_twice_the_newest_stays_away_too(agent, api, tmp_path):
+    offer(api, "c", package(KEY, "c", created_at="2026-12-20T10:00:00Z"))
+    agent.sync()
+    for name, day in (("b", 15), ("a", 10)):
+        file = tmp_path / f"{name}.zip"
+        file.write_bytes(package(KEY, name, created_at=f"2026-12-{day}T10:00:00Z"))
+        agent.import_file(file, allow_older=True)
+
+    assert agent.sync() == NothingNew()
+    assert agent.store.current().package_id == "a"
 
 
 def test_imports_a_package_from_a_usb_stick(agent, tmp_path):

@@ -89,7 +89,11 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         var model = await AdminModelAsync(caller, id, ct);
         if (model.Publish(clock.GetUtcNow()))
         {
-            events.ModelPublished(model);
+            if (model.IsPublished)
+            {
+                events.ModelPublished(model);
+            }
+
             store.Record(caller.UserId, "modelPublished", model.Name, null);
             await store.SaveChangesAsync(ct);
         }
@@ -144,7 +148,10 @@ public sealed class TrainingService(ITrainingStore store, IComputeProvider compu
         var preference = dataset.OwnerId == caller.UserId ? await store.FindPreferenceAsync(caller.UserId, ct) : null;
         if (preference is not { Place: TrainingPlace.OwnComputer })
         {
-            return (TrainingPlace.RemoteServer, !compute.HasWorkers || await store.HasServerComputerAsync(ct));
+            var hasServer = await store.HasServerComputerAsync(ct);
+            return hasServer || compute.HasWorkers
+                ? (TrainingPlace.RemoteServer, hasServer)
+                : throw new DomainException("NoServer", "No server computer is connected, so nobody would train the model.");
         }
 
         return await store.HasOwnComputerAsync(caller.UserId, ct)

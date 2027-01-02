@@ -86,7 +86,11 @@ public sealed class ModelVersion
         SharedAt = job.IsStarter ? now : null,
     };
 
-    /// <returns><c>false</c> when it was already published.</returns>
+    /// <summary>
+    /// An admin puts the model on the list, or back there. Whether other people may have it is up to its owner: one
+    /// that the owner has withdrawn is only free to be released again.
+    /// </summary>
+    /// <returns><c>false</c> when nothing changed.</returns>
     public bool Publish(DateTimeOffset now)
     {
         if (IsPublished)
@@ -94,6 +98,13 @@ public sealed class ModelVersion
             return false;
         }
 
+        if (!IsShared)
+        {
+            TakenDownReason = TakenDownReason is null ? throw new DomainException("NotShared", "The owner has not given the model to other people.") : null;
+            return true;
+        }
+
+        RequireQuality();
         (PublishedAt, TakenDownReason) = (now, null);
         return true;
     }
@@ -117,11 +128,7 @@ public sealed class ModelVersion
             throw new DomainException("TakenDown", "An admin took the model off the list.");
         }
 
-        if (!IsGoodEnough)
-        {
-            throw new DomainException("QualityTooLow", "The model is wrong or misses things too often to be given to other people.");
-        }
-
+        RequireQuality();
         var signed = author is null
             ? Author ?? throw new DomainException("AuthorRequired", "Sign the model before releasing it.")
             : ModelCard.Author(author);
@@ -134,6 +141,17 @@ public sealed class ModelVersion
         SharedAt ??= now;
         PublishedAt ??= now;
         return true;
+    }
+
+    /// <summary>The model of a release was measured before the release, so nobody is asked again.</summary>
+    public void PublishShipped(DateTimeOffset now) => PublishedAt = now;
+
+    private void RequireQuality()
+    {
+        if (!IsGoodEnough)
+        {
+            throw new DomainException("QualityTooLow", "The model is wrong or misses things too often to be given to other people.");
+        }
     }
 
     /// <summary>Nobody can choose the model any more, until it is released again.</summary>

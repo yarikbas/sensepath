@@ -99,7 +99,7 @@ def test_a_package_that_does_not_start_is_refused_once_and_the_old_one_keeps_wor
     install_package(device.home, "p2", labels=("cup",))
 
     update(runtime)
-    assert device.speaker.said[-1] == "Оновлення не запустилося. Працюю з попереднім."
+    assert device.speaker.said[-1] == "Не вдалося запустити оновлення. Працюю з попередньою версією."
     runtime.gesture("center")
     assert device.speaker.said[-1] == "Ключі прямо."
     assert device.opened == ["p1", "p2", "p1"]
@@ -153,7 +153,7 @@ def test_when_the_old_package_does_not_start_either_the_person_is_told(device):
 
     update(runtime)
 
-    assert device.speaker.said[-1] == "Оновлення не запустилося, і попереднє теж. Увімкніть пристрій ще раз."
+    assert device.speaker.said[-1] == "Не вдалося запустити ні нову, ні попередню версію. Увімкніть пристрій ще раз."
     assert runtime.stopped
 
 

@@ -168,7 +168,8 @@ public sealed class SupportService(ISupportStore store, ISupportEvents events, T
             t =>
             {
                 store.Add(t.Note(caller.UserId, caller.Name, text, time.GetUtcNow()));
-                if (caller.IsAdmin)
+                // An admin of the support team who holds the ticket is the one who has asked.
+                if (caller.IsAdmin && t.AssigneeId != caller.UserId)
                 {
                     t.AdminAnswered(time.GetUtcNow());
                 }
@@ -191,7 +192,7 @@ public sealed class SupportService(ISupportStore store, ISupportEvents events, T
     }
 
     /// <summary>The person's tickets go. What they answered to others as support stays, without their name.</summary>
-    public Task UserDeletedAsync(Guid userId, CancellationToken cancellationToken) => store.DeleteUserAsync(userId, cancellationToken);
+    public Task UserDeletedAsync(Guid userId, CancellationToken cancellationToken) => store.DeleteUserAsync(userId, time.GetUtcNow(), cancellationToken);
 
     /// <summary>An admin without the support role, or one who was asked, does not take the ticket away from support.</summary>
     private static bool AnswersAsAdmin(Caller caller, Ticket ticket) =>

@@ -20,7 +20,9 @@ describe('Back', () => {
           { path: '', title: 'pages.home', component: Blank },
           { path: 'device', title: 'pages.device', component: Blank },
           { path: 'items', title: 'pages.items', component: Blank },
+          { path: 'items/new', title: 'pages.itemNew', component: Blank },
           { path: 'items/:id', title: 'pages.item', component: Blank },
+          { path: 'configurations/:id', title: 'pages.configuration', component: Blank },
           { path: 'not-there', title: 'pages.notFound', component: Blank },
         ]),
         { provide: AuthService, useValue: auth },
@@ -53,6 +55,22 @@ describe('Back', () => {
     expect(await goBack()).toBe('/items?part=own');
   });
 
+  it('keeps what a thing is made for on the way back through its questions', async () => {
+    await router.navigateByUrl('/items/new?name=Чашка&for=c1&part=kind');
+    const close = back.opened({ earlier: () => 'name' });
+    expect(await goBack()).toContain('for=c1');
+    expect(router.url).toContain('name=');
+    expect(router.url).toContain('part=name');
+    close();
+
+    expect(back.way()).toEqual({
+      title: 'pages.configuration',
+      path: '/configurations/c1',
+      part: null,
+    });
+    expect(await goBack()).toBe('/configurations/c1');
+  });
+
   it('closes the open part first', async () => {
     await router.navigateByUrl('/items?part=own');
     const close = back.opened({ earlier: () => null });
@@ -60,5 +78,16 @@ describe('Back', () => {
     expect(await goBack()).toBe('/items');
     close();
     expect(back.way()?.path).toBe('/');
+  });
+
+  it('closes the window over the page first', async () => {
+    await router.navigateByUrl('/device');
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.addEventListener('keydown', (e) => e.key === 'Escape' && dialog.remove());
+    document.body.append(dialog);
+    expect(await goBack()).toBe('/device');
+    expect(dialog.isConnected).toBe(false);
+    expect(await goBack()).toBe('/');
   });
 });

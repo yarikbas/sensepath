@@ -115,6 +115,33 @@ describe('WebAudioPlayer', () => {
     expect(stop).toHaveBeenCalled();
   });
 
+  it('sounds a signal asked for right after the voice was stopped', async () => {
+    void player.play('abc');
+    const source = await started();
+    // A browser tells that a sound has ended only a moment after it was stopped.
+    source.stop = () => undefined;
+    const tones: unknown[] = [];
+    const ramp = {
+      setValueAtTime() {},
+      linearRampToValueAtTime() {},
+      exponentialRampToValueAtTime() {},
+    };
+    Object.assign(FakeContext.last, {
+      currentTime: 0,
+      createOscillator: () => {
+        const tone = { frequency: ramp, connect: (node: object) => node, start() {}, stop() {} };
+        tones.push(tone);
+        return tone;
+      },
+      createGain: () => ({ gain: ramp, connect: () => undefined }),
+    });
+
+    player.stop();
+    player.cue('ready');
+
+    expect(tones).toHaveLength(1);
+  });
+
   it('does not start a recording that was stopped while it was loading', async () => {
     const playing = player.play('abc');
     player.stop();

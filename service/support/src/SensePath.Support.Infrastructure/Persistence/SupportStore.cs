@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 using SensePath.Support.Application;
 using SensePath.Support.Domain;
 
@@ -6,7 +8,8 @@ namespace SensePath.Support.Infrastructure.Persistence;
 
 internal sealed class SupportStore(SupportDb db) : ISupportStore
 {
-    private const int MaxRows = 200;
+    /// <summary>Of the answered questions: the newest ones. What still waits is always listed whole.</summary>
+    private const int MaxAnswered = 200;
 
     private IQueryable<Ticket> WithMessages => db.Tickets.Include(t => t.Messages.OrderBy(m => m.SentAt));
 
@@ -14,18 +17,21 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
         WithMessages.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Ticket>> OwnedByAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        await WithMessages.Where(t => t.OwnerId == ownerId).OrderByDescending(t => t.UpdatedAt).Take(MaxRows).AsSplitQuery().ToListAsync(cancellationToken);
+        await WithMessages.Where(t => t.OwnerId == ownerId).OrderByDescending(t => t.UpdatedAt).AsSplitQuery().ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Ticket>> WaitingAsync(CancellationToken cancellationToken) =>
         await WithMessages.Where(t => t.Status == TicketStatus.Open)
-            .OrderByDescending(t => t.Urgent).ThenBy(t => t.UpdatedAt).Take(MaxRows).AsSplitQuery().ToListAsync(cancellationToken);
+            .OrderByDescending(t => t.Urgent).ThenBy(t => t.UpdatedAt).AsSplitQuery().ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<Ticket>> ForAdminAsync(CancellationToken cancellationToken) =>
-        await WithMessages.Where(t => t.AdminAskedAt != null)
-            .OrderBy(t => t.AdminAnsweredAt != null || t.Status == TicketStatus.Closed)
-            .ThenByDescending(t => t.Urgent)
-            .ThenBy(t => t.AdminAskedAt)
-            .Take(MaxRows).AsSplitQuery().ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<Ticket>> ForAdminAsync(CancellationToken cancellationToken)
+    {
+        var asked = WithMessages.Where(t => t.AdminAskedAt != null);
+        var waiting = await asked.Where(t => t.AdminAnsweredAt == null && t.Status != TicketStatus.Closed)
+            .OrderByDescending(t => t.Urgent).ThenBy(t => t.AdminAskedAt).AsSplitQuery().ToListAsync(cancellationToken);
+        var answered = await asked.Where(t => t.AdminAnsweredAt != null || t.Status == TicketStatus.Closed)
+            .OrderByDescending(t => t.AdminAskedAt).ThenBy(t => t.Id).Take(MaxAnswered).AsSplitQuery().ToListAsync(cancellationToken);
+        return [.. waiting, .. answered];
+    }
 
     public async Task<Page<Ticket>> HistoryAsync(Guid? staffId, string? search, int page, int pageSize, CancellationToken cancellationToken)
     {
@@ -103,8 +109,9 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
 
     public void Remove(QuickReply reply) => db.QuickReplies.Remove(reply);
 
-    public async Task DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task DeleteUserAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        await db.RememberDeletedAsync(userId, now, cancellationToken);
         await db.Tickets.Where(t => t.OwnerId == userId).ExecuteDeleteAsync(cancellationToken); // messages go with them
         await db.Messages.Where(m => m.AuthorId == userId).ExecuteUpdateAsync(s => s.SetProperty(m => m.AuthorName, string.Empty), cancellationToken);
         await db.Tickets.Where(t => t.AssigneeId == userId)
@@ -136,6 +143,7 @@ internal sealed class SupportStore(SupportDb db) : ISupportStore
             ["waitingForAdmin"] = counts.WaitingForAdmin,
             ["helped"] = counts.Helped,
             ["notHelped"] = counts.NotHelped,
+            [DeadLetters.Counter] = await db.DeadLettersAsync(cancellationToken),
         };
         var opened = await db.Tickets.Where(t => t.CreatedAt >= since).Select(t => t.CreatedAt).ToListAsync(cancellationToken);
         return new StatsSnapshot(counters, new Dictionary<string, IReadOnlyList<(DateTimeOffset At, long Value)>>

@@ -97,7 +97,24 @@ public class AdminUsersTests(IdentityApiFactory factory)
         actions.Select(a => a.Kind).ShouldBe(["unblocked", "blocked", "rolesChanged"], "newest first, and what changes nothing is not there");
         actions.ShouldAllBe(a => a.Subject.StartsWith("in-journal"));
         actions[2].Details.ShouldBe("+annotator +helper -user");
+        var older = await admin.GetFromJsonAsync<SensePath.ServiceDefaults.AdminActionResponse[]>($"/admin/journal?before={Uri.EscapeDataString(actions[1].At.ToString("O"))}", Ct);
+        older!.Where(a => a.AdminId == me).Select(a => a.Kind).ShouldBe(["rolesChanged"], "older than the block");
         (await (await factory.CreateClientWithRoleAsync("support")).GetAsync("/admin/journal", Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task An_admin_learns_what_people_of_the_journal_are_called()
+    {
+        var known = await RegisterTargetAsync("named");
+        var gone = Guid.NewGuid();
+        var url = $"/admin/users/names?ids={known}&ids={gone}";
+        var admin = await factory.CreateClientWithRoleAsync("admin");
+
+        var names = await admin.GetFromJsonAsync<Dictionary<Guid, string>>(url, Ct);
+
+        names!.ShouldHaveSingleItem().Key.ShouldBe(known);
+        names![known].ShouldNotBeNullOrWhiteSpace();
+        (await (await factory.CreateClientWithRoleAsync("support")).GetAsync(url, Ct)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]
@@ -156,7 +173,7 @@ public class AdminUsersTests(IdentityApiFactory factory)
 
         (await admin.DeleteAsync($"/admin/users/{target}/block", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await LoginAsync(email, "Password123")).ShouldBe(HttpStatusCode.OK);
+        (await LoginAsync(email, "Password123")).ShouldBe(HttpStatusCode.Accepted);
         (await SearchAsync(admin, email)).Blocked.ShouldBeFalse();
     }
 

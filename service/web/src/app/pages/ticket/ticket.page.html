@@ -7,13 +7,15 @@
 
 @if (ticket(); as t) {
   <h1>{{ t.subject }}</h1>
+  <app-flash />
+  <!-- An answer may come while the person is writing. -->
+  <p role="status" class="said">{{ said() ?? '' | transloco }}</p>
   <app-parts [whole]="!simple">
     <div appOverview class="overview">
       <p class="state {{ colours[t.status] }}" tabindex="-1">
         <app-icon [name]="icons[t.status]" />
         <span>{{ 'support.status.' + t.status | transloco }}</span>
       </p>
-      <p role="status" class="said">{{ said() ?? '' | transloco }}</p>
       @if (simple) {
         <h2>{{ (isAnswered() ? 'support.answerTitle' : 'support.yourTitle') | transloco }}</h2>
         @for (m of latest(); track m.id) {

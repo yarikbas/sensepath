@@ -201,6 +201,7 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
 
     // ---- Device side ----
 
+    /// <summary>What the device should have. <c>null</c>: it keeps what it has.</summary>
     public async Task<PackageForDevice?> LatestForDeviceAsync(DeviceCaller device, CancellationToken ct)
     {
         // The newest one was removed: the device keeps what it has rather than going back to an older package.
@@ -211,7 +212,9 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
         }
 
         var self = await store.FindDeviceAsync(device.DeviceId, ct);
-        return new PackageForDevice(package, self?.InstalledPackageId == package.Id);
+        var isInstalled = self?.InstalledPackageId == package.Id;
+        // Without a subscription it could not download the package, and would try again and again.
+        return isInstalled || await entitlements.IsActiveAsync(device.OwnerId, ct) ? new PackageForDevice(package, isInstalled) : null;
     }
 
     public async Task<(DevicePackage Package, Stream File)> DownloadForDeviceAsync(DeviceCaller device, Guid packageId, CancellationToken ct)
@@ -253,7 +256,15 @@ public sealed class DevicesService(IDevicesStore store, IDeviceEvents events, IP
             throw new DomainException("PackageNotReady", "The package is not built yet.");
         }
 
-        return await files.OpenAsync(package.Bucket, package.Key, ct);
+        if (await files.OpenAsync(package.Bucket, package.Key, ct) is { } file)
+        {
+            return file;
+        }
+
+        // The storage has lost it. A removed package is offered to nobody, and the site asks to load the configuration again.
+        package.Remove();
+        await store.SaveAsync(ct);
+        throw new NotFoundException("The file of the package is gone.");
     }
 
     private static string NewToken() =>

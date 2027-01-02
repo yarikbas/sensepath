@@ -29,13 +29,7 @@ export class DatasetImport {
     progress: (done: number, total: number) => void,
     stop: AbortSignal,
   ): Promise<ImportResult> {
-    const ids = await this.classes(archive);
-    const dataset = await this.api.createDataset({
-      name: archive.name,
-      description: archive.description,
-      classIds: [...ids.values()],
-      kind,
-    });
+    const { dataset, ids } = await this.draft(archive, kind);
     const failed: ImportResult['failed'] = [];
     let added = 0;
     for (const [index, photo] of archive.photos.entries()) {
@@ -53,14 +47,37 @@ export class DatasetImport {
     return { dataset, added, failed };
   }
 
-  /** Ids by key. A class this person already has is taken, whatever its name is. */
-  private async classes({ classes }: Archive): Promise<Map<string, string>> {
-    const known = new Map((await this.api.listClasses()).map((c) => [c.key, c.id]));
+  /**
+   * The dataset without photos, and the ids of its classes by key. A class this person already has is
+   * taken, whatever its name is.
+   */
+  private async draft(
+    { name, description, classes }: Archive,
+    kind: DatasetKind,
+  ): Promise<{ dataset: Dataset; ids: Map<string, string> }> {
+    const known = new Map(
+      (await this.patiently(() => this.api.listClasses())).map((c) => [c.key, c.id]),
+    );
     const ids = new Map<string, string>();
-    for (const { key, name } of classes) {
-      ids.set(key, known.get(key) ?? (await this.api.createClass({ key, name })).id);
+    const made: string[] = [];
+    try {
+      for (const { key, name } of classes) {
+        let id = known.get(key);
+        if (!id) {
+          id = (await this.patiently(() => this.api.createClass({ key, name }))).id;
+          made.push(id);
+        }
+        ids.set(key, id);
+      }
+      const body = { name, description, classIds: [...ids.values()], kind };
+      return { dataset: await this.patiently(() => this.api.createDataset(body)), ids };
+    } catch (e) {
+      // Without the dataset its new classes would only litter the list of own things.
+      for (const id of made) {
+        await this.api.deleteClass(id).catch(() => undefined);
+      }
+      throw e;
     }
-    return ids;
   }
 
   private async add(

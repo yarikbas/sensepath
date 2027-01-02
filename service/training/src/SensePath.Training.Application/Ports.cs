@@ -69,7 +69,10 @@ public interface ITrainingStore
     /// <summary>
     /// Drops the owner's block row on account deletion so nothing of them is left behind.
     /// </summary>
-    Task MarkOwnerDeletedAsync(Guid ownerId, CancellationToken cancellationToken);
+    Task MarkOwnerDeletedAsync(Guid ownerId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>An event about a person may come after they have deleted the account; it must not bring anything back.</summary>
+    Task<bool> IsDeletedAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>Is a shared server computer connected (it may be switched off now)?</summary>
     Task<bool> HasServerComputerAsync(CancellationToken cancellationToken);
@@ -86,6 +89,9 @@ public interface ITrainingStore
 
     /// <summary>Queued remote jobs waiting for a server computer (not for an owner's own computer).</summary>
     Task<IReadOnlyList<TrainingJob>> JobsWaitingForServerAsync(CancellationToken cancellationToken);
+
+    /// <summary>The same for jobs that wait for a computer of their owner.</summary>
+    Task<IReadOnlyList<TrainingJob>> JobsWaitingForOwnComputerAsync(Guid ownerId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Running jobs whose worker or connected computer gave no sign since <paramref name="quietSince"/>, and jobs

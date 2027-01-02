@@ -8,6 +8,7 @@ import { fakeCatalog } from '../../../testing/things';
 import { AuthService } from '../../core/auth/auth.service';
 import { CatalogApi } from '../../core/catalog/catalog-api';
 import { ConfigurationDraft } from '../../core/configurations/draft';
+import { Confirm } from '../../core/ui/confirm';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { ConfigurationNewPage } from './configuration-new.page';
 
@@ -55,6 +56,19 @@ describe('ConfigurationNewPage', () => {
       items: [],
     });
     expect(navigate).toHaveBeenLastCalledWith(['/configurations', 'draft'], { replaceUrl: true });
+  });
+
+  it('asks about another configuration that is not saved before starting a new one', async () => {
+    const { fixture, el } = await setup();
+    const draft = TestBed.inject(ConfigurationDraft);
+    draft.begin('Дача', 's1', ['keys']);
+    const choose = vi.spyOn(TestBed.inject(Confirm), 'choose').mockResolvedValue(undefined);
+    await sendForm(fixture);
+    el.querySelector<HTMLButtonElement>('.models li button')!.click();
+    await new Promise((r) => setTimeout(r));
+
+    expect(choose).toHaveBeenCalled();
+    expect(draft.now()?.name).toBe('Дача');
   });
 
   it('does not take a name that another configuration has', async () => {

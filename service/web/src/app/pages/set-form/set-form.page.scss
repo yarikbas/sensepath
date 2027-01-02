@@ -188,6 +188,18 @@ section p {
   gap: 0.5rem;
 }
 
+@media (max-width: 26rem) {
+  .save-bar {
+    position: static;
+    padding: 0.75rem;
+  }
+
+  .buttons {
+    width: 100%;
+    flex-direction: column;
+  }
+}
+
 .archive {
   margin-top: 2rem;
 

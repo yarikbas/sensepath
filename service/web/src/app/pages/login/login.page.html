@@ -6,9 +6,7 @@
   } @else if (sessionEnded) {
     <p class="form-notice" role="alert">{{ 'auth.sessionEnded' | transloco }}</p>
   }
-  @if (!withPassword()) {
-    <p class="intro">{{ 'auth.loginIntro' | transloco }}</p>
-  }
+  <p class="intro" data-on-request>{{ 'auth.loginIntro' | transloco }}</p>
 
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <app-parts steps>
@@ -25,29 +23,31 @@
           />
           <app-dictate matSuffix [for]="emailField" />
           @if (form.controls.email.hasError('required')) {
-            <mat-error>{{ 'auth.required' | transloco }}</mat-error>
+            <mat-error role="alert" data-field-action>{{
+              'auth.emailRequired' | transloco
+            }}</mat-error>
           } @else if (form.controls.email.hasError('email')) {
-            <mat-error>{{ 'auth.invalidEmail' | transloco }}</mat-error>
+            <mat-error role="alert" data-field-action>{{
+              'auth.invalidEmail' | transloco
+            }}</mat-error>
           }
         </mat-form-field>
       </div>
-      @if (withPassword()) {
-        <div appPart="password" partTitle="auth.password" [partControl]="form.controls.password">
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ 'auth.password' | transloco }}</mat-label>
-            <input
-              matInput
-              type="password"
-              formControlName="password"
-              autocomplete="current-password"
-              required
-            />
-            @if (form.controls.password.hasError('required')) {
-              <mat-error>{{ 'auth.required' | transloco }}</mat-error>
-            }
-          </mat-form-field>
-        </div>
-      }
+      <div appPart="password" partTitle="auth.password" [partControl]="form.controls.password">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'auth.password' | transloco }}</mat-label>
+          <input
+            matInput
+            type="password"
+            formControlName="password"
+            autocomplete="current-password"
+            required
+          />
+          @if (form.controls.password.hasError('required')) {
+            <mat-error role="alert">{{ 'auth.required' | transloco }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
     </app-parts>
 
     <button
@@ -57,19 +57,17 @@
       [disabled]="busy()"
       disabledInteractive
     >
-      {{
-        (!parts().last() ? 'common.next' : withPassword() ? 'auth.submitLogin' : 'auth.askForCode')
-          | transloco
-      }}
+      {{ (!parts().last() ? 'common.next' : 'auth.askForCode') | transloco }}
     </button>
   </form>
 
-  <button mat-button type="button" class="way" (click)="choose(!withPassword())">
-    {{ (withPassword() ? 'auth.withCode' : 'auth.withPassword') | transloco }}
-  </button>
-  @if (withPassword()) {
-    <div class="choices">
-      <a routerLink="/set-password">{{ 'pages.setPassword' | transloco }}</a>
-    </div>
-  }
+  <div class="choices">
+    @if (waiting()) {
+      <a routerLink="/confirm" [queryParams]="{ returnUrl }">{{ 'code.haveWords' | transloco }}</a>
+    }
+    <a routerLink="/set-password" [queryParams]="{ returnUrl }">{{
+      'pages.setPassword' | transloco
+    }}</a>
+    <a routerLink="/register">{{ 'pages.register' | transloco }}</a>
+  </div>
 </section>

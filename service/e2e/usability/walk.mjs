@@ -10,6 +10,7 @@
  * `--part` takes every fourth task, so that several machines can share them.
  */
 import { createRequire } from 'node:module';
+import { crc32, deflateSync } from 'node:zlib';
 import { startSite } from './mock-site.mjs';
 
 const require = createRequire(import.meta.url);
@@ -19,17 +20,34 @@ try {
 } catch {
   ({ chromium } = createRequire('/')('playwright'));
 }
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-  'base64',
-);
+/** A chessboard: the site asks to take a dark or a blurred photo again. */
+const PNG = (() => {
+  const side = 64;
+  const rows = Array.from({ length: side }, (_, y) =>
+    Buffer.from([0, ...Array.from({ length: side }, (_, x) => (((x >> 3) + (y >> 3)) % 2 ? 230 : 40))]),
+  );
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const ends = Buffer.alloc(8);
+    ends.writeUInt32BE(data.length, 0);
+    ends.writeUInt32BE(crc32(body), 4);
+    return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]);
+  };
+  const header = Buffer.from([0, 0, 0, side, 0, 0, 0, side, 8, 0, 0, 0, 0]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(rows))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+})();
 const PHOTOS = ['1', '2', '3', '4', '5', '6'].map((x) => ({ name: `${x}.png`, mimeType: 'image/png', buffer: PNG }));
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** What the person looks for, in order. `=text` is typed, `>` changes a slider, `wait` is for what the site says by itself, `<` stands above (Shift+Tab), `photos` answers the file window. */
 const TASKS = {
-  'create an account': ['з голосовим', 'Ні, зареєструватися', '=Олена', 'Далі', '=olena@example.com', 'Далі', 'Погоджуюся', '=яблуко річка вікно', 'Увійти'],
-  'sign in': ['з голосовим', 'Так, увійти', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Увійти'],
+  'create an account': ['з голосовим', 'Ні, зареєструватися', '=Олена', 'Далі', '=olena@example.com', 'Далі', '=Parol-2026', 'Далі', 'Погоджуюся', '=яблуко річка вікно', 'Увійти'],
+  'sign in': ['з голосовим', 'Так, увійти', '=olena@example.com', 'Далі', '=Parol-2026', 'Надіслати', '=яблуко річка вікно', 'Увійти'],
   'first configuration': ['Мої конфігурації', 'Нова конфігурація', 'Далі', 'Речі вдома', 'Зберегти'],
   'connect the device': ['Під.єднати пристрій', 'Під.єднати SensePath'],
   'load a configuration': ['Мій пристрій', 'Завантажити конфігурацію', 'Дім'],
@@ -44,7 +62,7 @@ const TASKS = {
   'read a frequent question': ['Підтримка', 'Часті питання', 'без інтернету'],
   'say that the answer helped': ['Підтримка', 'Мої звернення', 'Не приходить лист', 'Так, допомогла'],
   pay: ['Профіль', 'Підписка', 'Оплатити підписку', 'Оплатити'],
-  'set a password': ['з голосовим', 'Так, увійти', 'звичайним паролем', 'Звичайний пароль|задати|Забули', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Далі', '=Parol-2026', 'Зберегти'],
+  'set a password': ['з голосовим', 'Так, увійти', 'Відновити пароль', '=olena@example.com', 'Надіслати', '=яблуко річка вікно', 'Далі', '=Parol-2026', 'Зберегти'],
   'delete the account': ['Профіль', 'Видалення', 'Надіслати', '=яблуко річка вікно', 'Так, видалити'],
 };
 const GUEST = ['create an account', 'sign in', 'set a password'];
@@ -123,6 +141,18 @@ async function walk(browser, folder, task, ownReader) {
       lines.push(`   ${key}`, ...nvda.said().map((x) => `      ${x}`));
     }
   };
+  /** A page that loads slowly is not a mistake: a person would wait for it, too. */
+  const tabTo = async (reached, wanted, key = 'Tab') => {
+    const before = presses;
+    for (let n = 0, waits = 0; !(await reached()); n++) {
+      if (n === 40) {
+        if (waits++ === 3) throw new Error(`Tab does not reach ${wanted} on ${page.url()}`);
+        await pause(1500);
+        [n, presses] = [0, before];
+      }
+      await press(key);
+    }
+  };
   try {
     await page.goto(site.url);
     await page.locator('main a, .welcome button').first().waitFor();
@@ -131,7 +161,7 @@ async function walk(browser, folder, task, ownReader) {
     for (const [i, step] of TASKS[task].entries()) {
       if (step.startsWith('=')) {
         const isField = await page.evaluate(() => document.activeElement.matches('input, textarea'));
-        for (let n = 0; ownReader && !(await page.evaluate(() => document.activeElement.matches('input:not([type=radio]), textarea'))) && n < 20; n++) await press('Tab');
+        if (ownReader) await tabTo(() => page.evaluate(() => document.activeElement.matches('input:not([type=radio]), textarea')), 'a field');
         if (!ownReader && !isField) throw new Error(`the cursor is not in a field for "${step}"`);
         await page.keyboard.type(step.slice(1));
         lines.push(`   ${step}`);
@@ -144,7 +174,7 @@ async function walk(browser, folder, task, ownReader) {
         continue;
       }
       if (step === '>') {
-        for (let n = 0; ownReader && !(await page.evaluate(() => document.activeElement.matches('input[type=range]'))) && n < 20; n++) await press('Tab');
+        if (ownReader) await tabTo(() => page.evaluate(() => document.activeElement.matches('input[type=range]')), 'a slider');
         await press('ArrowRight');
         lines.push('   ArrowRight');
         await listen();
@@ -159,10 +189,7 @@ async function walk(browser, folder, task, ownReader) {
           const e = document.activeElement;
           return e.matches('a, button, input, select, textarea') && new RegExp(source, 'i').test(new Function(`return ${name}`)()(e));
         }, [wanted, nameOf.toString()]);
-        for (let n = 0; !(await reached()); n++) {
-          if (n === 40) throw new Error(`Tab does not reach "${wanted}" on ${page.url()}`);
-          await press(isAbove ? 'Shift+Tab' : 'Tab');
-        }
+        await tabTo(reached, `"${wanted}"`, isAbove ? 'Shift+Tab' : 'Tab');
         await press((await page.evaluate(() => document.activeElement.type === 'checkbox')) ? 'Space' : 'Enter');
         lines.push(`   ${wanted}`);
       } else {

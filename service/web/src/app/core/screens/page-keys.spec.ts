@@ -174,6 +174,14 @@ describe('PageKeys', () => {
     page.querySelector<HTMLElement>('#t')!.focus();
     expect(marks()).toEqual(['Enter', 'Alt+2', 'Alt+3']);
     expect(press('2', { altKey: true })).toBe(true);
+    expect(clicked).toEqual(['b']);
+    // Alt and a digit press the same button wherever the person is.
+    page.querySelector<HTMLElement>('#c')!.focus();
+    expect(press('1', { altKey: true })).toBe(true);
+    expect(press('1', { altKey: true, ctrlKey: true })).toBe(false);
+    // Alt with the number pad types a sign of Windows.
+    expect(press('1', { altKey: true, code: 'Numpad1' })).toBe(false);
+    page.querySelector<HTMLElement>('#t')!.focus();
     press('ArrowDown');
     expect(marks()).toEqual(['1', '2', '3']);
   });

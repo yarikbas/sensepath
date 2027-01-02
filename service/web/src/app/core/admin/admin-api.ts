@@ -9,11 +9,15 @@ import {
   ADMIN_USERS_API,
   AdminAction,
   AdminStats,
+  Journal,
   USERS_PAGE_SIZE,
   UserPage,
   UserQuery,
 } from './admin.models';
 import { Period } from './report';
+
+/** So many actions a service tells at once (`AdminJournalExtensions.PageSize`): fewer mean there are no older ones. */
+export const JOURNAL_PAGE = 100;
 
 /** Admin calls: combined statistics (gateway) and users with their roles (identity). */
 @Injectable({ providedIn: 'root' })
@@ -38,6 +42,13 @@ export class AdminApi {
     return firstValueFrom(this.http.get<UserPage>(ADMIN_USERS_API, { params }));
   }
 
+  /** How these people are called; an account that was deleted is not in the answer. */
+  names(ids: readonly string[]): Promise<Record<string, string>> {
+    return firstValueFrom(
+      this.http.get<Record<string, string>>(`${ADMIN_USERS_API}/names`, { params: { ids } }),
+    );
+  }
+
   async setRoles(id: string, roles: Role[]): Promise<void> {
     await firstValueFrom(this.http.put(`${ADMIN_USERS_API}/${id}/roles`, { roles }));
   }
@@ -48,20 +59,33 @@ export class AdminApi {
   }
 
   /**
-   * What admins have done, the newest first. Every service keeps its own part; one that does not answer is
-   * left out, the others are still shown.
+   * What admins have done (before a moment), the newest first. Every service keeps its own part; one that does not
+   * answer is left out, the others are still shown.
    */
-  async journal(): Promise<AdminAction[]> {
+  async journal(before?: string): Promise<Journal> {
+    const params: Record<string, string> = before ? { before } : {};
     const parts = await Promise.allSettled(
       [IDENTITY_API, TRAINING_API, BILLING_API].map((service) =>
-        firstValueFrom(this.http.get<AdminAction[]>(`${service}/admin/journal`)),
+        firstValueFrom(this.http.get<AdminAction[]>(`${service}/admin/journal`, { params })),
       ),
     );
     const answered = parts.filter((p) => p.status === 'fulfilled');
     if (answered.length === 0) {
       throw (parts[0] as PromiseRejectedResult).reason;
     }
-    return answered.flatMap((p) => p.value).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const time = (at: string) => Date.parse(at);
+    // Between two actions of one service there may be older ones of another that it has not told yet: a part ends
+    // where the first of the full answers ends.
+    const next =
+      answered
+        .filter((p) => p.value.length >= JOURNAL_PAGE)
+        .map((p) => p.value.at(-1)!.at)
+        .sort((a, b) => time(b) - time(a))[0] ?? null;
+    const actions = answered
+      .flatMap((p) => p.value)
+      .filter((a) => next === null || time(a.at) >= time(next))
+      .sort((a, b) => time(b.at) - time(a.at));
+    return { actions, next };
   }
 
   async setBlocked(id: string, blocked: boolean): Promise<void> {

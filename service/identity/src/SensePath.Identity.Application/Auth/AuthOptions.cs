@@ -6,6 +6,9 @@ public sealed class AuthOptions
 
     public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(30);
 
+    /// <summary>How long a used refresh token still works when nobody has used the one given for it: that answer was lost.</summary>
+    public TimeSpan LostAnswerGrace { get; set; } = TimeSpan.FromMinutes(1);
+
     /// <summary>How long the spoken password of a letter works.</summary>
     public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromMinutes(15);
 

@@ -48,6 +48,23 @@ public sealed class RefreshToken
         return successor;
     }
 
+    /// <summary>
+    /// The answer with the successor was lost on the way (a page reloaded over a slow connection), so this token, already
+    /// used, gets another successor. Only while the first one is unused: otherwise somebody else holds a copy of this token.
+    /// </summary>
+    public RefreshToken RotateAgain(RefreshToken unused, string newTokenHash, DateTimeOffset now, TimeSpan lifetime)
+    {
+        if (ReplacedById != unused.Id || !unused.IsActive(now))
+        {
+            throw new InvalidOperationException("Only a token whose successor is unused can be rotated again.");
+        }
+
+        unused.Revoke(now);
+        var successor = Create(UserId, FamilyId, newTokenHash, now, lifetime);
+        ReplacedById = successor.Id;
+        return successor;
+    }
+
     public void Revoke(DateTimeOffset now) => RevokedAt ??= now;
 
     private static RefreshToken Create(Guid userId, Guid familyId, string tokenHash, DateTimeOffset now, TimeSpan lifetime)

@@ -500,6 +500,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         var (device, _) = await PairAsync(owner);
         var package = await ReadAsync<PackageResponse>(await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct));
         await DeliverAsync(new PackageBuilt { PackageId = package.Id.ToString(), Bucket = "device-packages", Key = $"packages/{package.Id}.zip", SizeBytes = 3, Sha256 = "abc", KeyId = "k1" }, package.Id.ToString());
+        (await device.PostAsJsonAsync($"/device/packages/{package.Id}/report", new ReportRequest(DeliveryKind.Installed), Json, Ct)).EnsureSuccessStatusCode();
         factory.Entitlements.Expire(ownerId);
 
         var save = await owner.PutAsJsonAsync("/config", DeviceSettings.Default with { Volume = 30 }, Json, Ct);
@@ -508,13 +509,16 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         (await owner.PostAsJsonAsync("/packages", new RequestPackage(modelId), Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
 
         (await owner.GetAsync("/config", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK, "it has this package already");
     }
 
     /// <summary>What catalog announces when an admin approves the labels of a dataset.</summary>
-    private Task<InboxResult> ApproveDatasetAsync(Guid datasetId, Guid ownerId, params (string Key, string Name)[] classes)
+    private Task<InboxResult> ApproveDatasetAsync(Guid datasetId, Guid ownerId, params (string Key, string Name)[] classes) =>
+        ApproveDatasetAsync(datasetId, ownerId, DateTimeOffset.UtcNow, classes);
+
+    private Task<InboxResult> ApproveDatasetAsync(Guid datasetId, Guid ownerId, DateTimeOffset at, params (string Key, string Name)[] classes)
     {
-        var ready = new DatasetReady { DatasetId = datasetId.ToString(), OwnerId = ownerId.ToString(), ApprovedAt = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow) };
+        var ready = new DatasetReady { DatasetId = datasetId.ToString(), OwnerId = ownerId.ToString(), ApprovedAt = Timestamp.FromDateTimeOffset(at) };
         ready.Classes.AddRange(classes.Select(c => new DatasetClass { ClassId = Guid.NewGuid().ToString(), Key = c.Key, Name = c.Name }));
         return DeliverAsync(ready, datasetId.ToString());
     }
@@ -525,6 +529,7 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
         var (datasetId, ownerId) = (Guid.NewGuid(), Guid.NewGuid());
         await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Чашка"), ("keys", "Ключі"));
         (await ApproveDatasetAsync(datasetId, ownerId, ("my-cup", "Моя чашка"), ("keys", "Ключі"))).ShouldBe(InboxResult.Handled);
+        await ApproveDatasetAsync(datasetId, ownerId, DateTimeOffset.UtcNow.AddHours(-1), ("my-cup", "Стара назва"));
         var model = await PublishModelAsync(Guid.NewGuid(), datasetId, ownerId, shared: true, ["my-cup", "keys"]);
 
         var package = await ReadAsync<PackageResponse>(await factory.CreateClientFor().PostAsJsonAsync("/packages", new RequestPackage(model), Ct));
@@ -621,7 +626,21 @@ public sealed class DevicesApiTests(DevicesApiFactory factory)
 
         (await owner.GetAsync($"/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
         (await device.GetAsync($"/device/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
-        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent, "the device would try to download it again and again");
+    }
+
+    [Fact]
+    public async Task A_package_whose_file_the_storage_has_lost_is_no_package()
+    {
+        var owner = factory.CreateClientFor(Guid.NewGuid());
+        var package = await BuiltPackageAsync(owner, await PublishModelAsync());
+        var (device, _) = await PairAsync(owner);
+        factory.Files.Lose("device-packages", $"packages/{package.Id}.zip");
+
+        (await device.GetAsync($"/device/packages/{package.Id}/file", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        (await device.GetAsync("/device/package", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ReadAsync<List<PackageResponse>>(await owner.GetAsync("/packages", Ct))).ShouldHaveSingleItem().Status.ShouldBe("Removed");
     }
 
     private async Task<PackageResponse> BuiltPackageAsync(HttpClient owner, Guid modelId)

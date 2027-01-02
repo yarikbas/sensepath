@@ -94,6 +94,14 @@ describe('SupportKnowledgePage', () => {
     expect(el.querySelector('[role=alert]')).not.toBeNull();
   });
 
+  it('leaves the complaint behind when another section is opened', async () => {
+    const { el, press, save } = await setup();
+    await press('.add');
+    await save('Щось', '  ');
+    await press('[data-kind=replies]');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+  });
+
   it('keeps ready replies too', async () => {
     const { el, press, save } = await setup();
     await press('[data-kind=replies]');

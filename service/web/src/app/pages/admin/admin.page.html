@@ -79,6 +79,9 @@
           </li>
         }
       </ul>
+      @if (moreError()) {
+        <p role="alert" class="error">{{ 'admin.journal.moreFailed' | transloco }}</p>
+      }
       @if (hasMore()) {
         <button mat-button type="button" class="more" (click)="more()">
           {{ 'admin.journal.more' | transloco }}

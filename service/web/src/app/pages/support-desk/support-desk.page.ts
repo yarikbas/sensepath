@@ -17,6 +17,8 @@ import { TranslatedPaginatorIntl } from '../../core/i18n/translated-paginator-in
 import { StaffSupportApi } from '../../core/support/staff-support-api';
 import { supportErrorKey } from '../../core/support/support-errors';
 import { StaffTicket } from '../../core/support/support.models';
+import { Flash, FlashPlace } from '../../core/ui/flash';
+import { injectFocusAfterRender } from '../../core/ui/focus';
 import { Conversation } from './conversation';
 
 export const LIST_POLL_MS = 30_000;
@@ -35,6 +37,7 @@ export const BOX_PATHS: Record<Box, string> = {
   selector: 'app-support-desk-page',
   imports: [
     Conversation,
+    FlashPlace,
     RouterLink,
     MatButtonModule,
     MatPaginatorModule,
@@ -49,6 +52,8 @@ export class SupportDeskPage implements OnInit {
   private readonly api = inject(StaffSupportApi);
   private readonly router = inject(Router);
   private readonly destroyed = inject(DestroyRef);
+  private readonly flash = inject(Flash);
+  private readonly focus = injectFocusAfterRender();
 
   readonly box = input.required<Box>();
   /** The open ticket. */
@@ -72,7 +77,10 @@ export class SupportDeskPage implements OnInit {
   }
 
   ngOnInit(): void {
-    const timer = setInterval(() => document.hidden || void this.load(), LIST_POLL_MS);
+    const timer = setInterval(
+      () => document.hidden || void this.load(this.page().page),
+      LIST_POLL_MS,
+    );
     this.destroyed.onDestroy(() => clearInterval(timer));
   }
 
@@ -98,11 +106,15 @@ export class SupportDeskPage implements OnInit {
 
   /** Answered and closed: the next one that waits, or the bare list. */
   protected async done(id: string): Promise<void> {
+    // The conversation that would say it is gone.
+    this.flash.show('desk.closed', undefined, { here: true });
     await this.load();
     const next = this.tickets()?.find((t) => t.ticket.id !== id && (t.mine || !t.assigneeId));
     await this.router.navigate([this.path()], {
       queryParams: { ticket: next?.ticket.id },
     });
+    // The next conversation takes the focus itself.
+    if (!next) this.focus('h1');
   }
 
   protected async load(page = 1): Promise<void> {

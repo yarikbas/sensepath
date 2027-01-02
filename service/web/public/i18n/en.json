@@ -34,7 +34,7 @@
     "login": "Log in",
     "register": "Sign up",
     "notFound": "Page not found",
-    "setPassword": "Ordinary password",
+    "setPassword": "Reset password",
     "datasets": "Datasets",
     "datasetNew": "New dataset",
     "datasetEdit": "Name and things of the dataset",
@@ -93,23 +93,28 @@
     "submitLogin": "Log in",
     "blocked": "An administrator of the site has blocked this account. If this is a mistake, contact them.",
     "sessionEnded": "Your session has ended. Please sign in again.",
-    "invalidCredentials": "Wrong email or password. After 5 failed attempts this way is closed for 15 minutes. You can log in with a spoken password from a letter.",
-    "registrationFailed": "Could not sign up: {{details}}",
+    "invalidCredentials": "Wrong email or password. If you have no password yet or forgot it, open “Reset password”.",
+    "locked": "Too many failed attempts. Wait 15 minutes or set a new password.",
+    "letterLimit": "Too many letters in an hour. The words of the last letter still work. You can ask for a new letter later.",
+    "nameTooLong": "The name is too long. At most 100 characters.",
+    "unreachable": "The server does not answer now, so your sign-in was not checked.",
+    "retry": "Try again",
+    "stillUnreachable": "The server still does not answer.",
+    "registrationFailed": "Registration failed. Check your name and email and try again.",
     "networkError": "The service is temporarily unavailable. Try again later.",
     "required": "Required",
+    "emailRequired": "Enter your email address and press Enter.",
     "invalidEmail": "Enter a valid email address",
     "passwordRules": "At least 8 characters with upper- and lower-case Latin letters and a digit",
     "disclaimer": "I understand that SensePath is not a medical device and does not guarantee safety while moving around",
     "newPassword": "New password",
-    "submitPassword": "Save and sign in",
+    "submitPassword": "Save password",
     "passwordNeeds": "Needed: {{rules}}",
-    "passwordSaved": "Your password is saved. Welcome!",
+    "passwordSaved": "Password saved. Sign in with your new password.",
     "tooManyAttempts": "Too many attempts. Wait a minute and try again.",
-    "loginIntro": "Enter your email. We will send a letter with three words: your spoken password. Say them here, and this device is confirmed.",
+    "loginIntro": "Enter your email and password. After verification we will email you three words. Say them here or type them.",
     "askForCode": "Send the spoken password",
-    "withPassword": "Log in with an ordinary password",
-    "withCode": "Log in with a spoken password",
-    "setPasswordIntro": "Not everybody needs an ordinary password: the spoken one from a letter is enough to log in. To set or change it, get a letter with three words first.",
+    "setPasswordIntro": "Enter your email to get three words for setting a new password. After saving it, sign in with the new password.",
     "agree": "I agree, sign me up",
     "disclaimerTitle": "Important to know"
   },
@@ -172,9 +177,13 @@
     },
     "checked": "checked",
     "unchecked": "not checked",
+    "searchVoice": "Say “fill in the form” and dictate.",
+    "searchKeys": "Type a name. Press Down Arrow for the first result.",
     "chosen": "chosen",
     "notChosen": "not chosen",
     "pressed": "on",
+    "expanded": "expanded",
+    "collapsed": "collapsed",
     "currentPage": "current page",
     "required": "required",
     "invalid": "has an error",
@@ -204,10 +213,19 @@
     "textFilled": "{{name}}. Now it holds: {{value}}. Speak on or say “clear”.",
     "number": "{{name}}: {{value}}. Say a number.",
     "numberNamed": "{{name}}. Say a number.",
-    "password": "{{name}}. A password is never entered by voice, because somebody may hear it. Type it on the keyboard, then say “next”.",
+    "password": "{{name}}. Say the password in parts: letters, words or digits, and “capital” before a capital letter. People nearby can hear it. You can also type it. To finish, say “done”.",
+    "passwordAgain": "{{name}}. Speak. To finish, say “done”.",
+    "passwordLength": "Characters in the password: {{count}}.",
+    "answerNotAddress": "That is an answer, not a part of the address. To finish, say “done”.",
+    "passwordEdit": "Single letters of a password cannot be changed. Say “delete the last” or “clear”.",
+    "correctPassword": "To check it aloud, say “spell it”. To go on, say “next”.",
+    "capitalLetter": "capital {{letter}}",
+    "capital": ["capital", "big", "uppercase"],
     "list": "{{name}}. Chosen: {{value}}. You can choose: {{options}}.",
     "check": "{{name}}: {{value}}. Say “yes” or “no”.",
     "hint": "To go to the next field, say “next”; to finish, say “done”.",
+    "most": "It cannot be more.",
+    "least": "It cannot be less.",
     "written": "Written: {{value}}.",
     "tooLong": "Only a part is written, because the field takes at most {{max}} characters: {{value}}.",
     "chosen": "Chosen: {{value}}.",
@@ -216,6 +234,8 @@
     "empty": "empty",
     "yes": "yes",
     "no": "no",
+    "windowClosed": "The window is closed.",
+    "cancelled": "Cancelled.",
     "erased": "The field is empty.",
     "done": "Done.",
     "last": "That was the last field.",
@@ -234,6 +254,7 @@
     "several": "There are several: {{names}}. Say the number.",
     "confirm": "This button is called “{{name}}”. Say “yes”, and I will press it.",
     "sure": "Press “{{name}}”? Say “yes”, and I will do it.",
+    "confirmWarning": "Say “yes” to confirm or “no” to cancel.",
     "numbered": "{{number}}: {{name}}",
     "here": "Page: {{page}}.",
     "fields": "Fields: {{names}}.",
@@ -256,6 +277,7 @@
       "let's"
     ],
     "politeEndings": ["please", "thank you"],
+    "heardAsClear": ["uncheck the"],
     "heardAsField": ["fields", "filled", "filed", "feel", "fill", "fill in"],
     "commands": {
       "form": [
@@ -280,7 +302,13 @@
       "erase": ["clear", "clear the field"],
       "undo": ["delete the last", "undo the last"],
       "read": ["read", "read the field"],
-      "spell": ["spell", "spell it", "read by letters"],
+      "spell": [
+        "spell",
+        "spell it",
+        "read by letters",
+        "what did you write",
+        "read what you wrote"
+      ],
       "done": ["finish writing", "done", "finish", "stop", "finish dictation", "end of writing"],
       "yes": ["yes", "tick", "turn on"],
       "no": ["no", "untick", "turn off"]
@@ -302,7 +330,13 @@
       "ten": 10,
       "eleven": 11,
       "twelve": 12,
+      "thirteen": 13,
+      "fourteen": 14,
       "fifteen": 15,
+      "sixteen": 16,
+      "seventeen": 17,
+      "eighteen": 18,
+      "nineteen": 19,
       "twenty": 20,
       "thirty": 30,
       "forty": 40,
@@ -379,7 +413,13 @@
       }
     },
     "ask": "{{name}}. Say “fill in the form” and dictate, or type it on the keyboard.",
-    "askFilled": "{{name}}: {{value}}. To leave it so, say “next”. To add to it, say “fill in the form” and dictate.",
+    "askFilled": "{{name}}: {{value}}. If it is right, say “next”. To add to it, say “fill in the form”. To write something else, say “clear” first.",
+    "searchPrompt": "{{name}}. Say “fill in the form” and dictate.",
+    "sendForm": "Say “press {{button}}” or press Enter.",
+    "sendFormTouch": "Say “press {{button}}” to continue.",
+    "searchResult": "{{name}}, not checked. Say “tick {{name}}” to select it.",
+    "searchChosen": "{{name}}, already checked.",
+    "searchEmpty": "“{{value}}” is not in the catalogue. Say “field Name of thing” to add your own.",
     "hintText": "When you say “finish writing”, I will read what I have written.",
     "howToWrite": "To write this down, first say “fill in the form” and then dictate.",
     "correct": "To correct it, say “clear” or “replace the first letter i with y”. To go on, say “next”.",
@@ -387,10 +427,15 @@
     "position": "position {{position}}",
     "whichLetter": "This letter occurs more than once. Which one should I replace? {{names}}. Say the option number.",
     "changedField": "The field has changed. Repeat the replacement command.",
+    "confirmLetter": "At position {{position}}, replace {{from}} with {{to}}? Say yes or no.",
+    "confirmSuffix": "Append {{suffix}} to the address? Say yes or no.",
+    "repeatEdit": "Please repeat the edit. Say what to replace and what to put in its place.",
+    "emailUndo": ["and do the last", "in do the last", "un do the last"],
+    "nothingToUndo": "Nothing to undo.",
     "nothingToReplace": "I heard “{{said}}”. There is no such letter or word in the field.",
     "noWayBack": "This is the home page, there is nowhere to go back to.",
     "numberWords": ["press the button", "press number", "press", "number", "button", "digit"],
-    "checkEmail": "Say “spell” to check what is written."
+    "checkEmail": "If the address is right, say “next”. If not, say “clear” and dictate it again."
   },
   "latin": {
     "а": "a",
@@ -435,6 +480,7 @@
     "refused": "Load the configuration once more",
     "item": "Add your own item",
     "train": "Train a model",
+    "retrain": "Train “{{name}}” again",
     "label": "See how “{{name}}” is being checked",
     "fill": "Add photos to the dataset “{{name}}”",
     "dataset": "Make the first dataset",
@@ -445,7 +491,8 @@
   },
   "unsaved": {
     "title": "Leave without saving?",
-    "text": "You have changed the settings but not saved them. If you leave, the changes are lost.",
+    "text": "You have changed the settings but not saved them. If you leave, the changes are lost. To save them, choose “Cancel” and press “Save” on the page.",
+    "message": "You have written a message but not sent it. If you leave, the text will be lost.",
     "leave": "Leave without saving"
   },
   "voice": {
@@ -457,11 +504,18 @@
     "failed": "I cannot hear you any more: there is no access to the microphone or to the internet. Check them, then turn the assistant off and on again.",
     "unsupported": "This browser does not support speech recognition. Try Chrome or Edge.",
     "notUnderstood": "I did not understand. Say it in another way or say “help”.",
+    "tryLogin": "I did not understand. Try “press Yes, sign in” or “press No, sign up”.",
     "didYouMean": "Did you mean “{{phrase}}”? Say “yes” or say it again.",
     "whichOne": "I am not sure what you meant: {{names}}. Say the number or say it again.",
+    "heard": {
+      "whole": { "feel in the form": "fill in the form" },
+      "starts": { "pressed": "press" },
+      "words": { "sense path": "SensePath", "sense pass": "SensePath" }
+    },
     "yesPhrases": ["yes", "confirm"],
+    "retry": "Wait for the ready tone and try again.",
     "listensIn": "I listen in English. To speak another language, change the language of the site: say “site language”, and the page will open anew.",
-    "foreignWords": [],
+    "foreignWords": ["ukrainska", "ukrainskoyu", "ukrainian", "ukraine", "dopomoha"],
     "logoutAlone": "To log out, say only “log out”.",
     "opening": "Opening: {{page}}",
     "examples": {},
@@ -521,7 +575,13 @@
       "supportKnowledge": ["answer library"],
       "adminSupport": ["tickets from support"],
       "repeat": ["repeat", "say it again", "once more", "pardon"],
-      "configurations": ["my configurations", "configurations", "my model", "ready models", "models"],
+      "configurations": [
+        "my configurations",
+        "configurations",
+        "my model",
+        "ready models",
+        "models"
+      ],
       "configurationNew": ["new configuration", "make a configuration", "create a configuration"],
       "catalogue": ["catalogue of things", "catalogue"],
       "news": ["open the news", "open the answer", "read the answer", "news"]
@@ -530,7 +590,8 @@
     "notForYou": "“{{page}}” is in another mode of the site: {{modes}}. To change the mode, say “site mode”.",
     "alreadyHere": "You are already here: {{page}}.",
     "alreadyIn": "You are already signed in.",
-    "helpMore": "There are also “what next”, “read page” and “assistant” with prepared answers.",
+    "helpMore": "There are also “hint”, “what is here”, “what next”, “read page” and “assistant” with prepared answers.",
+    "emptySpeech": "I missed that. Please say it again.",
     "failedField": "There is no access to the microphone or to the internet. Check them and press the dictation button again."
   },
   "common": {
@@ -702,6 +763,8 @@
     "noOwn": "Your computer is not connected yet.",
     "ownOffline": "Your computer is offline now. The training starts when you run the program on it.",
     "computers": "My computers",
+    "notYet": "The dataset you came from is still being prepared for training. It will appear here in a minute. You can wait or choose another one.",
+    "chooseDataset": "Choose a dataset to train on.",
     "noneTitle": "No ready datasets",
     "percent": "{{percent}}% done"
   },
@@ -803,11 +866,15 @@
     }
   },
   "jobFailures": {
+    "TooFewPhotos": "The training did not start: too few photos are left in the dataset. At least two are needed, one to train on and one to check on. Add photos and try again.",
+    "InvalidResult": "The training ended, but the measured result is broken, so there is no model. Start the training again.",
     "NoSignOfLife": "Training stopped: the computer has been silent for more than a day. Check that it is on and its program is running, then start the training again.",
     "NobodyTookIt": "Training stopped: no computer took it for a week. Check that the program on the computer is running, then start the training again.",
     "ComputerDisconnected": "Training stopped because the computer was disconnected. Connect it again or choose another place to train."
   },
   "trainingErrors": {
+    "NoServer": "There is no server that could train the model now. Try later or connect your own computer in the settings.",
+    "NotShared": "The author has not given this model to other people, so it cannot be shown to everyone.",
     "NoComputer": "You chose to train on your own computer, but none is connected yet. Connect it in the settings.",
     "TooManyComputers": "Up to 10 computers can be connected. Disconnect the ones you do not use.",
     "InvalidComputerName": "Enter a computer name, up to 50 characters.",
@@ -891,6 +958,7 @@
   },
   "settingsVoice": {
     "saving": "Saving…",
+    "stillSaving": "The previous save is still going on. Say \"save\" again a little later.",
     "sayToSave": "Say \"save\" to keep it.",
     "summary": "Language {{language}}, speed {{speechRate}}, volume {{volume}}%, threshold {{threshold}}%, certainty {{uncertainty}}, direction {{direction}}.",
     "changed": {
@@ -963,7 +1031,8 @@
     "ConfigurationNameTaken": "There is already a configuration with this name. Choose another one.",
     "InvalidConfigurationName": "Write a name for the configuration, up to 60 letters.",
     "NothingInConfiguration": "Add at least one thing to the configuration.",
-    "NothingKnown": "The model cannot look for anything in this configuration yet. Add at least one thing from the catalogue."
+    "NothingKnown": "The model cannot look for anything in this configuration yet. Add at least one thing from the catalogue.",
+    "ConfigurationChanged": "This configuration has just been changed somewhere else. Save it again."
   },
   "billingErrors": {
     "TooManyAttempts": "Too many attempts. Try again in an hour.",
@@ -984,7 +1053,7 @@
       "expired": "The subscription ended on {{date}}. The device goes on with what is loaded on it, but nothing can be changed or trained."
     },
     "credits": "Your discount: {{amount}}.",
-    "creditsHow": "You earn it with photos you labelled and boxes you verified: 1 cent each, after review.",
+    "creditsHow": "You earn it with your new photos once they are checked, and by checking photos of others: 1 cent for each photo of yours, each box and each refusal.",
     "months": "How many months",
     "monthsOption": "{{count}}",
     "useCredits": "Use the discount (up to {{amount}})",
@@ -1006,17 +1075,28 @@
       "failed": "Failed",
       "refunded": "Refunded"
     },
+    "failure": {
+      "declined": "The payment was declined.",
+      "wrongSum": "Another amount came in, so the payment does not count. Write to support.",
+      "pageFailed": "The payment page did not open.",
+      "notPaid": "Nobody paid within a day.",
+      "cancelled": "You cancelled this payment."
+    },
+    "partRefunded": "A part of the money was returned: {{amount}}.",
+    "unfinished": "You started a payment and did not finish it.",
+    "unfinishedDiscount": "Until you cancel it, the discount of {{amount}} is on hold.",
+    "cancelUnfinished": "Cancel the unfinished payment",
     "noPayments": "No payments yet.",
     "noContributions": "No discount yet. Label photos in your datasets: each new photo gives 1 cent after review. Repeats do not count.",
     "contribution": {
       "labeledPhotos": "Labelled photos: {{count}}",
-      "verifiedBoxes": "Verified boxes: {{count}}"
+      "verifiedBoxes": "Boxes and refusals while checking photos: {{count}}"
     },
     "paidWithCredits": "Paid with your discount; no money was charged.",
     "returned": {
       "success": "Payment went through. Thank you!",
       "failure": "The payment did not go through. No money was charged and the discount was returned.",
-      "cancelled": "The payment was not finished and no money was charged. If you used your discount, it comes back within a day.",
+      "cancelled": "The payment is cancelled and no money was charged.",
       "processing": "Stripe is still processing the payment. Reload the page in a minute."
     },
     "testMode": "Payments run in Stripe's test mode: no real money is charged. On the payment page enter the card number 4242 4242 4242 4242, any future expiry date and any three digits as the CVC. Do not enter a real card.",
@@ -1037,7 +1117,7 @@
     "required": "Write or say what has happened.",
     "replyRequired": "Write a message.",
     "mineTitle": "My tickets",
-    "empty": "No tickets yet.",
+    "empty": "No tickets yet. You can write to us in “New ticket”.",
     "status": {
       "open": "Waiting for an answer",
       "answered": "Answered",
@@ -1072,6 +1152,8 @@
     "helpedNo": "No, it did not",
     "thanks": "Thank you for telling us!",
     "stillWrong": "We are sorry. Write what is still wrong, and we will come back to your request.",
+    "voiceTooLong": "The text is sent, but the voice recording is too long, so it was not added.",
+    "hasAnswered": "Support has answered.",
     "replySent": "The message is sent."
   },
   "supportErrors": {
@@ -1140,28 +1222,32 @@
         "support": "Support",
         "annotators": "Annotators",
         "blocked": "Blocked",
-        "annotatorRequests": "Ask for the annotator role"
+        "annotatorRequests": "Ask for the annotator role",
+        "failedEvents": "Events that could not be handled"
       },
       "catalog": {
         "datasets": "Datasets",
         "readyDatasets": "Ready datasets",
         "images": "Photos",
         "annotations": "Annotations",
-        "classes": "Classes"
+        "classes": "Classes",
+        "failedEvents": "Events that could not be handled"
       },
       "training": {
         "jobs": "Training runs",
         "succeededJobs": "Succeeded",
         "failedJobs": "Failed",
         "models": "Models",
-        "publishedModels": "Released models"
+        "publishedModels": "Released models",
+        "failedEvents": "Events that could not be handled"
       },
       "devices": {
         "devices": "Paired devices",
         "packages": "Built configurations",
         "failedPackages": "Failed to build",
         "configs": "Users with settings",
-        "personalItems": "Personal items"
+        "personalItems": "Personal items",
+        "failedEvents": "Events that could not be handled"
       },
       "billing": {
         "accounts": "Accounts",
@@ -1169,7 +1255,8 @@
         "onTrial": "On trial",
         "revenueCents": "Revenue",
         "refundedCents": "Refunded",
-        "creditsEarnedCents": "Discounts earned"
+        "creditsEarnedCents": "Discounts earned",
+        "failedEvents": "Events that could not be handled"
       },
       "support": {
         "tickets": "All tickets",
@@ -1178,7 +1265,8 @@
         "closed": "Closed",
         "waitingForAdmin": "Waiting for an admin",
         "helped": "The answer helped",
-        "notHelped": "The answer did not help"
+        "notHelped": "The answer did not help",
+        "failedEvents": "Events that could not be handled"
       }
     },
     "series": {
@@ -1222,7 +1310,8 @@
       "title": "Needs attention",
       "annotators": "Ask to become annotators",
       "tickets": "Questions from support",
-      "nothing": "Nothing waits, all is calm."
+      "nothing": "Nothing waits, all is calm.",
+      "events": "Events that could not be handled"
     },
     "numbers": {
       "people": "People",
@@ -1248,7 +1337,8 @@
       "reason": "Reason: {{text}}",
       "more": "Show more",
       "empty": "What administrators change will be visible here.",
-      "failed": "The actions of administrators could not be loaded."
+      "failed": "The actions of administrators could not be loaded.",
+      "moreFailed": "Older actions could not be loaded. Try again."
     },
     "people": {
       "intro": "Find a person by e-mail to give them a role or to block them.",
@@ -1399,9 +1489,10 @@
       "account": "Subscription, support, account"
     },
     "hints": {
+      "homeGuest": "To use the site you need an account. If you have one, choose “Yes, sign in”. If not, choose “No, sign up”.",
       "home": "From here you can go to every part of the site. Say “what next” to learn your next step.",
-      "login": "Enter your email address and press “Send the spoken password”. A letter will come with three words that you will say here. Say “fill in the form” to fill it in by voice.",
-      "register": "Enter your name and email address and confirm that SensePath is not a medical device. To fill it in by voice, say “fill in the form”, and “next” after every field. At the end say “press sign up”. Then a letter with three words will come.",
+      "login": "Enter your email address and password and press “Send the spoken password”. A letter will come with three words that you will say here. Say “fill in the form” to fill it in by voice.",
+      "register": "Enter your name, email address and password and confirm that SensePath is not a medical device. To fill it in by voice, say “fill in the form”, and “next” after every field. At the end say “press sign up”. Then a letter with three words will come.",
       "setPassword": "Here you can set or change an ordinary password. First three words will come by email, then you enter them and the new password: at least 8 characters, with a capital and a small Latin letter and a digit.",
       "profile": "Here are your details and everything about the account.",
       "datasets": "Your datasets and their state. You can create a new one or find one by its name.",
@@ -1415,6 +1506,8 @@
       "trainedModel": "First you see whether the model can be released, then its numbers. Detailed tables open on demand.",
       "settings": "Here you change how the device speaks and how the joystick works. Do not forget to save.",
       "trainingPlace": "Choose where to train models: on a remote server or on your computer. Your computer has to be connected first.",
+      "billing_pay": "Choose the number of months and press “Pay”. To pay for someone else, write their email.",
+      "billing_history": "Here are your payments with dates and sums.",
       "billing": "Here you see until what date you have access. You can pay for yourself or for someone else and use the discount.",
       "testPayment": "This is a test payment, no money is taken. Choose whether it should succeed.",
       "support": "Here are your requests and frequent questions. To write to us, open “New request”.",
@@ -1431,6 +1524,9 @@
       "labeling": "Press “Start checking” or open the history.",
       "confirm": "Confirm the sign-in: open the letter, remember the three words from its subject, come back here and say them. Say “send a new letter” if there is no letter.",
       "deleteAccount": "Here you can delete the account with all its data for good. Three words will come by email to confirm it.",
+      "device_connect": "Switch the device on and press its centre button. It says its name, and a button with this name appears here. Press it.",
+      "device_disconnect": "Here a device is disconnected from your account, for example to give it to someone else.",
+      "device_load": "Choose a configuration, and the device gets it over the internet. It replaces the present one, but both stay on the site.",
       "device": "Here you hear what is on the device now. You can connect a device, load a configuration onto it or change its voice.",
       "siteVoice": "Choose whether the site speaks itself or your screen reader reads it.",
       "adminModels": "These are the models everybody uses. A bad one can be taken down with a reason, which its author sees.",
@@ -1459,6 +1555,7 @@
       "done": "The main things are done: a configuration, the device and your own items. If you change the configuration, load it onto the device once more.",
       "unknown": "Your state could not be checked now. Try in a minute or ask a question.",
       "train": "The dataset is ready. Next step: open “Training” and train a model.",
+      "retrain": "Training a model on “{{name}}” failed. Next step: open “Training” and try again.",
       "fill": "The dataset “{{name}}” is not finished. Next step: open it, add photos and send it for a check.",
       "annotate": "Your work is here: photos that wait for a check.",
       "helped": "Nothing is needed from you now. You can look at your models or create a new dataset.",
@@ -1484,12 +1581,12 @@
       },
       "register": {
         "title": "How do I sign up?",
-        "answer": "Open the page “Sign up”, enter your name and email address and confirm that SensePath is not a medical device. A letter with three words will come. Come back to the site and say them: this confirms your address and your device, and you are signed in at once.",
+        "answer": "Open the page “Sign up”, enter your name, email address and password and confirm that SensePath is not a medical device. A letter with three words will come. Come back to the site and say them: this confirms your address and your device, and you are signed in at once.",
         "ask": ["create an account", "registration"]
       },
       "password": {
-        "title": "How do I sign in without a password or if I forgot it?",
-        "answer": "On the login page enter your email address and press “Send the spoken password”. A letter with three words will come, say them on the site. An ordinary password is optional; set or change it on the page “Ordinary password”.",
+        "title": "How do I sign in or reset my password?",
+        "answer": "Enter your email and password, then say the three words from the letter. If you have no password or forgot it, choose “Reset password” on the login page.",
         "ask": [
           "i forgot my password",
           "i cannot sign in",
@@ -1522,7 +1619,7 @@
       },
       "dictation": {
         "title": "How do I fill in a field by voice?",
-        "answer": "Say “fill in the form” and dictate: the assistant keeps silent and writes. Say “finish writing”, and it reads what it has written. Correct it with “clear” or “replace the first letter i with y”, check it with “spell”. Without the assistant press the button with the microphone next to the field. Type passwords on the keyboard, so that nobody hears them.",
+        "answer": "Say “fill in the form” and dictate: the assistant keeps silent and writes. Say “finish writing”, and it reads what it has written. Correct it with “clear” or “replace the first letter i with y”, check it with “spell”. Without the assistant press the button with the microphone next to the field. You can dictate a password: letters, words and digits, with “capital” before a capital letter. People nearby will hear it, so type it if you can.",
         "ask": ["how to dictate text", "fill in a form by voice", "can i say a password"]
       },
       "readAloud": {
@@ -1542,7 +1639,7 @@
       },
       "shortcuts": {
         "title": "What keyboard shortcuts are there?",
-        "answer": "Digits press the buttons with these numbers, and Enter presses the first of them. Escape goes back even in a text field. The down and up arrows lead to the next and the previous button. The space bar repeats what was said, and held for one second it turns the assistant on or off. Control stops the voice.",
+        "answer": "Digits press the buttons with these numbers, and Enter presses the first of them. To go back, press the key to the left of 1. In a text field, hold Control as well. The down and up arrows lead to the next and the previous button. The space bar repeats what was said, and held for one second it turns the assistant on or off. Control stops the voice.",
         "ask": ["hot keys", "control from the keyboard", "key combinations"]
       },
       "siteLanguage": {
@@ -1696,7 +1793,11 @@
       "publish": {
         "title": "Why can I not release my model?",
         "answer": "Only a model that is right in at least 70% of what it names and finds at least half of the things on photos it has not seen can be released. The numbers are on the page of the model. If they are too low, add more different photos to the dataset and train a new version.",
-        "ask": ["why can I not release a model", "the model is not released", "how to release a model"]
+        "ask": [
+          "why can I not release a model",
+          "the model is not released",
+          "how to release a model"
+        ]
       },
       "shareModel": {
         "title": "Do others see my model?",
@@ -1971,7 +2072,8 @@
     "state": {
       "any": "Any such thing. We collect the photos.",
       "unfinished": "Photos are still missing.",
-      "ready": "It has photos."
+      "ready": "It has photos.",
+      "collected": "The catalogue has it by now."
     },
     "remove": "Remove",
     "removeNamed": "Remove: {{name}}",
@@ -2038,6 +2140,9 @@
     "photoRemoved": "Removed: {{side}}.",
     "sending": "Sending: {{side}}…",
     "tooMany": "There are {{count}} photos in all; the rest were not added.",
+    "confirmRemove": "Remove the photo {{side}}?",
+    "confirmRemoveText": "The photo will be gone and you will have to take it again.",
+    "checkingLong": "Checking the photos is taking longer than usual. They are saved. Come back a little later and press “Save”.",
     "checking": "Checking the photos, it takes a few seconds…",
     "rejected": "The photo “{{side}}” did not fit.",
     "same": "The photo “{{side}}” is the same as “{{other}}”. Take another one.",
@@ -2063,8 +2168,9 @@
       "EmptyFile": "This file is empty. Choose another photo.",
       "FileTooLarge": "The photo is too large. Photos up to 15 megabytes fit."
     },
-    "readyLearning": "The ready model does not know this kind of things, so the device cannot look for this one yet. The model has to learn it. When it has, we will say so on the site and by e-mail.",
-    "openIn": "Open the configuration “{{name}}”"
+    "readyLearning": "The ready model does not know this kind of things, so the device cannot look for this one yet. The model will learn it by itself, you do not have to do anything. Then we will say so on the site and by e-mail.",
+    "openIn": "Open the configuration “{{name}}”",
+    "collectedText": "The catalogue of the site has photos of such things by now, so yours are not needed."
   },
   "mode": {
     "now": "Mode: {{mode}}"
@@ -2083,6 +2189,7 @@
     "why": "Why do you take the model down? Its author will see the reason.",
     "giveBack": "Give back",
     "takenDown": "The model “{{name}}” is taken down. Its author will see the reason.",
+    "freed": "The ban is lifted. The author took the model “{{name}}” back earlier, so others will not see it until it is released again.",
     "givenBack": "Everybody can use the model “{{name}}” again."
   },
   "adminStats": {
@@ -2160,6 +2267,7 @@
     "handed": "The ticket is handed over.",
     "returned": "The ticket is back in the common queue.",
     "asked": "The question is sent to the admins.",
+    "newMessage": "The person has written a new message. Read it before you close.",
     "questionSaved": "The question is added to the frequent ones.",
     "missed": "The action on the ticket “{{subject}}” did not go through. Open it and try again.",
     "hand": "Give to somebody else",
@@ -2228,15 +2336,36 @@
   },
   "code": {
     "label": "Spoken password, three words from the letter",
+    "sayNow": "I am listening. Say the three words from the email.",
+    "sayWords": "{{name}}. Say the three words from the email now, or type them separated by spaces and press Enter.",
+    "sayWordsTouch": "{{name}}. Say them. If the letter is missing, say “send a new letter”.",
+    "typeWords": "{{name}}. Type them with spaces between them and press Enter.",
+    "typeWordsTouch": "{{name}}. Type them with spaces between them and tap “Sign in”.",
     "sent": "Say the three words in the email subject or type them with spaces between them. Play the audio attachment to hear them. The password lasts 15 minutes. If the email is missing, check your spam folder.",
     "onlyKnown": "We send the email only to registered addresses. If you have no account yet, register first.",
-    "noLetter": "To get a letter with the spoken password, enter your email on the login page first.",
+    "noLetter": "Enter your email and password on the login page to receive a letter with three words.",
     "otherEmail": "Enter another email",
     "again": "Send a new letter",
     "resent": "We received your request. Use the words from the latest email.",
     "wrong": "The words did not match or are too old. Say all three again or send a new letter.",
     "checking": "Checking.",
-    "filled": "Written down: {{words}}. Press Enter to go on.",
+    "filled": "Written down: {{words}}. To go on, say “press {{button}}” or press Enter.",
+    "expired": "15 minutes have passed, and the words of the letter no longer work. Ask for a new letter.",
+    "stale": "This request no longer works. Sign in again to get a new letter.",
+    "haveWords": "Enter the words from the letter",
+    "fillerWords": [
+      "my",
+      "the",
+      "spoken",
+      "password",
+      "words",
+      "word",
+      "are",
+      "is",
+      "and",
+      "it",
+      "this"
+    ],
     "cleared": "The words are erased. Say the three words from the start.",
     "commands": {
       "again": ["send a new letter", "new letter", "send again"],
@@ -2247,8 +2376,8 @@
     "address": "Address: {{email}}."
   },
   "choices": {
-    "register": "Create an account. You need a name and an email address, and no password.",
-    "login": "Sign in to your account. Three words to say on the site will come by email.",
+    "register": "Create an account. You need a name, an email address and a password.",
+    "login": "Enter your email and password. Three words to say on the site will come by email.",
     "device": "Connect a device, load a configuration onto it, change its voice.",
     "items": "Things you have added yourself, for example your own keys.",
     "itemNew": "Teach the device to look for a thing of yours. It takes six photos.",
@@ -2259,7 +2388,7 @@
     "mode": "Switch the site to other work, for example to train new models as a helper.",
     "siteVoice": "Ukrainian or English, and who reads the site: itself or your own program.",
     "deleteAccount": "Delete the account and all the data for good. A letter will come to confirm it.",
-    "logout": "Log out on this device. To sign in again you will need three words from a new letter.",
+    "logout": "Log out on this device. To sign in again you will need your email address, your password and three words from a new letter.",
     "datasets": "Sets of photos that models learn from. Here they are created and sent for checking.",
     "training": "Train a model on a ready dataset and watch how it goes.",
     "models": "Trained models, their quality and who can use them.",
@@ -2301,24 +2430,30 @@
     "howToChoose": "To continue with the voice assistant, press one. To continue without it, press two. With the assistant the browser will ask for permission to use the microphone: allow it, so that I can hear you.",
     "withAssistant": "Continue with the voice assistant",
     "withoutAssistant": "Continue without the voice assistant",
-    "readOnly": "All right, without the microphone I will only read the site to you.",
+    "readOnly": "The microphone is off. Press the button number.",
+    "readOnlyTouch": "The microphone is off. I will only read the site to you.",
+    "hintVoice": "To interrupt me, say “stop”. After the tone, say the button number or press it on the keyboard.",
+    "hintTouch": "To interrupt me, say “stop”. After the tone, say “press” and the button name.",
+    "hintTouchExample": "To interrupt me, say “stop”. After the tone, say “press” and the button name. For example, “press {{name}}”.",
+    "hintKeys": "Press Space to repeat. Press Control to stop me.",
     "askMicrophone": "For you to talk to me the browser asks for permission to use the microphone. Press F6 to go to its window, find the button that allows the microphone with the Tab key, and press Enter. Your browser recognises the speech: Chrome sends the sound to Google servers.",
+    "askMicrophoneTouch": "Allow the browser to use your microphone for voice control. Your browser recognises speech. Chrome sends audio to Google servers.",
     "pressKey": "Press any key and the assistant will speak: the browser does not let the site speak earlier.",
     "allow": "Allow the microphone",
     "without": "Without the assistant",
     "ownReader": "I have my own screen reader",
     "thanks": "Thank you!",
     "welcomeBack": "Welcome back!",
-    "rules": "How to work with me. I say what is on the screen and the number of every button. Press this number on the keyboard or say it. Escape goes back. To fill in a field, say “fill in the form”. To hear everything again, say “repeat”. To make me silent, say “stop”. Turn me off and on with the space bar: hold it for one second.",
+    "rules": "While I speak, only “stop” works by voice. After the tone, say the button number or press it on the keyboard. To fill in a field, say “fill in the form”. To hear the last prompt again, say “repeat”. To go back, say “back” or press the key to the left of 1. In a text field, hold Control as well. Hold Space for one second to turn me off or on.",
     "noMicrophone": "I have not found a microphone, so I can only speak.",
     "cannotListen": "This browser cannot recognise speech, so I can only speak. To talk to me, open the site in Chrome or Edge.",
-    "rulesKeys": "How to work with me. I say what is on the screen and the number of every button. Press this number on the keyboard. Escape goes back. The space bar repeats what was said, and Control stops me. Turn me off and on with the space bar: hold it for one second.",
+    "rulesKeys": "How to work with me. I say what is on the screen and the number of every button. Press this number on the keyboard. To go back, press the key to the left of 1. In a text field, hold Control as well. The space bar repeats what was said, and Control stops me. Turn me off and on with the space bar: hold it for one second.",
     "off": "The assistant is off. To turn it on, hold the space bar for one second.",
     "denied": "The assistant needs the microphone, but the browser does not allow it. Press the icon to the left of the site address, allow the microphone and turn the assistant on again.",
     "ownReaderChosen": "All right, the site will be silent. To control it by voice, press the button “Assistant” at the top right.",
     "listening": "I am listening.",
     "howToChooseTouch": "There are two buttons on the screen. The upper one turns the voice assistant on: the browser will ask for permission to use the microphone, allow it, so that I can hear you. The lower one leaves the site without the assistant.",
-    "rulesTouch": "How to work with me. I say what is on the screen. To press a button, say “press” and its name. To fill in a field, say “fill in the form”. To hear everything again, say “repeat”. To make me silent, say “stop”. Turn me off and on in the top right corner of the screen.",
+    "rulesTouch": "While I speak, only “stop” works by voice. After the tone, say “press” and the button name. To fill in a field, say “fill in the form”. To hear the last prompt again, say “repeat”. Turn me off and on in the top right corner of the screen.",
     "offTouch": "The assistant is off. To turn it on, press in the top right corner of the screen.",
     "pressKeyTouch": "Touch the screen and the assistant will speak: the browser does not let the site speak earlier.",
     "notHere": "In the “{{mode}}” mode the assistant is silent. To bring it back, switch to the “{{user}}” mode."
@@ -2335,8 +2470,13 @@
     "type": "{{name}}. Type it and press Enter.",
     "filled": "{{name}}: {{value}}. To leave it so, press Enter.",
     "say": "{{name}}. Say it or type it and press Enter.",
-    "change": "{{name}}: {{value}}. The right and left arrows change it. {{main}}: 1.",
-    "changeNamed": "{{name}}. The right and left arrows change it. {{main}}: 1.",
+    "limits": "From {{min}} to {{max}}.",
+    "options": "You can choose: {{names}}.",
+    "manyOptions": "Choices: {{count}}.",
+    "changeVoice": "{{name}}: {{value}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: button 1.",
+    "changeNamedVoice": "{{name}}.{{limits}} To change it, say “field {{field}}” and the new value, or press the right or left arrow. {{main}}: button 1.",
+    "change": "{{name}}: {{value}}.{{limits}} The right and left arrows change it. {{main}}: button 1.",
+    "changeNamed": "{{name}}.{{limits}} The right and left arrows change it. {{main}}: button 1.",
     "below": "Down arrow: {{names}}."
   },
   "sets": {
@@ -2374,7 +2514,7 @@
       "catalogue": "Things of the catalogue",
       "catalogueHint": "The photos are there, and everything on them is marked.",
       "search": "Find a thing",
-      "notFound": "There is no “{{name}}” in the catalogue. Add it as your own thing below.",
+      "notFound": "There is no “{{name}}” in the catalogue. Add your own thing in the name field.",
       "noCatalogue": "The catalogue is still being prepared. You can add your own things meanwhile.",
       "own": "Your own things",
       "ownHint": "Not in the catalogue? Write its usual name, for example “Phone”. You will add photos in the next step.",
@@ -2384,7 +2524,8 @@
       "added": "“{{name}}” is added. You will add its photos in the next step.",
       "inCatalogue": "“{{name}}” is in the catalogue already, with photos, so it is chosen there.",
       "nameThing": "Write the name of the thing.",
-      "chooseThing": "Choose at least one thing.",
+      "chooseThing": "The dataset was not created. Choose at least one thing.",
+      "chooseThingEdit": "Your changes were not saved. Choose at least one thing.",
       "chosen": "Chosen: {{count}}.",
       "nothingChosen": "Nothing chosen yet.",
       "create": "Create dataset",
@@ -2433,6 +2574,8 @@
     }
   },
   "check": {
+    "saved": "The check is saved, thank you.",
+    "takenOnly": "Sorry, somebody else has just checked this photo.",
     "refusals": {
       "NotThere": "The thing is not on the photo",
       "Unclear": "Blurred or dark",
@@ -2456,6 +2599,10 @@
     "nameHint": "Correct it if it is wrong or slang.",
     "send": "Send",
     "drawFirst": "First outline the thing on the photo.",
+    "drawMain": "Outline “{{name}}”. If it is not on the photo, refuse the photo.",
+    "catalogueName": "This name is from the catalogue and cannot be changed. If this thing is not on the photo, refuse the photo.",
+    "other": "Is anything else on the photo?",
+    "chooseOther": "Add a thing from the catalogue",
     "addBox": "Add a box without a mouse",
     "refuse": "The photo is not good",
     "skip": "Show another photo",
@@ -2485,7 +2632,7 @@
       "never": "Photos you have checked will be here.",
       "how": "How to do it",
       "how1": "Outline the thing: press at one corner and drag to the opposite one.",
-      "how2": "Check the name. Correct it if it is wrong.",
+      "how2": "If a helper made up the name and it is wrong, correct it. If other things of the catalogue are on the photo, add them and outline them too.",
       "how3": "Press “Send”. If the photo is not good, refuse it and say why."
     },
     "history": {
@@ -2565,61 +2712,18 @@
         "some",
         "any"
       ],
-      "mine": [
-        "my",
-        "mine",
-        "our",
-        "own"
-      ],
-      "of": [
-        "of",
-        "for",
-        "from",
-        "with",
-        "to",
-        "on",
-        "in",
-        "by",
-        "without"
-      ],
+      "mine": ["my", "mine", "our", "own"],
+      "of": ["of", "for", "from", "with", "to", "on", "in", "by", "without"],
       "alike": {
-        "phone": [
-          "smartphone",
-          "mobile",
-          "mobile phone",
-          "cell phone",
-          "iphone"
-        ],
-        "remote-control": [
-          "remote",
-          "tv remote",
-          "clicker"
-        ],
-        "headphones": [
-          "earphones",
-          "earbuds",
-          "headset"
-        ],
-        "bag": [
-          "backpack",
-          "handbag",
-          "purse"
-        ],
-        "wallet": [
-          "billfold"
-        ],
-        "cup": [
-          "mug"
-        ],
-        "chair": [
-          "armchair"
-        ],
-        "bottle": [
-          "flask"
-        ],
-        "keys": [
-          "key ring"
-        ]
+        "phone": ["smartphone", "mobile", "mobile phone", "cell phone", "iphone"],
+        "remote-control": ["remote", "tv remote", "clicker"],
+        "headphones": ["earphones", "earbuds", "headset"],
+        "bag": ["backpack", "handbag", "purse"],
+        "wallet": ["billfold"],
+        "cup": ["mug"],
+        "chair": ["armchair"],
+        "bottle": ["flask"],
+        "keys": ["key ring"]
       }
     },
     "voice": {
@@ -2632,26 +2736,14 @@
         "do you have a",
         "do you have an"
       ],
-      "add": [
-        "add",
-        "add a",
-        "add an",
-        "add my",
-        "i want to add"
-      ],
-      "remove": [
-        "remove",
-        "remove a",
-        "remove an",
-        "remove my",
-        "take away",
-        "delete"
-      ]
+      "add": ["add", "add a", "add an", "add my", "i want to add"],
+      "remove": ["remove", "remove a", "remove an", "remove my", "take away", "delete"]
     },
     "state": {
       "any": "Your item: any such thing. We collect the photos.",
       "unfinished": "Your item. Photos are still missing.",
-      "ready": "Your item. It has photos."
+      "ready": "Your item. It has photos.",
+      "collected": "The catalogue has it by now."
     }
   },
   "readyModels": {
@@ -2676,13 +2768,23 @@
     "behind": "Works on the device {{device}}, but without the latest changes.",
     "learning": "The model is learning to find: {{names}}. Ready at {{time}}.",
     "learned": "The model has finished learning: {{names}}.",
-    "demo": "This is a demonstration: real training will come later, so the device cannot look for these things yet."
+    "demo": "This is a demonstration: real training will come later, so the device cannot look for these things yet.",
+    "unknown": "The device cannot look for these yet: {{names}}."
   },
   "configuration": {
     "continue": "Continue to my device",
-    "voiceRules": "Say “list all things”, ask “are there keys” or just name a thing.",
-    "listCommands": ["list all things", "list things", "all things", "what things are here", "name all things"],
+    "voiceRules": "Say “add” or “remove” and the name of a thing, ask “are there keys” or say “list all things”.",
+    "listCommands": [
+      "list all things",
+      "list things",
+      "all things",
+      "what things are here",
+      "name all things"
+    ],
     "continueCommands": ["next", "continue", "continue to my device"],
+    "itself": ["configuration", "the configuration", "this configuration"],
+    "anyThing": ["thing", "a thing", "another thing", "one more thing"],
+    "ownThing": ["own thing", "my own thing", "your own item"],
     "allThings": "In this configuration: {{names}}.",
     "present": "Yes, {{name}} is in this configuration.",
     "noThing": "No, “{{name}}” is not in this configuration.",
@@ -2767,6 +2869,7 @@
     "searching": "Looking for the device…",
     "foundOne": "Found a device. Its name is {{device}}. The device has just said it aloud.",
     "foundSeveral": "There are several devices nearby. Choose the one whose name your device has said.",
+    "noConnection": "There is no connection to the site. Check the internet. I keep searching.",
     "notFound": "The device cannot be seen yet. Check that the site is open through the same Wi-Fi, not mobile internet or a VPN. Then press the centre button again. I keep looking.",
     "connectNamed": "Connect {{device}}",
     "connected": "{{device}} is connected.",
@@ -2779,7 +2882,7 @@
     "file": "Save the file",
     "fileSaved": "The file is in your downloads.",
     "disconnect": "Disconnect the device",
-    "disconnectText": "A disconnected device goes on working but gets no new configurations.",
+    "disconnectText": "A disconnected device goes on working but gets no new configurations. You can connect it again at any time.",
     "disconnectNamed": "Disconnect {{device}}",
     "disconnectIt": "Disconnect",
     "confirmDisconnect": "Disconnect {{device}}?",

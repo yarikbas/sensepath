@@ -19,6 +19,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.UseDeletedPeople<TrainingDb>();
 app.UseAuthorization();
 
 app.MapOpenApi();

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SensePath.Messaging;
+using SensePath.ServiceDefaults;
 using SensePath.Support.Domain;
 
 namespace SensePath.Support.Infrastructure.Persistence;
@@ -89,5 +90,7 @@ public sealed class SupportDb(DbContextOptions<SupportDb> options) : DbContext(o
             q.Property(x => x.Title).HasMaxLength(QuickReply.MaxTitleLength);
             q.Property(x => x.Text).HasMaxLength(Ticket.MaxTextLength);
         });
+
+        modelBuilder.AddDeletedPeople();
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SensePath.Identity.Application.Abstractions;
 using SensePath.Identity.Domain;
 using SensePath.Identity.Infrastructure.Persistence;
+using SensePath.Messaging;
 using SensePath.ServiceDefaults;
 
 namespace SensePath.Identity.Infrastructure.Users;
@@ -48,6 +49,11 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Id
 
         return new UserPage(items, total, page, pageSize);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await userManager.Users.AsNoTracking()
+            .Where(u => ids.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName == "" ? u.Email! : u.DisplayName, cancellationToken);
 
     public async Task<SetRolesOutcome> SetRolesAsync(Guid adminId, Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken)
     {
@@ -148,6 +154,7 @@ internal sealed class UserDirectory(UserManager<ApplicationUser> userManager, Id
             byRole,
             registered,
             await userManager.Users.CountAsync(u => u.BlockedAt != null, cancellationToken),
-            await userManager.Users.CountAsync(u => u.AnnotatorRequest == AnnotatorRequest.Waiting, cancellationToken));
+            await userManager.Users.CountAsync(u => u.AnnotatorRequest == AnnotatorRequest.Waiting, cancellationToken),
+            await db.DeadLettersAsync(cancellationToken));
     }
 }

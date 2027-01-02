@@ -21,7 +21,7 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
 
     /// <summary>
     /// Boxes and credit of a photo that was labelled elsewhere, instead of those it had. They wait in the draft; an
-    /// annotator checks them like any others.
+    /// annotator checks them like any others, also when the photo was checked before with other boxes.
     /// </summary>
     public async Task SaveLabelsAsync(Caller caller, Guid datasetId, Guid imageId, IReadOnlyList<NewBox> boxes, PhotoCredit? credit, CancellationToken ct)
     {
@@ -33,7 +33,13 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
             image.AddCredit(credit);
         }
 
-        await DrawAsync(dataset, image, boxes, ct);
+        var before = (await store.AnnotationsOfAsync(datasetId, ct)).Where(b => b.ImageId == imageId).Select(Place).ToHashSet();
+        var drawn = await DrawAsync(dataset, image, boxes, ct);
+        if (image.Check != PhotoCheck.Waiting && !before.SetEquals(drawn.Select(Place)))
+        {
+            image.CheckAgain();
+        }
+
         await store.SaveChangesAsync(ct);
     }
 
@@ -90,7 +96,9 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
     {
         var dataset = await catalog.OwnDatasetAsync(caller, datasetId, ct);
         var wasReady = dataset.Status == DatasetStatus.Ready;
-        dataset.Reopen(clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        dataset.Reopen(now);
+        await catalog.SettleChecksAsync(dataset, now, ct);
         if (wasReady)
         {
             await store.RememberRewardedAsync(datasetId, ct);
@@ -128,19 +136,20 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
             .Where(i => i is { SharesFiles: false, CheckedById: not null })
             .GroupBy(i => i.CheckedById!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(i => perPhoto[i.Id].Count()));
+        await catalog.SettleChecksAsync(dataset, now, ct);
         await ready.AnnounceAsync(dataset, images, boxes, newPhotos, checkedBy, now, ct);
     }
 
     /// <summary>Owner or admin: the photos with their boxes.</summary>
     public async Task<IReadOnlyList<ReviewedImage>> AnnotatedImagesAsync(Caller caller, Guid datasetId, CancellationToken ct)
     {
-        await catalog.GetDatasetAsync(caller, datasetId, ct);
-        return await WithBoxesAsync(datasetId, [.. (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Check != PhotoCheck.Refused)], ct);
+        var dataset = await catalog.GetDatasetAsync(caller, datasetId, ct);
+        return await WithBoxesAsync(dataset, [.. (await store.ImagesOfAsync(datasetId, ct)).Where(i => i.Check != PhotoCheck.Refused)], ct);
     }
 
-    private async Task<IReadOnlyList<ReviewedImage>> WithBoxesAsync(Guid datasetId, IReadOnlyList<DatasetImage> images, CancellationToken ct)
+    private async Task<IReadOnlyList<ReviewedImage>> WithBoxesAsync(Dataset dataset, IReadOnlyList<DatasetImage> images, CancellationToken ct)
     {
-        var boxes = (await store.AnnotationsOfAsync(datasetId, ct)).ToLookup(a => a.ImageId);
+        var boxes = (await store.AnnotationsOfAsync(dataset.Id, ct)).Where(b => dataset.ClassIds.Contains(b.ClassId)).ToLookup(a => a.ImageId);
         return [.. images
             .Where(i => i.Status == ImageStatus.Processed)
             .Select(i => new ReviewedImage(
@@ -183,20 +192,25 @@ public sealed class CheckingService(ICatalogStore store, IBlobStorage blobs, Rea
         return count;
     }
 
-    internal async Task DrawAsync(Dataset dataset, DatasetImage image, IReadOnlyList<NewBox> boxes, CancellationToken ct)
+    /// <param name="others">Classes that are not in the dataset and may be marked all the same.</param>
+    internal async Task<IReadOnlyList<Annotation>> DrawAsync(Dataset dataset, DatasetImage image, IReadOnlyList<NewBox> boxes, CancellationToken ct, IReadOnlyCollection<Guid>? others = null)
     {
         if (boxes.Count > MaxBoxesPerPhoto)
         {
             throw new DomainException("TooManyBoxes", $"A photo can have at most {MaxBoxesPerPhoto} boxes.");
         }
 
-        if (boxes.Any(b => !dataset.ClassIds.Contains(b.ClassId)))
+        if (boxes.Any(b => !dataset.ClassIds.Contains(b.ClassId) && others?.Contains(b.ClassId) != true))
         {
             throw new DomainException("UnknownLabel", "A box has a class that is not in this dataset.");
         }
 
-        await store.ReplaceAnnotationsOfAsync(image, [.. boxes.Select(b => Annotation.Create(dataset.Id, image.Id, b.ClassId, b.X, b.Y, b.Width, b.Height))], ct);
+        IReadOnlyList<Annotation> drawn = [.. boxes.Select(b => Annotation.Create(dataset.Id, image.Id, b.ClassId, b.X, b.Y, b.Width, b.Height))];
+        await store.ReplaceAnnotationsOfAsync(image, drawn, ct);
+        return drawn;
     }
+
+    private static (Guid Class, double X, double Y, double Width, double Height) Place(Annotation box) => (box.ClassId, box.X, box.Y, box.Width, box.Height);
 
     private async Task RequirePhotosAsync(Dataset dataset, IEnumerable<Guid> shown, CancellationToken ct)
     {

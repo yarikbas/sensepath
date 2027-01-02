@@ -42,6 +42,12 @@ describe('AdminApi', () => {
     await saved;
   });
 
+  it('asks how people are called', async () => {
+    const names = api.names(['u1', 'u2']);
+    http.expectOne('/api/identity/admin/users/names?ids=u1&ids=u2').flush({ u1: 'Олена' });
+    expect(await names).toEqual({ u1: 'Олена' });
+  });
+
   it('finds those who ask to become annotators, and declines', async () => {
     const asking = api.users({ annotatorRequests: true });
     http
@@ -64,10 +70,36 @@ describe('AdminApi', () => {
     http
       .expectOne('/api/billing/admin/journal')
       .flush(null, { status: 503, statusText: 'Service Unavailable' });
-    expect((await journal).map((a) => a.at)).toEqual([
-      '2026-12-02T10:00:00Z',
-      '2026-12-01T10:00:00Z',
-    ]);
+    const { actions, next } = await journal;
+    expect(actions.map((a) => a.at)).toEqual(['2026-12-02T10:00:00Z', '2026-12-01T10:00:00Z']);
+    expect(next).toBeNull();
+  });
+
+  it('tells the journal in parts and skips nothing between them', async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute)).toISOString();
+    const action = (minute: number) => ({
+      at: at(minute),
+      adminId: 'u2',
+      kind: 'blocked',
+      subject: 'x',
+    });
+    const first = api.journal();
+    // A full answer reaches back to the minute 100; whatever is older there is not known yet.
+    http
+      .expectOne('/api/identity/admin/journal')
+      .flush(Array.from({ length: 100 }, (_, i) => action(199 - i)));
+    http.expectOne('/api/training/admin/journal').flush([action(150), action(50)]);
+    http.expectOne('/api/billing/admin/journal').flush([]);
+    const { actions, next } = await first;
+    expect(actions.length).toBe(101);
+    expect(next).toBe(at(100));
+
+    const second = api.journal(next!);
+    const before = encodeURIComponent(at(100)).replaceAll('%3A', ':');
+    http.expectOne(`/api/identity/admin/journal?before=${before}`).flush([action(99)]);
+    http.expectOne(`/api/training/admin/journal?before=${before}`).flush([action(50)]);
+    http.expectOne(`/api/billing/admin/journal?before=${before}`).flush([]);
+    expect(await second).toEqual({ actions: [action(99), action(50)], next: null });
   });
 
   it('blocks a person and takes the block back', async () => {

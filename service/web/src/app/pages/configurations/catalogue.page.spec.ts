@@ -64,6 +64,19 @@ describe('CataloguePage', () => {
     ]);
   });
 
+  it('writes the answer anew when asked again, so that it is said again', async () => {
+    const { fixture, el } = await setup();
+    const words = () => {
+      fixture.detectChanges();
+      return el.querySelector('.answer > span')!;
+    };
+    hear('чи є чашка');
+    const first = words();
+    hear('чи є чашка');
+    expect(words()).not.toBe(first);
+    expect(words().textContent).toBe(first.textContent);
+  });
+
   it('hears the question', async () => {
     const { fixture, el } = await setup();
     expect(hear('чи є у вас чашка')).toBe('');

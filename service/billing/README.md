@@ -6,10 +6,10 @@ or download packages. Without a subscription the device keeps working with its l
 
 | | |
 |---|---|
-| REST (through the gateway, `/api/billing`) | `GET /prices` (public), `GET /account`, `POST /subscription`, `GET /payments`, `POST /payments/confirm` (the payer is back from the provider's page), `PUT /admin/prices` (admin), `GET /admin/journal` (admin: who changed the prices), `POST /payments/callback` (provider, public) |
+| REST (through the gateway, `/api/billing`) | `GET /prices` (public), `GET /account`, `POST /subscription`, `GET /payments`, `POST /payments/confirm` (the payer is back from the provider's page), `POST /payments/{id}/cancel` (the payer does not want to finish it), `PUT /admin/prices` (admin), `GET /admin/journal` (admin: who changed the prices), `POST /payments/callback` (provider, public) |
 | gRPC (port 8081, HTTP/2) | `sensepath.billing.v1.EntitlementsService/Check` (`service/contracts/proto/sensepath/billing/v1/entitlements_api.proto`) |
 | Consumes | `identity.user-events` (`UserRegistered` opens an account with a trial; `UserDeleted` deletes the account, its credits and unpaid payments, while paid and refunded ones stay for the books) |
-| Database | `billing` (settings, accounts, payments, inbox) |
+| Database | `billing` (settings, accounts, payments, inbox, ids of deleted people) |
 
 ## Rules
 

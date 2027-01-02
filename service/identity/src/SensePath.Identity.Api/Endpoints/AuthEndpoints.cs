@@ -3,9 +3,11 @@ using SensePath.Identity.Application.Auth;
 
 namespace SensePath.Identity.Api.Endpoints;
 
-public sealed record RegisterRequest(string Email, string DisplayName, string? PreferredLanguage = null);
+public sealed record RegisterRequest(string Email, string DisplayName, string Password, string? PreferredLanguage = null);
 
 public sealed record LoginRequest(string Email, string Password);
+
+public sealed record ResendLoginRequest(Guid CodeId);
 
 public sealed record RefreshRequest(string RefreshToken);
 
@@ -40,11 +42,12 @@ internal static class AuthEndpoints
             }
 
             var result = await auth.RegisterAsync(
-                new NewUser(request.Email.Trim(), request.DisplayName.Trim(), request.PreferredLanguage ?? "uk"),
+                new NewUser(request.Email.Trim(), request.DisplayName.Trim(), request.PreferredLanguage ?? "uk", request.Password),
                 ct);
             // 202: the letter is on its way. The answer is the same for an address that is already registered.
             return result.Succeeded
                 ? Results.Accepted(value: new CodeSentResponse(result.CodeId))
+                : result.LetterLimit ? LoginResponse(new LoginResult(Guid.Empty, AuthError.LetterLimit))
                 : Results.ValidationProblem(new Dictionary<string, string[]> { ["registration"] = [.. result.Errors] });
         });
 
@@ -53,7 +56,7 @@ internal static class AuthEndpoints
             var result = await auth.SetPasswordAsync(request.CodeId, request.Code ?? string.Empty, request.Password ?? string.Empty, ct);
             return result.Error switch
             {
-                AuthError.None => Results.Ok(ToResponse(result.Tokens!)),
+                AuthError.None => Results.NoContent(),
                 AuthError.PasswordRejected => Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = [.. result.Details] }),
                 _ => Results.ValidationProblem(InvalidCode),
             };
@@ -61,7 +64,7 @@ internal static class AuthEndpoints
 
         // Same answer whether or not the account exists, so nobody can probe for addresses.
         group.MapPost("/code", async (SendCodeRequest request, AuthService auth, CancellationToken ct) =>
-            Results.Accepted(value: new CodeSentResponse(await auth.SendCodeAsync(request.Email.Trim(), ct))));
+            LoginResponse(await auth.SendCodeAsync(request.Email.Trim(), ct)));
 
         group.MapPost("/code/confirm", async (ConfirmCodeRequest request, AuthService auth, CancellationToken ct) =>
         {
@@ -69,16 +72,13 @@ internal static class AuthEndpoints
             return result.Succeeded ? Results.Ok(ToResponse(result.Tokens!)) : Results.ValidationProblem(InvalidCode);
         });
 
-        group.MapPost("/login", async (LoginRequest request, AuthService auth, CancellationToken ct) =>
-        {
-            var result = await auth.LoginAsync(request.Email.Trim(), request.Password, ct);
-            return result.Error switch
-            {
-                AuthError.None => Results.Ok(ToResponse(result.Tokens!)),
-                AuthError.AccountBlocked => Results.StatusCode(StatusCodes.Status403Forbidden),
-                _ => Results.Unauthorized(),
-            };
-        });
+        group.MapPost("/login", async (LoginRequest request, HttpContext http, AuthService auth, CancellationToken ct) =>
+            string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password)
+                ? Results.Unauthorized()
+                : LoginResponse(await auth.LoginAsync(request.Email.Trim(), request.Password, PlaceOf(http), ct)));
+
+        group.MapPost("/login/resend", async (ResendLoginRequest request, AuthService auth, CancellationToken ct) =>
+            LoginResponse(await auth.ResendLoginAsync(request.CodeId, ct)));
 
         group.MapPost("/refresh", async (RefreshRequest request, AuthService auth, CancellationToken ct) =>
         {
@@ -103,6 +103,25 @@ internal static class AuthEndpoints
 
     /// <summary>Wrong words, too many tries, too old or used: the person cannot do anything different about them.</summary>
     internal static Dictionary<string, string[]> InvalidCode => new() { ["code"] = [nameof(AuthError.InvalidCode)] };
+
+    /// <summary>The gateway writes the address of the client into this header itself, so a client cannot make one up.</summary>
+    private static string PlaceOf(HttpContext http) =>
+        http.Request.Headers["X-Forwarded-For"].ToString() is { Length: > 0 } client
+            ? client
+            : http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    internal static IResult LoginResponse(LoginResult result) => result.Error switch
+    {
+        AuthError.None => Results.Accepted(value: new CodeSentResponse(result.CodeId)),
+        AuthError.AccountBlocked => Results.StatusCode(StatusCodes.Status403Forbidden),
+        // The code tells the two apart: one ends in an hour, the other with a new password.
+        AuthError.LetterLimit or AuthError.TooManyAttempts => Results.Problem(
+            statusCode: StatusCodes.Status429TooManyRequests,
+            extensions: new Dictionary<string, object?> { ["code"] = result.Error.ToString() }),
+        AuthError.AccountNotFound => Results.NotFound(),
+        AuthError.InvalidCode => Results.ValidationProblem(InvalidCode),
+        _ => Results.Unauthorized(),
+    };
 
     private static TokenResponse ToResponse(TokenPair tokens) =>
         new(tokens.AccessToken, tokens.AccessTokenExpiresAt, tokens.RefreshToken, tokens.RefreshTokenExpiresAt);

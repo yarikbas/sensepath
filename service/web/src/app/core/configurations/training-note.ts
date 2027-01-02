@@ -21,6 +21,16 @@ export function trainingNote(
   return training.demo ? `${note} ${i18n.translate('configurations.demo')}` : note;
 }
 
+/** The things that a device cannot look for yet; empty when it can look for all of them. */
+export function unknownNote(
+  keys: readonly string[],
+  things: ThingList,
+  i18n: TranslocoService,
+): string {
+  const names = keys.map((key) => things.nameOf(key)).join(', ');
+  return names && i18n.translate('configurations.unknown', { names });
+}
+
 /** "18:40" today, with the date on another day. */
 export function timeOf(at: string, lang: string, now = new Date()): string {
   const date = new Date(at);

@@ -41,6 +41,35 @@ public sealed class ConfigurationTests
         (home.Name, home.Revision, home.UpdatedAt).ShouldBe(("Кухня", 2, Now.AddHours(1)));
     }
 
+    [Fact]
+    public void The_device_has_to_get_it_again_only_when_it_looks_for_other_things()
+    {
+        var (keys, ring) = (Item("keys"), Item("grandma-ring"));
+        var home = Create(["cup", "bottle"], keys, ring);
+
+        home.Change("Кухня", Home, ["bottle", "cup"], [ring, keys], Now.AddHours(1));
+
+        (home.Name, home.Revision, home.UpdatedAt).ShouldBe(("Кухня", 1, Now.AddHours(1)));
+    }
+
+    [Fact]
+    public void A_wanted_thing_becomes_a_thing_of_the_catalogue_with_what_was_learned_of_it()
+    {
+        var (broom, keys) = (Item("vinyk"), Item("keys"));
+        var home = Create(["cup"], broom, keys);
+        home.StartTraining(["vinyk"], Now.AddMinutes(2));
+        home.FinishTraining(Now.AddMinutes(2));
+
+        home.TakeFromCatalogue(broom.ItemId, "broom", Now.AddHours(1)).ShouldBeTrue();
+        home.TakeFromCatalogue(broom.ItemId, "broom", Now.AddHours(2)).ShouldBeFalse();
+
+        home.Things.ShouldBe(["cup", "broom"]);
+        home.Items.ShouldBe([keys]);
+        (home.Revision, home.UpdatedAt).ShouldBe((2, Now.AddHours(1)));
+        home.ToLearn(Home).ShouldBeEmpty();
+        home.UnknownTo(Home).ShouldBe(["broom"]);
+    }
+
     [Theory]
     [InlineData("", "InvalidConfigurationName")]
     [InlineData("Дім", "NothingInConfiguration")]

@@ -19,7 +19,8 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
             return null;
         }
 
-        if (computer.Seen(clock.GetUtcNow()))
+        // A refused computer does nothing, so it is not shown as working.
+        if (!await store.IsOwnerBlockedAsync(computer.OwnerId, ct) && computer.Seen(clock.GetUtcNow()))
         {
             await store.SaveChangesAsync(ct);
         }
@@ -90,7 +91,7 @@ public sealed class ComputerJobs(ITrainingStore store, ITrainingFiles files, Wor
             throw new DomainException("InvalidEpochs", $"Epochs must be 1-{TrainingJob.MaxEpochs}.");
         }
 
-        await reports.ProgressAsync(jobId, epoch, epochs, loss, map50, clock.GetUtcNow(), ct);
+        await reports.ProgressAsync(jobId, epoch, loss, map50, clock.GetUtcNow(), ct);
         await store.SaveChangesAsync(ct);
     }
 

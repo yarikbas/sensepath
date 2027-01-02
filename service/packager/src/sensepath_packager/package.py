@@ -24,6 +24,7 @@ import base64
 import hashlib
 import io
 import json
+import logging
 import re
 import zipfile
 from collections.abc import Iterable, Iterator, Mapping
@@ -34,6 +35,8 @@ from typing import Any, BinaryIO, Protocol
 
 from .signing import Signer, verify
 from .specialists import Specialist
+
+log = logging.getLogger(__name__)
 
 FORMAT = 1
 # The detector is not YOLOX but describes itself. A device that knows only format 1 refuses it and keeps the package it has.
@@ -202,7 +205,12 @@ def _add_personal(items: tuple[PersonalItem, ...], files: SourceFiles, package: 
         photos = []
         for n, key in enumerate(item.photo_keys, start=1):
             photo = files.read(item.bucket, key)
-            start = next(photo, b"")
+            try:
+                start = next(photo, b"")
+            except FileNotFoundError:
+                # The others still show the thing, and the rest of the package has nothing to do with it.
+                log.warning("photo %s of the personal item %s is lost", key, item.item_id)
+                continue
             path = f"personal/{item.item_id}/{n}.{'png' if start.startswith(_PNG) else 'jpg'}"
             package.add(path, chain((start,), photo))
             photos.append(path)

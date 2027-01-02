@@ -4,7 +4,8 @@ namespace SensePath.Catalog.Application;
 
 /// <summary>One photo on an annotator's screen. Whose it is stays unknown to them.</summary>
 /// <param name="Classes">Everything the dataset is about: all of it that is on the photo gets a box.</param>
-public sealed record PhotoToCheck(DatasetImage Image, Uri? DownloadUrl, IReadOnlyList<ObjectClass> Classes, IReadOnlyList<Annotation> Boxes);
+/// <param name="Others">Things of the catalogue that have a box here and are not in the dataset.</param>
+public sealed record PhotoToCheck(DatasetImage Image, Uri? DownloadUrl, IReadOnlyList<ObjectClass> Classes, IReadOnlyList<Annotation> Boxes, IReadOnlyList<ObjectClass> Others);
 
 /// <param name="Waiting">Photos of other people that the annotator can get now.</param>
 /// <param name="OwnWaiting">The annotator's own photos: somebody else has to check them.</param>
@@ -44,6 +45,13 @@ public sealed class AnnotatorService(ICatalogStore store, IBlobStorage blobs, Ca
             : null;
     }
 
+    /// <summary>Everything the catalogue has: what else can be marked on a photo.</summary>
+    public async Task<IReadOnlyList<ObjectClass>> CatalogueAsync(Caller caller, CancellationToken ct)
+    {
+        RequireAnnotator(caller);
+        return await store.LibraryClassesAsync(ct);
+    }
+
     /// <summary>A photo the annotator decided about, to decide again.</summary>
     public async Task<PhotoToCheck> PhotoAsync(Caller caller, Guid imageId, CancellationToken ct)
     {
@@ -57,17 +65,18 @@ public sealed class AnnotatorService(ICatalogStore store, IBlobStorage blobs, Ca
         return await ShowAsync(image, ct);
     }
 
-    /// <summary>The things are on the photo, and these are their boxes.</summary>
+    /// <summary>
+    /// The things are on the photo, and these are their boxes. Other things of the catalogue may have boxes too: they
+    /// change nothing for the dataset, but people who look for such photos in the catalogue find this one.
+    /// </summary>
     public async Task AcceptAsync(Caller caller, Guid imageId, IReadOnlyList<NewBox> boxes, CancellationToken ct)
     {
-        if (boxes.Count == 0)
-        {
-            throw new DomainException("NoBoxes", "Draw a box around the thing, or refuse the photo.");
-        }
-
+        RequireBox(boxes.Count > 0);
         var (dataset, image) = await TakenAsync(caller, imageId, ct);
+        var others = await store.FindClassesAsync([.. boxes.Select(b => b.ClassId).Except(dataset.ClassIds)], ct);
         image.Accept(caller.UserId, clock.GetUtcNow());
-        await checking.DrawAsync(dataset, image, boxes, ct);
+        await checking.DrawAsync(dataset, image, boxes, ct, [.. others.Where(c => c.IsLibrary).Select(c => c.Id)]);
+        RequireBox(boxes.Any(b => dataset.ClassIds.Contains(b.ClassId)));
         await store.SaveChangesAsync(ct);
         await FinishAsync(dataset, ct);
     }
@@ -151,6 +160,7 @@ public sealed class AnnotatorService(ICatalogStore store, IBlobStorage blobs, Ca
         if (await checking.EmptyClassesAsync(dataset, boxes.Select(b => b.ClassId), ct) is { Count: > 0 } empty)
         {
             dataset.Return(empty, now);
+            await catalog.SettleChecksAsync(dataset, now, ct);
             await checking.RemoveCataloguePhotosAsync(dataset.Id, ct);
         }
         else
@@ -193,8 +203,17 @@ public sealed class AnnotatorService(ICatalogStore store, IBlobStorage blobs, Ca
     {
         var dataset = (await store.FindDatasetAsync(image.DatasetId, ct))!;
         var boxes = (await store.AnnotationsOfAsync(dataset.Id, ct)).Where(b => b.ImageId == image.Id).ToList();
+        var others = await store.FindClassesAsync([.. boxes.Select(b => b.ClassId).Except(dataset.ClassIds)], ct);
         var url = image.StoredKey is { } key ? blobs.CreateDownloadUrl(key, ImageService.DownloadLinkLifetime) : null;
-        return new PhotoToCheck(image, url, await catalog.ClassesOfAsync(dataset, ct), boxes);
+        return new PhotoToCheck(image, url, await catalog.ClassesOfAsync(dataset, ct), boxes, others);
+    }
+
+    private static void RequireBox(bool has)
+    {
+        if (!has)
+        {
+            throw new DomainException("NoBoxes", "Draw a box around the thing, or refuse the photo.");
+        }
     }
 
     private static void RequireAnnotator(Caller caller)

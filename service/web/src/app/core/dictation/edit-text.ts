@@ -1,3 +1,5 @@
+import { letterDistance } from './sounds-like';
+
 /** The words of a correction, from the language file. */
 export interface EditWords {
   /** "Заміни". */
@@ -33,23 +35,58 @@ export function replaceSaid(
       const start = at(value, place);
       return start < 0 ? false : value.slice(0, start) + value.slice(start + 1);
     }
+    // An address has no words.
+    if (place && !latin && words.word.includes(rest.join(' '))) {
+      return withoutWord(value, place);
+    }
   }
-  const rest = after(said, words.replace);
+  // Only repair the verb when both a letter marker and a separator constrain the grammar.
+  if (latin && words.replace.includes('заміни')) {
+    said = said
+      .replace(/^замін(?:е|ить|и) (?=.+ (?:літеру|букву) .+на )/u, 'заміни ')
+      .replace(/^замінити? 1 (літеру|букву) /u, 'заміни першу $1 ')
+      .replace(/^заміни 1 (літеру|букву) /u, 'заміни першу $1 ')
+      .replace(/^(заміни|замінити) крапку на ?д[еі]ф[іи][сз]$/u, '$1 крапку на дефіс');
+  }
+  let rest = after(said, words.replace);
+  // A spoken letter and the preposition can be returned as one word.
+  if (latin && rest && !rest.includes(' на ') && words.with.includes('на')) {
+    rest = rest.replace(/(^| )([^ ]+)на (?=[^ ]+$)/u, (all, space, name) =>
+      words.names[name]?.length === 1 ? space + name + ' на ' : all,
+    );
+  }
   const between = words.with
     .map((word) => ({ word, at: rest?.lastIndexOf(` ${word} `) ?? -1 }))
     .find(({ at }) => at >= 0);
   if (!rest || !between) {
     return null;
   }
-  const from = rest.slice(0, between.at);
+  let from = rest.slice(0, between.at);
+  // Recover a misheard word marker only when the entire old value was repeated verbatim.
+  if (
+    !latin &&
+    value.length >= 3 &&
+    words.word.includes('word') &&
+    /^w[a-z]{2,6} /u.test(from) &&
+    letterDistance(from.split(' ')[0], 'word') <= 3 &&
+    from.split(' ').slice(1).join(' ') === value.toLocaleLowerCase()
+  ) {
+    from = value;
+  }
   const to = rest.slice(between.at + between.word.length + 2);
 
   const [first] = from.split(' ');
   const place = words.places[first];
   const named = place === undefined ? from : from.slice(first.length).trim();
   const letter = after(named, words.letter);
-  const old = written(letter ?? after(named, words.word) ?? named, words, latin);
-  const matches = old ? positions(value, old) : [];
+  const word = after(named, words.word);
+  const old = written(letter ?? word ?? named, words, latin);
+  let matches = old ? positions(value, old) : [];
+  // A word is changed as a whole: "кім" is not a part of "кімната".
+  if (!latin && letter === null && old.length > 1) {
+    const whole = matches.filter((start) => isWholeWord(value, start, old.length));
+    matches = word !== null || whole.length > 0 ? whole : matches;
+  }
   const start = old
     ? (matches.at(place === undefined ? 0 : place > 0 ? place - 1 : place) ?? -1)
     : letter === null
@@ -59,10 +96,12 @@ export function replaceSaid(
     return false;
   }
   const length = old.length || 1;
+  const text = written(after(to, words.letter) || to, words, latin);
+  if (latin && (letter !== null || old.length === 1) && (text.length !== 1 || /\s/u.test(text)))
+    return false;
   const replaceAt = (start: number) => {
     const replaced = value.slice(start, start + length);
     const isCapital = replaced[0] !== replaced[0].toLocaleLowerCase();
-    const text = written(after(to, words.letter) || to, words, latin);
     return (
       value.slice(0, start) +
       (isCapital ? text[0].toLocaleUpperCase() + text.slice(1) : text) +
@@ -74,6 +113,26 @@ export function replaceSaid(
       alternatives.push({ position: index + 1, value: replaceAt(index) });
   }
   return replaceAt(start);
+}
+
+const WORD = /[\p{L}\p{N}'’ʼ-]+/gu;
+const IN_WORD = /[\p{L}\p{N}'’ʼ]/u;
+
+function isWholeWord(value: string, start: number, length: number): boolean {
+  return !IN_WORD.test(value[start - 1] ?? '') && !IN_WORD.test(value[start + length] ?? '');
+}
+
+/** The text without its word at this place, or false when there is none. */
+function withoutWord(value: string, place: number): string | false {
+  const found = [...value.matchAll(WORD)].at(place > 0 ? place - 1 : place);
+  if (!found) {
+    return false;
+  }
+  return (value.slice(0, found.index) + value.slice(found.index + found[0].length))
+    .replace(/ {2,}/g, ' ')
+    .replace(/ +([,.!?:;])/g, '$1')
+    .replace(/[,:;]+(?=[.!?]|$)/g, '')
+    .trim();
 }
 
 /** What is left of the phrase after one of these words, or null when it does not start so. */

@@ -211,6 +211,7 @@ public sealed class SupportApiTests(SupportApiFactory factory)
         await DeleteAsync(staffId);
 
         (await factory.CreateClientFor(roles: "support").GetAsync($"/tickets/{gone.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await OpenAsync(user)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, "the token of the account lives a little longer");
         var messages = (await ReadAsync<TicketResponse>(await stranger.GetAsync($"/tickets/{kept.Id}", Ct))).Messages;
         messages.Select(m => (m.Text, m.AuthorName)).ShouldBe([("It stopped speaking.", "Test User"), ("Restart it.", string.Empty)]);
     }

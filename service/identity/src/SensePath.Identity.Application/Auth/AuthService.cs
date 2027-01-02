@@ -6,8 +6,8 @@ using SensePath.Identity.Domain;
 namespace SensePath.Identity.Application.Auth;
 
 /// <summary>
-/// Registration, sign-in with the spoken password of a letter, optional ordinary passwords, and refresh-token rotation
-/// with reuse detection. Nobody gets into an account, or chooses its password, without reading its mail.
+/// Registration and sign-in require a password followed by a single-use letter.
+/// Every letter says what it is for, and its words work for nothing else.
 /// </summary>
 public sealed partial class AuthService(
     IUserAccounts users,
@@ -18,6 +18,7 @@ public sealed partial class AuthService(
     IEmailSender email,
     IRecordedVoice voice,
     ILetterQuota letterQuota,
+    ILoginAttempts attempts,
     IUnitOfWork unitOfWork,
     IIdentityEvents events,
     TimeProvider clock,
@@ -28,10 +29,23 @@ public sealed partial class AuthService(
 
     /// <summary>
     /// Creates the account and records <c>UserRegistered</c> in one transaction, then sends the letter with the
-    /// spoken password. An address that is already taken gets the same answer and its owner a letter.
+    /// spoken password. An address that is already taken gets the same answer and its owner the same letter: its words
+    /// finish this registration too, so a lost or late letter is replaced by registering again.
     /// </summary>
     public async Task<RegistrationResult> RegisterAsync(NewUser newUser, CancellationToken cancellationToken)
     {
+        // Checked first: an address that is taken must not hide a weak password, or the answer tells it is taken.
+        var broken = await users.BrokenPasswordRulesAsync(newUser.Password, cancellationToken);
+        if (broken.Count > 0)
+        {
+            return new RegistrationResult(Guid.Empty, broken);
+        }
+
+        if (!letterQuota.TryTakeForAddress(newUser.Email))
+        {
+            return new RegistrationResult(Guid.Empty, [], LetterLimit: true);
+        }
+
         AccountResult registration;
         await using (var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken))
         {
@@ -45,61 +59,146 @@ public sealed partial class AuthService(
             }
         }
 
-        if (!registration.Succeeded && await users.FindByEmailAsync(newUser.Email, cancellationToken) is { } owner)
+        var owner = registration.Account ?? await users.FindByEmailAsync(newUser.Email, cancellationToken);
+        if (owner is null)
         {
-            registration = AccountResult.Success(owner);
+            return new RegistrationResult(Guid.Empty, registration.Errors);
         }
 
-        return registration.Succeeded
-            ? new RegistrationResult(await SendCodeAsync(registration.Account, cancellationToken), [])
-            : new RegistrationResult(Guid.Empty, registration.Errors);
+        // Anybody can register any address, so these letters come out of the share for strangers.
+        var receiver = Receiver(owner, LetterPurpose.Password);
+        return new RegistrationResult(
+            await DeliverCodeAsync(receiver, LetterPurpose.SignIn, codes.HashPassword(newUser.Password), cancellationToken), []);
     }
 
-    public async Task<AuthResult> LoginAsync(string email, string password, CancellationToken cancellationToken)
+    /// <param name="email">The address that was typed.</param>
+    /// <param name="password">The password that was typed.</param>
+    /// <param name="place">Where the request comes from; wrong passwords are counted for each place.</param>
+    /// <param name="cancellationToken">Stops the work when the request ends.</param>
+    public async Task<LoginResult> LoginAsync(string email, string password, string place, CancellationToken cancellationToken)
     {
-        return await users.FindByCredentialsAsync(email, password, cancellationToken) switch
+        if (!attempts.TryStart(email, place))
         {
-            // Said only to somebody who knows the password, so nobody can probe for blocked addresses.
-            { Blocked: true } => AuthResult.Failure(AuthError.AccountBlocked),
-            { EmailConfirmed: true } account => await IssueNewFamilyAsync(account, cancellationToken),
-            _ => AuthResult.Failure(AuthError.InvalidCredentials),
-        };
+            return new LoginResult(Guid.Empty, AuthError.TooManyAttempts);
+        }
+
+        if (await users.FindByCredentialsAsync(email, password, cancellationToken) is not { } account)
+        {
+            return new LoginResult(Guid.Empty, AuthError.InvalidCredentials);
+        }
+
+        attempts.Succeeded(email, place);
+        return account.Blocked ? new LoginResult(Guid.Empty, AuthError.AccountBlocked)
+            : !letterQuota.TryTake(account.Id, LetterPurpose.SignIn) ? new LoginResult(Guid.Empty, AuthError.LetterLimit)
+            : new LoginResult(await DeliverCodeAsync(account, LetterPurpose.SignIn, null, cancellationToken));
     }
 
     /// <summary>
-    /// Sends a letter with a new spoken password if the account exists. The caller always gets the same answer: the id
+    /// A new letter instead of the one that did not come, without asking for the password again. The old words work
+    /// until the new letter is on its way.
+    /// </summary>
+    public async Task<LoginResult> ResendLoginAsync(Guid codeId, CancellationToken cancellationToken)
+    {
+        if (await codes.FindSignInAsync(codeId, cancellationToken) is not { } letter
+            || await users.FindByIdAsync(letter.UserId, cancellationToken) is not { Blocked: false } account)
+        {
+            return new LoginResult(Guid.Empty, AuthError.InvalidCode);
+        }
+
+        // A letter of a registration may have been asked for by a stranger; after a login the password was right.
+        var share = letter.PasswordHash is null ? LetterPurpose.SignIn : LetterPurpose.Password;
+        if (!letterQuota.TryTake(account.Id, share))
+        {
+            return new LoginResult(Guid.Empty, AuthError.LetterLimit);
+        }
+
+        var next = await DeliverCodeAsync(account, LetterPurpose.SignIn, letter.PasswordHash, cancellationToken);
+        await codes.RetireAsync(codeId, cancellationToken);
+        return new LoginResult(next);
+    }
+
+    /// <summary>
+    /// Sends a letter for a new password if the account exists. The caller always gets the same answer: the id
     /// that the browser shows together with the words.
     /// </summary>
-    public async Task<Guid> SendCodeAsync(string email, CancellationToken cancellationToken) =>
-        await SendCodeAsync(await users.FindByEmailAsync(email, cancellationToken), cancellationToken);
+    public async Task<LoginResult> SendCodeAsync(string email, CancellationToken cancellationToken)
+    {
+        if (!letterQuota.TryTakeForAddress(email))
+        {
+            return new LoginResult(Guid.Empty, AuthError.LetterLimit);
+        }
+
+        var receiver = Receiver(await users.FindByEmailAsync(email, cancellationToken), LetterPurpose.Password);
+        return new LoginResult(await DeliverCodeAsync(receiver, LetterPurpose.Password, null, cancellationToken));
+    }
+
+    /// <summary>Sends the signed-in person the letter whose words delete the account.</summary>
+    public async Task<LoginResult> SendDeletionCodeAsync(Guid userId, CancellationToken cancellationToken) =>
+        await users.FindByIdAsync(userId, cancellationToken) switch
+        {
+            null => new LoginResult(Guid.Empty, AuthError.AccountNotFound),
+            { Blocked: true } => new LoginResult(Guid.Empty, AuthError.AccountBlocked),
+            var account when !letterQuota.TryTake(userId, LetterPurpose.Deletion) => new LoginResult(Guid.Empty, AuthError.LetterLimit),
+            var account => new LoginResult(await DeliverCodeAsync(account, LetterPurpose.Deletion, null, cancellationToken)),
+        };
 
     /// <summary>The person has said the words of the letter in the browser that asked for them: this device is signed in.</summary>
-    public async Task<AuthResult> ConfirmAsync(Guid codeId, string code, CancellationToken cancellationToken) =>
-        await TakeCodeAsync(codeId, code, cancellationToken) is { } owner
-        && await users.ConfirmEmailAsync(owner.Id, cancellationToken) is { } account
-            ? await IssueNewFamilyAsync(account, cancellationToken)
-            : AuthResult.Failure(AuthError.InvalidCode);
+    public async Task<AuthResult> ConfirmAsync(Guid codeId, string code, CancellationToken cancellationToken)
+    {
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var result = AuthResult.Failure(AuthError.InvalidCode);
+        if (await TakeCodeAsync(codeId, code, LetterPurpose.SignIn, cancellationToken) is var (owner, passwordHash))
+        {
+            if (passwordHash is not null)
+            {
+                // Whoever was in before did not prove that the mailbox is theirs, or has just been replaced.
+                await refreshTokens.RevokeAllAsync(owner.Id, clock.GetUtcNow(), cancellationToken);
+            }
+
+            var account = passwordHash is null
+                ? await users.ConfirmEmailAsync(owner.Id, cancellationToken)
+                : await users.AcceptRegistrationAsync(owner.Id, passwordHash, cancellationToken);
+            if (account is not null)
+            {
+                result = await IssueNewFamilyAsync(account, cancellationToken);
+                if (passwordHash is not null)
+                {
+                    // The password is new: wrong tries of the old one do not count any more.
+                    attempts.Forget(account.Email);
+                }
+            }
+        }
+
+        // Also after wrong words: the try must stay counted.
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
 
     /// <summary>
-    /// Sets an ordinary password, for a new account and for a forgotten password alike.
-    /// Ends every older session and signs the person in. A weak password does not use up the code.
+    /// Replaces a forgotten password and ends every older session. A fresh login is required. A weak password does not
+    /// use up the code, and neither does a failure to save.
     /// </summary>
-    public async Task<AuthResult> SetPasswordAsync(Guid codeId, string code, string password, CancellationToken cancellationToken)
+    public async Task<PasswordResult> SetPasswordAsync(Guid codeId, string code, string password, CancellationToken cancellationToken)
     {
         var broken = await users.BrokenPasswordRulesAsync(password, cancellationToken);
         if (broken.Count > 0)
         {
-            return AuthResult.Failure(AuthError.PasswordRejected, [.. broken]);
+            return new PasswordResult(AuthError.PasswordRejected, broken);
         }
 
-        if (await TakeCodeAsync(codeId, code, cancellationToken) is not { } owner
-            || await users.SetPasswordAsync(owner.Id, password, cancellationToken) is not { } account)
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        if (await TakeCodeAsync(codeId, code, LetterPurpose.Password, cancellationToken) is not var (owner, _)
+            || await users.SetPasswordAsync(owner.Id, password, cancellationToken) is null)
         {
-            return AuthResult.Failure(AuthError.InvalidCode);
+            // The try must stay counted.
+            await transaction.CommitAsync(cancellationToken);
+            return new PasswordResult(AuthError.InvalidCode, []);
         }
 
-        await refreshTokens.RevokeAllAsync(account.Id, clock.GetUtcNow(), cancellationToken);
-        return await IssueNewFamilyAsync(account, cancellationToken);
+        await refreshTokens.RevokeAllAsync(owner.Id, clock.GetUtcNow(), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        attempts.Forget(owner.Email);
+        return new PasswordResult(AuthError.None, []);
     }
 
     public async Task<AuthResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
@@ -111,14 +210,24 @@ public sealed partial class AuthService(
             return AuthResult.Failure(AuthError.InvalidRefreshToken);
         }
 
-        if (current.IsRevoked)
+        var successor = await RecentSuccessorAsync(current, now, cancellationToken);
+        var unused = successor?.IsActive(now) == true ? successor : null;
+        if (current.IsRevoked && unused is null)
         {
+            if (successor is { IsRevoked: true, ReplacedById: null }
+                && await refreshTokens.IsFamilyActiveAsync(current.FamilyId, now, cancellationToken))
+            {
+                // Nobody has used the successor, yet the session goes on without it: between the two reads another
+                // request with the same token has put a newer one in its place.
+                return AuthResult.Failure(AuthError.RefreshInProgress);
+            }
+
             // A rotated or revoked token was presented again: assume theft and end the whole session family.
             await refreshTokens.RevokeFamilyAsync(current.FamilyId, now, cancellationToken);
             return AuthResult.Failure(AuthError.RefreshTokenReused);
         }
 
-        if (!current.IsActive(now))
+        if (unused is null && !current.IsActive(now))
         {
             return AuthResult.Failure(AuthError.InvalidRefreshToken);
         }
@@ -131,15 +240,28 @@ public sealed partial class AuthService(
         }
 
         var secret = secrets.Generate();
-        var successor = current.Rotate(secret.Hash, now, _options.RefreshTokenLifetime);
-        await refreshTokens.AddAsync(successor, cancellationToken);
+        var next = unused is null
+            ? current.Rotate(secret.Hash, now, _options.RefreshTokenLifetime)
+            : current.RotateAgain(unused, secret.Hash, now, _options.RefreshTokenLifetime);
+        await refreshTokens.AddAsync(next, cancellationToken);
         if (!await refreshTokens.TrySaveRotationAsync(cancellationToken))
         {
             // Two tabs used the same token at the same moment: only the first one gets a new pair.
             return AuthResult.Failure(AuthError.RefreshInProgress);
         }
 
-        return AuthResult.Success(CreatePair(account, secret.Value, successor));
+        return AuthResult.Success(CreatePair(account, secret.Value, next));
+    }
+
+    /// <summary>The token given for a used one, when it was given just now. While nobody has used it, that answer was lost.</summary>
+    private async Task<RefreshToken?> RecentSuccessorAsync(RefreshToken used, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (used is not { RevokedAt: { } usedAt, ReplacedById: { } successorId } || now - usedAt > _options.LostAnswerGrace)
+        {
+            return null;
+        }
+
+        return await refreshTokens.FindByIdAsync(successorId, cancellationToken);
     }
 
     public async Task LogoutAsync(string refreshToken, CancellationToken cancellationToken)
@@ -168,12 +290,14 @@ public sealed partial class AuthService(
             return AuthError.OwnAdminRole;
         }
 
-        if ((await TakeCodeAsync(codeId, code, cancellationToken))?.Id != userId)
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        if ((await TakeCodeAsync(codeId, code, LetterPurpose.Deletion, cancellationToken))?.Account.Id != userId)
         {
+            // The try must stay counted.
+            await transaction.CommitAsync(cancellationToken);
             return AuthError.InvalidCode;
         }
 
-        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         await users.DeleteAsync(userId, cancellationToken);
         events.UserDeleted(userId);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -233,32 +357,45 @@ public sealed partial class AuthService(
         return AuthError.None;
     }
 
-    private async Task<Guid> SendCodeAsync(UserAccount? account, CancellationToken cancellationToken)
+    /// <summary>Who really gets the letter: nobody when there is no such account, it is blocked or has had its share.</summary>
+    private UserAccount? Receiver(UserAccount? account, LetterPurpose share)
     {
-        var receiver = account is { Blocked: false } ? account : null;
-        if (receiver is not null && !letterQuota.TryTake(receiver.Id))
+        if (account is not { Blocked: false })
         {
-            LogTooManyLetters(logger, receiver.Id);
-            receiver = null;
+            return null;
         }
 
-        var words = SpokenCode.Generate(account?.PreferredLanguage ?? "uk");
-        var id = await codes.KeepAsync(receiver?.Id, SpokenCode.Normalize(string.Join(' ', words)), cancellationToken);
+        if (letterQuota.TryTake(account.Id, share))
+        {
+            return account;
+        }
+
+        LogTooManyLetters(logger, account.Id);
+        return null;
+    }
+
+    private async Task<Guid> DeliverCodeAsync(UserAccount? receiver, LetterPurpose purpose, string? passwordHash, CancellationToken cancellationToken)
+    {
+        var words = SpokenCode.Generate(receiver?.PreferredLanguage ?? "uk");
+        var id = await codes.KeepAsync(receiver?.Id, SpokenCode.Normalize(string.Join(' ', words)), purpose, passwordHash, cancellationToken);
         if (receiver is not null)
         {
             var sound = voice.SayPassword(receiver.PreferredLanguage, words);
-            await email.SendAsync(CodeLetter.Create(receiver, words, sound, _options.CodeLifetime), cancellationToken);
+            var letter = CodeLetter.Create(receiver, words, sound, _options.CodeLifetime, purpose, isRegistration: passwordHash is not null);
+            await email.SendAsync(letter, cancellationToken);
         }
 
         return id;
     }
 
     /// <summary>Whose code it was; null when the words are wrong or old, or the person was blocked meanwhile.</summary>
-    private async Task<UserAccount?> TakeCodeAsync(Guid codeId, string code, CancellationToken cancellationToken) =>
-        await codes.TakeAsync(codeId, SpokenCode.Normalize(code), cancellationToken) is { } userId
-        && await users.FindByIdAsync(userId, cancellationToken) is { Blocked: false } account
-            ? account
+    private async Task<TakenLetter?> TakeCodeAsync(Guid codeId, string code, LetterPurpose purpose, CancellationToken cancellationToken) =>
+        await codes.TakeAsync(codeId, SpokenCode.Normalize(code), purpose, cancellationToken) is { } letter
+        && await users.FindByIdAsync(letter.UserId, cancellationToken) is { Blocked: false } account
+            ? new TakenLetter(account, letter.PasswordHash)
             : null;
+
+    private sealed record TakenLetter(UserAccount Account, string? PasswordHash);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "User {UserId} has received too many letters; this one is not sent")]
     private static partial void LogTooManyLetters(ILogger logger, Guid userId);

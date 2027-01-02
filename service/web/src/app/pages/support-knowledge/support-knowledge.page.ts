@@ -56,6 +56,7 @@ export class SupportKnowledgePage implements OnInit {
     this.entries.set(null);
     this.editing.set(null);
     this.status.set(null);
+    this.error.set(null);
     return this.load();
   }
 
@@ -137,7 +138,9 @@ export class SupportKnowledgePage implements OnInit {
         this.entries.set(entries);
       }
     } catch (e) {
-      this.error.set(supportErrorKey(e));
+      if (kind === this.kind()) {
+        this.error.set(supportErrorKey(e));
+      }
     }
   }
 }

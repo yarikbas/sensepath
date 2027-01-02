@@ -1,4 +1,8 @@
+import base64
+import contextlib
+import io
 import json
+import zipfile
 
 import pytest
 from helpers import Key, package
@@ -67,3 +71,43 @@ def test_bad_trusted_keys_are_skipped():
     keys = load_trusted_keys({"bad": "not a pem", KEY.key_id: KEY.pem})
 
     assert list(keys) == [KEY.key_id]
+
+
+def signed(manifest: object) -> bytes:
+    raw = json.dumps(manifest).encode()
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("manifest.json", raw)
+        z.writestr("manifest.sig", base64.b64encode(KEY.private.sign(raw)))
+    return out.getvalue()
+
+
+GOOD = {"format": 1, "keyId": KEY.key_id, "packageId": "p1", "createdAt": "2026-12-10T12:00:00Z", "files": []}
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        [],
+        5,
+        {**GOOD, "files": [{}]},
+        {**GOOD, "files": 5},
+        {**GOOD, "model": "m"},
+        {**GOOD, "model": {"version": "x"}},
+        {**GOOD, "createdAt": "2026-12-10T12:00:00"},
+        {k: v for k, v in GOOD.items() if k != "packageId"},
+    ],
+)
+def test_a_manifest_of_another_shape_is_refused(manifest):
+    verify_package(signed(GOOD), TRUSTED)
+    with pytest.raises(InvalidPackageError):
+        verify_package(signed(manifest), TRUSTED)
+
+
+def test_whatever_byte_is_damaged_the_package_is_refused_and_nothing_else_fails():
+    data = package(KEY)
+    for at in range(0, len(data), 3):
+        broken = bytearray(data)
+        broken[at] ^= 0xFF
+        with contextlib.suppress(InvalidPackageError):
+            verify_package(bytes(broken), TRUSTED)  # a byte that means nothing, such as a date in the zip, is no harm

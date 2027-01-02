@@ -3,17 +3,21 @@ import {
   DestroyRef,
   OnInit,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { DRAFT } from '../../core/configurations/address';
 import { ConfigurationDraft } from '../../core/configurations/draft';
 import { ReadyModelList, ReadyModels } from '../../core/configurations/ready-models';
-import { timeOf, trainingNote } from '../../core/configurations/training-note';
+import { timeOf, trainingNote, unknownNote } from '../../core/configurations/training-note';
+import { UnsavedChanges } from '../../core/configurations/unsaved';
 import { DevicesApi } from '../../core/devices/devices-api';
 import { devicesErrorKey } from '../../core/devices/devices-errors';
 import { Configuration } from '../../core/devices/devices.models';
@@ -23,19 +27,19 @@ import { Overview, Part, Parts } from '../../core/screens/parts';
 import { ThingCommands } from '../../core/things/thing-commands';
 import { MAX_NAME, Thing, ThingList, Things } from '../../core/things/things';
 import { News } from '../../core/news/news.service';
-import { Confirm } from '../../core/ui/confirm';
 import { Flash, FlashPlace } from '../../core/ui/flash';
 import { injectFocusAfterRender } from '../../core/ui/focus';
 import { VoiceControlService } from '../../core/voice/voice-control.service';
+import { normalizeTranscript } from '../../core/voice/voice-command-matcher';
 import { ThingSearch } from './thing-search';
 
-/** The address of a configuration that has never been saved. */
-export const DRAFT = 'draft';
 const LIST = '/configurations';
 
 interface Message {
   key: string;
   params?: Record<string, unknown>;
+  /** The part of the page that shows it. */
+  part: string | null;
 }
 
 /** One configuration: what the device looks for, adding and removing (`/configurations/:id`). */
@@ -63,7 +67,7 @@ export class ConfigurationPage implements OnInit {
   private readonly modelsOf = inject(ReadyModels);
   private readonly commands = inject(ThingCommands);
   protected readonly voice = inject(VoiceControlService);
-  private readonly confirm = inject(Confirm);
+  private readonly unsaved = inject(UnsavedChanges);
   private readonly flash = inject(Flash);
   private readonly news = inject(News);
   private readonly router = inject(Router);
@@ -74,6 +78,7 @@ export class ConfigurationPage implements OnInit {
   protected readonly mostName = MAX_NAME;
 
   protected readonly parts = viewChild(Parts);
+  private readonly part = computed(() => this.parts()?.now()?.id() ?? null);
   private readonly search = viewChild(ThingSearch);
 
   private readonly things = signal<ThingList | null>(null);
@@ -83,6 +88,10 @@ export class ConfigurationPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly status = signal<Message | null>(null);
+  protected readonly statuses = computed(() => {
+    const status = this.status();
+    return status ? [status] : [];
+  });
   /** The thing that nobody has, as the person called it. */
   protected readonly missing = signal('');
   /** The thing the person has asked about by voice: "додай" is about it. */
@@ -131,8 +140,19 @@ export class ConfigurationPage implements OnInit {
     return 'configuration.recognizes.' + form;
   }
   protected readonly note = computed(() => {
-    const list = this.list();
-    return list ? trainingNote(this.saved()?.training ?? null, list, this.i18n) : '';
+    const [list, saved, draft] = [this.list(), this.saved(), this.draft.now()];
+    if (!list || !saved || !draft) {
+      return '';
+    }
+    // Those that the model learns are named together with the time.
+    const unknown = saved.unknown.filter(
+      (key) =>
+        !saved.training?.things.includes(key) &&
+        (draft.things.includes(key) || draft.items.some((i) => i.classKey === key)),
+    );
+    return [trainingNote(saved.training, list, this.i18n), unknownNote(unknown, list, this.i18n)]
+      .filter(Boolean)
+      .join(' ');
   });
 
   /** Own things first: there are few of them, and they are why a person makes a configuration. */
@@ -153,7 +173,7 @@ export class ConfigurationPage implements OnInit {
     return [...own, ...list.catalogue.filter((t) => draft.things.includes(t.key))];
   });
   protected readonly left = computed(() => this.outside(this.list()?.catalogue));
-  protected readonly ownLeft = computed(() => this.outside(this.list()?.own));
+  protected readonly ownLeft = computed(() => this.outside(this.list()?.usable));
   private readonly found = signal<readonly Thing[]>([]);
 
   protected readonly insideShown = new Paged(this.inside);
@@ -162,6 +182,11 @@ export class ConfigurationPage implements OnInit {
   protected readonly options = new Paged(this.found);
 
   constructor() {
+    // What was done in one part is not said once more in the next one.
+    effect(() => {
+      const part = this.part();
+      if (part !== untracked(this.status)?.part) this.status.set(null);
+    });
     const stop = this.voice.setPageHandler((said) => this.hear(said));
     inject(DestroyRef).onDestroy(stop);
   }
@@ -179,6 +204,14 @@ export class ConfigurationPage implements OnInit {
         isNew ? [] : this.api.configurations(),
       ]);
       const configuration = all.find((c) => c.id === this.id());
+      const other = this.draft.now();
+      // Opening this one would put it in the place of the other one, with all that is not saved.
+      if (configuration && other && other.id !== configuration.id) {
+        if (!(await this.unsaved.settle({ here: true }))) {
+          await this.router.navigate([LIST, other.id ?? DRAFT], { replaceUrl: true });
+          return;
+        }
+      }
       if (configuration) {
         this.saved.set(configuration);
         this.draft.open(configuration);
@@ -187,10 +220,11 @@ export class ConfigurationPage implements OnInit {
           this.news.read(configuration.id, learned);
         }
       } else if (!isNew) {
-        this.draft.drop();
+        if (this.draft.now()?.id === this.id()) this.draft.drop();
         this.error.set('common.notFound');
         return;
       }
+      this.draft.settle(things);
       this.things.set(things);
       this.models.set(models);
     } catch (e) {
@@ -229,7 +263,7 @@ export class ConfigurationPage implements OnInit {
     }
     this.draft.add(thing);
     this.flash.clear();
-    this.status.set({ key: 'configuration.added', params: { name: thing.name } });
+    this.status.set({ key: 'configuration.added', params: { name: thing.name }, part: 'add' });
     this.search()?.clear();
     this.open('add');
   }
@@ -237,7 +271,11 @@ export class ConfigurationPage implements OnInit {
   protected remove(thing: Thing): void {
     this.draft.remove(thing);
     this.flash.clear();
-    this.status.set({ key: 'configuration.removed', params: { name: thing.name } });
+    this.status.set({
+      key: 'configuration.removed',
+      params: { name: thing.name },
+      part: this.part(),
+    });
     // The pressed button is gone.
     this.focus(this.inside().length > 0 ? '.inside button' : '#things-title');
   }
@@ -248,16 +286,18 @@ export class ConfigurationPage implements OnInit {
       this.error.set('devicesErrors.InvalidConfigurationName');
       return;
     }
+    const before = this.draft.now()!.name;
     this.draft.rename(name.trim());
     if (this.draft.now()?.id) {
-      await this.save();
+      // A name that was refused is not the name.
+      if (!(await this.save())) this.draft.rename(before);
     } else {
       this.open(null);
     }
   }
 
-  protected async save(): Promise<void> {
-    await this.run(async () => {
+  protected async save(): Promise<boolean> {
+    return this.run(async () => {
       const saved = await this.draft.save();
       this.saved.set(saved);
       const { training } = saved;
@@ -271,8 +311,9 @@ export class ConfigurationPage implements OnInit {
         await this.router.navigateByUrl('/');
         return;
       }
-      this.flash.show('configuration.saved');
-      if (this.id() === saved.id) {
+      const stays = this.id() === saved.id;
+      this.flash.show('configuration.saved', undefined, { here: stays });
+      if (stays) {
         this.open(null);
       } else {
         await this.router.navigate([LIST, saved.id], { replaceUrl: true });
@@ -294,31 +335,19 @@ export class ConfigurationPage implements OnInit {
 
   /** Going to take photos of a thing for this configuration is not leaving it. */
   async mayLeave(url: string): Promise<boolean> {
-    if (!this.draft.changed() || /^\/(items|configurations\/draft)/.test(url)) {
+    const own = `${LIST}/${this.draft.now()?.id ?? DRAFT}`;
+    if (!this.draft.changed() || /^\/items/.test(url) || url.split(/[?#]/)[0] === own) {
       return true;
     }
-    const answer = await this.confirm.choose({
-      title: 'configuration.saveFirst',
-      text: 'configuration.saveFirstText',
-      action: 'common.save',
-      refuse: 'common.doNotSave',
-      params: { name: this.draft.now()!.name },
+    let may = false;
+    await this.run(async () => {
+      may = await this.unsaved.settle();
     });
-    if (answer === undefined) {
-      return false;
-    }
-    if (!answer) {
-      this.draft.drop();
-      return true;
-    }
-    return this.run(async () => {
-      await this.draft.save();
-      this.flash.show('configuration.saved');
-    });
+    return may;
   }
 
   private tellItIsHere({ name }: Thing): void {
-    this.status.set({ key: 'configuration.already', params: { name } });
+    this.status.set({ key: 'configuration.already', params: { name }, part: this.part() });
     this.search()?.clear();
   }
 
@@ -357,7 +386,10 @@ export class ConfigurationPage implements OnInit {
       return name ? this.answer(name, list) : null;
     }
     if (what === 'add') {
-      if (name) {
+      if (this.means('ownThing', name)) {
+        return null;
+      }
+      if (name && !this.means('anyThing', name)) {
         this.look(name);
       } else if (this.asked) {
         this.add(this.asked);
@@ -368,6 +400,12 @@ export class ConfigurationPage implements OnInit {
     }
     const [thing, ...others] = list.find(name).filter((t) => this.draft.has(t));
     if (!thing) {
+      // Deleting it is asked about on its own screen, so nothing is lost by a wrong word.
+      const itself = this.draft.now()!.name;
+      if (this.means('itself', name) || name === normalizeTranscript(itself)) {
+        this.open('delete');
+        return '';
+      }
       return name ? this.i18n.translate('configuration.notHere', { name }) : null;
     }
     if (others.length > 0) {
@@ -377,6 +415,12 @@ export class ConfigurationPage implements OnInit {
     }
     this.remove(thing);
     return '';
+  }
+
+  /** The words that stand for something of the page and not for a thing by its name. */
+  private means(what: 'itself' | 'anyThing' | 'ownThing', name: string): boolean {
+    const words = this.i18n.translateObject('configuration.' + what) as string[];
+    return words.includes(name);
   }
 
   private answer(name: string, list: ThingList, bare = false): string | null {

@@ -29,6 +29,10 @@ interface Phrase {
   key: unknown;
   /** Newer phrases wait for it; only the person can stop it. */
   firm: boolean;
+  /** A page can be resumed at the item that was interrupted. */
+  resumable: boolean;
+  /** A first-use hint is not part of the page to repeat. */
+  once: boolean;
   done: () => void;
 }
 
@@ -52,13 +56,15 @@ export class Narrator {
   private readonly announced = new Map<string, number>();
   private urgent = 0;
   private lastSaid = { text: '', at: 0 };
+  private lastFinished = '';
   private handledElement: Element | null = null;
   private commandAt = -Infinity;
   /** The site has just finished speaking or has been stopped. */
-  readonly ended = new Subject<void>();
+  readonly ended = new Subject<boolean>();
   private readonly voiceControl = signal(false);
   /** What was said last, with everything that was joined to it. */
   private lastWords: Omit<Phrase, 'done'>[] = [];
+  private error: { element: Element; text: string } | null = null;
 
   /** How many phrases have asked to be said at once. */
   get urgentCount(): number {
@@ -85,11 +91,6 @@ export class Narrator {
       if (this.document.hidden) this.stop();
     };
     this.document.addEventListener('visibilitychange', visibility);
-    const blur = () => this.stop();
-    this.document.defaultView?.addEventListener('blur', blur);
-    inject(DestroyRef).onDestroy(() =>
-      this.document.defaultView?.removeEventListener('blur', blur),
-    );
     inject(DestroyRef).onDestroy(() =>
       this.document.removeEventListener('visibilitychange', visibility),
     );
@@ -162,7 +163,14 @@ export class Narrator {
    */
   say(
     text: string,
-    { wait = false, key = null as unknown, lang = this.lang(), firm = false } = {},
+    {
+      wait = false,
+      key = null as unknown,
+      lang = this.lang(),
+      firm = false,
+      resumable = false,
+      once = false,
+    } = {},
   ): Promise<void> {
     if (!text || this.document.hidden) {
       return Promise.resolve();
@@ -177,12 +185,27 @@ export class Narrator {
           this.queue.splice(older, 1)[0].done();
         }
       }
-      this.queue.push({ text, lang, key, firm, done });
-      this.lastWords = [...(wait ? this.lastWords : []), { text, lang, key, firm }];
+      const phrase = { text, lang, key, firm, resumable, once };
+      this.queue.push({ ...phrase, done });
+      if (!wait) this.lastWords = [];
+      if (!once) this.lastWords.push(phrase);
       if (this.current === null) {
         this.next();
       }
     });
+  }
+
+  /** Keep the boundaries of the items, even when a speech engine reads them as one list. */
+  sayParts(parts: readonly string[], wait = false): Promise<void> {
+    const spoken = parts
+      .filter(Boolean)
+      .map((part, index) => this.say(part, { wait: wait || index > 0, resumable: true }));
+    return Promise.all(spoken).then(() => undefined);
+  }
+
+  /** Keep a still visible error available while the person moves to the field that fixes it. */
+  rememberError(element: Element, text: string): void {
+    this.error = { element, text };
   }
 
   /** These were the last words, e.g. the name of the button that has opened the page. */
@@ -191,22 +214,46 @@ export class Narrator {
     return last !== undefined && normalizeTranscript(last.text) === normalizeTranscript(text);
   }
 
+  wasHeard(text: string): boolean {
+    return this.lastFinished === text && this.output.heard;
+  }
+
   /** Says the last words again. */
   repeat(): void {
     const [first, ...others] = this.lastWords;
     if (first) {
-      void this.say(first.text, first);
+      const error = this.error;
+      const includeError =
+        error?.element.isConnected &&
+        squeeze(error.element.textContent ?? '') === error.text &&
+        !this.lastWords.some((phrase) => phrase.text.includes(error.text));
+      if (includeError) void this.say(error.text);
+      void this.say(first.text, { ...first, wait: includeError });
       others.forEach((phrase) => void this.say(phrase.text, { ...phrase, wait: true }));
     }
   }
 
-  stop(): void {
+  stop(ready = false): void {
     const wasSpeaking = this.current !== null;
+    if (this.current?.resumable) {
+      this.lastWords = [this.current, ...this.queue].filter((phrase) => !phrase.once);
+    }
     this.drop(true);
     this.output.cancel();
-    if (wasSpeaking) {
-      this.ended.next();
-    }
+    if (wasSpeaking || !ready) this.ended.next(ready);
+  }
+
+  get speaking(): boolean {
+    return this.current !== null;
+  }
+
+  get isListening(): boolean {
+    return this.voiceControl();
+  }
+
+  /** Moving to another control cuts the old description, but not a required notice. */
+  interrupt(): void {
+    if (this.current && !this.current.firm) this.stop();
   }
 
   /** The phrase that is being said now has these words, so the microphone may hear them from us. */
@@ -250,6 +297,21 @@ export class Narrator {
     const said = ` ${normalizeTranscript(this.lastSaid.text)} `;
     const heard = ` ${normalizeTranscript(transcript)} `;
     const words = heard.trim().split(' ').length;
+    // A command offered in quotes is an expected answer once the prompt has finished.
+    if (this.lastFinished === this.lastSaid.text && age >= SHORT_ECHO_MS) {
+      const examples = this.lastSaid.text.matchAll(/[«“]([^»”]+)[»”]/g);
+      // So is the name of the last thing to choose: "2. Додати свій предмет."
+      const option = /^(?:Alt\+)?\d\. (.+)$/.exec(this.lastSaid.text)?.[1] ?? '';
+      const answers = [option, ...[...examples].map((example) => example[1])];
+      if (answers.some((answer) => normalizeTranscript(answer) === heard.trim())) {
+        return false;
+      }
+      // "Як видалити акаунт?" is offered to be asked, in full or by its last words.
+      const question = /([^.?!:]+)\?$/.exec(this.lastSaid.text.trim())?.[1];
+      if (question && ` ${normalizeTranscript(question)} `.endsWith(heard)) {
+        return false;
+      }
+    }
     return (
       (age < SHORT_ECHO_MS && said === heard) ||
       (words >= 2 && said.endsWith(heard)) ||
@@ -273,13 +335,15 @@ export class Narrator {
   private next(): void {
     const phrase = this.queue.shift();
     if (!phrase) {
-      this.ended.next();
+      this.ended.next(true);
       return;
     }
     this.current = phrase;
+    this.lastFinished = '';
     void this.output.speak(phrase.text, phrase.lang).then(() => {
-      this.lastSaid = { text: phrase.text, at: Date.now() };
       if (this.current === phrase) {
+        this.lastFinished = phrase.text;
+        this.lastSaid = { text: phrase.text, at: Date.now() };
         this.current = null;
         phrase.done();
         this.next();
@@ -290,6 +354,9 @@ export class Narrator {
   private drop(everything = false): void {
     this.queue.splice(0).forEach((p) => p.done());
     if (everything || !this.current?.firm) {
+      if (this.current && this.output.isSpeaking()) {
+        this.lastSaid = { text: this.current.text, at: Date.now() };
+      }
       this.current?.done();
       this.current = null;
     }

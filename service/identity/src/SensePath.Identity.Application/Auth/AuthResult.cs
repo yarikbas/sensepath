@@ -20,12 +20,18 @@ public enum AuthError
     OwnAdminRole,
     AccountBlocked,
     OwnAccount,
+    LetterLimit,
+    TooManyAttempts,
 }
 
+public sealed record PasswordResult(AuthError Error, IReadOnlyList<string> Details);
+
+public sealed record LoginResult(Guid CodeId, AuthError Error = AuthError.None);
+
 /// <summary>The id of the code whose letter is on its way; the browser keeps it and shows it together with the words.</summary>
-public sealed record RegistrationResult(Guid CodeId, IReadOnlyList<string> Errors)
+public sealed record RegistrationResult(Guid CodeId, IReadOnlyList<string> Errors, bool LetterLimit = false)
 {
-    public bool Succeeded => Errors.Count == 0;
+    public bool Succeeded => Errors.Count == 0 && !LetterLimit;
 }
 
 public sealed record AuthResult(TokenPair? Tokens, AuthError Error, IReadOnlyList<string> Details)
